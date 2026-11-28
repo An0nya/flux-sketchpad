@@ -520,3 +520,25 @@ Synced stages: 'pass shadows' (~one `pass.update()`) 4.6 ms; 'crest map' 25.4 (f
 - OBSERVED Mac 1600, bench mountain (`flux-bench-mac-1600-v3-rb1.json` vs `-v3.json`): 'pass shadows' 1.62 -> 0.19 ms, 'crest map' 5.6 -> 4.98, real 21.9 -> 21.8
   (the Mac is GPU-bound, so the CPU saving hides under the GPU time). Phone run pending; expected (INFERRED) ~3.8 ms synced off on the new phone, ~9 on the old.
 - Handoffs for parallel sessions written: `HANDOFF-temporal-halo.md`, `HANDOFF-trees-road.md`.
+
+## Per-lamp cost split (halo-temporal, 11-28) — `lamp-split.js`, rows in `lamp-split-1600.jsonl`, read with `lamp-split-read.js`
+Mac, 1600×900, bench PROFILE, table 572×322 × 16 bins. 150 playing frames per scene from each save's start (a few seconds of
+driving, so a narrow slice of each scene), plus 3 paused poses where the table build is timed (SL_HALO_TIMING, synced) with only one
+distance band of lamps kept (test-only patch of drive-three-halo.js served to the browser). `lamp-split-1600-frozen.jsonl` is a first
+run where play never started (one pose per scene); superseded.
+
+OBSERVED, share of the table cells drawn per frame (after `scatterCull: fast`), by the lamp's distance from the eye:
+
+| scene | lamps/frame | cells/frame (× full table) | < 45 m | 45–120 m | ≥ 120 m |
+|---|---|---|---|---|---|
+| forest | 2.0 | 1.14 | 31 % | 69 % | 0.2 % |
+| city | 11.5 | 5.39 | 8 % | 17 % | 75 % |
+| mountain | 4.0 | 3.31 | 13 % | 30 % | 56 % |
+
+- OBSERVED: a lamp covers 0.4–0.9 of the full table at every distance up to 250 m (≥ 250 m: 0.26 city, ~0 forest). The cull does not
+  shrink a far lamp's draw much: its beam points at us, so the bound (cone + fast ball) spans the air from the lamp to our car.
+- OBSERVED, timed bands agree: city all lamps 17.4–19.1 ms, the ≥ 120 m lamps alone 10.5–13.8 ms; mountain all 10.9–12.8 ms, the far
+  pair alone 9.1–9.8 ms. Bands don't add up exactly (fixed cost: clear, blur, prefix).
+- INFERRED: the cost is close to "per lamp", and most lamps are far, so the far lamps carry most of the build in city and mountain.
+  Refreshing far lamps every k-th frame (round-robin groups) would cut the build by roughly far share × (1 − 1/k).
+- Not tested: phones; later parts of each scene; the crossing-bin 32 steps (not in the cell count; the timings include them).
