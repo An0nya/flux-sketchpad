@@ -8,7 +8,7 @@
 // "save benchmark" button shares or downloads them (sharing needs a fresh tap: iOS drops the permission during an 85 s run).
 (function () {
   const RF = (window.RF = window.RF || {});
-  const BENCH_VERSION = 2, DIR = 'samples/bench/';
+  const BENCH_VERSION = 3, DIR = 'samples/bench/';
   // Anya 11-28: her medium look with supersampling off ("should run in the teens on the old phone"), plus haze (the mountain save's
   // 3000 m) in every scene: in clear air the oncoming scatter has nothing to light, so forest and city would not exercise the halo.
   const PROFILE = {
@@ -29,7 +29,10 @@
   const SCENES = [
     { name: 'forest', file: 'forest.json', variants: [['trees off', { veg: false }], ['leafy off', { leafyFoliage: false }], ['density 1', { density: 1 }]] },
     { name: 'city', file: 'city.json', variants: [['headlamps off', { trafficBeams: false }], ['models off', { detailedModels: false }], ['wet road', WET]] },
-    { name: 'mountain', file: 'mountain.json', variants: [['haze off', { visibility: null }], ['scatter beams off', { trafficHalo: 0 }], ['wet road', WET]] },
+    // v3 (11-28): the mountain's lit road/terrain draw costs 2-4x the forest's on the phones but not on the Mac. Traffic shadows exist only on the pass; the last three
+    // steps are test switches (globalThis.SL_PASS_TEST, drive-touge-three.js passShader), not settings: each drops one pass-only per-pixel cost.
+    { name: 'mountain', file: 'mountain.json', variants: [['haze off', { visibility: null }], ['scatter beams off', { trafficHalo: 0 }], ['traffic shadows off', { trafficShadows: 'off' }],
+      ['own-lamp shadows skipped', {}, { ownShadow: 'skip' }], ['lamp pitch math skipped', {}, { pitch: 'skip' }], ['ribbon real depth', {}, { depthZ: 'on' }], ['wet road', WET]] },
   ];
   const FULL = { real: 48, realWarm: 12, stages: 40, stageWarm: 8, settleLoad: 2500, settleToggle: 1500 };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -77,11 +80,11 @@
         say(sc.name + ' · loading'); const msg = await load(sc);
         const base = await timed(sc, 'baseline', {}, true); base.load = msg;
         try { out.shots[sc.name] = shot(A); } catch (e) { out.shots[sc.name] = 'error: ' + e.message; }
-        for (const [name, ch] of sc.variants) {
+        for (const [name, ch, pt] of sc.variants) {
           const undo = Object.fromEntries(Object.keys(ch).map((k) => [k, ui.dvOpts[k]]));
-          for (const [k, v] of Object.entries(ch)) set(k, v); await sleep(c.settleToggle);
-          await timed(sc, name, ch, false);
-          for (const [k, v] of Object.entries(undo)) set(k, v);
+          for (const [k, v] of Object.entries(ch)) set(k, v); if (pt) globalThis.SL_PASS_TEST = pt; await sleep(c.settleToggle);
+          try { await timed(sc, name, pt ? { passTest: pt } : ch, false); }
+          finally { if (pt) delete globalThis.SL_PASS_TEST; for (const [k, v] of Object.entries(undo)) set(k, v); }
         }
       }
       if (c.drift !== false) {

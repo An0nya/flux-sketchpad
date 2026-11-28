@@ -9,13 +9,19 @@ const uniforms = `uniform mat3 worldFromCar, carFromWorld; uniform sampler2D pas
 export const repHits = { n: 0 };
 export function rep(s, anchor, repl, optional) { const n = anchor instanceof RegExp ? (s.match(new RegExp(anchor.source, (anchor.flags || '').includes('g') ? anchor.flags : (anchor.flags || '') + 'g')) || []).length : s.split(anchor).length - 1; if (n === 0 && optional) return s; if (n !== 1) throw new Error('touge shader anchor moved (' + n + 'x): ' + String(anchor).slice(0, 48)); repHits.n++; return s.replace(anchor, repl); }
 
+// PT test switches (inert unless globalThis.SL_PASS_TEST is set; the benchmark sets it for one step): ownShadow 'skip' = no own-lamp shadow-map test per pixel,
+// pitch 'skip' = no per-pixel traffic-lamp pitch trig, depthZ 'on' = the ribbon gets a real vertex depth and its lit pass stops writing gl_FragDepth (so the GPU can reject
+// hidden layers before shading them). Skipped anchors are still matched (replaced by themselves), so the anchor guards are unchanged. depthZ's vertex depth is linear
+// per vertex, not exact per pixel: a timing test, not the fix (objects' passDepth occlusion can be off by centimetres to metres inside a long triangle).
+export function passTestKey() { const t = globalThis.SL_PASS_TEST; return t ? [t.ownShadow || '', t.pitch || '', t.depthZ || ''].join(',') : ''; }
 export function passShader(source, vertex = false) {
   if (vertex) return source;
   repHits.n = 0;
+  const PT = globalThis.SL_PASS_TEST || {}, keep = (on, repl) => (on ? (m) => m : repl);
   let s = uniforms + source;
   s = rep(s, 'float cornerIntensity(vec3 d,vec3 origin) {', 'float cornerIntensity(vec3 d,vec3 origin) { d=carFromWorld*d; origin=carFromWorld*origin;', true);
   s = rep(s, 'float intensity(vec3 d) {', 'float intensity(vec3 d) { d=carFromWorld*d;', true);
-  s = rep(s, 'float I=intensity(d)', `vec3 sd=carFromWorld*d; float st=length(d); vec2 suv=vec2(-sd.y/1.2,sd.z/.6)/sd.x*.5+.5;
+  s = rep(s, 'float I=intensity(d)', keep(PT.ownShadow === 'skip', `vec3 sd=carFromWorld*d; float st=length(d); vec2 suv=vec2(-sd.y/1.2,sd.z/.6)/sd.x*.5+.5;
     if(sd.x>0.0 && all(greaterThanEqual(suv,vec2(0))) && all(lessThanEqual(suv,vec2(1)))) {
       float depth=i==0 ? texture2D(passShadow0,suv).r : texture2D(passShadow1,suv).r;
       vec2 cell=(floor(suv*vec2(2048,1024))+.5)/vec2(2048,1024);
@@ -23,11 +29,11 @@ export function passShader(source, vertex = false) {
       float den=dot(sr,n), expected=dot(d,n)/den;   // B6: n is shade()'s parameter; dFdx/dFdy here sat in non-uniform flow (undefined)
       if(abs(den)>.000001 && expected>0.0 && expected/5000.0>depth+0.00003)continue;
     }
-    float I=intensity(d)`, true);
+    float I=intensity(d)`), true);
   // BA5: the traffic loop has two spellings: the legacy one-table text and the atlas text (per-lamp tint 'otint'). Both get the pitch.
   const loopCall = /r\+=rho\*(vec3\(1,1,0\.93\)|otint)\*otherIntensity\(local\)/;
   if (!loopCall.test(s) && s.includes('otherIntensity(local)')) throw Error('BA5 touge pass: traffic loop text changed');   // no traffic loop (the plain pass material) is fine
-  s = rep(s, loopCall, (m, tint) => `float cp=cos(trafficPitch[i]),sp=sin(trafficPitch[i]);local=vec3(cp*local.x+sp*local.z,local.y,cp*local.z-sp*local.x);
+  s = rep(s, loopCall, PT.pitch === 'skip' ? (m) => m : (m, tint) => `float cp=cos(trafficPitch[i]),sp=sin(trafficPitch[i]);local=vec3(cp*local.x+sp*local.z,local.y,cp*local.z-sp*local.x);
     r+=rho*${tint}*otherIntensity(local)`, true);
   s = rep(rep(rep(s, 'float wetLobe(vec3 d,vec3 v) {', `float wetLobe(vec3 d,vec3 v,vec3 normal) {
     vec3 x=normalize(vec3(normal.z,0,-normal.x)), y=cross(normal,x);
@@ -44,6 +50,7 @@ export function passShader(source, vertex = false) {
  float ca=`, true);
   s = rep(s, 'if(abs(pose.x)<1e-8) hit=', 'if(false) hit=', true);
   s = rep(s, 'if(!(t>1e-4 && t<5000.0))discard;vec3 p=eye+t*ray;', 'n=basis*n; ray=originalRay; v=-ray; if(!(t>1e-4 && t<5000.0))discard;vec3 p=eye+t*ray;', true);
+  if (PT.depthZ === 'on') s = rep(s, 'gl_FragColor=vec4(c,1);\n gl_FragDepth=min(.99999,t/5000.0); }', 'gl_FragColor=vec4(c,1); }', true);   // PT: the ribbon's lit main only
   if (repHits.n < 4) throw new Error('touge pass: only ' + repHits.n + ' shader anchors matched — source family changed');
   return s;
 }
@@ -69,6 +76,8 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
  void main(){worldPoint=position;roadNormal=normal;roadUV=routeUV;vec3 q=carFromWorld*(position-eye);
  gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),0,q.x);}`;
   const material = new T.ShaderMaterial({ uniforms: u, vertexShader: vertex, fragmentShader: fragment, side: T.DoubleSide, depthTest: true, depthWrite: true });
+  // PT depthZ: the lit material's vertex text with a real depth (t/5000 at each vertex, as gl_FragDepth wrote per pixel); drive-three.js shading() swaps it in
+  material.userData.vertexBase = vertex; material.userData.vertexZ = rep(vertex, 'gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),0,q.x);', 'gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),(2.0*min(.99999,length(position-eye)/5000.0)-1.0)*q.x,q.x);');
   const shadowMaterial = new T.ShaderMaterial({uniforms:u,vertexShader:vertex,fragmentShader:'uniform vec3 eye;varying vec3 worldPoint;void main(){gl_FragDepth=min(.99999,length(worldPoint-eye)/5000.0);gl_FragColor=vec4(0);}',side:T.DoubleSide});
   const shadowScene = new T.Scene(), shadowMesh = new T.Mesh(geometry,shadowMaterial);shadowMesh.frustumCulled=false;shadowScene.add(shadowMesh);
   const shadows = Array.from({length:2},()=>new T.WebGLRenderTarget(2048,1024,{depthTexture:new T.DepthTexture(1024,512,T.FloatType),depthBuffer:true}));
@@ -140,6 +149,17 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
       return Array.from({length:n},(_,i)=>out[i*4]<-1e8?null:out[i*4]);
     },
     crestTqPoll(renderer){const g=renderer.getContext(),x=g.getExtension('EXT_disjoint_timer_query_webgl2'),out=[];if(!x)return out;const keep=[],dis=g.getParameter(x.GPU_DISJOINT_EXT);for(const q of crest.tq){if(g.getQueryParameter(q,g.QUERY_RESULT_AVAILABLE)){if(!dis)out.push(g.getQueryParameter(q,g.QUERY_RESULT)/1e6);g.deleteQuery(q);}else keep.push(q);}crest.tq=keep;return out;},   // test hook: finished GPU ms of the height-map renders
+    // OVD test hook (inert: nothing calls it outside tests/experiments): how many ribbon layers cover each pixel of the last view. The lit pass writes gl_FragDepth and its
+    // vertex z is 0, so the GPU cannot reject hidden fragments before shading them: every layer runs the full lighting. Counts with depth test off, +1 per layer (8-bit, max 255).
+    overdraw(renderer){
+      const w=Math.round(u.size.value.x),h=Math.round(u.size.value.y),rt=new T.WebGLRenderTarget(w,h),prev=renderer.getRenderTarget(),cc=new T.Color(),ca=renderer.getClearAlpha();renderer.getClearColor(cc);
+      const m=new T.ShaderMaterial({uniforms:u,vertexShader:vertex,fragmentShader:'void main(){gl_FragColor=vec4(1.0/255.0,0,0,1);}',side:T.DoubleSide,depthTest:false,depthWrite:false,transparent:true,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.OneFactor,blendDst:T.OneFactor});
+      const sc=new T.Scene(),me=new T.Mesh(geometry,m);me.frustumCulled=false;sc.add(me);
+      renderer.setRenderTarget(rt);renderer.setClearColor(0,0);renderer.clear();renderer.render(sc,camera);
+      const px=new Uint8Array(w*h*4);renderer.readRenderTargetPixels(rt,0,0,w,h,px);renderer.setRenderTarget(prev);renderer.setClearColor(cc,ca);rt.dispose();m.dispose();
+      const hist=new Array(9).fill(0);let cov=0,sum=0,max=0;for(let i=0;i<w*h;i++){const c=px[i*4];if(!c)continue;cov++;sum+=c;if(c>max)max=c;hist[Math.min(c,8)]++;}
+      return {w,h,covered:cov/(w*h),meanCovered:cov?sum/cov:0,max,hist};   // hist[k] = pixels with k layers (8 = 8 or more)
+    },
     crestStats(){return {runs:crest.runs,skips:crest.skips,ms:crest.ms,box:crest.box.toArray(),z:crest.z.toArray(),size:CREST_SIZE};},
     update(A, dist) {
       const lane=A.lane, offsets=[-75,-18,-lane/2-2.3,-lane/2-2.2,-lane/2,0,1.5*lane,1.5*lane+2.2,1.5*lane+2.3,25,70];

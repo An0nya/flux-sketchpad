@@ -5,7 +5,7 @@ import { vertex, ground, withLighting, withShimmer, withWetBounce, withBouncePla
 // MAT_DEF lists, so the appended road-surface materials (48-51) keep the wet sheen on the GPU like on the CPU.
 // Stock ids are unchanged and first in the lists, so the OFF picture is untouched.
 const GROUND = (globalThis.RF && RF.Drive && RF.Drive.SHEEN_IDS) ? withMaterialIds(ground, RF.Drive.SHEEN_IDS, RF.Drive.OWN_STREAK_IDS) : ground;
-import { passShader, surface } from './drive-touge-three.js';
+import { passShader, passTestKey, surface } from './drive-touge-three.js';
 import { objects } from './drive-three-objects.js';
 import { haloPass, haloLookup, HALO_EDGES, scatRangeGpu } from './drive-three-halo.js';
 import { createLampCone } from './drive-three-lampcone.js';
@@ -82,13 +82,14 @@ export function create(canvas, gl, onModelsReady) {
     const atlas = atlasOn && enabled, bl = table ? blend : true, sr = !!(smr && mountain && enabled);   // blend only changes the text when the table is on
     if (!!material.userData.m2d !== haloM2) { material.defines = material.defines || {}; if (haloM2) material.defines.HALO_M2 = 1; else delete material.defines.HALO_M2; material.userData.m2d = haloM2; material.needsUpdate = true; }   // glm5.3flash review fix: the M2 lookup is #ifdef'd into every scatter-embedding program
     const wbNow = !!(lastLook && lastLook.wetBounce && D.wetnessOf(lastLook) > 0);   // frenchie (wetBounce): ext B also paints objects, so every world material carries the mirror loop
-    if (material.userData.p2 === enabled && material.userData.tg === mountain && material.userData.tbl === table && material.userData.at === atlas && material.userData.bl === bl && !!material.userData.smr === sr && !!material.userData.wb === wbNow) return;
+    if (material.userData.p2 === enabled && material.userData.tg === mountain && material.userData.tbl === table && material.userData.at === atlas && material.userData.bl === bl && !!material.userData.smr === sr && !!material.userData.wb === wbNow && (material.userData.pt || '') === (mountain ? passTestKey() : '')) return;   // PT: pass test switches recompile the pass materials
     let source = enabled ? withLighting(material.userData.baseFragment, atlas) : material.userData.baseFragment;
     if (wbNow) source = withWetBounce(source);   // frenchie (wetBounce): surface mirror loop (the road skips it by NoL<=0, objects take it)
     if (table) source = tableSource(source, blend);
     material.fragmentShader = mountain ? passShader(source) : source; material.userData.tg = mountain; material.userData.tbl = table; material.userData.bl = bl;
     if (sr) material.fragmentShader = smRoadText(material.fragmentShader); material.userData.smr = sr;
-    material.userData.p2 = enabled; material.userData.at = atlas; material.userData.wb = wbNow; material.needsUpdate = true;
+    if (material.userData.vertexZ) material.vertexShader = mountain && (globalThis.SL_PASS_TEST || {}).depthZ === 'on' ? material.userData.vertexZ : material.userData.vertexBase;   // PT depthZ (the ribbon only)
+    material.userData.p2 = enabled; material.userData.at = atlas; material.userData.wb = wbNow; material.userData.pt = mountain ? passTestKey() : ''; material.needsUpdate = true;
   }
   // SD1 table pre-pass (look.scatterMode 'table'): three banks of four bins at the table's resolution, optional separable blur, then the lit passes read them.
   let lastLook = null;   // frenchie (wetBounce)
@@ -395,7 +396,7 @@ export function create(canvas, gl, onModelsReady) {
     lampConeState() { return lampCone.state(); },
     // BRIEF J test hooks (read-only): haloTableBytes('bin'|'cum') = the halo table as read back (w, h, type, base64 of the raw texels); shadowStats() = shadow pass counters.
     haloTableBytes(which) { const t = which === 'cum' ? halo.cumTable : halo.table; if (!t) return null; const n = t.width * t.height * 4, f = t.texture.type === T.FloatType, buf = f ? new Float32Array(n) : new Uint16Array(n); renderer.readRenderTargetPixels(t, 0, 0, t.width, t.height, buf); const b = new Uint8Array(buf.buffer); let str = ''; for (let i = 0; i < b.length; i++) str += String.fromCharCode(b[i]); return { w: t.width, h: t.height, type: f ? 'float' : 'half', b64: btoa(str) }; },
-    shadowStats() { return pass.shadowStats(); },
+    shadowStats() { return pass.shadowStats(); }, passOverdraw() { return pass.overdraw(renderer); }, passMaterialText() { return { v: pass.material.vertexShader, f: pass.material.fragmentShader }; },   // PT test hook   // OVD test hook: ribbon layers per pixel
     lampConeTime(gl, n, repeats) { return lampCone.time(gl, n, repeats); },
     // LAMP-CONE-OBJECTS test hooks (inert in production: nothing calls them outside tests). lampConeObjects(false) = pre-fix frame; lampConeCap(t) forces the
     // object-pass distance to t metres (0 = use depth); lampConeTimeObjects = GPU ms of the object-pass draw; objectBuffers = last object frame, read back.

@@ -453,3 +453,33 @@ sheen off 21.4 [9.1] · headlamps off 5.7 [6.2] · haze off 6.3 [9.7] · models 
 phones it isn't: synced scene mountain vs forest is 7.3 vs 1.8 (new) and 42.9 vs 22.2 (old), and haze off saves only 14 % on the
 old phone. INFERRED: something in the pass draw is disproportionately expensive on phone GPUs (candidates: the per-lamp shadow-map
 lookups, the per-lamp trig, more screen covered by lit terrain). Untested; needs per-feature switches that run on the phone.
+
+## Mountain pass: overdraw + per-feature test switches (11-28, exploring)
+
+**Why the ribbon can't skip hidden pixels.** The ribbon's vertex shader puts every vertex at depth 0 (`gl_Position=vec4(...,0,q.x)`) and the
+real depth is written per pixel at the end of the lit shader (`gl_FragDepth`). A shader that writes its own depth turns off the GPU's
+"reject hidden fragments before shading" (early depth test; Apple's tile GPUs lean on it hard), so every ribbon layer covering a pixel runs
+the full flat-road lighting and only then loses the depth test. The flat road is one full-screen ray cast: one shade per pixel, no layers.
+The sky quad (halo + air beam) is also drawn under the whole screen first, then 52-62% of it is painted over.
+
+**OBSERVED, overdraw** (`experiments/halo-perf/overdraw.js`, hook `V.three.passOverdraw()`, bench mountain spot and 60/150/300/600 m on, 640x360 internal):
+ribbon covers 52-62% of the screen; covered pixels average **1.49-1.79 layers** (hist at the bench spot: 92k pixels x1, 16k x2, 34k x3, a few
+hundred 4+, max 16-18 on single spots). So roughly 35-45% of the ribbon's lighting work is thrown away. Real, but on its own not the 4x
+(new phone) the scene stage shows vs the forest. INFERRED, not measured.
+
+**Test switches** (`globalThis.SL_PASS_TEST`, read by `passShader()` + `shading()`; unset = shader text unchanged, pass materials recompile on change):
+- `ownShadow: 'skip'` drops the own-lamp shadow-map block (2048x1024 lookup + normalize + matrix per own lamp per pixel).
+- `pitch: 'skip'` drops the per-pixel cos/sin of each traffic lamp's pitch.
+- `depthZ: 'on'` gives the ribbon a real vertex depth (t/5000 per vertex) and drops its `gl_FragDepth`. **Test only, not the fix:** depth is
+  linear per vertex, so inside a long triangle it differs from the per-pixel distance the objects' `passDepth` occlusion compares against.
+  A real fix needs perspective-correct depth and an object test that reads it (design TBD).
+- OBSERVED, 1600x900 Mac, bench mountain spot (`experiments/halo-perf/passtest.js`): all compile; text swaps verified via `passMaterialText()`;
+  pixels changed vs no switch: ownShadow 0.2 %, pitch 19 % (expected: lamps lose their tilt), depthZ 0 % past a 6/765 threshold (a few pixels up to 226).
+  Mac real ms didn't move for any (19.4-20.1 ms, the Mac mountain is halo-bound). The phone is the instrument.
+
+**Benchmark v3:** mountain gains 'traffic shadows off' (traffic road shadows exist only on the pass), 'own-lamp shadows skipped',
+'lamp pitch math skipped', 'ribbon real depth'. Rows record `ch: {passTest: ...}` for the switch steps. Baselines compare with v2 files; mountain variant rows don't.
+- OBSERVED, full v3 bench on the Mac at 1600x900 (`flux-bench-mac-1600-v3.json`, heat drift x1.02): mountain baseline 21.9 ms; haze off 6.9, scatter beams off 6.9,
+  traffic shadows off 18.0 (-18 %), own-lamp shadows skipped 21.9, pitch skipped 21.8, real depth 21.6, wet 28.6. Mac = halo-bound, as before; waiting on a new-phone v3 run.
+- TOUGE-SKY-VEIL fails 5 pixel-hash pins on HEAD 44a3fef too, with the exact same hashes as the working tree with switches unset: the pins are stale (pre-existing),
+  and the switches change nothing when off. Not re-pinned.
