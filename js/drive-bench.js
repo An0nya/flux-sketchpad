@@ -8,7 +8,7 @@
 // "save benchmark" button shares or downloads them (sharing needs a fresh tap: iOS drops the permission during an 85 s run).
 (function () {
   const RF = (window.RF = window.RF || {});
-  const BENCH_VERSION = 4, DIR = 'samples/bench/';
+  const BENCH_VERSION = 5, DIR = 'samples/bench/';
   // Anya 11-28: her medium look with supersampling off ("should run in the teens on the old phone"), plus haze (the mountain save's
   // 3000 m) in every scene: in clear air the oncoming scatter has nothing to light, so forest and city would not exercise the halo.
   const PROFILE = {
@@ -26,14 +26,14 @@
   // wetVeil stays off: with wetBouncePlane on a tiles road it crashes the GPU renderer (drive.js glareSources calls A.surface, which tiles
   // roads don't have; found by this benchmark 11-28, not fixed here).
   const WET = { wetness: 0.6, wet: true, wetSheen: true, wetModel: 'ggx', wetBounce: true, wetBouncePlane: true };
-  // v4 (11-28, halo-temporal FS): far lamp stagger 2 and 3 on city and mountain (the scenes with far cars); the profile pins it off.
+  // v4 (11-28, halo-temporal FS): far lamp stagger 2 and 3 on city and mountain (the scenes with far cars); the profile pins it off. v5: + stagger 6 and 100 ms.
   const SCENES = [
     { name: 'forest', file: 'forest.json', variants: [['trees off', { veg: false }], ['leafy off', { leafyFoliage: false }], ['density 1', { density: 1 }]] },
-    { name: 'city', file: 'city.json', variants: [['headlamps off', { trafficBeams: false }], ['models off', { detailedModels: false }], ['far stagger 2', { haloFarStagger: '2' }], ['far stagger 3', { haloFarStagger: '3' }], ['wet road', WET]] },
+    { name: 'city', file: 'city.json', variants: [['headlamps off', { trafficBeams: false }], ['models off', { detailedModels: false }], ['far stagger 2', { haloFarStagger: '2' }], ['far stagger 3', { haloFarStagger: '3' }], ['far stagger 6', { haloFarStagger: '6' }], ['far stagger 100 ms', { haloFarStagger: 't100' }], ['wet road', WET]] },
     // v3 (11-28): the mountain's lit road/terrain draw costs 2-4x the forest's on the phones but not on the Mac. Traffic shadows exist only on the pass; the last three
     // steps are test switches (globalThis.SL_PASS_TEST, drive-touge-three.js passShader), not settings: each drops one pass-only per-pixel cost.
     { name: 'mountain', file: 'mountain.json', variants: [['haze off', { visibility: null }], ['scatter beams off', { trafficHalo: 0 }], ['traffic shadows off', { trafficShadows: 'off' }],
-      ['own-lamp shadows skipped', {}, { ownShadow: 'skip' }], ['lamp pitch math skipped', {}, { pitch: 'skip' }], ['ribbon real depth', {}, { depthZ: 'on' }], ['far stagger 2', { haloFarStagger: '2' }], ['far stagger 3', { haloFarStagger: '3' }], ['wet road', WET]] },
+      ['own-lamp shadows skipped', {}, { ownShadow: 'skip' }], ['lamp pitch math skipped', {}, { pitch: 'skip' }], ['ribbon real depth', {}, { depthZ: 'on' }], ['far stagger 2', { haloFarStagger: '2' }], ['far stagger 3', { haloFarStagger: '3' }], ['far stagger 6', { haloFarStagger: '6' }], ['far stagger 100 ms', { haloFarStagger: 't100' }], ['wet road', WET]] },
   ];
   const FULL = { real: 48, realWarm: 12, stages: 40, stageWarm: 8, settleLoad: 2500, settleToggle: 1500 };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

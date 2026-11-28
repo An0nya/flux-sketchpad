@@ -618,23 +618,30 @@ export function haloPass(renderer, u) {
   // its members changed (a car crossed haloFarFrom, left the nearest N, arrived, or a load swapped ids: no double count, no ghost), a member jumped (scrub, load, hitch),
   // or anything every lamp depends on changed (table size, bins, range, material, fog, view, eye: full reset). Always fresh, never grouped: lamps with no car id, polar /
   // band lamps, cars the cone pass shares (their weight or centre moves every frame). Own targets, not in rts (rts drops all sizes past three). Off: never runs, nothing allocated.
-  const FS_HYST = 5, FS_JUMP_M = 4, FS_JUMP_F = 0.15, FS_MIN_ON = 4, FS_MIN_OFF = 2;   // FS_MIN: the stagger runs only with at least 4 far lamps, and stops at 2 or fewer (hysteresis); below it every lamp is drawn fresh and the history is dropped
+  const FS_HYST = 5, FS_JUMP_M = 4, FS_JUMP_F = 0.15, FS_MIN_ON = 4, FS_MIN_OFF = 2, FS_KMAX = 8;   // FS_MIN: the stagger runs only with at least 4 far lamps, and stops at 2 or fewer (hysteresis); below it every lamp is drawn fresh and the history is dropped
     // m of hysteresis about haloFarFrom; a member that moved more than 4 m + 15 % of its distance since its group was drawn forces a redraw
-  const TADD = `uniform sampler2D s0, s1, s2; uniform int n;\nvoid main() { ivec2 q = ivec2(gl_FragCoord.xy); vec4 a = texelFetch(s0, q, 0); if (n > 1) a += texelFetch(s1, q, 0); if (n > 2) a += texelFetch(s2, q, 0); gl_FragColor = a; }\n`;   // FS: the far tables summed in one pass, written over the cleared rt (no blending: rt holds nothing yet)
+  const TADD = `uniform sampler2D s0, s1, s2, s3, s4, s5, s6, s7; uniform int n;\nvoid main() { ivec2 q = ivec2(gl_FragCoord.xy); vec4 a = texelFetch(s0, q, 0); if (n > 1) a += texelFetch(s1, q, 0); if (n > 2) a += texelFetch(s2, q, 0); if (n > 3) a += texelFetch(s3, q, 0);\n  if (n > 4) a += texelFetch(s4, q, 0); if (n > 5) a += texelFetch(s5, q, 0); if (n > 6) a += texelFetch(s6, q, 0); if (n > 7) a += texelFetch(s7, q, 0); gl_FragColor = a; }\n`;   // FS: the far tables summed in one pass, written over the cleared rt (no blending: rt holds nothing yet)
   const farSt = { k: 0, key: '', f: 0, seq: 0, lastSeq: -1, active: false, rts: [], dim: '', groups: new Map(), isFar: new Map(), mem: [], pos: [], ok: [], stat: { builds: 0, drawn: 0, reset: 0, turn: 0, member: 0, jump: 0, idle: 0 } };
   let addMat = null;
+  // FS option values: '2' '3' '4' '6' '8' = groups (a far lamp's table is at most K-1 frames old); 't50' 't100' 't200' = time mode: K follows the frame time so a
+  // far table is at most about that many ms old on any device (K = round(ms / frame ms), 1..8, with hysteresis; K 1 = no stagger, e.g. a slow phone or a paused view).
+  const farModeOf = (v) => { const s = String(v); if (/^[2-8]$/.test(s) && [2, 3, 4, 6, 8].includes(+s)) return +s; const m = /^t(50|100|200)$/.exec(s); return m ? { ms: +m[1] } : 0; };
   const farReset = (free = false) => {
     farSt.key = ''; farSt.groups.clear(); farSt.isFar.clear(); farSt.mem = []; farSt.pos = []; farSt.ok = [];
-    if (free) { for (const r of farSt.rts) r.dispose(); farSt.rts = []; farSt.dim = ''; farSt.k = 0; if (addMat) { addMat.dispose(); addMat = null; } }
+    if (free) { for (const r of farSt.rts) if (r) r.dispose(); farSt.rts = []; farSt.dim = ''; farSt.k = 0; if (addMat) { addMat.dispose(); addMat = null; } }
   };
   const farDraw = (used, drawLamp, c) => {
-    const K = +c.look.haloFarStagger, from = Math.min(150, Math.max(20, c.look.haloFarFrom === undefined ? 45 : +c.look.haloFarFrom)), st = farSt, S = st.stat;
-    const dim = rt.width + 'x' + rt.height;
-    if (st.dim !== dim || st.rts.length !== K) {
-      for (const r of st.rts) r.dispose();
-      st.rts = Array.from({ length: K }, () => new T.WebGLRenderTarget(rt.width, rt.height, { type: T.HalfFloatType, format: T.RGBAFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: false }));
-      st.dim = dim; st.key = '';
+    const mode = farModeOf(c.look.haloFarStagger), from = Math.min(150, Math.max(20, c.look.haloFarFrom === undefined ? 45 : +c.look.haloFarFrom)), st = farSt, S = st.stat;
+    const now = performance.now(), dtF = st.tPrev && st.tSeq === st.seq - 1 ? now - st.tPrev : 0; st.tPrev = now; st.tSeq = st.seq;   // its own continuity mark: the idle path drops lastSeq, and the frame time must keep updating there
+    let K;
+    if (typeof mode === 'number') K = mode;
+    else {   // time mode: an average frame time (EMA), and the group count from it, moved only when it is clearly off (0.6 group) so it does not flip
+      if (dtF > 0 && dtF < 1000) st.dtEma = st.dtEma ? st.dtEma + 0.1 * (dtF - st.dtEma) : dtF;
+      const want = st.dtEma ? mode.ms / st.dtEma : 1, cur = st.kTime || 1;
+      st.kTime = Math.abs(want - cur) > 0.6 ? Math.max(1, Math.min(FS_KMAX, Math.round(want))) : cur; K = st.kTime;
     }
+    const dim = rt.width + 'x' + rt.height;
+    if (st.dim !== dim) { for (const r of st.rts) if (r) r.dispose(); st.rts = []; st.dim = dim; st.key = ''; }   // targets made on first use, one per group that holds cars
     // full reset: anything every lamp's light depends on, or a frame since the last staggered build that did not reach here (no lamps, halo off)
     const key = [dim, K, HALO_N, HALO_RANGE, edgesV.slice(0, HALO_N).join(), c.m.uuid, c.sig, c.tanH, c.p.w, c.p.h, c.eye.join(), c.jitAmt, c.lwK, c.useSm, c.useOcc, c.moment].join('|');
     const reset = key !== st.key || st.lastSeq !== st.seq - 1; st.lastSeq = st.seq; st.k = K;
@@ -648,11 +655,11 @@ export function haloPass(renderer, u) {
     st.isFar = farCar;
     const nFar = used.filter((q) => q.L.car !== undefined && farCar.get(q.L.car)).length;
     const minOn = globalThis.SL_FS_MIN || FS_MIN_ON, minOff = globalThis.SL_FS_MIN ? globalThis.SL_FS_MIN - 1 : FS_MIN_OFF;   // SL_FS_MIN: test control (a scene with few far cars)
-    st.active = st.active ? nFar > minOff : nFar >= minOn;
+    st.active = K >= 2 && (st.active ? nFar > minOff : nFar >= minOn);
     if (!st.active) {   // too few far lamps to pay for the extra tables: every lamp fresh into rt, as off; the next active build starts from a full reset
       renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear();
       used.forEach(drawLamp); st.lastSeq = -1; S.idle++;
-      halo.far = { k: K, from, active: false, nFar, near: used.length, far: 0, redo: [], groups: [], stat: { ...S } };
+      halo.far = { k: K, mode: typeof mode === 'number' ? 'frames' : mode.ms + ' ms', dtEma: st.dtEma || null, from, active: false, nFar, near: used.length, far: 0, redo: [], groups: [], stat: { ...S } };
       return;
     }
     // sticky groups: a far car keeps its group while it stays far; a new one joins the group with the fewest lamps
@@ -674,22 +681,23 @@ export function haloPass(renderer, u) {
       if (why) redo.push([g, why]);
     }
     for (const [g, why] of redo) {
+      if (!st.rts[g]) st.rts[g] = new T.WebGLRenderTarget(rt.width, rt.height, { type: T.HalfFloatType, format: T.RGBAFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: false });
       renderer.setRenderTarget(st.rts[g]); renderer.setClearColor(0x000000, 0); renderer.clear();
       used.forEach((q, i) => { if (st.groups.get(q.L.car) === g) drawLamp(q, i); });
       st.mem[g] = mem[g]; st.ok[g] = true; st.pos[g] = new Map([...firstPos].filter(([id]) => st.groups.get(id) === g)); S[why]++; S.drawn++;
     }
     // rt, bound once: clear, the far tables summed in one pass (alpha too: with haloMoment on it carries the first moment), then the near lamps on top, fresh
     renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear();
-    const live = st.rts.filter((r, g) => mem[g]);
+    const live = []; for (let g = 0; g < K; g++) if (mem[g] && st.rts[g]) live.push(st.rts[g]);
     if (live.length) {
-      if (!addMat) addMat = new T.ShaderMaterial({ uniforms: { s0: { value: null }, s1: { value: null }, s2: { value: null }, n: { value: 0 } }, vertexShader: TVERT, fragmentShader: TADD, blending: T.NoBlending, depthTest: false, depthWrite: false });
-      const U = addMat.uniforms; U.n.value = live.length; U.s0.value = live[0].texture; U.s1.value = (live[1] || live[0]).texture; U.s2.value = (live[2] || live[0]).texture;
+      if (!addMat) addMat = new T.ShaderMaterial({ uniforms: Object.assign({ n: { value: 0 } }, ...Array.from({ length: FS_KMAX }, (_, i) => ({ ['s' + i]: { value: null } }))), vertexShader: TVERT, fragmentShader: TADD, blending: T.NoBlending, depthTest: false, depthWrite: false });
+      const U = addMat.uniforms; U.n.value = live.length; for (let i = 0; i < FS_KMAX; i++) U['s' + i].value = (live[i] || live[0]).texture;
       mesh.material = addMat; renderer.render(scene, camera); halo.passes++;
     }
     used.forEach((q, i) => { if (!st.groups.has(q.L.car)) drawLamp(q, i); });   // near lamps; i = the lamp's rank, so its sub-pass count is unchanged
     S.builds++;
     const nNear = used.filter((q) => !st.groups.has(q.L.car)).length;
-    halo.far = { k: K, from, active: true, nFar, turn, reset, redo: redo.map(([g, w]) => g + ':' + w), near: nNear, far: used.length - nNear, groups: memOf.map((a) => a.length), stat: { ...S } };
+    halo.far = { k: K, mode: typeof mode === 'number' ? 'frames' : mode.ms + ' ms', dtEma: st.dtEma || null, from, active: true, nFar, turn, reset, redo: redo.map(([g, w]) => g + ':' + w), near: nNear, far: used.length - nNear, groups: memOf.map((a) => a.length), stat: { ...S } };
   };
   const halo = {
     edges: HALO_EDGES.slice(1),   // this frame's bin upper edges (page-test hook)
@@ -829,7 +837,7 @@ export function haloPass(renderer, u) {
       halo.jit = jit; halo.blur = blurR; halo.dblur = blurD;   // IL: interleaved sampling
       // FS (option haloFarStagger 2 | 3): lamps past haloFarFrom are split into k groups by car and each group's table is redrawn on its turn (or sooner, see farDraw), so a far
       // lamp's light is up to k-1 frames old. Ignored with haloMoment moment2 (its second march would need its own history). Off: farK 0, the shipped loop, nothing allocated.
-      const farK = halo.moment !== 3 && (String(look.haloFarStagger) === '2' || String(look.haloFarStagger) === '3') ? +look.haloFarStagger : 0;
+      const farK = halo.moment !== 3 ? farModeOf(look.haloFarStagger) : 0;   // FS: 0 off; 2..8 frames; or { ms } (time mode: the group count follows the frame time)
       halo.far = null; if (!farK && farSt.k) farReset(true);
       halo.wb = look.wetBounce === true && D.wetnessOf(look) > 0 ? 1 : 0; halo.wbNote = null; globalThis.HALO_WB_PLANE = halo.wb === 1 && look.wetBouncePlane === true;   // every table (first moment, second moment, polar) carries the mirror (review 0142865: no moment2 skip)   // frenchie (crest Ladder A): plane-mirror variant of the table MIRROR block   // frenchie (wetBounce)   // E2: crest occlusion (pass frames only; occ = the ribbon height map + the world-from-car matrix, drive-three.js)
       const occU = (mm) => { if (useOcc) Object.assign(mm.uniforms, { crestH: { value: occ.texture }, crestWFC: { value: occ.wfc }, crestBox: { value: occ.box }, crestZ: { value: occ.z } }); if (jit) mm.uniforms.haloJitAmt = { value: jitAmt }; };   // IL: the jitter amount rides along

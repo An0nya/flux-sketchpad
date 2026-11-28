@@ -41,7 +41,7 @@ const errors = [];
       await set({ haloFarStagger: 'off' }); await pose(d);
       const off1 = await build();
       ok(name + ': off: halo on, no far state', off1.on === 1 && off1.far === null && !!off1.cum, { on: off1.on, far: off1.far, drawn: off1.drawn });
-      for (const K of [2, 3]) {
+      for (const K of [2, 3, 8]) {
         await set({ haloFarStagger: String(K) }); await sleep(300);
         let r = null; for (let i = 0; i < K; i++) r = await build();   // the settle redraws may have run builds already; K more cover every group either way
         const dd = diff(decode(off1.cum), decode(r.cum));
@@ -59,6 +59,10 @@ const errors = [];
         ok(name + ': stagger ' + K + ': after a scrub the table equals off at the new pose (rgb rel ' + dj.rel.toExponential(2) + ')', dj.rel < TOL && dj.relA < TOL, dj);
         await set({ haloFarStagger: 'off' }); await pose(d);
       }
+      { await set({ haloFarStagger: 't100' }); await sleep(300); let rt = null; for (let i = 0; i < 10; i++) rt = await build();   // time mode: K from the frame time (1..8); 10 builds cover every group
+        const dt = diff(decode(off1.cum), decode(rt.cum));
+        ok(name + ': stagger 100 ms: K in 1..8, the table equals off after 10 builds (K ' + (rt.far && rt.far.k) + ', frame ' + (rt.far && rt.far.dtEma && rt.far.dtEma.toFixed(1)) + ' ms)', rt.far && rt.far.mode === '100 ms' && rt.far.k >= 1 && rt.far.k <= 8 && dt.rel < TOL && dt.relA < TOL, { far: rt.far, dt });
+        await set({ haloFarStagger: 'off' }); await pose(d); }
       const off2 = await build();
       ok(name + ': off after on: the table is byte-identical to the first off (' + sha(Buffer.from(off1.cum, 'base64')) + ')', off2.cum === off1.cum && off2.far === null, { first: sha(Buffer.from(off1.cum, 'base64')), again: off2.cum && sha(Buffer.from(off2.cum, 'base64')) });
     }

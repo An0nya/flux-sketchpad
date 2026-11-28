@@ -131,7 +131,7 @@
       at: { file: 'js/drive-three-halo.js', fn: "pmode === 'auto'", line: 605 } },   // step5-preview (LW): was 335, the window block above moved it; P3-M2/glm5.2: the second-moment march block moved it from 478 to 605
     crossingRefineOn: { cond: { opt: 'haloCrossingRefine', gt: 0 }, why: 'the crossing-bin refinement replaces the lamp-window schedule in the same bin', effect: 'none',
       at: { file: 'js/drive-three-halo.js', fn: 'const refineN = [32, 64, 128, 256, 512, 2048].includes', line: 737 } },
-    farStaggerOn: { cond: { opt: 'haloFarStagger', in: ['2', '3'] }, why: 'only read when far-lamp stagger is on', effect: 'none',
+    farStaggerOn: { cond: { opt: 'haloFarStagger', in: ['2', '3', '4', '6', '8', 't50', 't100', 't200'] }, why: 'only read when far-lamp stagger is on', effect: 'none',
       at: { file: 'js/drive-three-halo.js', fn: 'const farK = halo.moment !== 3', line: 818 } },
     momentM2: { cond: { opt: 'haloMoment', eq: 'moment2' }, why: 'the second-moment table runs its own march with no far-lamp history, so far-lamp stagger stays off', effect: 'none',
       at: { file: 'js/drive-three-halo.js', fn: 'const farK = halo.moment !== 3', line: 818 } },
@@ -1983,7 +1983,7 @@
       note: "Anya 11-08: hand placement of the photo cabin, set by dragging it (the 'move cabin' unlock) or the -/+ nudges (0.002) in the drive extras; added to the framing before the edge clamp (frameFor in js/cabin-miata.js). 0 (default) = no shift. Read the tuned value off the readout and copy it into the image descriptor. Overlay only, no render change.",
     },
     {
-      id: 'haloFarStagger', kind: 'profile', type: 'enum', values: ['off', '2', '3'],
+      id: 'haloFarStagger', kind: 'profile', type: 'enum', values: ['off', '2', '3', '4', '6', '8', 't50', 't100', 't200'],
       default: 'off', label: 'far lamp stagger',
       control: '[data-dv="haloFarStagger"]', where: 'halo-advanced', query: null,
       group: 'halo', cost: 'per-frame-gpu',
@@ -1991,7 +1991,7 @@
       requires: [need('gpu'), need('air'), need('haloOn')],
       ignoredWhen: [need('momentM2')],
       tests: ['FS-far-stagger'],
-      note: 'halo-temporal (FS): staggered updates for far oncoming lamps (the cached-shadow-map pattern). Cars past haloFarFrom go into 2 or 3 groups, each with its own table, redrawn in turn (one group a frame) and added to the fresh near-lamp table before the blur and running totals. A far lamp is exact but up to 1 or 2 frames old; nothing is blended across frames, so no ghost trails. A group is redrawn at once when its cars change or one jumps (scrub, load); everything resets when the table, fog or view changes. Lamps the cone pass or a polar table shares are always fresh. It runs only with at least 4 far lamps (stops at 2 or fewer): below that the extra tables cost more than they save (old phone, mountain, one far car: +7 %). Off: the shipped loop, nothing allocated. GPU only (the CPU still has no stagger).',
+      note: 'halo-temporal (FS): staggered updates for far oncoming lamps (the cached-shadow-map pattern). Cars past haloFarFrom go into 2 to 8 groups (t50 / t100 / t200: time mode, the group count follows the frame time so a far table is at most about 50 / 100 / 200 ms old on any device; 1 group = off), each with its own table, redrawn in turn (one group a frame) and added to the fresh near-lamp table before the blur and running totals. A far lamp is exact but up to 1 or 2 frames old; nothing is blended across frames, so no ghost trails. A group is redrawn at once when its cars change or one jumps (scrub, load); everything resets when the table, fog or view changes. Lamps the cone pass or a polar table shares are always fresh. It runs only with at least 4 far lamps (stops at 2 or fewer): below that the extra tables cost more than they save (old phone, mountain, one far car: +7 %). Off: the shipped loop, nothing allocated. GPU only (the CPU still has no stagger).',
     },
     {
       id: 'haloFarFrom', kind: 'profile', type: 'number', values: { min: 20, max: 150, step: 5 },
