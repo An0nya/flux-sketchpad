@@ -571,3 +571,9 @@ Phone warm from Anya playing with the stagger (drift ×1.21). Old phone run pend
   old-phone +7 % should be gone; the old-phone run will show it.
 - Look (Anya, by eye, 11-28): "every 3 frames is barely noticeable, only the distant hairpin starts to look a little choppier, and even
   then it's comparable to fps drop." Accepted.
+- Old phone on 243397e (`flux-bench-oldphone-v4-fs2-2026-11-28.json`, drift ×0.68): city baseline 105.5, stagger 2 = 79.5 (−25 %),
+  stagger 3 = 77.1 (−27 %); the first build gave 83.2 / 77.7, so stagger 3 reproduces. Mountain: 60.2 / 58.6 vs baseline 59.5:
+  the +7 % is gone (the stagger idles there).
+- OBSERVED, both old-phone runs: the FIRST forest baseline is ~98–104 ms and the closing forest re-run ~67 ms. It's the same in the
+  run without AirDrop, so it's a benchmark warm-up problem (first scene, probably shader compiles or caches), not heat. The forest
+  baseline and the drift ratio are unreliable on the old phone until the bench warms up before its first scene.
