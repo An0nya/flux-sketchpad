@@ -549,3 +549,28 @@ Next thread for this session (Anya 11-28: "a good next thread for you to explore
    programs (ground, pass, sky, objects, halo table); the crash may be iOS killing the tab for memory. Measure first: program count + first-frame time after each
    toggle (test hook), Safari Web Inspector over a cable for memory/console. Known fixes: KHR_parallel_shader_compile / three `renderer.compileAsync` (keep the old
    program until the new one is ready), uniform branches instead of text variants (the halo already does this), precompile at load.
+
+## Settings lag / load / crash thread + ribbon cache (11-28 evening, claude)
+
+GPU lock (`tools/gpu-lock.js`, the lock directory pattern): `bench-run.js` and `ribbon-cache.js` take it; other sessions call it by full path.
+`node tools/gpu-lock.js status` shows the holder. The halo-temporal session picked it up the same evening.
+
+**Correction (OBSERVED in vendor/three r180):** I told Anya that three throws a program away when a material's text changes, so toggling
+back recompiles. Wrong: each material keeps a `programs` Map keyed by the program's cache key and only releases them on `dispose()`. So
+toggling back to a text a material has already had costs no compile. "Keep programs" (fix 1) dropped.
+Also OBSERVED: `compileAsync` without `KHR_parallel_shader_compile` waits 10 ms then resolves; the next render still blocks on the link.
+So background compiling only pays where the browser has the extension. Not built until a phone says it does.
+
+What's built (none of it changes pixels with options at their defaults):
+- **SC compile counter** (`drive-three.js countCompiles`): wraps the GL compile/link/status/log calls, `globalThis.SL_COMPILE`
+  {programs, ms, parallel, log}. The first status read is where the browser waits for a compile.
+- **Benchmark v4**: every step records `switch` and `back` (programs built, compile ms, longest animation-frame gap = the hitch,
+  the setting call's own ms); the file gets `startup` (compiles since page load, biggest five, parallel yes/no). bench-read prints them.
+  Open question it answers: is the toggle hitch shader compiles, or the CPU scene regenerate (49 options are `scene-regenerate`)?
+- **Driving step: already there.** The benchmark's real frames play the car forward (`timeFrame` play(true)); only the stage
+  breakdown holds still. So a mountain 'ribbon cache' step measures the driving rebuild directly.
+- **RC ribbonCache** (option, default off, no control, `drive-touge-three.js cachedRows`): rows built once in an anchor frame (the
+  car's frame at dA), moved to the car per frame (2D rotate + shift, z shift); only rows scrolling in are built (~1 per 2 m). Canary: the
+  row at the car + one in rotation are rebuilt fresh each frame, > 1 cm (or normal 1e-3) drops the cache. Re-anchors every 100 m.
+  Why it's valid (INFERRED from code): `tileRoute` is exact arcs moved into the car frame; `A.height` = terrain(station) − terrain(car).
+  The canary is the check that this holds in every scene, not the argument. `experiments/halo-perf/ribbon-cache.js` measures it.

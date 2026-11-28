@@ -94,6 +94,47 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
   // stored values moved since the last render (geomVer, as the lamp shadow maps). The depth test keeps the surface whose own centre line is nearest (|off| is written as depth), the rule A.frame uses on the CPU
   // (drive-touge.js blocked()), so at a hairpin each leg's 25-70 m terrain band no longer stamps its height over the other leg's road (it held 41-45 m over a 0-2 m road, 10-28 probe).
   const crest={tq:[],rt:null,scene:null,mat:null,ver:-1,box:new T.Vector4(),z:new T.Vector2(),runs:0,skips:0,ms:0};
+  // RC (ribbonCache, default off): the old loop rebuilds all 191x11 ribbon points every frame, because each is measured from the car and the
+  // car moves. The route is exact arcs and the height is terrain minus the car's height, so a row built at one car position is the same row,
+  // moved and turned, at any other. So: keep each row (by station) in an "anchor" frame = the car's frame at distance dA, build only the rows
+  // that scroll in (about one per 2 m driven), and move every row into the car's frame per frame (a 2D rotate + shift, z shift; no route calls).
+  // Canary: each frame two rows (the one at the car, and one more in rotation) are rebuilt fresh and compared; any mismatch over 1 cm (or a
+  // normal off by 1e-3) throws the cache away, so a scene, lane or route change can't leave stale rows. Re-anchors every 100 m.
+  // Counters: globalThis.SL_RIBBON {built, resets, reanchors, maxErr}.
+  let rc=null; const RC=globalThis.SL_RIBBON={built:0,resets:0,reanchors:0,maxErr:0,frames:0};
+  function rowFresh(A,dist,station,cols,offsets){   // the old loop's math for one row, in the car's frame
+    const s=station-dist,tile=globalThis.RF.Touge.tile(0,Math.floor(station/200)),u=station-tile.s0,t=A.at(s).t,p=new Float64Array(cols*3),n=new Float64Array(cols*3),off=new Float64Array(cols);
+    const fade=Math.max(0,Math.min(1,(u-15)/35,(185-u)/35)),limit=tile.curvature ? 70*(1-fade)+.7/Math.abs(tile.curvature)*fade : 75;
+    for(let j=0;j<cols;j++){const o=tile.curvature>0?Math.min(offsets[j],limit):tile.curvature<0?Math.max(offsets[j],-limit):offsets[j],q=A.surface(s,o);p.set(q.p,j*3);n.set(q.normal,j*3);off[j]=o;}
+    return {p,n,t:[t[0],t[1]],off};
+  }
+  // frame maps: F = the anchor origin seen from the car (o = position, c/sn = its heading, z = its height). anchor->car and back.
+  const toCar=(F,r)=>{const P=r.p,N=r.n,p=new Float64Array(P.length),n=new Float64Array(N.length);
+    for(let k=0;k<P.length;k+=3){const x=P[k],y=P[k+1];p[k]=F.o[0]+x*F.c-y*F.sn;p[k+1]=F.o[1]+x*F.sn+y*F.c;p[k+2]=P[k+2]+F.z;const a=N[k],b=N[k+1];n[k]=a*F.c-b*F.sn;n[k+1]=a*F.sn+b*F.c;n[k+2]=N[k+2];}
+    return {p,n,t:[r.t[0]*F.c-r.t[1]*F.sn,r.t[0]*F.sn+r.t[1]*F.c],off:r.off};};
+  const toAnchor=(F,r)=>{const P=r.p,N=r.n,p=new Float64Array(P.length),n=new Float64Array(N.length);
+    for(let k=0;k<P.length;k+=3){const x=P[k]-F.o[0],y=P[k+1]-F.o[1];p[k]=x*F.c+y*F.sn;p[k+1]=-x*F.sn+y*F.c;p[k+2]=P[k+2]-F.z;const a=N[k],b=N[k+1];n[k]=a*F.c+b*F.sn;n[k+1]=-a*F.sn+b*F.c;n[k+2]=N[k+2];}
+    return {p,n,t:[r.t[0]*F.c+r.t[1]*F.sn,-r.t[0]*F.sn+r.t[1]*F.c],off:r.off};};
+  const rowErr=(a,b)=>{let e=0;for(let k=0;k<a.p.length;k++)e=Math.max(e,Math.abs(a.p[k]-b.p[k]),100*Math.abs(a.n[k]-b.n[k]));return e;};   // metres; a normal error of 1e-3 counts as 0.1 m
+  function cachedRows(A,dist,start,rows,cols,offsets,pos,normals,uv,put){
+    RC.frames++;
+    const key=A.lane+'|'+offsets.join(',')+'|'+!!A.touge+'|'+!!A.heightFn;
+    if(rc&&(rc.key!==key||Math.abs(dist-rc.dA)>150)){rc=null;RC.resets++;}
+    const frameOf=()=>{const q=A.at(rc.dA-dist);return {o:q.p,c:q.t[0],sn:q.t[1],z:A.height(rc.dA-dist,0)};};
+    if(!rc)rc={key,dA:dist,rows:new Map(),turn:0};
+    let F=frameOf();
+    if(Math.abs(dist-rc.dA)>100){const m=new Map();for(const [st,r] of rc.rows)m.set(st,toCar(F,r));rc.rows=m;rc.dA=dist;F=frameOf();RC.reanchors++;}   // re-anchor: rows into today's frame
+    for(const st of rc.rows.keys())if(st<start||st>start+2*(rows-1))rc.rows.delete(st);
+    const check=(st)=>{const r=rc.rows.get(st);if(!r)return true;const e=rowErr(toCar(F,r),rowFresh(A,dist,st,cols,offsets));RC.maxErr=Math.max(RC.maxErr,e);return e<=.01;};
+    const near=start+2*Math.round((dist-start)/2),other=start+2*(rc.turn++%rows);
+    if(!check(near)||!check(other)){rc={key,dA:dist,rows:new Map(),turn:0};RC.resets++;F=frameOf();}
+    for(let i=0;i<rows;i++){
+      const st=start+i*2;let r=rc.rows.get(st),car;
+      if(!r){car=rowFresh(A,dist,st,cols,offsets);rc.rows.set(st,toAnchor(F,car));RC.built++;}else car=toCar(F,r);
+      const s=st-dist;
+      for(let j=0;j<cols;j++){const k=i*cols+j;put(pos,k*3,car.p.subarray(j*3,j*3+3),3);put(normals,k*3,car.n.subarray(j*3,j*3+3),3);put(uv,k*4,[s,car.off[j],car.t[0],car.t[1]],4);}
+    }
+  }
   let geomVer=0, shKey=null;   // BRIEF J: geomVer moves when update() changes a stored ribbon value; shKey = the inputs of the last shadow render
   return { scene, camera, material, skyMaterial, geometry, get geomVer(){return geomVer;}, shadowStats(){return {...stat};},   // SM: the ribbon and its version (drive-three-shadowmaps.js renders it per car)
     shadows(renderer){
@@ -161,7 +202,7 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
       return {w,h,covered:cov/(w*h),meanCovered:cov?sum/cov:0,max,hist};   // hist[k] = pixels with k layers (8 = 8 or more)
     },
     crestStats(){return {runs:crest.runs,skips:crest.skips,ms:crest.ms,box:crest.box.toArray(),z:crest.z.toArray(),size:CREST_SIZE};},
-    update(A, dist) {
+    update(A, dist, cache = false) {
       const lane=A.lane, offsets=[-75,-18,-lane/2-2.3,-lane/2-2.2,-lane/2,0,1.5*lane,1.5*lane+2.2,1.5*lane+2.3,25,70];
       const start=Math.floor((dist-35)/2)*2, rows=191, cols=offsets.length, count=rows*cols;
       if(!geometry.attributes.position){
@@ -175,6 +216,8 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
       // shadows() keys its skip on this version, so a still frame reuses the depth maps. Unchanged data = no GPU upload either (same bytes).
       let changed=false;
       const put=(arr,at,src,n)=>{for(let c=0;c<n;c++){const v=Math.fround(src[c]);if(arr[at+c]!==v){arr[at+c]=v;changed=true;}}};
+      if(cache){cachedRows(A,dist,start,rows,cols,offsets,pos,normals,uv,put);if(changed){geomVer++;for(const key of ['position','normal','routeUV'])geometry.attributes[key].needsUpdate=true;}return;}   // RC (ribbonCache): see cachedRows
+      rc=null;
       for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){
         const s=start+i*2-dist,station=s+dist,tile=globalThis.RF.Touge.tile(0,Math.floor(station/200)),u=station-tile.s0;
         const fade=Math.max(0,Math.min(1,(u-15)/35,(185-u)/35)),limit=tile.curvature ? 70*(1-fade)+.7/Math.abs(tile.curvature)*fade : 75;

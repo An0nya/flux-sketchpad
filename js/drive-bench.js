@@ -8,7 +8,7 @@
 // "save benchmark" button shares or downloads them (sharing needs a fresh tap: iOS drops the permission during an 85 s run).
 (function () {
   const RF = (window.RF = window.RF || {});
-  const BENCH_VERSION = 3, DIR = 'samples/bench/';
+  const BENCH_VERSION = 4, DIR = 'samples/bench/';
   // Anya 11-28: her medium look with supersampling off ("should run in the teens on the old phone"), plus haze (the mountain save's
   // 3000 m) in every scene: in clear air the oncoming scatter has nothing to light, so forest and city would not exercise the halo.
   const PROFILE = {
@@ -32,9 +32,21 @@
     // v3 (11-28): the mountain's lit road/terrain draw costs 2-4x the forest's on the phones but not on the Mac. Traffic shadows exist only on the pass; the last three
     // steps are test switches (globalThis.SL_PASS_TEST, drive-touge-three.js passShader), not settings: each drops one pass-only per-pixel cost.
     { name: 'mountain', file: 'mountain.json', variants: [['haze off', { visibility: null }], ['scatter beams off', { trafficHalo: 0 }], ['traffic shadows off', { trafficShadows: 'off' }],
-      ['own-lamp shadows skipped', {}, { ownShadow: 'skip' }], ['lamp pitch math skipped', {}, { pitch: 'skip' }], ['ribbon real depth', {}, { depthZ: 'on' }], ['wet road', WET]] },
+      ['own-lamp shadows skipped', {}, { ownShadow: 'skip' }], ['lamp pitch math skipped', {}, { pitch: 'skip' }], ['ribbon real depth', {}, { depthZ: 'on' }], ['ribbon cache', { ribbonCache: true }], ['wet road', WET]] },
   ];
-  const FULL = { real: 48, realWarm: 12, stages: 40, stageWarm: 8, settleLoad: 2500, settleToggle: 1500 };
+  // v4 (11-28): every settings step also records what the switch cost (switch / back: programs built, ms spent building them, the longest
+  // gap between animation frames = the hitch you feel, and how long the setting call itself took), and the file records the compile totals
+  // since the page loaded (startup: mostly the first drive frame) and whether the browser can compile in the background (parallel).
+  // Real frames play the car forward, so the mountain's 'ribbon cache' step measures the driving rebuild (RC, drive-touge-three.js).
+  const compiles = () => { const C = globalThis.SL_COMPILE; return C ? { programs: C.programs, ms: C.ms } : { programs: 0, ms: 0 }; };
+  async function watch(fn, ms) {
+    const c0 = compiles(); let last = performance.now(), gap = 0, on = true;
+    const tick = (t) => { if (!on) return; gap = Math.max(gap, t - last); last = t; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+    const t0 = performance.now(); fn(); const call = performance.now() - t0;
+    await sleep(ms); on = false; gap = Math.max(gap, performance.now() - last); const c1 = compiles();
+    return { programs: c1.programs - c0.programs, compileMs: r2(c1.ms - c0.ms), callMs: r2(call), maxGapMs: r2(gap) };
+  }
+  const FULL = { real: 48, realWarm: 12, stages: 40, stageWarm: 8, settleLoad: 2500, settleToggle: 1500, settleBack: 800 };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
   const r2 = (v) => (v === null || v === undefined ? v : Math.round(v * 100) / 100);
@@ -60,11 +72,12 @@
     const total = scenes.reduce((n, s) => n + 1 + s.variants.length, 0) + (c.drift === false ? 0 : 1);
     const B = (V.benchRun = { running: true, step: 0, total, phase: 'starting', t0: performance.now() });
     const say = (phase) => { B.phase = phase; if (A.perfLabel) A.perfLabel(); };
-    const mine = RF.DriveAnim.stateDump(ui), out = { kind: 'flux-bench', version: BENCH_VERSION, started: new Date().toISOString(), url: location.href, profile: PROFILE, cfg: { real: c.real, stages: c.stages }, rows: [], shots: {} };
+    const mine = RF.DriveAnim.stateDump(ui), C0 = globalThis.SL_COMPILE, out = { kind: 'flux-bench', version: BENCH_VERSION, started: new Date().toISOString(), url: location.href, profile: PROFILE, cfg: { real: c.real, stages: c.stages }, rows: [], shots: {},
+      startup: C0 ? { programs: C0.programs, compileMs: r2(C0.ms), parallel: C0.parallel, biggest: C0.log.slice().sort((a, b) => b.ms - a.ms).slice(0, 5).map((q) => r2(q.ms)) } : null };
     const load = async (sc) => {
       const d = await fetchSave(sc.file); d.options = Object.assign({}, d.options, PROFILE);
-      const msg = RF.DriveAnim.loadState(ui, d, (u, k, v) => set(k, v)); if (!/^Loaded/.test(msg)) throw new Error(sc.name + ': ' + msg);
-      await sleep(c.settleLoad); return msg;
+      let msg; const sw = await watch(() => { msg = RF.DriveAnim.loadState(ui, d, (u, k, v) => set(k, v)); }, c.settleLoad); if (!/^Loaded/.test(msg)) throw new Error(sc.name + ': ' + msg);
+      return { msg, sw };
     };
     const timed = async (sc, name, ch, stages) => {
       B.step++; say(sc.name + ' · ' + name);
@@ -77,18 +90,18 @@
     };
     try {
       for (const sc of scenes) {
-        say(sc.name + ' · loading'); const msg = await load(sc);
-        const base = await timed(sc, 'baseline', {}, true); base.load = msg;
+        say(sc.name + ' · loading'); const L = await load(sc);
+        const base = await timed(sc, 'baseline', {}, true); base.load = L.msg; base.switch = L.sw;
         try { out.shots[sc.name] = shot(A); } catch (e) { out.shots[sc.name] = 'error: ' + e.message; }
         for (const [name, ch, pt] of sc.variants) {
           const undo = Object.fromEntries(Object.keys(ch).map((k) => [k, ui.dvOpts[k]]));
-          for (const [k, v] of Object.entries(ch)) set(k, v); if (pt) globalThis.SL_PASS_TEST = pt; await sleep(c.settleToggle);
-          try { await timed(sc, name, pt ? { passTest: pt } : ch, false); }
-          finally { if (pt) delete globalThis.SL_PASS_TEST; for (const [k, v] of Object.entries(undo)) set(k, v); }
+          const sw = await watch(() => { for (const [k, v] of Object.entries(ch)) set(k, v); if (pt) globalThis.SL_PASS_TEST = pt; }, c.settleToggle); let row = null;
+          try { row = await timed(sc, name, pt ? { passTest: pt } : ch, false); row.switch = sw; }
+          finally { const back = await watch(() => { if (pt) delete globalThis.SL_PASS_TEST; for (const [k, v] of Object.entries(undo)) set(k, v); }, c.settleBack); if (row) row.back = back; }
         }
       }
       if (c.drift !== false) {
-        const sc = scenes[0]; say('heat check · ' + sc.name + ' again'); await load(sc);
+        const sc = scenes[0]; say('heat check · ' + sc.name + ' again'); await load(sc);   // its switch numbers are not kept: the programs are warm by now
         const again = await timed(sc, 'baseline again', {}, false), first = out.rows.find((r) => r.scene === sc.name && r.variant === 'baseline');
         out.drift = first && first.real && again.real ? { first: first.real.ms, last: again.real.ms, ratio: r2(again.real.ms / first.real.ms) } : null;
       }

@@ -17,6 +17,11 @@ for (const { f, d } of docs) {
     const st = r.stages ? top.map((k) => f1(r.stages[k])).join(' · ') + ' · ' + f1(halo(r.stages)) : '';
     console.log(r.scene.padEnd(10) + r.variant.padEnd(19) + (f1(re.ms) + delta).padStart(12) + f1(re.p95).padStart(6) + (re.ms ? (1000 / re.ms).toFixed(0) : '-').padStart(6) + '  │ ' + st);
   }
+  if (d.startup) console.log('startup compiles: ' + d.startup.programs + ' programs, ' + f1(d.startup.compileMs) + ' ms building them · biggest ' + (d.startup.biggest || []).map(f1).join(', ') + ' ms · parallel compile: ' + d.startup.parallel);
+  const sws = d.rows.filter((r) => r.switch || r.back);   // v4: what each switch cost (programs built · ms building them · longest frame gap · the setting call)
+  if (sws.length) { console.log('switch costs        there: programs  compile ms  max gap ms  call ms  │ back: programs  compile ms  max gap ms');
+    const cell = (w) => w ? (String(w.programs).padStart(9) + f1(w.compileMs).padStart(12) + f1(w.maxGapMs).padStart(12) + (w.callMs === undefined ? '' : f1(w.callMs).padStart(9))) : '-'.padStart(33);
+    for (const r of sws) console.log((r.scene + ' · ' + r.variant).slice(0, 26).padEnd(26) + cell(r.switch) + '  │ ' + (r.back ? cell({ ...r.back, callMs: undefined }) : '')); }
   if (d.drift) console.log('heat drift: first ' + f1(d.drift.first) + ' ms → last ' + f1(d.drift.last) + ' ms (x' + d.drift.ratio + ')');
   for (const [name, url] of Object.entries(d.shots || {})) if (/^data:image\/jpeg;base64,/.test(url)) { const out = f.replace(/\.json$/, '') + '-' + name + '.jpg'; fs.writeFileSync(out, Buffer.from(url.split(',')[1], 'base64')); console.log('shot: ' + out); }
 }

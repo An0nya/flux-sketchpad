@@ -231,6 +231,7 @@ Columns: **id .. owner** (generated) = from the registry; **default** is the DV_
 | `cabinZoom` | profile | view | free | 1 | needs `cabinView` [none], `cabinMiata` [disabled] | drive-anim.js, cabin-miata.js | - | - | - | - | - | - | `tests/cabin-miata.js` |
 | `cabinOffsetX` | profile | view | free | 0 | needs `cabinView` [none], `cabinMiata` [disabled] | drive-anim.js, cabin-miata.js | - | - | - | - | - | - | `tests/cabin-miata.js` |
 | `cabinOffsetY` | profile | view | free | 0 | needs `cabinView` [none], `cabinMiata` [disabled] | drive-anim.js, cabin-miata.js | - | - | - | - | - | - | `tests/cabin-miata.js` |
+| `ribbonCache` | profile | performance | free | false | needs `gpu` [tooltip] | drive-touge-three.js, drive-three.js, drive-anim.js | - | - | - | - | - | - | `BEN-benchmark` |
 <!-- END GENERATED option-table -->
 
 DV_DEF keys with no row above (script check): none.
@@ -260,7 +261,7 @@ Each rule is one condition on other options (or on the render context), with the
 | `manualMode` | onMode = "manual" | manual oncoming mode only | none | `spec-ui.js Manual mode only ~L601` | onKcd |
 | `wetOn` | wetness > 0 (or legacy wet) | needs a damp or wet road | disabled | `spec-ui.js wetnessOf(o) > 0 ~L1061` | wetVeil, wetSheen, wetModel |
 | `wetSheenOn` | wetSheen = true | needs wet sheen on | disabled | `spec-ui.js o.wetSheen) ~L1061` | wetVeil, wetModel |
-| `gpu` | context renderer = "gpu" | GPU drive view only; the CPU renderer ignores it | tooltip | `spec-ui.js GPU drive view only ~L949` | lampCone, haloPolarBand, crestOcclusion, haloJitter, haloJitterAmount, haloBlur, haloDepthBlur, haloCrossingRefine, haloRefineNeighbour, haloMoment, haloAutoRange, haloNearSub, haloConePass, haloConeAngle, trafficShadows, shadowRes, trafficShadowRoad, trafficShadowObjects, trafficShadowSoft, scatterCull, scatterCullEps, elevatedView, haloWidthStep |
+| `gpu` | context renderer = "gpu" | GPU drive view only; the CPU renderer ignores it | tooltip | `spec-ui.js GPU drive view only ~L949` | lampCone, haloPolarBand, crestOcclusion, haloJitter, haloJitterAmount, haloBlur, haloDepthBlur, haloCrossingRefine, haloRefineNeighbour, haloMoment, haloAutoRange, haloNearSub, haloConePass, haloConeAngle, trafficShadows, shadowRes, trafficShadowRoad, trafficShadowObjects, trafficShadowSoft, scatterCull, scatterCullEps, elevatedView, haloWidthStep, ribbonCache |
 | `cpuRenderer` | context renderer = "cpu" | the worker threads render the CPU view; the GPU view ignores them | none | `drive-anim.js const want = !V.three ~L1983` | mt |
 | `tilesOn` | tiles = true | needs route tiles on (the pass does not allow it) | disabled | `drive-anim.js "tile-cache"]').disabled = !o.tiles ~L2797` | endlessRoad, tileCache |
 | `tiles` | tiles = true | needs route tiles on (the prototype endless-road, drift and cabin options are silent no-ops without tiles) | none | `drive-anim.js if (o.tiles) src.tiles ~L59` | endlessPreset, endlessPresetCustom, endlessAxes, tileTerrain, multilaneRoad, endlessTunnel, endlessCrossing, junctionGantries, driftMode, driftDynamics, driftAfs, yawSmooth, driftCabin |

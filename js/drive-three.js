@@ -18,11 +18,24 @@ const texture = (data, w, h, format = T.RGBAFormat) => { const t = new T.DataTex
 const array = (n, type) => Array.from({ length: n }, () => new type());
 // One three renderer per GL context: renderer.dispose() leaves its 1x1 placeholder textures and blit framebuffers
 // behind (4 + 3 per renderer), so toggling would leak them. Reusing it keeps the count flat; a lost context drops it.
+// SC (claude 11-28, halo-perf): how much main-thread time goes to building GPU programs. Wraps the GL calls three makes when it builds one
+// (compile, link, the status and log reads; the first status read is where the browser waits for the compile to finish) and adds up the
+// time. Pixels are untouched. globalThis.SL_COMPILE = { programs (links), ms, parallel (KHR_parallel_shader_compile present), log: last 40 }.
+function countCompiles(gl) {
+  if (gl.__slCompile) return; gl.__slCompile = true;
+  const C = globalThis.SL_COMPILE = globalThis.SL_COMPILE || { programs: 0, ms: 0, parallel: null, log: [] };
+  try { C.parallel = !!gl.getExtension('KHR_parallel_shader_compile'); } catch (e) { C.parallel = null; }
+  for (const name of ['compileShader', 'linkProgram', 'getProgramParameter', 'getShaderParameter', 'getProgramInfoLog', 'getShaderInfoLog']) {
+    const f = gl[name]; if (typeof f !== 'function') continue;
+    gl[name] = function (...a) { const t0 = performance.now(); try { return f.apply(gl, a); } finally { const dt = performance.now() - t0; C.ms += dt; if (name === 'linkProgram') { C.programs++; C.log.push({ at: Math.round(t0), ms: 0 }); if (C.log.length > 40) C.log.shift(); } if (C.log.length) C.log[C.log.length - 1].ms += dt; } };
+  }
+}
 const renderers = new WeakMap();
 function shared(canvas, gl) {
   let renderer = renderers.get(gl);
   if (renderer && gl.isContextLost()) { renderers.delete(gl); renderer.dispose(); renderer = null; }
   if (renderer) return renderer;
+  countCompiles(gl);   // SC: compile counter (globalThis.SL_COMPILE)
   renderer = new T.WebGLRenderer({ canvas, context: gl, antialias: false }); renderers.set(gl, renderer);
   canvas.addEventListener('webglcontextlost', () => { if (renderers.get(gl) === renderer) renderers.delete(gl); renderer.dispose(); });   // the old GL objects died with the context; the restored one gets a fresh renderer
   return renderer;
@@ -396,7 +409,8 @@ export function create(canvas, gl, onModelsReady) {
     lampConeState() { return lampCone.state(); },
     // BRIEF J test hooks (read-only): haloTableBytes('bin'|'cum') = the halo table as read back (w, h, type, base64 of the raw texels); shadowStats() = shadow pass counters.
     haloTableBytes(which) { const t = which === 'cum' ? halo.cumTable : halo.table; if (!t) return null; const n = t.width * t.height * 4, f = t.texture.type === T.FloatType, buf = f ? new Float32Array(n) : new Uint16Array(n); renderer.readRenderTargetPixels(t, 0, 0, t.width, t.height, buf); const b = new Uint8Array(buf.buffer); let str = ''; for (let i = 0; i < b.length; i++) str += String.fromCharCode(b[i]); return { w: t.width, h: t.height, type: f ? 'float' : 'half', b64: btoa(str) }; },
-    shadowStats() { return pass.shadowStats(); }, passOverdraw() { return pass.overdraw(renderer); }, passMaterialText() { return { v: pass.material.vertexShader, f: pass.material.fragmentShader }; },   // PT test hook   // OVD test hook: ribbon layers per pixel
+    shadowStats() { return pass.shadowStats(); }, passOverdraw() { return pass.overdraw(renderer); }, passRibbon() { const g = pass.geometry.attributes; return g.position ? { p: Array.from(g.position.array), n: Array.from(g.normal.array), uv: Array.from(g.routeUV.array) } : null; },   // RC test hook
+    passMaterialText() { return { v: pass.material.vertexShader, f: pass.material.fragmentShader }; },   // PT test hook   // OVD test hook: ribbon layers per pixel
     lampConeTime(gl, n, repeats) { return lampCone.time(gl, n, repeats); },
     // LAMP-CONE-OBJECTS test hooks (inert in production: nothing calls them outside tests). lampConeObjects(false) = pre-fix frame; lampConeCap(t) forces the
     // object-pass distance to t metres (0 = use depth); lampConeTimeObjects = GPU ms of the object-pass draw; objectBuffers = last object frame, read back.
@@ -447,7 +461,7 @@ export function create(canvas, gl, onModelsReady) {
       // SMF: with traffic shadows on, the height map is built too: it is the fallback test for cars that get no map (past the trafficShadows count or the map cap), whatever crestOcclusion says.
       // RB1: the ribbon is rebuilt at most once per frame. The crest map, the traffic shadow maps and the pass draw all called pass.update() with the same route and dist
       // (up to 3x a frame, ~1.9 ms each on an 18 Pro Max, ~4.6 on a 12 Pro Max, GST 11-28); the second and third rebuilds wrote identical values.
-      let ribboned = false; const ribbon = () => { if (!ribboned) { pass.update(world.A, dist); ribboned = true; } };
+      let ribboned = false; const ribbon = () => { if (!ribboned) { pass.update(world.A, dist, !!(p.look && p.look.ribbonCache)); ribboned = true; } };   // RC: ribbonCache keeps rows between frames
       let occ = null; if (p.touge && !p.airHold && p.look && (p.look.crestOcclusion === 'on' || (p.look.trafficShadows && p.look.trafficShadows !== 'off')) && D.haloN(p)) { ribbon(); occ = pass.heightMap(renderer); if (occ) occ = { ...occ, wfc: u.worldFromCar.value }; }
       // SM: the maps need the ribbon up to date before the table is built (as E2). sm = null (off, flat frames): the table is the old one.
       let sm = null, objDone = false; if (smOn(p) && !p.airHold && D.haloN(p)) { ribbon(); const oc = objectDestination && p.look.trafficShadowObjects !== 'off'; if (oc) { objectView.update(p, world.objects, ss); objDone = true; }   // SM1b: this frame's instances, before the maps

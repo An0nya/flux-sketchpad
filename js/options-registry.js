@@ -1978,6 +1978,16 @@
       tests: ['node:cabin-miata'],
       note: "Anya 11-08: hand placement of the photo cabin, set by dragging it (the 'move cabin' unlock) or the -/+ nudges (0.002) in the drive extras; added to the framing before the edge clamp (frameFor in js/cabin-miata.js). 0 (default) = no shift. Read the tuned value off the readout and copy it into the image descriptor. Overlay only, no render change.",
     },
+    {
+      id: 'ribbonCache', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'ribbon cache (mountain pass road mesh)',
+      control: 'none', where: 'none', query: null,
+      group: 'performance', cost: 'free',
+      owner: ['js/drive-touge-three.js', 'js/drive-three.js', 'js/drive-anim.js'],
+      requires: [need('gpu')],
+      tests: ['BEN-benchmark'],
+      note: "RC (claude 11-28, halo-perf): GPU renderer, 3D route scenes. The road ribbon (191 rows x 11 points) is rebuilt from the route every frame because each point is measured from the moving car. On: each row is built once in a fixed frame and moved with the car per frame (rotate + shift); only rows scrolling in are built, two rows per frame are rebuilt fresh as a check and any mismatch over 1 cm drops the cache. Same picture to float rounding, so default off (not byte-identical). Benchmark step only for now (no control). Counters: globalThis.SL_RIBBON.",
+    },
   ];
 
   // ---- functions (pure)

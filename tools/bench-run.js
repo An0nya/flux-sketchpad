@@ -5,6 +5,7 @@ const fs = require('fs'), pw = require(process.env.PLAYWRIGHT || '/Users/anya/Pr
 const port = +(process.argv[2] || 8979), OUT = process.argv[3], CW = +(process.env.CW || 856), CH = +(process.env.CH || 482);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
+  await require('./gpu-lock').acquire('bench ' + CW + 'x' + CH);   // one GPU job at a time on this Mac (tools/gpu-lock.js)
   const b = await pw.chromium.launch({ headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
   try {
     const page = await (await b.newContext({ viewport: { width: 1400, height: 950 } })).newPage(), errs = [];
