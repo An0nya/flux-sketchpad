@@ -433,3 +433,23 @@ Old-phone stage shares of the synced baseline:
 - **"cones" is a real cost:** 19 % of the forest frame and 11 % of the city on the old phone, 0 on the mountain pass. INFERRED: the
   street-lamp light cones in air (lampCone 'auto', sodium street lamps exist in forest/city tiles, not on the pass). Untested: a
   "lamp cones off" step would confirm it.
+
+## Mountain "scene" stage, 2026-11-28 — `sweep-mountain-1600.jsonl` (Mac, 1600×900, bench mountain save with SS1)
+
+Anya: the mountain's scene cost seems excessive for a 3D road on a featureless mountainside. Read the code first:
+- The pass is **rasterized** (ribbon road + terrain meshes, `drive-touge-three.js`), not ray-marched. Each pixel then runs the flat
+  road's full `shade()` plus pass-only extras added by `passShader()`: per own lamp a lookup in a 2048×1024 shadow map with a ray
+  rebuild; per traffic lamp a `cos`/`sin` of `trafficPitch[i]` (frame-constant, recomputed per pixel); a per-pixel frame rotation
+  for the wet lobe.
+- The "scene" lap on pass frames also covers `pass.update()` (ribbon) and `pass.shadows()` (two 2048×1024 depth renders from our
+  lamps). Those renders are **cached** while our lamps and the ribbon don't move. The bench mountain save has our car parked
+  (speed 0): 0 shadow re-renders in ~500 played frames on the Mac. So in the benchmark the mountain "scene" is the lit draw itself.
+  When driving, the maps re-render every frame; a GST lap "pass shadows" now splits them out (`drive-three.js:458`).
+- "Time this frame" re-renders one frozen pose, so it always hits that cache: its breakdown never includes the shadow maps.
+
+Mac sweep (real ms; synced scene in brackets): save 20.8 [9.8] · lamp pitch off 21.3 [8.9] · traffic shadows off 17.4 [7.5] ·
+sheen off 21.4 [9.1] · headlamps off 5.7 [6.2] · haze off 6.3 [9.7] · models off 21.5 [8.8] · again 21.2 [8.8].
+**OBSERVED:** on the Mac the mountain frame is the halo (haze off: 20.8 → 6.3), and the scene stage is about the forest's. On the
+phones it isn't: synced scene mountain vs forest is 7.3 vs 1.8 (new) and 42.9 vs 22.2 (old), and haze off saves only 14 % on the
+old phone. INFERRED: something in the pass draw is disproportionately expensive on phone GPUs (candidates: the per-lamp shadow-map
+lookups, the per-lamp trig, more screen covered by lit terrain). Untested; needs per-feature switches that run on the phone.

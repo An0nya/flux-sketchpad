@@ -1,0 +1,10 @@
+load: Loaded: mountain pass · 40R · 12549 m. Paused. Not in this build (dropped): glareModel, gmVeil, gmVeilLaw, gmTail, gmTailAlpha, gmTailBeta +13. Beam reference loading: low builtin:sqm-samples.
+env: {"renderer":"ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)","w":1600,"h":900,"stats":"three"}
+{"save":"save-mountain-ss1.json","name":"mountain (save, SS1)","ch":{},"kept":64,"probe":38.43,"stages":{"crest map":5.58,"halo prep":0.19,"halo shadow maps":0.18,"halo screen":15.18,"halo polar":0.2,
+{"save":"save-mountain-ss1.json","name":"lamp pitch off","ch":{"lampPitch":false},"kept":64,"probe":35.31,"stages":{"crest map":5.32,"halo prep":0.17,"halo shadow maps":0.17,"halo screen":13.97,"halo 
+{"save":"save-mountain-ss1.json","name":"traffic shadows off","ch":{"trafficShadows":"off"},"kept":64,"probe":30.25,"stages":{"crest map":1.88,"halo prep":0.17,"halo screen":12.3,"halo polar":0.17,"ha
+{"save":"save-mountain-ss1.json","name":"sheen off","ch":{"surfaceSheen":false},"kept":64,"probe":34.03,"stages":{"crest map":3.98,"halo prep":0.18,"halo shadow maps":0.18,"halo screen":13.99,"halo po
+{"save":"save-mountain-ss1.json","name":"headlamps off","ch":{"trafficBeams":false},"kept":64,"probe":16.62,"stages":{"crest map":1.54,"halo uniforms":0.17,"scene":6.17,"cones":0.19,"objects":4.53,"co
+{"save":"save-mountain-ss1.json","name":"haze off","ch":{"visibility":null},"kept":64,"probe":21.5,"stages":{"crest map":2.36,"halo uniforms":0.2,"scene":9.67,"cones":0.22,"objects":4.7,"compose":1.24
+{"save":"save-mountain-ss1.json","name":"models off","ch":{"detailedModels":false},"kept":64,"probe":34.54,"stages":{"crest map":5.24,"halo prep":0.16,"halo shadow maps":0.18,"halo screen":13.6,"halo 
+{"save":"save-mountain-ss1.json","name":"mountain again","ch":{},"kept":64,"probe":35.01,"stages":{"crest map":5.21,"halo prep":0.18,"halo shadow maps":0.17,"halo screen":13.72,"halo polar":0.17,"halo
