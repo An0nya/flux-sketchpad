@@ -1,5 +1,32 @@
 # Trees: what's drawn and what `density` does (trees-road session, 2026-11-28, exploring)
 
+## ▶ STATUS / RESUME HERE (2026-11-28 evening; read this block first)
+
+Worktree `~/Projects/flux-sketchpad/.claude/worktrees/trees-road`, branch `trees-road` (pushed, last 9fec2ec), off `halo-perf` eed5ae7.
+GPU runs go through the lock: `node ~/Projects/flux-hdr-spike/tools/gpu-lock.js run "<label>" -- <cmd>`. Other sessions: halo
+(`flux-hdr-spike`), TAA (`.claude/worktrees/halo-temporal`). Don't touch their processes; their gates show up in `pgrep`.
+
+**Done:** measured tree cost (sections below), bench v4 (`treeNear` option, `objLight` test switch, phones run), tests (BEN 7/7;
+gate pre-existing failures listed below), demo `tree-cost-lab.html` = https://claude.ai/artifact/KCoB4SfGXGSeTWBuBiDEWZ.
+
+**Anya's decision (11-28, "super happy with this plan … build"):** build in this order, each behind an opt-in option, OFF byte-identical.
+1. **Cheap tier, near trees:** replace the near analytic tree (`D.Models.tree`, `drive-models.js` l.47) with the demo's
+   *better broadleaf* (tapered trunk + root flare, 3 leaders, ~9 flattened clusters on a dome, holes only at the outline,
+   crown-bent normals, inner darkening, bark striation) and a *conifer* (thin tapered trunk + 6 needle skirts), a species mix.
+   Needs a capped-cone kind in the object shader (today: cyl kinds 2/7, no taper). Re-bake the card atlas (`bakeTree()`,
+   `drive-three-models.js` l.127) from the new trees at higher res with linear filtering (today 64×128 nearest = blocky).
+   Both bodies (STANDARDS §1.4): the CPU path (`drive.js`) needs the new shapes or a notice.
+   Leaf-cutout change lives in `leafyFragment` (`drive-three-objects.js` l.122); today's whole-surface holes stay when the option is off.
+   Leaf translucency (backlight) is a cheap add-on in shading; Anya liked it in the demo.
+2. **Undergrowth:** bushes as mini better-crowns (2–4 clusters) replacing the verge blobs (`vergeFoliage`, `drive-scenes.js` l.16,
+   and `kit.bush`); then ferns/grass clumps as small cards in a strip within headlamp range; lawn grass later in the ground
+   shader (shared with the pass: `drive-touge-three.js` patches it by exact anchors; run TOUGE tests).
+3. **Shade-once spike** (HANDOFF-object-shader.md candidate 2), measured first; then heavy crowns (~75 small clusters) with a
+   gradual handover near → fewer clusters → card. The old phone pays for tracing pieces, so the handover matters there.
+Fallback Anya approved: cards (`treeNear 0`) look fine at night and save 11 of 12.7 ms on the old phone.
+Not started: the road-surface half of HANDOFF-trees-road.md. Known side issue: glare flicker through trees (glare-model branch).
+Old phone goes back ~Mon 11-30: batch any phone asks.
+
 Branch `trees-road` off `halo-perf` eed5ae7. Code reads only so far; nothing measured yet.
 
 ## `density` never changed the forest's tree count (OBSERVED in code)
