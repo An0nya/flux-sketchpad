@@ -112,3 +112,38 @@ not being the traffic-lamp loop (headlamps off barely moves objects) means it's 
 Every headless GPU timing run from this worktree goes through the shared lock (lives in /tmp; the script is uncommitted on the
 halo worktree, so call it by full path): `node ~/Projects/flux-hdr-spike/tools/gpu-lock.js run "<label>" -- <command>`.
 `... gpu-lock.js status` shows the holder. Runs 1–2 above predate the lock (the GPU was handed over by Anya).
+
+## Phones, bench v4 (12a122e, 11-28 ~20:18 UTC) — `flux-bench-oldphone-v4-2026-11-28.json` (12 Pro Max, 856×482), `flux-bench-newphone-v4-2026-11-28.json` (18 Pro Max, 880×494)
+
+Forest, real ms (Δ vs baseline):
+
+| step | old phone | new phone |
+|---|---|---|
+| baseline | 66.8 | 15.8 |
+| trees off | 54.1 (−12.7) | 9.6 (−6.2) |
+| all tree cards (treeNear 0) | 55.7 (−11.1) | 12.3 (−3.5) |
+| object lighting skipped | 57.2 (−9.6) | 12.0 (−3.8) |
+| leafy off | 66.4 (−0.4) | 13.7 (−2.1) |
+| density 1 | 66.0 (−0.8) | 14.0 (−1.8) |
+| baseline again | 66.7 | 15.4 |
+
+OBSERVED:
+- Old phone: all-cards gets 87 % of the trees-off saving (11.1 of 12.7 ms). The 165 cards cost ~1.6 ms there; the ~80 near
+  detailed trees cost ~11 ms. On the Mac it was the other way round (cards 5.4 of 8.4 ms). The old phone is bad at the detailed trees.
+- Old phone: skipping object lighting saves 9.6 ms; skipping the near detailed trees saves 11.1. So on the old phone the near trees
+  cost more than lighting alone: their trace cost matters there too (INFERRED: ~15 primitives × overlapping rectangles per tree).
+- New phone: trees 6.2 ms, cards ~2.7, lighting ~3.8. Leafy off / density 1 at −12/−13 % are bigger than v2/v3 (−6/−7 %); the new
+  phone is noisy (drift ×0.97), treat as within noise until repeated.
+- Aside, not trees: city "models off" is −19 % on the old phone but +17 % on the new phone (v2/v3: −3 % / −5 %). Unexplained.
+
+INFERRED for Anya's tiers: on the old phone today, `treeNear 0` (or a small number) is a nearly free tree tier that she judged
+visually close at night. Shade-once would save at most the lighting share (9.6 ms upper bound, all objects), and less than that
+in practice; on the old phone the bigger lever is fewer detailed near primitives.
+
+## Gate on 12a122e + tree-cost-lab (11-28)
+- `gate --touched --base halo-perf` (under the GPU lock): 203 tests, 4 not clean. Mine: `cache-key-coverage` (treeNear needed an
+  exemption like detailedModels: read from V.p every frame) → fixed in TR2. Pre-existing on eed5ae7 (checked in a base worktree):
+  `catch-ignore-audit` and `node:all` (two unexempted catches in drive-bench.js; same lines, shifted +2 by the v4 comment),
+  `t3-ui-jsdom` (jsdom not installed), `cache-key-coverage` also flags `gpuStages` on the base. BEN-benchmark 7/7 incl. the new checks.
+- `tree-cost-lab.html`: a standalone mock for Anya (look vs cost of six tree builds, drawn the drive's way: rectangle per piece,
+  trace, light). Its cost line is a rough weighting (28 % trace / 72 % lighting from run 2), not a measurement of the drive.
