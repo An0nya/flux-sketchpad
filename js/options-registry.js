@@ -1602,6 +1602,16 @@
       note: 'Mesh cars, far tree cards and facade styles are GPU-only.',
     },
     {
+      id: 'treeNear', kind: 'profile', type: 'enum', values: [128, 32, 0],
+      default: 128, label: 'detailed trees (nearest)',
+      control: null, where: 'more', query: null,
+      group: 'scenery', cost: 'per-frame-gpu',
+      owner: ['js/drive-anim.js', 'js/drive-three-objects.js'],
+      requires: [need('gpuOn')],
+      tests: ['BEN-benchmark'],
+      note: 'trees-road (11-28): how many of the nearest trees (within 140 m) are drawn as detailed branch-and-blob trees when detailed models or leafy foliage is on; the rest are far tree cards. 128 = the shipped D.Models.TREE_COUNT. 0 = every tree a card (the benchmark step "all tree cards"). GPU-only: the CPU picture has no tree cards and ignores it. No control yet (benchmark and saved states only).',
+    },
+    {
       id: 'trafficRange', kind: 'profile', type: 'enum', values: [160, 230, 250, 400, 600, 800],
       default: 250, label: 'traffic range',
       defaultHistory: [

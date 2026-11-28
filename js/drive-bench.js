@@ -8,11 +8,11 @@
 // "save benchmark" button shares or downloads them (sharing needs a fresh tap: iOS drops the permission during an 85 s run).
 (function () {
   const RF = (window.RF = window.RF || {});
-  const BENCH_VERSION = 3, DIR = 'samples/bench/';
+  const BENCH_VERSION = 4, DIR = 'samples/bench/';
   // Anya 11-28: her medium look with supersampling off ("should run in the teens on the old phone"), plus haze (the mountain save's
   // 3000 m) in every scene: in clear air the oncoming scatter has nothing to light, so forest and city would not exercise the halo.
   const PROFILE = {
-    samples: '1', gpuRenderer: true, debugTimings: true, gpuStages: true, sceneDetails: false, dynamicResolution: false, qualityGovernor: 'off', distanceLod: 'off',
+    samples: '1', treeNear: 128, gpuRenderer: true, debugTimings: true, gpuStages: true, sceneDetails: false, dynamicResolution: false, qualityGovernor: 'off', distanceLod: 'off',
     simCeiling: 'high', res: 640, fov: 60, cabinView: false, playing: false,
     trafficBeams: true, surfaceSheen: true, lampPitch: true, trafficLogic: true, trafficSubTick: 'on', trafficRange: 400, trafficLightRange: '400', trafficNearest: '8',
     trafficHalo: 16, haloCars: 8, haloRange: 400, lampCone: 'auto', lampConeGain: 0.5, lampClass: 'IV', lampRoad: 'table', haloBins: 16, haloDiv: 2.8,
@@ -27,7 +27,9 @@
   // roads don't have; found by this benchmark 11-28, not fixed here).
   const WET = { wetness: 0.6, wet: true, wetSheen: true, wetModel: 'ggx', wetBounce: true, wetBouncePlane: true };
   const SCENES = [
-    { name: 'forest', file: 'forest.json', variants: [['trees off', { veg: false }], ['leafy off', { leafyFoliage: false }], ['density 1', { density: 1 }]] },
+    // v4 (11-28, trees-road): 'all tree cards' = every tree a far card (treeNear 0); 'object lighting skipped' = test switch (objLight, drive-three.js): objects stop after
+    // the hit, so the picture is wrong but the time shows what their lighting costs. On the Mac the lighting was ~72 % of the object pass (NOTES-trees.md).
+    { name: 'forest', file: 'forest.json', variants: [['trees off', { veg: false }], ['leafy off', { leafyFoliage: false }], ['density 1', { density: 1 }], ['all tree cards', { treeNear: 0 }], ['object lighting skipped', {}, { objLight: 'skip' }]] },
     { name: 'city', file: 'city.json', variants: [['headlamps off', { trafficBeams: false }], ['models off', { detailedModels: false }], ['wet road', WET]] },
     // v3 (11-28): the mountain's lit road/terrain draw costs 2-4x the forest's on the phones but not on the Mac. Traffic shadows exist only on the pass; the last three
     // steps are test switches (globalThis.SL_PASS_TEST, drive-touge-three.js passShader), not settings: each drops one pass-only per-pixel cost.

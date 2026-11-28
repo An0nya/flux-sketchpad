@@ -202,7 +202,7 @@ export function objects(renderer, uniforms, onModelsReady) {
         if(p.detailedModels){models.load();obs=models.adapt(D.Models.actors(obs,true),p);}
         else obs=obs.flatMap(ob=>ob.detailPart==='tree'?(ob.detail?D.Models.tree(ob.detail):[]):[ob]);
         if(!card)card=bakeTree();
-        const roots=obs.filter(ob=>ob.detailPart==='analytic-tree'&&ob.detail),ranges=roots.map(ob=>Math.hypot(ob.x+2,ob.y-.37)).sort((a,b)=>a-b),cutoff=Math.min(D.Models.TREE_DISTANCE,ranges[D.Models.TREE_COUNT]||Infinity),detailed=[];
+        const roots=obs.filter(ob=>ob.detailPart==='analytic-tree'&&ob.detail),ranges=roots.map(ob=>Math.hypot(ob.x+2,ob.y-.37)).sort((a,b)=>a-b),cutoff=Math.min(D.Models.TREE_DISTANCE,ranges[p.treeNear===undefined?D.Models.TREE_COUNT:+p.treeNear]||Infinity),detailed=[];
         const fades=new Map(roots.map(ob=>[ob.treeId,Math.max(0,Math.min(1,(Math.hypot(ob.x+2,ob.y-.37)-(cutoff-8))/8))]));
         for(const ob of obs){
           if(ob.detailPart==='analytic-tree'){

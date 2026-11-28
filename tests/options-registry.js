@@ -148,6 +148,7 @@ const FROZEN_OLD_DV_DEF = {
   fov: 60,
   leafyFoliage: false,
   detailedModels: false,
+  treeNear: 128,   // trees-road 11-28: treeNear, new option; 128 = the shipped D.Models.TREE_COUNT, so OFF-equivalent
   trafficRange: 250,   // OHQ/UI (10-29): default changed on purpose (owner: oncoming scatter medium + UI pass), defaultHistory entry, DEFAULTS_VERSION 4 (was 400).
   trafficLightRange: '250',   // OHQ/UI (10-29): default changed on purpose (owner: oncoming scatter medium + UI pass), defaultHistory entry, DEFAULTS_VERSION 4 (was '150').
   trafficNearest: '8',
