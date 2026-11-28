@@ -577,3 +577,28 @@ Phone warm from Anya playing with the stagger (drift ×1.21). Old phone run pend
 - OBSERVED, both old-phone runs: the FIRST forest baseline is ~98–104 ms and the closing forest re-run ~67 ms. It's the same in the
   run without AirDrop, so it's a benchmark warm-up problem (first scene, probably shader compiles or caches), not heat. The forest
   baseline and the drift ratio are unreliable on the old phone until the bench warms up before its first scene.
+
+## Moving stale far tables: error measurement (halo-temporal, 11-28) — `reproj-error.js`, rows in `reproj-error-856.jsonl`
+Mac, 856×482, bench PROFILE (cone pass, polar, stagger off), one far car's lamps only per sequence, sim stepped 1/20 s per frame.
+The table from k frames ago vs a fresh one: C = unchanged (today's stagger), A = shifted by the car's screen motion,
+B = A + scaled about the car + depth knots shifted by the distance change + fog correction. Relative L1 error of the running-total table
+(luminance): all depths / whole ray (last knot). k = 0 control: 0.0 % for every method in every sequence (the comparison code is exact).
+
+OBSERVED:
+| | k = 3 | k = 6 | k = 10 |
+|---|---|---|---|
+| city, 4 oncoming cars 105–166 m: C (whole ray) | 3.0–4.4 % | 5.9–8.8 % | 9.0–15.1 % |
+| same, A | 2.8–4.1 % | 5.8–8.2 % | 8.5–15.3 % |
+| same, B (all depths) | 8.5–10.6 % | 18–24 % | 33–43 % |
+| city, 2 preceding cars (distance constant) C | 1.4–2.0 % | 2.5–4.3 % | 5.0–7.6 % |
+| mountain, 1 oncoming car on a bend, 187 m: C / A / B (whole ray) | 20 / 18 / 17 % | 36 / 34 / 29 % | 70 / 37 / 29 % |
+
+- City: far oncoming cars barely move on screen (0.1–1.2 cells in 10 frames); they come straight at us. The error is the glow itself
+  changing as the car closes, and no move of the old table can fix that: shifting (A) gains almost nothing.
+- B's depth shift makes the city WORSE (all depths 2-3x C). INFERRED: a far beam aimed at us lights air all the way to our car, so the
+  running total is not a blob that travels with the lamp; moving its depth knots with the lamp is the wrong model. Drop the depth part.
+- Mountain bend: here motion matters, and moving the table helps at k = 10 (70 % → 37 % shift, 29 % with B). ONE car: 5 of 6 tries found
+  no far car on the pass save. Weak sample.
+- Preceding cars drift 1.4–2 % per 3 frames at constant distance. Not explained (our own lamp pitch? traffic sub-ticks?). Not chased.
+- INFERRED: stagger K shows tables 0..K-1 frames old. Stagger 3 = at most 2 frames old ≈ 2–3 % on the city's oncoming cars, which Anya
+  rated "barely noticeable". Every extra frame of age costs ≈ 1.2–1.5 % there, and reprojection doesn't buy it back on straight roads.
