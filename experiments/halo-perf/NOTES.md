@@ -602,3 +602,30 @@ OBSERVED:
 - Preceding cars drift 1.4–2 % per 3 frames at constant distance. Not explained (our own lamp pitch? traffic sub-ticks?). Not chased.
 - INFERRED: stagger K shows tables 0..K-1 frames old. Stagger 3 = at most 2 frames old ≈ 2–3 % on the city's oncoming cars, which Anya
   rated "barely noticeable". Every extra frame of age costs ≈ 1.2–1.5 % there, and reprojection doesn't buy it back on straight roads.
+
+## FS third build (593b735): look verdict and bench v5 (2026-11-28)
+
+**Anya's look verdict (OBSERVED, by eye on the phones):**
+- every 6th frame and every 200 ms: "choppy as hell". Not usable.
+- every 4th frame and every 100 ms: the highest acceptable.
+- every 50 ms: indistinguishable from off.
+- (earlier) every 3rd frame: "barely noticeable"; the distant hairpin is a little choppier.
+
+**Bench v5, frame ms (OBSERVED; files `flux-bench-{new,old}phone-v5-fs3-2026-11-28.json`):**
+
+| step | new phone (18 Pro Max) | old phone (12 Pro Max) |
+|---|---|---|
+| city baseline | 21.2 | 89.7 |
+| city stagger 2 | 19.2 | 80.1 |
+| city stagger 3 | 18.6 | 77.6 |
+| city stagger 6 | 18.1 | 73.6 |
+| city 100 ms | 18.2 | 90.0 |
+| mountain baseline | 13.4 | 54.2 |
+| mountain stagger 2 / 3 / 6 / 100 ms | 13.5 / 13.1 / 13.8 / 12.7 | 51.9 / 49.1 / 50.4 / 49.3 |
+
+**Reading (INFERRED):**
+- Old phone, city 100 ms = baseline: at ~90 ms frames, time mode picks K = round(100/90) = 1 and idles. Expected; it means time mode gives the old phone nothing at 100 ms. For the old phone the useful setting is a frames mode (3 or 4).
+- City gains flatten past 3: 2→3→6 saves 9.6 → 12.1 → 16.1 ms on the old phone, but 6 is rejected by eye, so 3–4 is the working range.
+- Mountain moves within a few ms on both; single runs, so not separable from noise. The stagger mostly idles there (few far lamps).
+- Old phone forest first baseline again ~100 ms vs 66 at the end: the warm-up issue is still there.
+- Next lever for "drop settings and clean up" is TAA on a coarser table (not started).
