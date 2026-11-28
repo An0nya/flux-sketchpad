@@ -172,6 +172,8 @@ const FROZEN_OLD_DV_DEF = {
   cabinZoom: 1,   // claude (11-08, Anya: debug zoom for the photo cabin): multiplies the view-angle zoom, default 1 = neutral; registry position: at the END of the list
   cabinOffsetX: 0,   // claude (11-08, Anya: hand placement of the photo cabin), default 0; registry position: at the END of the list
   cabinOffsetY: 0,   // claude (11-08), default 0; registry position: at the END of the list
+  haloFarStagger: 'off',   // claude (11-28 halo-temporal FS): far-lamp stagger, new option default off; registry position: at the END of the list
+  haloFarFrom: 45,   // claude (11-28 FS): the stagger distance, default 45 m; registry position: at the END of the list
 };
 
 // ---- 1. DV_DEF equality

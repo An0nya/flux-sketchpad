@@ -2533,6 +2533,10 @@ void main() {
     const ca = labelled(E('input', { type: 'range', min: 0, max: 90, step: 1, 'data-anim': 'halo-cone-angle', 'aria-label': 'Cone pass angle (deg)', title: 'An oncoming lamp whose beam we see at more than this angle off its axis is drawn by the cone pass instead of the scatter table (faded in over 15 degrees). 0: the nearest lamps always use the cone pass.' }), 'cone pass angle', (v) => v + '°');
     ca.addEventListener('change', () => setDV(ui, 'haloConeAngle', +ca.value));
     (ui.haloAdvBody || bar).append(ca._box); V.coneAngEl = ca;
+    // FS: the distance past which far lamp stagger takes a car (m). Shown with the stagger on.
+    const ff = labelled(E('input', { type: 'range', min: 20, max: 150, step: 5, 'data-anim': 'halo-far-from', 'aria-label': 'Far lamp stagger from (m)', title: 'Oncoming cars farther than this are drawn in staggered groups (one group a frame); nearer cars are drawn every frame. Lower = more cars staggered, cheaper, more lag visible.' }), 'far stagger from', (v) => v + ' m');
+    ff.addEventListener('change', () => setDV(ui, 'haloFarFrom', +ff.value));
+    (ui.haloAdvBody || bar).append(ff._box); V.farFromEl = ff;
     btn('reset-flashes', 'Start the count again (each driver counts once above 1 lx at their eye)', () => { V.flash = flashState(); V.flashLab.textContent = 'oncoming drivers above 1 lx: 0'; }, 'reset count');
     // BA2 own beams: the low beam (our design, or a saved low beam; a saved LOW beam also changes symmetric-mode traffic) and
     // the high beam (generic, or a saved high beam that replaces the generic one when the high switch is on).
@@ -2910,6 +2914,7 @@ void main() {
     if (!V.rangeEl._t0) V.rangeEl._t0 = V.rangeEl.title;   // B1+B8: say a binding cap in the tooltip (LOD off / overridden: title unchanged)
     V.rangeEl.title = V.rangeEl._t0 + (V.lodBase && !V.lodOver?.scatterRange && V.lodBase.scatterRange > +o.scatterRange ? ' — capped to ' + Math.round(+o.scatterRange) + ' m by distanceLod ' + o.distanceLod : '');
     V.jitAmtEl.value = String(o.haloJitterAmount === undefined ? 1 : +o.haloJitterAmount); V.jitAmtEl._show(); V.jitAmtEl.hidden = V.jitAmtEl._box.hidden = o.visibility == null || o.haloJitter !== 'jittered';
+    V.farFromEl.value = String(Math.min(150, Math.max(20, o.haloFarFrom === undefined ? 45 : +o.haloFarFrom))); V.farFromEl._show(); V.farFromEl.hidden = V.farFromEl._box.hidden = o.visibility == null || !['2', '3'].includes(String(o.haloFarStagger));
     V.coneAngEl.value = String(Math.min(90, Math.max(0, o.haloConeAngle === undefined ? 30 : +o.haloConeAngle))); V.coneAngEl._show(); V.coneAngEl.hidden = V.coneAngEl._box.hidden = o.visibility == null || !['1', '2'].includes(String(o.haloConePass));
     { const tr = V.ui.driveBar.querySelector('[data-anim="traffic-range"]'); tr.value = String(trafficCullOf(o.trafficRange)); if (!tr._t0) tr._t0 = tr.title; tr.title = tr._t0 + (V.lodBase && !V.lodOver?.trafficRange && V.lodBase.trafficRange > trafficCullOf(o.trafficRange) ? ' — capped to ' + trafficCullOf(o.trafficRange) + ' m by distanceLod ' + o.distanceLod : ''); }   // B1+B8
     V.ui.driveBar.querySelector('[data-anim="traffic-light-range"]').value = LIGHT_RANGES.includes(String(o.trafficLightRange)) ? String(o.trafficLightRange) : '150';

@@ -8,7 +8,7 @@
 // "save benchmark" button shares or downloads them (sharing needs a fresh tap: iOS drops the permission during an 85 s run).
 (function () {
   const RF = (window.RF = window.RF || {});
-  const BENCH_VERSION = 3, DIR = 'samples/bench/';
+  const BENCH_VERSION = 4, DIR = 'samples/bench/';
   // Anya 11-28: her medium look with supersampling off ("should run in the teens on the old phone"), plus haze (the mountain save's
   // 3000 m) in every scene: in clear air the oncoming scatter has nothing to light, so forest and city would not exercise the halo.
   const PROFILE = {
@@ -18,7 +18,7 @@
     trafficHalo: 16, haloCars: 8, haloRange: 400, lampCone: 'auto', lampConeGain: 0.5, lampClass: 'IV', lampRoad: 'table', haloBins: 16, haloDiv: 2.8,
     haloPolar: 'off', haloPolarBand: '64x64', haloPolarLamps: 2, crestOcclusion: 'off', haloJitter: 'jittered', haloJitterAmount: 0.25, haloBlur: 'light',
     haloDepthBlur: 'off', haloLampWin: 'off', haloCrossingRefine: 32, haloRefineNeighbour: 'on', haloMoment: 'on', haloAutoRange: '4-8', haloNearSub: 1,
-    haloConePass: '2', haloConeAngle: 30, haloConeEqui: 'on', haloWidthStep: 'off',
+    haloConePass: '2', haloConeAngle: 30, haloConeEqui: 'on', haloWidthStep: 'off', haloFarStagger: 'off', haloFarFrom: 45,   // v4: FS options pinned off in the baseline (steps turn them on)
     trafficShadows: 'all', shadowRes: '512x512', trafficShadowRoad: 'on', trafficShadowObjects: 'on', trafficShadowSoft: '2x2',
     visibility: 3000, scatter: 0, scatterCull: 'fast', glare: 'dry-low', expMode: 'adapt', ev: 1, wet: false, wetSheen: false, wetness: 0, wetVeil: false, wetBounce: false, wetBouncePlane: false, wetModel: 'ggx',
   };
@@ -26,13 +26,14 @@
   // wetVeil stays off: with wetBouncePlane on a tiles road it crashes the GPU renderer (drive.js glareSources calls A.surface, which tiles
   // roads don't have; found by this benchmark 11-28, not fixed here).
   const WET = { wetness: 0.6, wet: true, wetSheen: true, wetModel: 'ggx', wetBounce: true, wetBouncePlane: true };
+  // v4 (11-28, halo-temporal FS): far lamp stagger 2 and 3 on city and mountain (the scenes with far cars); the profile pins it off.
   const SCENES = [
     { name: 'forest', file: 'forest.json', variants: [['trees off', { veg: false }], ['leafy off', { leafyFoliage: false }], ['density 1', { density: 1 }]] },
-    { name: 'city', file: 'city.json', variants: [['headlamps off', { trafficBeams: false }], ['models off', { detailedModels: false }], ['wet road', WET]] },
+    { name: 'city', file: 'city.json', variants: [['headlamps off', { trafficBeams: false }], ['models off', { detailedModels: false }], ['far stagger 2', { haloFarStagger: '2' }], ['far stagger 3', { haloFarStagger: '3' }], ['wet road', WET]] },
     // v3 (11-28): the mountain's lit road/terrain draw costs 2-4x the forest's on the phones but not on the Mac. Traffic shadows exist only on the pass; the last three
     // steps are test switches (globalThis.SL_PASS_TEST, drive-touge-three.js passShader), not settings: each drops one pass-only per-pixel cost.
     { name: 'mountain', file: 'mountain.json', variants: [['haze off', { visibility: null }], ['scatter beams off', { trafficHalo: 0 }], ['traffic shadows off', { trafficShadows: 'off' }],
-      ['own-lamp shadows skipped', {}, { ownShadow: 'skip' }], ['lamp pitch math skipped', {}, { pitch: 'skip' }], ['ribbon real depth', {}, { depthZ: 'on' }], ['wet road', WET]] },
+      ['own-lamp shadows skipped', {}, { ownShadow: 'skip' }], ['lamp pitch math skipped', {}, { pitch: 'skip' }], ['ribbon real depth', {}, { depthZ: 'on' }], ['far stagger 2', { haloFarStagger: '2' }], ['far stagger 3', { haloFarStagger: '3' }], ['wet road', WET]] },
   ];
   const FULL = { real: 48, realWarm: 12, stages: 40, stageWarm: 8, settleLoad: 2500, settleToggle: 1500 };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
