@@ -38,13 +38,13 @@
   // gap between animation frames = the hitch you feel, and how long the setting call itself took), and the file records the compile totals
   // since the page loaded (startup: mostly the first drive frame) and whether the browser can compile in the background (parallel).
   // The mountain save is parked (speed 0; traffic moves), so its two driving steps set 50 km/h: plain, and with the ribbon cache (RC).
-  const compiles = () => { const C = globalThis.SL_COMPILE; return C ? { programs: C.programs, ms: C.ms } : { programs: 0, ms: 0 }; };
+  const compiles = () => { const C = globalThis.SL_COMPILE, n = RF.SpecUI && RF.SpecUI.cpuStillRenders ? RF.SpecUI.cpuStillRenders() : null; return C ? { programs: C.programs, ms: C.ms, stills: n } : { programs: 0, ms: 0, stills: n }; };
   async function watch(fn, ms) {
     const c0 = compiles(); let last = performance.now(), gap = 0, on = true;
     const tick = (t) => { if (!on) return; gap = Math.max(gap, t - last); last = t; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
     const t0 = performance.now(); fn(); const call = performance.now() - t0;
     await sleep(ms); on = false; gap = Math.max(gap, performance.now() - last); const c1 = compiles();
-    return { programs: c1.programs - c0.programs, compileMs: r2(c1.ms - c0.ms), callMs: r2(call), maxGapMs: r2(gap) };
+    return { programs: c1.programs - c0.programs, compileMs: r2(c1.ms - c0.ms), callMs: r2(call), maxGapMs: r2(gap), cpuStills: c1.stills === null ? null : c1.stills - c0.stills };   // cpuStills: CPU driver's-eye stills drawn (spec-ui.js cpuStill)
   }
   const FULL = { real: 48, realWarm: 12, stages: 40, stageWarm: 8, settleLoad: 2500, settleToggle: 1500, settleBack: 800 };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -72,7 +72,7 @@
     const total = scenes.reduce((n, s) => n + 1 + s.variants.length, 0) + (c.drift === false ? 0 : 1);
     const B = (V.benchRun = { running: true, step: 0, total, phase: 'starting', t0: performance.now() });
     const say = (phase) => { B.phase = phase; if (A.perfLabel) A.perfLabel(); };
-    const mine = RF.DriveAnim.stateDump(ui), C0 = globalThis.SL_COMPILE, out = { kind: 'flux-bench', version: BENCH_VERSION, started: new Date().toISOString(), url: location.href, profile: PROFILE, cfg: { real: c.real, stages: c.stages }, rows: [], shots: {},
+    const mine = RF.DriveAnim.stateDump(ui), C0 = globalThis.SL_COMPILE, out = { kind: 'flux-bench', version: BENCH_VERSION, started: new Date().toISOString(), url: location.href, profile: PROFILE, cfg: { real: c.real, stages: c.stages }, rows: [], shots: {}, view: { expanded: !!(ui.dvAnim && ui.dvAnim.popout) },
       startup: C0 ? { programs: C0.programs, compileMs: r2(C0.ms), parallel: C0.parallel, biggest: C0.log.slice().sort((a, b) => b.ms - a.ms).slice(0, 5).map((q) => r2(q.ms)) } : null };
     const load = async (sc) => {
       const d = await fetchSave(sc.file); d.options = Object.assign({}, d.options, PROFILE);

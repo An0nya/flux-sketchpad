@@ -1189,7 +1189,7 @@
   }
   // The GPU drive view is on screen and healthy: the CPU still is not needed for it. Set false to force the still (test hook).
   function skipStill(ui, o) {
-    return !RF.SpecUI.forceCpuStill && o.expMode !== 'auto' && !!o.gpuRenderer && !(ui.dvAnim && ui.dvAnim.popout);   // LAZYCPU2 (claude 11-28): adapt too. The GPU view's adapt computes its own glare sources (drive-anim.js adaptK frameSources); only auto exposure reads the still's tone map (sync I.tm -> V.kAuto)
+    return !RF.SpecUI.forceCpuStill && o.expMode !== 'auto' && !!o.gpuRenderer;   // LAZYCPU2b (claude 11-28): the expanded view too. It covers the page (fixed, inset 0), so the still under it is never seen; closePop() redraws, and drawDrive paints the still then if the GPU view did not come back.   // LAZYCPU2 (claude 11-28): adapt too. The GPU view's adapt computes its own glare sources (drive-anim.js adaptK frameSources); only auto exposure reads the still's tone map (sync I.tm -> V.kAuto)
   }
   function gpuShowing(o) {
     const V = RF.DriveAnim && RF.DriveAnim._ && RF.DriveAnim._.V;

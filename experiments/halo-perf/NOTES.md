@@ -620,3 +620,20 @@ What's built (none of it changes pixels with options at their defaults):
 - INFERRED, not checked: the wet program's 1.5-2.3 s compile is no longer inside the setting call because the call no longer draws a frame
   synchronously; it probably lands on the next animation frame instead. So the wet-road hitch is shorter, not gone. The phone bench's
   `maxGapMs` (switch window) will show it. Background compile of that one program is the follow-up.
+
+### v4b phone runs (5f91087, 11-28 ~21:31; flux-bench-{newphone,oldphone}-v4b-2026-11-28.json) — OBSERVED
+- **LAZYCPU2 did not show up on the phones.** Setting call, haze off: old 447 ms (was 482), new 201 (was 225); wet road old 4090 / new 2650.
+  On the Mac the same switch went 320 → 14 ms. The skip has one more condition: not while the large drive view (popout) is open.
+  THEORY: the phone runs were in the large view (asked Anya). Code read: the popout covers the page (fixed, inset 0, z 100) and
+  closePop() calls redrawSpec(), so the still drawn under it is never seen. The bench doesn't record popout or the CPU still count: add.
+- The widened compile counter now sees Safari's waits: startup new 22 programs / 2551 ms (biggest 553 ms), old 15 / 1473 (biggest 500).
+  New phone wet road: 1594 ms of its 2650 ms call is compiling. Old phone wet road still shows only 96 ms compiling (unexplained).
+- Driving (mountain, 50 km/h): new 17.5 → 16.6 ms with the ribbon cache (−5 %); old 77.5 (p95 66: one long frame skews the mean) → 56.6
+  (p95 62). Parked baseline old 59.9. INFERRED: the cache takes the driving cost to below the parked cost on the old phone.
+- Old phone forest baseline 101.4 ms (was 64.5) and the heat drift is x0.66: the first scene ran slow (unknown cause); forest rows unreliable.
+- **Confirmed (Anya 11-28):** her v4b runs were in the expanded view, where the skip was still off. In the normal view on 5f91087 she
+  recorded wet sheen toggling while driving: "ridiculously fast by comparison" (her phone, screen recording, not timed).
+- LAZYCPU2b (uncommitted): popout exclusion dropped. Pixel check in the expanded view (POP=1) and the normal view: 0 pixels differ, white and
+  EV identical, 0 CPU stills when skipped, all three scenes. LC-lazy-cpu 7/7. Bench now records `view.expanded` and `cpuStills` per switch.
+- Anya 11-28: wet road toggled in the same recording "took a little bit more, but still fast enough to feel snappy". So the wet program's
+  compile (1.6 s on the new phone's bench) is not a felt problem there; background compile of it drops down the list. Old phone not tried.
