@@ -25,6 +25,7 @@ const errors = [];
   try {
     const page = await browser.newPage({ viewport: { width: 912, height: 760 } });
     await page.addInitScript(() => localStorage.clear());
+    await page.addInitScript(() => { globalThis.SL_FS_MIN = 1; });   // the fixture has few far cars: let the stagger run with one far lamp (the default minimum is 4, checked at the end)
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.goto('http://127.0.0.1:' + port + '/index.html');
     await page.waitForFunction(() => window.RF && RF.UI && RF.UI.loadScene);
@@ -54,13 +55,17 @@ const errors = [];
         const stJ1 = rj.far.stat;
         await set({ haloFarStagger: 'off' }); await sleep(300);
         const offJ = await build(), dj = diff(decode(offJ.cum), decode(rj.cum));
-        ok(name + ': stagger ' + K + ': a scrub forces redraws (jump / member / reset)', stJ1.jump + stJ1.member + stJ1.reset > stJ0.jump + stJ0.member + stJ0.reset, { before: stJ0, after: stJ1 });
+        ok(name + ': stagger ' + K + ': a scrub forces redraws (jump / member / reset), or the new pose has no far lamp and the stagger idles', stJ1.jump + stJ1.member + stJ1.reset > stJ0.jump + stJ0.member + stJ0.reset || (rj.far.active === false && stJ1.idle > stJ0.idle), { before: stJ0, after: stJ1, active: rj.far.active });
         ok(name + ': stagger ' + K + ': after a scrub the table equals off at the new pose (rgb rel ' + dj.rel.toExponential(2) + ')', dj.rel < TOL && dj.relA < TOL, dj);
         await set({ haloFarStagger: 'off' }); await pose(d);
       }
       const off2 = await build();
       ok(name + ': off after on: the table is byte-identical to the first off (' + sha(Buffer.from(off1.cum, 'base64')) + ')', off2.cum === off1.cum && off2.far === null, { first: sha(Buffer.from(off1.cum, 'base64')), again: off2.cum && sha(Buffer.from(off2.cum, 'base64')) });
     }
+    await page.evaluate(() => { globalThis.SL_FS_MIN = 0; }); await set({ haloFarStagger: '2' }); await sleep(300);
+    const idle = await build();   // the default minimum (4 far lamps on, 2 off): this pose has fewer, so the stagger idles and the table is the off table
+    ok('below the minimum far-lamp count the stagger idles and the table equals off', idle.far && idle.far.active === false && (idle.far.nFar < 4) && idle.cum === (await (async () => { await set({ haloFarStagger: 'off' }); await sleep(300); return build(); })()).cum, idle.far);
+    await page.evaluate(() => { globalThis.SL_FS_MIN = 1; });
     await set({ haloFarStagger: '2', haloMoment: 'moment2' }); await sleep(300);
     const m2 = await build();
     ok('moment2: the stagger is ignored', m2.far === null, m2.far);

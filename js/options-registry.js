@@ -1991,7 +1991,7 @@
       requires: [need('gpu'), need('air'), need('haloOn')],
       ignoredWhen: [need('momentM2')],
       tests: ['FS-far-stagger'],
-      note: 'halo-temporal (FS): staggered updates for far oncoming lamps (the cached-shadow-map pattern). Cars past haloFarFrom go into 2 or 3 groups, each with its own table, redrawn in turn (one group a frame) and added to the fresh near-lamp table before the blur and running totals. A far lamp is exact but up to 1 or 2 frames old; nothing is blended across frames, so no ghost trails. A group is redrawn at once when its cars change or one jumps (scrub, load); everything resets when the table, fog or view changes. Lamps the cone pass or a polar table shares are always fresh. Off: the shipped loop, nothing allocated. GPU only (the CPU still has no stagger).',
+      note: 'halo-temporal (FS): staggered updates for far oncoming lamps (the cached-shadow-map pattern). Cars past haloFarFrom go into 2 or 3 groups, each with its own table, redrawn in turn (one group a frame) and added to the fresh near-lamp table before the blur and running totals. A far lamp is exact but up to 1 or 2 frames old; nothing is blended across frames, so no ghost trails. A group is redrawn at once when its cars change or one jumps (scrub, load); everything resets when the table, fog or view changes. Lamps the cone pass or a polar table shares are always fresh. It runs only with at least 4 far lamps (stops at 2 or fewer): below that the extra tables cost more than they save (old phone, mountain, one far car: +7 %). Off: the shipped loop, nothing allocated. GPU only (the CPU still has no stagger).',
     },
     {
       id: 'haloFarFrom', kind: 'profile', type: 'number', values: { min: 20, max: 150, step: 5 },
