@@ -561,3 +561,13 @@ OBSERVED (Anya's runs, real ms, one run each; the old phone's forest baseline is
   render-target switches (rt → far table → back to rt, so the GPU reloads rt from memory: expensive on tile-based phone GPUs) and K full-table add passes.
   Candidate fixes: draw the far group first and bind rt once (no reload); one add pass reading K textures; skip the stagger when few lamps are far.
 - Look: not judged yet.
+
+### FS second build (243397e: far tables first, one sum pass, idle below 4 far lamps) — new phone, `flux-bench-newphone-v4-fs2-2026-11-28.json`
+Phone warm from Anya playing with the stagger (drift ×1.21). Old phone run pending.
+- city: stagger 2 = 18.9 ms, stagger 3 = 17.7 ms (first build: 19.3 / 18.7). The city baseline in this run (30.5) is an outlier:
+  "models off" 20.9 and "headlamps off" 12.4 sit far below it, so don't read the % against it. INFERRED: against the first build's
+  baseline (23.5) stagger 3 is about −25 %.
+- mountain: stagger 2 / 3 = 15.6 / 15.5 vs baseline 15.6: the stagger idles (fewer than 4 far lamps), as designed. The first build's
+  old-phone +7 % should be gone; the old-phone run will show it.
+- Look (Anya, by eye, 11-28): "every 3 frames is barely noticeable, only the distant hairpin starts to look a little choppier, and even
+  then it's comparable to fps drop." Accepted.
