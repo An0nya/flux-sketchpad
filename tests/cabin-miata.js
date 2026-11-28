@@ -15,7 +15,8 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), gate = fs.r
 // ---- the option
 const e = Opt.OPTIONS.find((x) => x.id === 'cabinGaugeLight');
 ok('registry: cabinGaugeLight declared once, enum off/dim/normal/bright, default off, group view', !!e && reg.split("id: 'cabinGaugeLight'").length === 2 && JSON.stringify(e.values) === '["off","dim","normal","bright"]' && e.default === 'off' && e.group === 'view' && e.kind === 'profile');
-ok('registry: the cabin options are appended at the END of the list, in order (rule 13; the frenchie last-entry pins were re-pointed to cabinOffsetY)', Opt.OPTIONS.slice(-4).map((e) => e.id).join() === 'cabinGaugeLight,cabinZoom,cabinOffsetX,cabinOffsetY');
+{ const ids = Opt.OPTIONS.map((e) => e.id), i = ids.indexOf('cabinGaugeLight');   // claude 11-28 (FS): was a last-4 pin, which broke when haloFarStagger/haloFarFrom were appended after it (the 11-08 review rule: membership + order, not last-entry)
+  ok('registry: the cabin options are registered together, in order (rule 13: appended, later options may follow)', i >= 0 && ids.slice(i, i + 4).join() === 'cabinGaugeLight,cabinZoom,cabinOffsetX,cabinOffsetY'); }
 ok('registry: needs cabinView and the miata style', !!e && e.requires.length === 2 && /cabinView/.test(JSON.stringify(e.requires)) && /cabinStyle/.test(JSON.stringify(e.requires)));
 ok('DV_DEF carries cabinGaugeLight: off', Opt.defaults().cabinGaugeLight === 'off');
 ok('UI: select with a label per option, setDV on change, synced and disabled unless cabinView + miata', anim.includes("'data-anim': 'cabinGaugeLight'") && anim.includes("'gauge light: ' + v") && anim.includes("setDV(ui, 'cabinGaugeLight', cgl.value)") && anim.includes("s2.disabled = !o.cabinView || o.cabinStyle !== 'miata'"));

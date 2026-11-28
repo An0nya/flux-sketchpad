@@ -542,3 +542,22 @@ OBSERVED, share of the table cells drawn per frame (after `scatterCull: fast`), 
 - INFERRED: the cost is close to "per lamp", and most lamps are far, so the far lamps carry most of the build in city and mountain.
   Refreshing far lamps every k-th frame (round-robin groups) would cut the build by roughly far share × (1 − 1/k).
 - Not tested: phones; later parts of each scene; the crossing-bin 32 steps (not in the cell count; the timings include them).
+
+## Far-lamp stagger (FS), first phone benchmark, 2026-11-28 20:23 — bench v4, 79a51c4 — `flux-bench-{new,old}phone-v4-fs-2026-11-28.json`
+OBSERVED (Anya's runs, real ms, one run each; the old phone's forest baseline is an outlier, drift ×0.65: first forest 103.7, again at the end 67.4):
+
+| | new phone (18 Pro Max) | old phone (12 Pro Max) |
+|---|---|---|
+| city baseline | 23.5 | 104.5 |
+| city far stagger 2 | 19.3 (−18 %) | 83.2 (−20 %) |
+| city far stagger 3 | 18.7 (−21 %) | 77.7 (−26 %) |
+| mountain baseline | 12.0 | 54.3 |
+| mountain far stagger 2 | 11.1 (−7 %) | 58.1 (+7 %) |
+| mountain far stagger 3 | 10.7 (−11 %) | 58.8 (+8 %) |
+
+- City (≈ 10 far lamps): a large win on both phones, close to the "headlamps off" share on the new phone (−38 %).
+- Mountain (4 lamps, ≈ 1 far car): small win on the new phone, a LOSS on the old one. On the old phone "scatter beams off" is only −7 % here.
+- INFERRED (not measured): fixed per-frame overhead of the stagger beats the saving when few lamps are far. Per frame it adds a far-table clear,
+  render-target switches (rt → far table → back to rt, so the GPU reloads rt from memory: expensive on tile-based phone GPUs) and K full-table add passes.
+  Candidate fixes: draw the far group first and bind rt once (no reload); one add pass reading K textures; skip the stagger when few lamps are far.
+- Look: not judged yet.
