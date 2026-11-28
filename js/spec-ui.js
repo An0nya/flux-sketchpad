@@ -1153,8 +1153,8 @@
   // Result → Drive: what the driver sees. The beam lookup, the scene and the render are cached; exposure only redoes the tone map.
   // ---------------------------------------------------------------- the CPU driver's-eye still (LAZYCPU)
   // drive.js renders the still on the CPU (~2.5 s for a medium air beam). While the GPU drive view is showing nothing reads it
-  // except the click probe (ensureCpuStill), so drawDrive skips it then. Fixed exposure only: auto exposure freezes from the
-  // still's tone map and adapt reads the scene's glare sources, so those keep the CPU still on every redraw.
+  // except the click probe (ensureCpuStill), so drawDrive skips it then. Fixed and adapt exposure: auto exposure freezes from the
+  // still's tone map, so it keeps the CPU still on every redraw. (Adapt was excluded until 11-28; the GPU view's adapt reads its own glare sources.)
   let cpuStillRenders = 0;
   function cpuStill(ui, rd, o, rv) {
     const gameLamp = ui.dvAnim && ui.dvAnim.gameMode && ui.dvAnim.gameLamp, dm = gameLamp ? gameLamp.scene.modeD : md(ui), beamG = gameLamp ? gameLamp.G : ui.spec && ui.spec.G;
@@ -1189,7 +1189,7 @@
   }
   // The GPU drive view is on screen and healthy: the CPU still is not needed for it. Set false to force the still (test hook).
   function skipStill(ui, o) {
-    return !RF.SpecUI.forceCpuStill && o.expMode === 'fixed' && !!o.gpuRenderer && !(ui.dvAnim && ui.dvAnim.popout);
+    return !RF.SpecUI.forceCpuStill && o.expMode !== 'auto' && !!o.gpuRenderer && !(ui.dvAnim && ui.dvAnim.popout);   // LAZYCPU2 (claude 11-28): adapt too. The GPU view's adapt computes its own glare sources (drive-anim.js adaptK frameSources); only auto exposure reads the still's tone map (sync I.tm -> V.kAuto)
   }
   function gpuShowing(o) {
     const V = RF.DriveAnim && RF.DriveAnim._ && RF.DriveAnim._.V;

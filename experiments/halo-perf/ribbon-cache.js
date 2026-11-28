@@ -18,7 +18,7 @@ const pw = require('/Users/anya/Projects/agent-qa/node_modules/playwright'), por
     const out = await page.evaluate(async () => {
       const A = RF.DriveAnim._, V = A.V, S = A.S(V.ui), wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const d = await (await fetch('samples/bench/mountain.json')).json(); d.options = Object.assign({}, d.options, RF.DriveBench.PROFILE);
-      RF.DriveAnim.loadState(V.ui, d, (u, k, v) => V.setOwn(k, v)); await wait(2500);
+      RF.DriveAnim.loadState(V.ui, d, (u, k, v) => V.setOwn(k, v)); V.setOwn('speed', 50); await wait(2500);   // the mountain save is parked (speed 0)
       const res = { compile: { ...globalThis.SL_COMPILE, log: undefined } };
       // (1) correctness while driving
       V.setOwn('ribbonCache', true); const d0 = S.dist; S.playing = true; V.setOwn('playing', true); await wait(10000); S.playing = false; V.setOwn('playing', false); await wait(300);

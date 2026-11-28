@@ -25,7 +25,7 @@ function countCompiles(gl) {
   if (gl.__slCompile) return; gl.__slCompile = true;
   const C = globalThis.SL_COMPILE = globalThis.SL_COMPILE || { programs: 0, ms: 0, parallel: null, log: [] };
   try { C.parallel = !!gl.getExtension('KHR_parallel_shader_compile'); } catch (e) { C.parallel = null; }
-  for (const name of ['compileShader', 'linkProgram', 'getProgramParameter', 'getShaderParameter', 'getProgramInfoLog', 'getShaderInfoLog']) {
+  for (const name of ['compileShader', 'linkProgram', 'getProgramParameter', 'getShaderParameter', 'getProgramInfoLog', 'getShaderInfoLog', 'getActiveUniform', 'getActiveAttrib', 'getUniformLocation', 'getAttribLocation']) {   // the browser waits at the first call that needs the finished program; Chrome: the info log, Safari: unknown, so every call three makes on a fresh program is counted
     const f = gl[name]; if (typeof f !== 'function') continue;
     gl[name] = function (...a) { const t0 = performance.now(); try { return f.apply(gl, a); } finally { const dt = performance.now() - t0; C.ms += dt; if (name === 'linkProgram') { C.programs++; C.log.push({ at: Math.round(t0), ms: 0 }); if (C.log.length > 40) C.log.shift(); } if (C.log.length) C.log[C.log.length - 1].ms += dt; } };
   }

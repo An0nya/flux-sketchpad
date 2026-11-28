@@ -32,12 +32,12 @@
     // v3 (11-28): the mountain's lit road/terrain draw costs 2-4x the forest's on the phones but not on the Mac. Traffic shadows exist only on the pass; the last three
     // steps are test switches (globalThis.SL_PASS_TEST, drive-touge-three.js passShader), not settings: each drops one pass-only per-pixel cost.
     { name: 'mountain', file: 'mountain.json', variants: [['haze off', { visibility: null }], ['scatter beams off', { trafficHalo: 0 }], ['traffic shadows off', { trafficShadows: 'off' }],
-      ['own-lamp shadows skipped', {}, { ownShadow: 'skip' }], ['lamp pitch math skipped', {}, { pitch: 'skip' }], ['ribbon real depth', {}, { depthZ: 'on' }], ['ribbon cache', { ribbonCache: true }], ['wet road', WET]] },
+      ['own-lamp shadows skipped', {}, { ownShadow: 'skip' }], ['lamp pitch math skipped', {}, { pitch: 'skip' }], ['ribbon real depth', {}, { depthZ: 'on' }], ['driving 50 km/h', { speed: 50 }], ['driving + ribbon cache', { speed: 50, ribbonCache: true }], ['wet road', WET]] },
   ];
   // v4 (11-28): every settings step also records what the switch cost (switch / back: programs built, ms spent building them, the longest
   // gap between animation frames = the hitch you feel, and how long the setting call itself took), and the file records the compile totals
   // since the page loaded (startup: mostly the first drive frame) and whether the browser can compile in the background (parallel).
-  // Real frames play the car forward, so the mountain's 'ribbon cache' step measures the driving rebuild (RC, drive-touge-three.js).
+  // The mountain save is parked (speed 0; traffic moves), so its two driving steps set 50 km/h: plain, and with the ribbon cache (RC).
   const compiles = () => { const C = globalThis.SL_COMPILE; return C ? { programs: C.programs, ms: C.ms } : { programs: 0, ms: 0 }; };
   async function watch(fn, ms) {
     const c0 = compiles(); let last = performance.now(), gap = 0, on = true;

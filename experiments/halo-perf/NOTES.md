@@ -574,3 +574,49 @@ What's built (none of it changes pixels with options at their defaults):
   row at the car + one in rotation are rebuilt fresh each frame, > 1 cm (or normal 1e-3) drops the cache. Re-anchors every 100 m.
   Why it's valid (INFERRED from code): `tileRoute` is exact arcs moved into the car frame; `A.height` = terrain(station) − terrain(car).
   The canary is the check that this holds in every scene, not the argument. `experiments/halo-perf/ribbon-cache.js` measures it.
+
+### v4 phone runs (c734753, 11-28 ~20:08; files flux-bench-{newphone,oldphone}-v4-2026-11-28.json) — OBSERVED
+- **The settings hitch is not shader compiles.** The setting call itself (`callMs`, the synchronous work inside `setOwn`) is nearly the whole gap:
+  - wet road: old 4100 ms call / 101 ms compiling (back: 2990 ms, 0 compiles); new 1902 / 52.
+  - mountain haze off, scatter beams off, traffic shadows off: old ~480-520 ms call with 0-1 programs; back the same, 0 programs.
+  - Scene load: old 1173 ms (forest) / 944 (city) / 616 (mountain), of which compiling 165 / 154 / 95.
+- **Both phones have `KHR_parallel_shader_compile`.** Startup: new 12 programs / 92 ms, old 7 / 106 ms. Biggest single program 13 / 26 ms.
+- So background compiling (compileAsync) would save at most ~0.1 s per switch. Not worth building now. The target is whatever runs
+  synchronously inside the setting call (INFERRED: scene regenerate / table rebuilds; not profiled yet).
+- Toggling back: 0-1 programs in every row, confirming three keeps programs per material.
+- **Ribbon cache (driving, real frames):** new 15.7 → 14.4 ms (−8 %), old 54.4 → 52.8 (−3 %). One run each, noise not known. The picture
+  match is NOT verified yet (the Mac check is queued behind the GPU lock; the canary counters aren't in the bench file).
+- Unexplained: mountain "scatter beams off" was −30 % (new, v3 clean) and is −6 % now; traffic shadows off −28 % → −3 %. Same profile.
+  Own-lamp shadows skipped is still slower (+35 % new, +20 % old).
+
+### What a setting call does (Mac CPU profile, `experiments/halo-perf/setting-profile.js`, 11-28) — OBSERVED
+| switch | call | CPU still (`cpuStill`, drive.js CPU render) | shader wait (`getProgramInfoLog`, under three getUniforms) |
+|---|---|---|---|
+| city wet road | 4323 ms | 2454 ms | 1546 ms |
+| mountain wet road | 3842 ms | (cached) | 2325 ms |
+| mountain haze off | 320 ms | 296 ms | 0 |
+| mountain scatter beams off | 316 ms | 295 ms | 0 |
+- **Every setting change re-renders the CPU still picture**, even with the GPU view showing: `skipStill` only skips it under fixed
+  exposure, and the benchmark profile (Anya's look) uses `expMode: 'adapt'`. The code comment says adapt reads the still's glare sources.
+- **Wet road builds one very slow program** (wet bounce, 1.5-2.3 s on Mac ANGLE/Metal), all of it inside `getProgramInfoLog`.
+- **Correction to the v4 phone reading above:** the compile counter only wrapped compile/link/status/log. Chrome waits in the info log
+  (counted); Safari evidently waits somewhere else (uncounted), so the phones' wet-road "101 ms compiling" is an undercount and the
+  wet-road hitch on the phones is probably a big share shader. The haze/scatter toggles (0 programs built) stand: those are the CPU still.
+  Counter now also wraps getActiveUniform/Attrib and get{Uniform,Attrib}Location (uncommitted, not pushed).
+- So background compiling is back on the table for the wet program specifically (both phones have the parallel extension).
+
+### Ribbon cache check (Mac 1600x900, `ribbon-cache.js`, 11-28) — OBSERVED
+- **Correction:** the mountain bench save is parked (`speed: 0`, traffic moves), so v4's "ribbon cache" step measured a stopped car,
+  and my "real frames drive the car" was wrong for that scene. The first check drove 0 m (vacuous). Bench now has 'driving 50 km/h' and
+  'driving + ribbon cache' steps (uncommitted, v4 still).
+- At 50 km/h: drove 112 m, rows built 248 (191 + 57 scrolled in, vs 191 per frame before), 1 re-anchor, 0 canary resets, canary max error
+  1.4e-11 m; cached vs fresh ribbon after float32 rounding: position, normal, uv all identical (max diff 0).
+- Real ms, alternated off/on x3: 15.67/16.36/16.10 vs 16.03/16.17/16.01. No difference on the Mac (GPU-bound; INFERRED). Phones decide.
+
+### LAZYCPU2: skip the CPU still under adapt exposure too (spec-ui.js skipStill, 11-28) — OBSERVED on the Mac
+- Pixel check (`lazycpu-adapt.js`, all three bench scenes, adapt): forced-still vs skipped GPU frame: 0 pixels differ (control forced vs
+  forced: 0 too); white level and EV label identical; CPU stills rendered: forced 4, skipped 0. LC-lazy-cpu: 7/7 pass.
+- Setting call, before → after: city wet road 4323 → 272 ms, mountain wet road 3842 → 223, haze off 320 → 14, scatter beams off 316 → 14.
+- INFERRED, not checked: the wet program's 1.5-2.3 s compile is no longer inside the setting call because the call no longer draws a frame
+  synchronously; it probably lands on the next animation frame instead. So the wet-road hitch is shorter, not gone. The phone bench's
+  `maxGapMs` (switch window) will show it. Background compile of that one program is the follow-up.
