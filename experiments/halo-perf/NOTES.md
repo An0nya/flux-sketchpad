@@ -520,3 +520,32 @@ Synced stages: 'pass shadows' (~one `pass.update()`) 4.6 ms; 'crest map' 25.4 (f
 - OBSERVED Mac 1600, bench mountain (`flux-bench-mac-1600-v3-rb1.json` vs `-v3.json`): 'pass shadows' 1.62 -> 0.19 ms, 'crest map' 5.6 -> 4.98, real 21.9 -> 21.8
   (the Mac is GPU-bound, so the CPU saving hides under the GPU time). Phone run pending; expected (INFERRED) ~3.8 ms synced off on the new phone, ~9 on the old.
 - Handoffs for parallel sessions written: `HANDOFF-temporal-halo.md`, `HANDOFF-trees-road.md`.
+
+### RB1 on the phones (eed5ae7, `flux-bench-{newphone,oldphone}-rb1-2026-11-28.json`)
+OBSERVED, mountain baseline real ms, v3 -> rb1: **old phone 67.2 -> 54.3 (-19 %)**; 'crest map' 25.4 -> 16.7, 'pass shadows' 4.6 -> 0.05. New phone 15.6 -> 15.4 (-1 %),
+'crest map' 7.3 -> 7.3, 'pass shadows' 1.9 -> 0.05. Forest and city unchanged on both (as they should be: no ribbon).
+- INFERRED: the old phone was waiting on that JS (CPU-bound on the pass), the new one wasn't (GPU-bound, the CPU work overlapped). The old phone's mountain is now
+  ~18 fps, a bit under the 20 fps target.
+- New phone run is warm: drift x1.19 (forest 14.6 -> 17.4 at the end), so its variant rows are soft. Its 'traffic shadows off' fell from -28 % to -4 %; old phone -21 % -> -14 %.
+  Part of that saving was the duplicate rebuilds (INFERRED).
+- Own-lamp shadows skipped is still slower on both (+35 % new, +17 % old). Fourth and fifth runs.
+- Anya's spec note: 18 Pro Max GPU ~2.96 TFLOPS fp32 / 115 GB/s vs 12 Pro Max ~0.75 / 34 GB/s (4.0x compute, 3.4x bandwidth). Real-frame ratios
+  old/new: forest 4.5x, city 4.1x, mountain 3.5x. INFERRED: GPU-bound, compute more than bandwidth (the ratios track FLOPS); why the mountain sits lower (3.5x) is not known. Not tested.
+- Anya's CPU note: the new phone is +125 % single-core (2.25x), +142 % multi-core, +60 % clock. One ribbon rebuild was 4.6 ms (old) vs 1.9 ms (new) = 2.4x,
+  which tracks single-core speed (JS on the main thread is single-threaded). The GPU-side ratios (3.5-4.5x) track GPU compute. Consistent, not proof.
+
+## Resume point (11-28 evening, written before a compaction)
+State: halo-perf at eed5ae7 (pushed) + uncommitted: the two rb1 phone runs and the NOTES lines since. Rebuild-once (RB1) done and phone-verified.
+Parallel sessions (Anya started them herself): temporal halo (HANDOFF-temporal-halo.md, running Mac timings now: don't run Mac benches/GPU tests while it is,
+they'd skew each other), trees + road surface (HANDOFF-trees-road.md).
+Next thread for this session (Anya 11-28: "a good next thread for you to explore"; which of the two goes first is not yet decided):
+1. **Driving rebuild.** The bench parks the car, so after RB1 it no longer sees the ribbon rebuild; while driving it is still one full rebuild per frame
+   (~1.9 ms new / ~4.6 ms old phone, from the 'pass shadows' lap before RB1). Every point is car-relative (`elevate()` in `drive-touge.js`: the route is rebuilt at
+   the car's dist each frame, heights minus z0), so all 2101 values change each frame while moving. Per point: `A.at` + 5 `A.height` (4 only for the normal's finite
+   differences). Plan: add a driving step to the bench first; then a sliding window of rows in a fixed world frame + a car transform uniform (floating origin /
+   ring buffer): ~0.5 new rows per frame at 100 km/h instead of 191. Workers: possible (points are independent) but the route lives on the main thread, a frame
+   of latency and message overhead; not the first choice.
+2. **Settings-toggle lag, slow drive-mode load, crash with many settings on (old phone).** INFERRED: shader text changes -> synchronous Safari recompiles of several big
+   programs (ground, pass, sky, objects, halo table); the crash may be iOS killing the tab for memory. Measure first: program count + first-frame time after each
+   toggle (test hook), Safari Web Inspector over a cable for memory/console. Known fixes: KHR_parallel_shader_compile / three `renderer.compileAsync` (keep the old
+   program until the new one is ready), uniform branches instead of text variants (the halo already does this), precompile at load.
