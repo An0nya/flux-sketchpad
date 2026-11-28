@@ -445,9 +445,12 @@ export function create(canvas, gl, onModelsReady) {
       // E2 crest occlusion (option crestOcclusion 'on', pass frames with a halo): the ribbon is brought up to date and its height map rendered BEFORE the table is built (update() otherwise runs after it, a frame late).
       // Off: nothing here runs, the table pass is the old text and the frame is byte-identical.
       // SMF: with traffic shadows on, the height map is built too: it is the fallback test for cars that get no map (past the trafficShadows count or the map cap), whatever crestOcclusion says.
-      let occ = null; if (p.touge && !p.airHold && p.look && (p.look.crestOcclusion === 'on' || (p.look.trafficShadows && p.look.trafficShadows !== 'off')) && D.haloN(p)) { pass.update(world.A, dist); occ = pass.heightMap(renderer); if (occ) occ = { ...occ, wfc: u.worldFromCar.value }; }
+      // RB1: the ribbon is rebuilt at most once per frame. The crest map, the traffic shadow maps and the pass draw all called pass.update() with the same route and dist
+      // (up to 3x a frame, ~1.9 ms each on an 18 Pro Max, ~4.6 on a 12 Pro Max, GST 11-28); the second and third rebuilds wrote identical values.
+      let ribboned = false; const ribbon = () => { if (!ribboned) { pass.update(world.A, dist); ribboned = true; } };
+      let occ = null; if (p.touge && !p.airHold && p.look && (p.look.crestOcclusion === 'on' || (p.look.trafficShadows && p.look.trafficShadows !== 'off')) && D.haloN(p)) { ribbon(); occ = pass.heightMap(renderer); if (occ) occ = { ...occ, wfc: u.worldFromCar.value }; }
       // SM: the maps need the ribbon up to date before the table is built (as E2). sm = null (off, flat frames): the table is the old one.
-      let sm = null, objDone = false; if (smOn(p) && !p.airHold && D.haloN(p)) { pass.update(world.A, dist); const oc = objectDestination && p.look.trafficShadowObjects !== 'off'; if (oc) { objectView.update(p, world.objects, ss); objDone = true; }   // SM1b: this frame's instances, before the maps
+      let sm = null, objDone = false; if (smOn(p) && !p.airHold && D.haloN(p)) { ribbon(); const oc = objectDestination && p.look.trafficShadowObjects !== 'off'; if (oc) { objectView.update(p, world.objects, ss); objDone = true; }   // SM1b: this frame's instances, before the maps
         sm = { render: (list, res) => trafficMaps.render(pass.geometry, u.carFromWorld.value, pass.geomVer, list, res, oc ? objectView.casters : null) }; }
       if (probe) probe.lap('crest map');   // GST: everything since the last lap (prep when the air table is off) up to the halo build
       if (!p.airHold) halo.build(p, world, occ, sm); else { u.haloOn.value = 0; halo.cone = null; halo.smCars = null; }
@@ -456,7 +459,7 @@ export function create(canvas, gl, onModelsReady) {
       for (let i = 0; i < 64; i++) { const c = halo.smCars && i < u.nTraffic.value ? halo.smCars.get(litCars[i]) : undefined; u.smOf.value[i >> 2].setComponent(i & 3, c === undefined ? 0 : c + 1); }   // SM3: traffic lamp -> its car's map (by car id)   // TOUGE-ELEV B2: touge frames build the halo too (lamps in the car frame, B1)   // SN: a deferred (air-off) frame builds no halo table   // SL: the traffic scatter table, before the GROUND pass reads it (the pass view is skipped)
       renderer.resetState();
       if (!target || target.width !== p.w || target.height !== p.h) { if (target) target.dispose(); target = new T.WebGLRenderTarget(p.w, p.h, { type: T.HalfFloatType, depthTexture: new T.DepthTexture(p.w,p.h,T.FloatType), depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); }
-      renderer.setRenderTarget(target); if(p.touge){pass.update(world.A,dist);pass.shadows(renderer);if(probe)probe.lap('pass shadows');renderer.setRenderTarget(target);renderer.render(pass.scene,pass.camera);}else renderer.render(scene, camera);   // GST: on the pass, the ribbon update + own-lamp shadow maps get their own stage
+      renderer.setRenderTarget(target); if(p.touge){ribbon();pass.shadows(renderer);if(probe)probe.lap('pass shadows');renderer.setRenderTarget(target);renderer.render(pass.scene,pass.camera);}else renderer.render(scene, camera);   // GST: on the pass, the ribbon update + own-lamp shadow maps get their own stage
       if (probe) probe.lap('scene');
       lampCone.draw(p, world, target, p.touge ? { eye: u.eye.value, carFromWorld: u.carFromWorld.value, worldFromCar: u.worldFromCar.value } : null);   // LAMP-CONE-MIST: additive in-scatter cone before the blit (no-op unless the lamp cone is on and visibility is set)
       beamCone.draw(halo.cone, target);   // CP: the side-on lamps the table handed over (no-op when none)

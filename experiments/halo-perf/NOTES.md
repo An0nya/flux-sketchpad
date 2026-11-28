@@ -483,3 +483,40 @@ hundred 4+, max 16-18 on single spots). So roughly 35-45% of the ribbon's lighti
   traffic shadows off 18.0 (-18 %), own-lamp shadows skipped 21.9, pitch skipped 21.8, real depth 21.6, wet 28.6. Mac = halo-bound, as before; waiting on a new-phone v3 run.
 - TOUGE-SKY-VEIL fails 5 pixel-hash pins on HEAD 44a3fef too, with the exact same hashes as the working tree with switches unset: the pins are stale (pre-existing),
   and the switches change nothing when off. Not re-pinned.
+
+### New phone, bench v3, first run (`flux-bench-newphone-v3-pip-2026-11-28.json`: a YouTube picture-in-picture was running, Anya 11-28; superseded by the clean run below)
+OBSERVED, mountain rows (baseline 18.3 ms): haze off 14.6 (-20 %), scatter beams off 15.5 (-15 %), traffic shadows off 15.3 (-16 %),
+**own-lamp shadows skipped 24.2 (+32 %)**, pitch skipped 18.8 (+3 %), ribbon real depth 18.4 (+1 %), wet 20.8 (+14 %).
+- All three baselines are slower than the v2 run 7 h earlier (forest 14.8 -> 17.6, city 21.8 -> 29.7, mountain 14.7 -> 18.3). Same phone, flat drift inside each run:
+  conditions differ between runs. CAUSE: the PiP video (the clean rerun's baselines match v2).
+- Pitch math and overdraw: ruled out as costs on this phone (INFERRED: either early rejection buys nothing here or Safari didn't use it; either way the fix isn't worth it).
+- Own-lamp shadows skipped = slower. Unexplained. THEORY: the shadow test's `continue` is a cheap early-out that skips the rest of the per-lamp lighting for shadowed
+  pixels, many of which are shadowed but contribute ~nothing visible anyway (the Mac picture changed 0.2 %). Unchecked: count the shadowed fraction.
+- **The stage split moved the story.** 'crest map' is not the crest map: it is every lap-free thing from frame start to the halo build (uniforms, shading(), and on the
+  pass: `pass.update()` twice + the height-map render + its `readRenderTargetPixels`, + objectView.update). Mountain 9.0 vs forest 2.7.
+  'pass shadows' = 1.5 ms with the shadow maps cached (0 re-renders on a parked car), so that lap is ~all one `pass.update()`: CPU, 191x11 `A.surface()` + `A.at()` calls.
+  OBSERVED in code: `pass.update(world.A, dist)` runs up to 3x per pass frame (crest map / traffic shadow maps / pass draw), same dist each time.
+  INFERRED: ~4.5 ms of main-thread JS per frame on the phone, plus a forced GPU sync (the height-map readback) every frame while traffic shadows are on.
+  At a 120 fps target (8.3 ms) that is most of the budget even where the GPU keeps up. The road/terrain draw itself is 4.4 ms synced (forest 1.95): ~2.3x, not 4x.
+
+### New phone, bench v3, clean run (`flux-bench-newphone-v3-2026-11-28.json`, on the charger, no PiP, drift x0.94)
+OBSERVED baselines 15.1 / 22.0 / 15.6 ms (v2 this morning: 14.8 / 21.8 / 14.7, so v2 and v3 baselines compare). Mountain rows:
+haze off 14.3 (-9 %), scatter beams off 11.0 (-30 %), **traffic shadows off 11.3 (-28 %)**, **own-lamp shadows skipped 20.3 (+30 %, reproduces)**,
+pitch skipped 15.1 (-3 %), real depth 14.8 (-5 %), wet 17.3 (+11 %). Synced stages: 'crest map' 7.3 (forest 3.2), 'pass shadows' 1.9, scene 5.35 (forest 3.0).
+- Haze off is the odd row: -9 % here, -20 % in the PiP run, -30 % in v2, while scatter beams off is a steady -15..-30 %. Not understood; haze off may switch something else on.
+- Traffic shadows off (-4.3 ms) is the biggest mountain-only lever. It removes the per-car shadow maps, the height-map readback, two of the three `pass.update()` calls, and the road's per-lamp shadow lookups (smr) in one go.
+- Pitch and overdraw: small at most (-3 / -5 %), within row noise. Own-shadow skip slower: real (twice), still unexplained (theory above).
+
+### Old phone, bench v3 (`flux-bench-oldphone-v3-2026-11-28.json`, 12 Pro Max, a664d67, drift x1.03; probably its last run)
+OBSERVED baselines 65.5 / 91.8 / 67.2 ms (v2: 64.9 / 90.8 / 59.8). Mountain: haze off 57.7 (-14 %), scatter beams off 56.9 (-15 %), traffic shadows off 59.7 (-11 %),
+**own-lamp shadows skipped 87.4 (+30 %, third run, both phones)**, pitch 67.6 (+1 %), real depth 67.2 (0 %), wet 80.8 (+20 %).
+Synced stages: 'pass shadows' (~one `pass.update()`) 4.6 ms; 'crest map' 25.4 (forest 14.4); scene 35.3 (forest 21.8, 1.6x).
+- Mountain baseline is up v2 -> v3 on both phones (old +12 %, new +6 %) while forest and city match. The real-frame code path is the same (44a3fef only adds a probe lap;
+  checked the diff: no extra rebuild). Unexplained; THEORY: the oncoming cars sit in different places per run (they may move during the settle), which moves the halo cost.
+- Rebuild-once (INFERRED from the laps): saves 2 of 3 `pass.update()`s = ~9 ms/frame synced on the old phone, ~3.8 on the new.
+
+## RB1: ribbon rebuilt once per frame (11-28) — `drive-three.js` render(), `ribbon()` replaces the 3 `pass.update()` calls
+- Pixel-identical: TOUGE-SKY-VEIL's 5 frame hashes match HEAD exactly (its pins are stale, see above); 12 other pass/halo/bench tests pass.
+- OBSERVED Mac 1600, bench mountain (`flux-bench-mac-1600-v3-rb1.json` vs `-v3.json`): 'pass shadows' 1.62 -> 0.19 ms, 'crest map' 5.6 -> 4.98, real 21.9 -> 21.8
+  (the Mac is GPU-bound, so the CPU saving hides under the GPU time). Phone run pending; expected (INFERRED) ~3.8 ms synced off on the new phone, ~9 on the old.
+- Handoffs for parallel sessions written: `HANDOFF-temporal-halo.md`, `HANDOFF-trees-road.md`.
