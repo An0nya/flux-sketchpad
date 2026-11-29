@@ -40,8 +40,12 @@ Old phone goes back ~Mon 11-30: batch any phone asks.
 - OBSERVED: TS-undergrowth 5/5 (off pins, recipe + edge clearance >= .3 m, shift-invariance, GPU swap restores, button); TS-tree-style 8/8.
   Forest bench pose: 352 undergrowth pieces replace 174 verge lobes + bushes.
 - Not yet: look shots (`trees-look/under1`, KEY=undergrowth VALS='[false,true]'), bench cost.
-- INFERRED, unchecked: cluster/lean angles are in world axes; if the world rotates about the eye on bends, bush layouts and conifer
-  leans would turn slowly as you drive. Check with two frames on a bend.
+- OBSERVED + FIXED (9546982): the tile world turns about the car on bends (a plant's lobe line turned 16.8 deg over 280 m), so layouts
+  in frame axes rotated (limbs, leans, clusters, leaf cells swimming). Now each natural tree / bush takes the road direction at it
+  (`D.Models.roadYaw(arc,x,y)` via A.frame, or the verge lobe line) as pose.x; card view picked relative to it. After: road-relative
+  cluster angle spread 0; A.frame vs lobe line agree within 0.7 deg. Probe: scratchpad rot-probe2.js (tiles + endlessRoad, swiftshader).
+- Placement: Anya's goal (11-29) = trees still there when you yaw away and come back. Already true (still road built once; tiles seeded
+  per tile key). World-grid scatter not needed for it; parked.
 
 **▶ RESUME (11-29 ~03:00 UTC): step 1 DONE and pushed (fb0e7f5); next = step 2 undergrowth, plan first (pseudocode to Anya before building).**
 - Anya's verdict on step 1: "this is good". Phone (18 Pro Max): 100 fps / 11.2 ms with natural trees on (her screenshot, 11-29).
