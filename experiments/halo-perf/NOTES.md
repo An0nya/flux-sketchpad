@@ -824,3 +824,39 @@ undone (city), 13.1 % vs 24.2 % (mountain), so the offset reaches the shader.
   tent one coarse cell wide, so it cannot recover detail by design. Upsampling TAA (FSR2 / TAAU style) instead accumulates each frame's samples into a
   fine history, weighted by distance to the sample position. Not tested yet: needs the raw tables saved and an offline accumulation.
 - Where cost goes: the crossing refinement is ~40 % of the table on Mac, and the step count matters less than the refinement.
+
+## Bins x crossing refinement on the final image (`refine-bins-image.js`, `refine-bins-image.jsonl`), 2026-11-29
+
+Mac, headless ANGLE Metal, 856x482. Error = sum |L - L_truth| / sum |L_truth - L_off| on the HDR sim image (luminance), i.e. the miss as a fraction of the halo's
+own light; truth = cells 1.4, 32 bins, refine 256. Cells 2.8, refine neighbour on (bench PROFILE). Table ms = median of 5 builds (noisy, about +-1 ms).
+Controls: truth repeat 0; halo light > 0. A rerun that loads each pose once and only switches the halo options gave identical errors, with 0.00 % drift
+(truth and off shot again at the end), so the first run's reload-per-shot did not contaminate it.
+
+**OBSERVED** (err % / table ms)
+| | refine 8 | 16 | 32 | 64 |
+|---|---|---|---|---|
+| city bins 8 | 15.2 / 1.8 | 15.7 / 2.9 | 15.3 / 3.3 | 15.2 / 5.0 |
+| city bins 12 | 12.0 / 3.2 | 11.9 / 3.8 | 11.7 / 5.6 | 11.7 / 7.4 |
+| city bins 16 | 10.2 / 3.5 | 9.9 / 3.9 | 9.9 / 5.2 | 9.8 / 6.7 |
+| city bins 24 | 7.2 / 5.4 | 7.0 / 5.9 | 7.0 / 6.7 | 6.9 / 10.7 |
+| mountain bins 8 | 24.2 / 2.4 | 17.2 / 2.6 | 16.2 / 3.6 | 15.6 / 5.2 |
+| mountain bins 12 | 31.1 / 3.3 | 16.8 / 2.5 | 15.9 / 5.6 | 15.7 / 5.7 |
+| mountain bins 16 | 16.6 / 4.2 | 15.7 / 4.6 | 15.2 / 5.1 | 15.1 / 6.6 |
+| mountain bins 24 | 15.9 / 6.3 | 15.0 / 4.9 | 14.9 / 7.1 | 14.9 / 6.5 |
+| straight-2033 bins 8 | 29.5 / 1.5 | 17.9 / 1.9 | 22.2 / 2.7 | 15.3 / 4.6 |
+| straight-2033 bins 12 | **64.3** / 2.2 | **62.5** / 2.5 | 17.7 / 3.5 | 16.1 / 5.0 |
+| straight-2033 bins 16 | 17.3 / 3.1 | 21.1 / 3.2 | 14.5 / 4.1 | 15.2 / 4.8 |
+| straight-2033 bins 24 | **63.0** / 5.3 | 18.2 / 5.1 | 16.8 / 5.9 | 15.5 / 6.4 |
+
+Looked at the raw images (crops `rbi-straight2033-b12-r8-crop.png`, `-b16-r32-crop.png`: config / truth / |diff| x4, tone-mapped luminance):
+at bins 12 refine 8 the glow of the oncoming car on the crest is spread toward us: the car's silhouette is washed out, and the beam's apex is a flat blob.
+Refine 32 restores most of the apex.
+
+**INFERRED**
+- City: bins buy the look, refine buys nothing measurable (<= 0.4 pt). There, adding bins is the cheaper path to quality.
+- Mountain / straight: below refine 32, error jumps around with the bin count (the 64 % cases). That looks like a lottery on where the car sits inside its
+  crossing bin. At refine >= 32, every bin count lands at 14.5-17.7 %. That fits Anya's "refine 32 makes up for a low bin count".
+- That lottery changes as a car moves through the bin edges, so on the road it is flicker, not a fixed error. That is temporal noise, which TAA can
+  average away *if* the bin edges are jittered per frame. Candidate for step 3 alongside the grid jitter.
+- Refine 64 buys at most ~1 pt anywhere, for +1.5-4 ms on Mac.
+- The ~15 % floor on the mountain poses does not move with bins or refine: it is the cells (2.8 vs truth 1.4) or something else. Untested.
