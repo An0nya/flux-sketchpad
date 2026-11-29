@@ -147,7 +147,11 @@ export function naturalFragment() {
     ['void main() {\n if(lod.y', 'float treeAO=1.0;bool inner=false;float tFar=-1.0;vec3 nFar=vec3(0);\nvoid main() {\n if(lod.y'],
     // treeFx = [conifer wedges, see-through leaves, translucency] (options treeWedges, treeSeeThrough, treeTranslucency). GLSL twins of
     // D.Models wedgeGap / seeOpen (drive-models.js): same constants, so the baked cards match.
-    ['float retroScale=1.0,eyeFalloff=0.0;\nvec3 shade(', `uniform vec3 treeFx;float treeTr=0.0;
+    ['float retroScale=1.0,eyeFalloff=0.0;\nvec3 shade(', `uniform vec3 treeFx;float treeTr=0.0,treeEdge=1.0;
+// Translucency (11-29 v2): light through a leaf (L = surface -> light, unnormalised like the loop's dot(d,n)) mostly glows when you look
+// toward the light through it (forward lobe, 15 % floor), comes out yellow-green (leaf-filtered), and only in the crown's outer layer (treeEdge).
+vec3 treeTrV(vec3 L,vec3 v,vec3 n){if(treeTr<=0.0)return vec3(0);float look=pow(max(0.0,-dot(normalize(L),v)),3.0);
+ return treeTr*treeEdge*(.15+.85*look)*max(0.0,-dot(L,n))*vec3(1.2,1.1,.45);}
 bool wedgeGap(vec2 l,float sd){float N=4.0+mod(sd,2.0),u=atan(l.y,l.x)/6.2831853*N+fract(sd*.6180339),wi=floor(u);return fract(u)>.5+.3*fract(sin(wi*12.9898+sd*.731)*437.5);}
 float seeOpen(float radial){return clamp((radial-.35)/.65,0.0,1.0)*.6;}
 // world -> the piece's road-aligned axes (pose.x = road direction at the plant, natural copy only: ellipsoids and kind 8 ignore it otherwise)
@@ -175,8 +179,9 @@ vec4 leafCell(vec3 q,vec3 n,float kk,out float filterLeaf){
 float retroScale=1.0,eyeFalloff=0.0;
 vec3 shade(`],
     // translucency: a lamp behind a leaf lights it through at treeTr (0.4 when on, foliage only); no extra light loops
-    ['max(0.0,dot(d,n))/(PI*r2*sqrt(r2))', '(max(0.0,dot(d,n))+treeTr*max(0.0,-dot(d,n)))/(PI*r2*sqrt(r2))'],
-    ['NoL=-dot(d,n)/rr; if(NoL<=0.0) continue;', 'NoL=-dot(d,n)/rr; if(NoL<=0.0){if(treeTr<=0.0) continue; NoL=-NoL*treeTr;}'],
+    ['max(0.0,dot(d,n))/(PI*r2*sqrt(r2))', '(vec3(max(0.0,dot(d,n)))+treeTrV(d,v,n))/(PI*r2*sqrt(r2))'],
+    // headlamps sit at the eye, so a leaf is never lit from behind by them as seen: only the faint floor of the lobe below
+    ['NoL=-dot(d,n)/rr; if(NoL<=0.0) continue;', 'NoL=-dot(d,n)/rr; if(NoL<=0.0){if(treeTr<=0.0) continue; NoL=-NoL*treeTr*treeEdge*.15;}'],
     ['t=(-b-sqrt(disc))/(2.0*a);', 't=(-b-sqrt(disc))/(2.0*a);tFar=(-b+sqrt(disc))/(2.0*a);nFar=normalize((o+tFar*ray)/(shape.xyz*shape.xyz));'],
     ['vec4 card=texture(treeCard,vec2(uv.x,(uv.y+planes.z)/24.0));if(card.w<.5)discard;modelId=floor(card.w+.5)-1.0;',
      'vec4 card=texture(treeCard,vec2(uv.x,(uv.y+planes.z)/' + rows + '.0));if(card.w<.5)discard;modelId=floor(card.w)-1.0;treeAO=fract(card.w)/0.9;'],
@@ -223,6 +228,7 @@ vec3 shade(`],
      if(open&&fl>0.0&&edge>.55&&c.y>.33&&c.w>mix(1.0,.25,(edge-.55)/.45)*(.6+.8*c.z)/fl)discard;
      n=normalize(mix(n,normalize(cr),.45));
      n=normalize(n+.3*fl*yawL(c.xyz-.5,-pose.x));   // the jitter is per leaf, so it turns with the plant
+     treeEdge=clamp((length(cr/rad)-.5)/.5,0.0,1.0);   // translucency only in the outer half of the crown
      treeAO=clamp(.3+.7*length(cr/rad),.3,1.0)*mix(1.0,clamp(.8+.45*c.x-.55*c.w,.35,1.3),fl);   // dark rim per leaf: rounded leaves, not squares
    } else {float ang=atan(q.y,q.x)-pose.x;treeAO=(.8+.25*sin(ang*15.0+q.z/kk*1.7)*sin(ang*6.0-q.z/kk*.9))*(cr.z>-2.2*kk?.6:1.0);}
  }`],
