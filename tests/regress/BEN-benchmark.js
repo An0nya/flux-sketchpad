@@ -7,6 +7,9 @@
 //     the bench-device box plus screen/dpr, and no error.
 //  4. Afterwards every option and the pose (dist, t) equal what they were before the run; "save benchmark" is visible.
 //  5. save() downloads a flux-bench-*.json that parses to the same rows.
+//  6. v7 settle (SW): every switch settled before its cap (settleMs, >= 3 frames, capped false); option hashes (OH): baseline and baseline
+//     again match, the variant differs, out.effective.forest holds the baseline's options and hash.
+//  7. ?bench (BL): a page load with ?bench writes forest + PROFILE as the saved drive settings and says so (RF.DriveBench.clean()); a plain load does not.
 // Run: python3 tests/serve.py <port>, then PLAYWRIGHT=... node tests/regress/BEN-benchmark.js <port>
 const pw = require(process.env.PLAYWRIGHT || '/Users/anya/Projects/agent-qa/node_modules/playwright');
 const fs = require('fs');
@@ -61,6 +64,19 @@ setTimeout(() => { console.log('[FAIL] watchdog: no result after 8 min (checks s
     const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.evaluate(() => RF.DriveBench.save())]);
     const p = await dl.path(), saved = JSON.parse(fs.readFileSync(p, 'utf8'));
     ok('5. save() downloads flux-bench-<device>-*.json with the same rows', /^flux-bench-Test_Phone_1-.*\.json$/.test(dl.suggestedFilename()) && saved.kind === 'flux-bench' && saved.rows.length === rows.length, { name: dl.suggestedFilename() });
+
+    const sws = [base.switch, vr.switch, vr.back].filter(Boolean);
+    ok('6. switches settle before the cap; option hashes: baseline = baseline again, variant differs, effective set recorded',
+      sws.length === 3 && sws.every((w) => w.capped === false && w.frames >= 3 && w.settleMs > 0) && base.optHash && base.optHash === again.optHash && vr.optHash !== base.optHash
+      && out.effective && out.effective.forest && out.effective.forest.hash === base.optHash && out.effective.forest.options.samples === '1',
+      { sws, hashes: [base.optHash, vr.optHash, again.optHash], eff: out.effective && out.effective.forest && out.effective.forest.hash });
+
+    const page2 = await ctx.newPage(); page2.on('pageerror', (e) => errors.push('page2: ' + e));
+    await page2.goto('http://127.0.0.1:' + port + '/index.html?bench'); await page2.waitForFunction(() => window.RF && RF.DriveBench, null, { timeout: 60000 });
+    const bl = await page2.evaluate(() => { const o = JSON.parse(localStorage.getItem('flux/driveView') || '{}'), P = RF.DriveBench.PROFILE; return { clean: RF.DriveBench.clean(), samples: o.samples, haloBins: o.haloBins, density: o.density, profileKept: Object.keys(P).every((k) => JSON.stringify(o[k]) === JSON.stringify(P[k])), dv: !!o.defaultsVersion }; });
+    await page2.goto('http://127.0.0.1:' + port + '/index.html'); await page2.waitForFunction(() => window.RF && RF.DriveBench, null, { timeout: 60000 });
+    const plain = await page2.evaluate(() => RF.DriveBench.clean()); await page2.close();
+    ok('7. ?bench writes forest + PROFILE as the saved drive settings (density from the save, not the user 2), a plain load does not', bl.clean === true && bl.profileKept && bl.samples === '1' && bl.haloBins === 16 && bl.density !== 2 && bl.dv && plain === false, { bl, plain });
   } catch (e) { ok('no exception', false, String(e && e.stack || e)); }
   finally {
     if (errors.length) ok('no page errors', false, errors.slice(0, 5));

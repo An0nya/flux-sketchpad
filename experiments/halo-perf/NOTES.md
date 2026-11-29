@@ -790,3 +790,11 @@ Cells 2.8 -> 4: 6.4-6.5 % vs truth (4.4-4.6 % vs today). Refine 64 -> 32: +0.2 p
 **Design point (INFERRED):** the existing jitter moves the depth steps along each ray. Averaging it can stand in for fewer depth samples (bins, steps),
 but not for coarser cells: that needs the table grid itself shifted by a sub-cell offset each frame and accumulated in screen space (game-style TAA).
 Also: with CE on, any temporal jitter has to go into the equiangular sample positions, not the ladder.
+
+## Bench v7 (11-28 late, after the halo-temporal merge 4a89ef0): settle waits, settings fingerprint, ?bench
+
+- **SW settle waits** replace the fixed sleeps (0.8 / 1.5 / 2.5 s). Finding while building it (OBSERVED in drive-anim.js): the bench keeps the drive paused, and a paused drive draws nothing on its own (tick only reschedules while playing; the air hold schedules its own frames). So "wait until frames flow again" had nothing to watch: the old sleeps were mostly idle time. The bench now draws one frame per animation frame until 3 in a row build no new GPU program, >= 3 frames, and `V.airHold` is off; caps 4 s (switch / back), 6 s (scene load). Rows record `settleMs`, `frames`, `capped`.
+- **OH fingerprint:** every row has `optHash` (FNV-1a of the full option set, sorted keys); `out.effective[scene]` = the baseline's full set. `bench-read` with 2+ files prints a per-scene "same in every file" or the keys that differ.
+- **BL ?bench:** `index.html?bench` writes forest.json options + PROFILE (all else default) to `flux/driveView` before spec-ui reads it (drive-bench.js loads first; sync XHR, page load only). `out.startup.clean` records it; bench-read prints "startup state: clean / NOT clean". tools/bench-run.js now always loads `?bench`. Phones: use `.../index.html?bench`.
+- Mac 856x482 v7 run (`flux-bench-mac-856-v7-2026-11-28.json`, OBSERVED): whole bench 25.4 s (27 steps); 4.3 s of settle over 49 switches, longest 276 ms, none capped. Clean startup: 8 programs, 78 ms. BEN 7/7 (new checks 6: settle + hashes, 7: ?bench).
+- Not yet known: whether Safari settles the same way (its compile wait sits in a different GL call; a switch that settles early would show as a slow first real frame, one that never settles as "HIT THE CAP"). Next phone run answers it and gives the clean startup baseline for the slow-load item.

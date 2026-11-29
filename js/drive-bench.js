@@ -8,7 +8,9 @@
 // "save benchmark" button shares or downloads them (sharing needs a fresh tap: iOS drops the permission during an 85 s run).
 (function () {
   const RF = (window.RF = window.RF || {});
-  const BENCH_VERSION = 6, DIR = 'samples/bench/';
+  const BENCH_VERSION = 7, DIR = 'samples/bench/';
+  // v7 (11-28, halo-perf): settle waits (SW) replace the fixed sleeps; every row records a hash of the full option set and each scene the set
+  // itself (OH), so two runs can be checked for a setting that differed; index.html?bench (BL) writes forest + PROFILE as the saved drive settings at page load.
   // v6 (11-28): merge of v4 (switch costs, driving steps; halo-perf) and v5 (far stagger steps; halo-temporal).
   // Anya 11-28: her medium look with supersampling off ("should run in the teens on the old phone"), plus haze (the mountain save's
   // 3000 m) in every scene: in clear air the oncoming scatter has nothing to light, so forest and city would not exercise the halo.
@@ -26,8 +28,19 @@
   // wet road (Anya 11-28: "wet road with the streaks and even bounce beam"): its own step, so one heavy row doesn't slow every baseline
   // wetVeil stays off: with wetBouncePlane on a tiles road it crashes the GPU renderer (drive.js glareSources calls A.surface, which tiles
   // roads don't have; found by this benchmark 11-28, not fixed here).
+  // BL (claude 11-28): index.html?bench makes the saved drive settings forest + PROFILE (every other option at its default) before spec-ui.js reads
+  // them (it loads after this file), so the startup compiles in out.startup are measured from the same state every time. Overwrites flux/driveView
+  // (Anya 11-28: OK). A synchronous request, once, at page load. out.startup.clean says whether this page load did it.
+  let CLEAN = false;
   const WET = { wetness: 0.6, wet: true, wetSheen: true, wetModel: 'ggx', wetBounce: true, wetBouncePlane: true };
   // v4 (11-28, halo-temporal FS): far lamp stagger 2 and 3 on city and mountain (the scenes with far cars); the profile pins it off. v5: + stagger 6 and 100 ms.
+  if (/[?&]bench(=|&|$)/.test(location.search)) {
+    try {
+      const x = new XMLHttpRequest(); x.open('GET', DIR + 'forest.json', false); x.send();
+      if (x.status !== 200) throw new Error(DIR + 'forest.json ' + x.status);
+      localStorage.setItem('flux/driveView', RF.Options.serialize(Object.assign({}, RF.Options.defaults(), JSON.parse(x.responseText).options, PROFILE))); CLEAN = true;
+    } catch (e) { console.warn('flux bench: ?bench could not write the saved drive settings: ' + (e && e.message || e)); }
+  }
   const SCENES = [
     { name: 'forest', file: 'forest.json', variants: [['trees off', { veg: false }], ['leafy off', { leafyFoliage: false }], ['density 1', { density: 1 }]] },
     { name: 'city', file: 'city.json', variants: [['headlamps off', { trafficBeams: false }], ['models off', { detailedModels: false }], ['far stagger 2', { haloFarStagger: '2' }], ['far stagger 3', { haloFarStagger: '3' }], ['far stagger 6', { haloFarStagger: '6' }], ['far stagger 100 ms', { haloFarStagger: 't100' }], ['wet road', WET]] },
@@ -41,14 +54,29 @@
   // since the page loaded (startup: mostly the first drive frame) and whether the browser can compile in the background (parallel).
   // The mountain save is parked (speed 0; traffic moves), so its two driving steps set 50 km/h: plain, and with the ribbon cache (RC).
   const compiles = () => { const C = globalThis.SL_COMPILE, n = RF.SpecUI && RF.SpecUI.cpuStillRenders ? RF.SpecUI.cpuStillRenders() : null; return C ? { programs: C.programs, ms: C.ms, stills: n } : { programs: 0, ms: 0, stills: n }; };
-  async function watch(fn, ms) {
-    const c0 = compiles(); let last = performance.now(), gap = 0, on = true;
+  // SW (claude 11-28): wait for the switch to settle instead of sleeping a fixed time. The bench keeps the drive paused, so nothing draws unless
+  // asked: draw one frame per animation frame (the browser paints in between) until 3 frames in a row built no new GPU program, at least 3
+  // frames are drawn and the first-open air deferral (V.airHold, drive-anim.js airTick) is over; stop at the cap. settleMs = how long that took.
+  async function watch(fn, cap) {
+    const A = RF.DriveAnim._, V = A.V, c0 = compiles(); let last = performance.now(), gap = 0, on = true;
     const tick = (t) => { if (!on) return; gap = Math.max(gap, t - last); last = t; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
     const t0 = performance.now(); fn(); const call = performance.now() - t0;
-    await sleep(ms); on = false; gap = Math.max(gap, performance.now() - last); const c1 = compiles();
-    return { programs: c1.programs - c0.programs, compileMs: r2(c1.ms - c0.ms), callMs: r2(call), maxGapMs: r2(gap), cpuStills: c1.stills === null ? null : c1.stills - c0.stills };   // cpuStills: CPU driver's-eye stills drawn (spec-ui.js cpuStill)
+    let frames = 0, quiet = 0, prev = compiles().programs, capped = false;
+    for (;;) {
+      await new Promise((r) => requestAnimationFrame(r));
+      if (V.glFailed || !V.three) break;
+      A.frame(); frames++;
+      const p = compiles().programs; quiet = p === prev ? quiet + 1 : 0; prev = p;
+      if (frames >= 3 && quiet >= 3 && !V.airHold) break;
+      if (performance.now() - t0 > cap) { capped = true; break; }
+    }
+    on = false; gap = Math.max(gap, performance.now() - last); const c1 = compiles();
+    return { programs: c1.programs - c0.programs, compileMs: r2(c1.ms - c0.ms), callMs: r2(call), maxGapMs: r2(gap), cpuStills: c1.stills === null ? null : c1.stills - c0.stills, settleMs: r2(performance.now() - t0), frames, capped };   // cpuStills: CPU driver's-eye stills drawn (spec-ui.js cpuStill)
   }
-  const FULL = { real: 48, realWarm: 12, stages: 40, stageWarm: 8, settleLoad: 2500, settleToggle: 1500, settleBack: 800 };
+  // OH (claude 11-28): a short fingerprint of the full option set (FNV-1a over the keys in sorted order), so a row that ran with a different setting shows.
+  const optHash = (o) => { const t = JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]])); let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(16).padStart(8, '0'); };
+
+  const FULL = { real: 48, realWarm: 12, stages: 40, stageWarm: 8, settleLoad: 6000, settleToggle: 4000, settleBack: 4000 }   // v7: caps, not sleeps (SW);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
   const r2 = (v) => (v === null || v === undefined ? v : Math.round(v * 100) / 100);
@@ -74,8 +102,8 @@
     const total = scenes.reduce((n, s) => n + 1 + s.variants.length, 0) + (c.drift === false ? 0 : 1);
     const B = (V.benchRun = { running: true, step: 0, total, phase: 'starting', t0: performance.now() });
     const say = (phase) => { B.phase = phase; if (A.perfLabel) A.perfLabel(); };
-    const mine = RF.DriveAnim.stateDump(ui), C0 = globalThis.SL_COMPILE, out = { kind: 'flux-bench', version: BENCH_VERSION, started: new Date().toISOString(), url: location.href, profile: PROFILE, cfg: { real: c.real, stages: c.stages }, rows: [], shots: {}, view: { expanded: !!(ui.dvAnim && ui.dvAnim.popout) },
-      startup: C0 ? { programs: C0.programs, compileMs: r2(C0.ms), parallel: C0.parallel, biggest: C0.log.slice().sort((a, b) => b.ms - a.ms).slice(0, 5).map((q) => r2(q.ms)) } : null };
+    const mine = RF.DriveAnim.stateDump(ui), C0 = globalThis.SL_COMPILE, out = { kind: 'flux-bench', version: BENCH_VERSION, started: new Date().toISOString(), url: location.href, profile: PROFILE, cfg: { real: c.real, stages: c.stages }, rows: [], shots: {}, effective: {}, view: { expanded: !!(ui.dvAnim && ui.dvAnim.popout) },
+      startup: C0 ? { clean: CLEAN, programs: C0.programs, compileMs: r2(C0.ms), parallel: C0.parallel, biggest: C0.log.slice().sort((a, b) => b.ms - a.ms).slice(0, 5).map((q) => r2(q.ms)) } : null };
     const load = async (sc) => {
       const d = await fetchSave(sc.file); d.options = Object.assign({}, d.options, PROFILE);
       let msg; const sw = await watch(() => { msg = RF.DriveAnim.loadState(ui, d, (u, k, v) => set(k, v)); }, c.settleLoad); if (!/^Loaded/.test(msg)) throw new Error(sc.name + ': ' + msg);
@@ -85,7 +113,7 @@
       B.step++; say(sc.name + ' · ' + name);
       const ring = await A.timeFrame(stages ? c.stages + c.stageWarm : 0, stages ? c.stageWarm : 0, { real: c.real, realWarm: c.realWarm });
       const T = V.timeRun || {}, real = T.real ? { n: T.real.n, ms: r2(T.real.ms), p95: r2(T.real.p95), min: r2(T.real.min), max: r2(T.real.max) } : null;
-      const st = stageMeans(ring), row = { scene: sc.name, variant: name, ch, real, stages: st, probe: st ? r2(mean(ring.map((q) => q.total))) : null, at: r2((performance.now() - B.t0) / 1000) };
+      const st = stageMeans(ring), row = { scene: sc.name, variant: name, ch, optHash: optHash(RF.DriveAnim.stateDump(ui).options), real, stages: st, probe: st ? r2(mean(ring.map((q) => q.total))) : null, at: r2((performance.now() - B.t0) / 1000) };
       out.rows.push(row);
       if (V.glFailed) throw new Error('the GPU renderer failed at ' + sc.name + ' · ' + name + ' (the drive fell back to the CPU picture; reload the page)');
       return row;
@@ -94,6 +122,7 @@
       for (const sc of scenes) {
         say(sc.name + ' · loading'); const L = await load(sc);
         const base = await timed(sc, 'baseline', {}, true); base.load = L.msg; base.switch = L.sw;
+        { const o = RF.DriveAnim.stateDump(ui).options; out.effective[sc.name] = { hash: optHash(o), options: o }; }
         try { out.shots[sc.name] = shot(A); } catch (e) { out.shots[sc.name] = 'error: ' + e.message; }
         for (const [name, ch, pt] of sc.variants) {
           const undo = Object.fromEntries(Object.keys(ch).map((k) => [k, ui.dvOpts[k]]));
@@ -141,5 +170,5 @@
     const B = RF.DriveAnim && RF.DriveAnim._.V.benchRun; if (!B) return '';
     return 'Benchmark: ' + (B.running ? 'step ' + B.step + '/' + B.total + ' · ' + B.phase + ' (' + Math.round((performance.now() - B.t0) / 1000) + ' s)' : B.phase);
   }
-  RF.DriveBench = { BENCH_VERSION, PROFILE, SCENES, WET, deviceInfo, FULL, run, save, text, fileName, last: null };
+  RF.DriveBench = { clean: () => CLEAN, optHash: (o) => optHash(o), BENCH_VERSION, PROFILE, SCENES, WET, deviceInfo, FULL, run, save, text, fileName, last: null };
 })();

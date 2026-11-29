@@ -10,7 +10,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   try {
     const page = await (await b.newContext({ viewport: { width: 1400, height: 950 } })).newPage(), errs = [];
     page.on('pageerror', (e) => errs.push(String(e)));
-    await page.goto('http://127.0.0.1:' + port + '/index.html');
+    await page.goto('http://127.0.0.1:' + port + '/index.html?bench');   // v7: clean startup state (BL)
     await page.waitForFunction(() => window.RF?.UI?.loadScene && window.RF?.DriveAnim && window.RF?.DriveBench, null, { timeout: 60000 });
     await page.addScriptTag({ url: '/tests/regress/UX2-drive-ux.js' }); await page.evaluate(() => UX2Page.ready()); await sleep(1500);
     await page.evaluate(() => { const V = RF.DriveAnim._.V; for (const [k, v] of Object.entries({ gpuRenderer: true, debugTimings: true, gpuStages: true })) V.setOwn(k, v); });
