@@ -150,10 +150,12 @@ export function naturalFragment() {
     ['float retroScale=1.0,eyeFalloff=0.0;\nvec3 shade(', `uniform vec3 treeFx;float treeTr=0.0;
 bool wedgeGap(vec2 l,float sd){float N=4.0+mod(sd,2.0),u=atan(l.y,l.x)/6.2831853*N+fract(sd*.6180339),wi=floor(u);return fract(u)>.5+.3*fract(sin(wi*12.9898+sd*.731)*437.5);}
 float seeOpen(float radial){return clamp((radial-.35)/.65,0.0,1.0)*.6;}
+// world -> the piece's road-aligned axes (pose.x = road direction at the plant, natural copy only: ellipsoids and kind 8 ignore it otherwise)
+vec3 yawL(vec3 v,float a){float c=cos(a),s=sin(a);return vec3(c*v.x+s*v.y,-s*v.x+c*v.y,v.z);}
 // undergrowth: ferns (role 5) and grass tufts (role 6) are one open funnel each; keep only fronds / blades, by angle round the axis and height up it
 float underY(vec3 q,vec3 ax,float hl){return clamp((dot(q,ax)+hl)/(2.0*hl),0.0,1.0);}
-bool underCut(vec3 q,vec3 ax,float hl,float role,float sd){
- float y=underY(q,ax,hl),a=atan(q.y,q.x)/6.2831853;
+bool underCut(vec3 q,vec3 ax,float hl,float role,float sd,float rot){
+ float y=underY(q,ax,hl),a=(atan(q.y,q.x)-rot)/6.2831853;
  if(role==5.0){float u=a*7.0+sd*7.0,wi=floor(u),f=abs(fract(u)-.5);
    float w=.34*pow(sin(3.14159*min(1.0,y*1.05+.02)),.6);              // frond: thin stem at the base, widest half-way, pointed tip
    w*=1.0-.45*smoothstep(.55,.95,fract(y*11.0+(fract(u)>.5?.5:0.0)));  // leaflets: alternating notches either side of the midrib
@@ -191,26 +193,26 @@ vec3 shade(`],
    if(open&&!inner){float rr=ra-rb,hy=m0+rr*rr,k2=m0*m0-m2*m2*hy,k1=m0*m0*m3-m1*m2*hy+m0*ra*(rr*m2),k0=m0*m0*m5-m1*m1*hy+m0*ra*(rr*m1*2.0-m0*ra),h=k1*k1-k2*k0;
      if(h>=0.0){float tf=(-k1+sqrt(h))/k2,yf=m1+tf*m2;if(tf>t+1e-5&&yf>=0.0&&yf<=m0){tFar=tf;nFar=normalize(m0*(m0*(oa+tf*ray)+rr*ba*ra)-ba*hy*yf);}}}
    // conifer wedges (treeFx.x): a near point in a gap shows the layer's far side, a far point in a gap shows what is behind
-   if(planes.w==3.0&&treeFx.x>0.0){float sd=floor((center.z-planes.z)/max(ties.w,.05)*10.0+100.0);vec3 lp=o+t*ray;
-     if(wedgeGap(lp.xy,sd)){if(tFar>0.0&&!inner){vec3 lf=o+tFar*ray;if(wedgeGap(lf.xy,sd))discard;t=tFar;n=nFar;inner=true;tFar=-1.0;}else discard;}}
+   if(planes.w==3.0&&treeFx.x>0.0){float sd=floor((center.z-planes.z)/max(ties.w,.05)*10.0+100.0);vec3 lp=yawL(o+t*ray,pose.x);
+     if(wedgeGap(lp.xy,sd)){if(tFar>0.0&&!inner){vec3 lf=yawL(o+tFar*ray,pose.x);if(wedgeGap(lf.xy,sd))discard;t=tFar;n=nFar;inner=true;tFar=-1.0;}else discard;}}
  } else if(kind==6) {`],
     ['if(dot(n,ray)>0.0)n=-n;', `if(dot(n,ray)>0.0)n=-n;
  float role=kind==5?0.0:planes.w;
  if(role>0.0){vec3 q=p-center,cr=p-planes.xyz;float kk=max(ties.w,.05);
    if(role==5.0||role==6.0){vec3 ax=pose.yzw;float hl=shape.z;
      // a ray through a gap between fronds or blades meets the funnel's far side, then whatever is behind
-     if(underCut(q,ax,hl,role,ties.w)){if(tFar>0.0&&!inner){t=tFar;n=nFar;if(dot(n,ray)>0.0)n=-n;p=eye+t*ray;q=p-center;inner=true;if(underCut(q,ax,hl,role,ties.w))discard;}else discard;}
+     if(underCut(q,ax,hl,role,ties.w,pose.x)){if(tFar>0.0&&!inner){t=tFar;n=nFar;if(dot(n,ray)>0.0)n=-n;p=eye+t*ray;q=p-center;inner=true;if(underCut(q,ax,hl,role,ties.w,pose.x))discard;}else discard;}
      n=normalize(mix(n,vec3(0,0,1),.5));   // fronds and blades face the sky more than the funnel wall does
      treeAO=(.45+.55*underY(q,ax,hl))*(inner?.8:1.0);
    } else if(role!=2.0){
      // Leaf cells (tree-cost-lab "better" leaves, leafCell above): each cell its own brightness and a jittered normal, fading out under ~1 pixel.
      // bushes (role 4): kk is the bush radius, so the crown shading fits it; leaves keep a fixed size (9 cm cells)
-     vec3 rad=role==4.0?vec3(1.0,1.0,.8)*kk:(role==3.0?vec3(2.0,2.0,4.5):vec3(2.7,2.7,2.0))*kk;float lk=role==4.0?.75:kk,fl;vec4 c=leafCell(q,n,lk,fl);
+     vec3 rad=role==4.0?vec3(1.0,1.0,.8)*kk:(role==3.0?vec3(2.0,2.0,4.5):vec3(2.7,2.7,2.0))*kk;float lk=role==4.0?.75:kk,fl;vec4 c=leafCell(yawL(q,pose.x),yawL(n,pose.x),lk,fl);
      // see-through (treeFx.y): cells open more often toward the crown's edge; through a hole you see the piece's far side, then what is behind
      // faces pointing down open a third as often: from below a whole underside is in view, and dense holes there read as netting
      float under=n.z<-.25?.35:1.0;
      if(treeFx.y>0.0&&fl>.5&&c.z<seeOpen(length(cr/rad))*under&&c.w>.25){
-       if(tFar>0.0&&!inner){t=tFar;n=nFar;if(dot(n,ray)>0.0)n=-n;p=eye+t*ray;q=p-center;cr=p-planes.xyz;inner=true;c=leafCell(q,n,lk,fl);
+       if(tFar>0.0&&!inner){t=tFar;n=nFar;if(dot(n,ray)>0.0)n=-n;p=eye+t*ray;q=p-center;cr=p-planes.xyz;inner=true;c=leafCell(yawL(q,pose.x),yawL(n,pose.x),lk,fl);
          if(fl>.5&&c.z<seeOpen(length(cr/rad))*(n.z<-.25?.35:1.0)&&c.w>.25)discard;}
        else discard;
      }
@@ -220,9 +222,9 @@ vec3 shade(`],
      bool open=!inner&&n.z>-.25;
      if(open&&fl>0.0&&edge>.55&&c.y>.33&&c.w>mix(1.0,.25,(edge-.55)/.45)*(.6+.8*c.z)/fl)discard;
      n=normalize(mix(n,normalize(cr),.45));
-     n=normalize(n+.3*fl*(c.xyz-.5));
+     n=normalize(n+.3*fl*yawL(c.xyz-.5,-pose.x));   // the jitter is per leaf, so it turns with the plant
      treeAO=clamp(.3+.7*length(cr/rad),.3,1.0)*mix(1.0,clamp(.8+.45*c.x-.55*c.w,.35,1.3),fl);   // dark rim per leaf: rounded leaves, not squares
-   } else {float ang=atan(q.y,q.x);treeAO=(.8+.25*sin(ang*15.0+q.z/kk*1.7)*sin(ang*6.0-q.z/kk*.9))*(cr.z>-2.2*kk?.6:1.0);}
+   } else {float ang=atan(q.y,q.x)-pose.x;treeAO=(.8+.25*sin(ang*15.0+q.z/kk*1.7)*sin(ang*6.0-q.z/kk*.9))*(cr.z>-2.2*kk?.6:1.0);}
  }`],
     ['vec3 color=shade(p,n,v,id);', 'treeTr=id==' + FOL + '?.4*treeFx.z:0.0;vec3 color=shade(p,n,v,id)*treeAO*(id==' + FOL + '?ties.rgb:vec3(1));'],
   ];
@@ -292,7 +294,7 @@ export function objects(renderer, uniforms, onModelsReady) {
   }
   return {
     scene,camera,
-    update(p,obs,ss) {
+    update(p,obs,ss,arc) {
       prototype.actors=prototype.nearTrees=prototype.farTrees=prototype.leafPrimitives=prototype.naturalPieces=prototype.underPieces=0;
       // Pass: only the car swap runs (the pass world already built its deer and trees; leafy foliage stays off on the pass).
       if(p.touge && p.detailedModels){models.load();obs=models.adapt(obs,p);}
@@ -302,9 +304,9 @@ export function objects(renderer, uniforms, onModelsReady) {
         if(!card)card=bakeTree();
         // treeStyle 'natural': each classic tree becomes a natural one at its root's spot (same id, height, birch).
         const natural=p.treeStyle==='natural';
-        if(natural){const fx={wedges:!!p.treeWedges,see:!!p.treeSeeThrough},fk=+fx.wedges+2*fx.see;if(!naturalCards.has(fk))naturalCards.set(fk,bakeNaturalTrees(fx));naturalCard=naturalCards.get(fk);obs=obs.flatMap(ob=>ob.detailPart!=='analytic-tree'?[ob]:ob.detail?D.Models.naturalTree({...ob.detail,x:ob.detail.x===undefined?ob.x:ob.detail.x,y:ob.detail.y===undefined?ob.y:ob.detail.y}):[]);}
+        if(natural){const fx={wedges:!!p.treeWedges,see:!!p.treeSeeThrough},fk=+fx.wedges+2*fx.see;if(!naturalCards.has(fk))naturalCards.set(fk,bakeNaturalTrees(fx));naturalCard=naturalCards.get(fk);obs=obs.flatMap(ob=>ob.detailPart!=='analytic-tree'?[ob]:ob.detail?((x,y)=>D.Models.naturalTree({...ob.detail,x,y},undefined,D.Models.roadYaw(arc,x,y)))(ob.detail.x===undefined?ob.x:ob.detail.x,ob.detail.y===undefined?ob.y:ob.detail.y):[]);}
         // undergrowth: bushes become mini natural crowns, verge plants a bush / fern / grass mix (D.Models.undergrowth); never tree roots
-        if(p.undergrowth)obs=D.Models.undergrowth(obs,p.eye);
+        if(p.undergrowth)obs=D.Models.undergrowth(obs,p.eye,arc);
         const roots=obs.filter(ob=>ob.detailPart==='analytic-tree'&&ob.detail),ranges=roots.map(ob=>Math.hypot(ob.x+2,ob.y-.37)).sort((a,b)=>a-b),cutoff=Math.min(D.Models.TREE_DISTANCE,ranges[p.treeNear===undefined?D.Models.TREE_COUNT:+p.treeNear]||Infinity),detailed=[];
         const fades=new Map(roots.map(ob=>[ob.treeId,Math.max(0,Math.min(1,(Math.hypot(ob.x+2,ob.y-.37)-(cutoff-8))/8))]));
         for(const ob of obs){
@@ -312,7 +314,7 @@ export function objects(renderer, uniforms, onModelsReady) {
             const fade=fades.get(ob.treeId);if(fade<1)detailed.push({...ob,lod:[fade,1]});
             if(ob.detail){const m=ob.detail,h=m.h||9;
               if(fade<1)prototype.nearTrees++;
-              if(fade>0){const angle=Math.atan2(.37-m.y,-2-m.x),view=((Math.round(angle*8/(2*Math.PI))%8)+8)%8,a=view*Math.PI/4;if(m.cardRow!==undefined){const zc=h*D.Models.CARD_H/18,rx=h*D.Models.CARD_W/18;detailed.push({k:'impostor',natural:true,x:m.x,y:m.y,z:zc,rx,rz:zc,r:Math.hypot(rx,zc),nx:Math.cos(a),ny:Math.sin(a),nz:0,cardIndex:m.cardRow*8+view,birch:m.birch,lod:[fade,-1],mat:'foliage',ntTie:[...m.tint,h/9],bs:[m.x,m.y,zc,Math.hypot(rx,zc)]});prototype.farTrees++;}else{detailed.push({k:'impostor',x:m.x,y:m.y,z:h*.5,rx:h*.4,rz:h*.5,r:h*.75,nx:Math.cos(a),ny:Math.sin(a),nz:0,cardIndex:m.variant*8+view,birch:m.birch,lod:[fade,-1],mat:'foliage',bs:[m.x,m.y,h*.5,h*.75]});prototype.farTrees++;}}
+              if(fade>0){const angle=Math.atan2(.37-m.y,-2-m.x)-(m.yaw||0),view=((Math.round(angle*8/(2*Math.PI))%8)+8)%8,a=view*Math.PI/4;if(m.cardRow!==undefined){const zc=h*D.Models.CARD_H/18,rx=h*D.Models.CARD_W/18;detailed.push({k:'impostor',natural:true,x:m.x,y:m.y,z:zc,rx,rz:zc,r:Math.hypot(rx,zc),nx:Math.cos(a),ny:Math.sin(a),nz:0,cardIndex:m.cardRow*8+view,birch:m.birch,lod:[fade,-1],mat:'foliage',ntTie:[...m.tint,h/9],bs:[m.x,m.y,zc,Math.hypot(rx,zc)]});prototype.farTrees++;}else{detailed.push({k:'impostor',x:m.x,y:m.y,z:h*.5,rx:h*.4,rz:h*.5,r:h*.75,nx:Math.cos(a),ny:Math.sin(a),nz:0,cardIndex:m.variant*8+view,birch:m.birch,lod:[fade,-1],mat:'foliage',bs:[m.x,m.y,h*.5,h*.75]});prototype.farTrees++;}}
             }continue;
           }
           if(ob.k==='sdf' && ob.cls!=='veg')prototype.actors++;detailed.push(ob);
