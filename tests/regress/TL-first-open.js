@@ -44,7 +44,7 @@ let fails = 0; const ok = (n, c, d) => { console.log((c ? '[PASS] ' : '[FAIL] ')
       console.log('TL raw open line: ' + JSON.stringify(open));
       const at = (name) => open.marks.find((m) => m.m === name);
       const t0 = at('t0 open'), f1 = at('frame 1 submitted'), g1 = at('frame 1 GPU done');
-      ok('TL t0 is the first mark', t0 && t0.ms === 0, JSON.stringify(t0));
+      ok('TL t0 is the first mark', t0 && t0.ms >= 0 && t0.ms <= 0.5, JSON.stringify(t0));   // claude 11-28: was ms === 0; tlOpen marks t0 right after reading the clock, and 0.05 ms or more rounds to 0.1 (seen once, 16e47aa vs v9: same code path)
       ok('TL marks are non-decreasing', open.marks.every((m, i) => i === 0 || m.ms >= open.marks[i - 1].ms), open.marks.map((m) => m.m + ' ' + m.ms).join(' | '));
       ok('TL the first frame is submitted after the click', !!f1 && f1.ms > 0, f1 ? f1.ms + ' ms' : 'no frame 1 mark');
       if (g1) ok('TL the GPU-done mark comes after the first frame submit', g1.ms > f1.ms, f1.ms + ' -> ' + g1.ms);

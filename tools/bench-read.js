@@ -3,6 +3,8 @@
 const fs = require('fs'), path = require('path');
 const files = process.argv.slice(2); if (!files.length) { console.log('usage: node tools/bench-read.js <flux-bench.json> [...]'); process.exit(1); }
 const docs = files.map((f) => ({ f, d: JSON.parse(fs.readFileSync(f, 'utf8')) }));
+// v9: deltas against the mean of the scene's start and end baselines (one baseline taken first can flatter every delta: v8 notes)
+const baseMs = (d, scene) => { const b = ['baseline', 'baseline end'].map((v) => d.rows.find((q) => q.scene === scene && q.variant === v)).filter((q) => q && q.real && q.real.ms).map((q) => q.real.ms); return b.length ? b.reduce((a, x) => a + x, 0) / b.length : null; };
 const f1 = (v) => (v === null || v === undefined ? '-' : (+v).toFixed(1));
 for (const { f, d } of docs) {
   const e = d.env || {};
@@ -13,7 +15,7 @@ for (const { f, d } of docs) {
   const halo = (s) => Object.entries(s).filter(([k]) => k.startsWith('halo ')).reduce((a, [, v]) => a + v, 0), top = keys.filter((k) => !k.startsWith('halo '));
   console.log('scene     variant             real ms   p95   fps  │ stages (synced, read as shares): ' + top.join(' · ') + ' · halo total');
   for (const r of d.rows) {
-    const re = r.real || {}, base = d.rows.find((q) => q.scene === r.scene && q.variant === 'baseline'), delta = base && base !== r && base.real && re.ms ? ' (' + ((re.ms / base.real.ms - 1) * 100).toFixed(0) + '%)' : '';
+    const re = r.real || {}, bms = baseMs(d, r.scene), delta = bms && !/^baseline/.test(r.variant) && re.ms ? ' (' + ((re.ms / bms - 1) * 100).toFixed(0) + '%)' : '';
     const st = r.stages ? top.map((k) => f1(r.stages[k])).join(' · ') + ' · ' + f1(halo(r.stages)) : '';
     console.log(r.scene.padEnd(10) + r.variant.padEnd(19) + (f1(re.ms) + delta).padStart(12) + f1(re.p95).padStart(6) + (re.ms ? (1000 / re.ms).toFixed(0) : '-').padStart(6) + '  │ ' + st);
   }
@@ -27,6 +29,14 @@ for (const { f, d } of docs) {
     console.log('settle: ' + f1(all.reduce((a, w) => a + (w.settleMs || 0), 0) / 1000) + ' s waiting over ' + all.length + ' switches, longest ' + f1(Math.max(...all.map((w) => w.settleMs || 0))) + ' ms' + (capped.length ? ' · HIT THE CAP: ' + capped.map((r) => r.scene + ' · ' + r.variant).join(', ') : ' · none hit the cap'));
   }
   if (d.startup) console.log('startup state: ' + (d.startup.clean ? 'clean (?bench page load)' : d.startup.clean === false ? 'NOT clean (page loaded without ?bench: startup compiles depend on the saved settings)' : 'unknown (before v7)'));
+  const ends = d.rows.filter((r) => r.variant === 'baseline end');
+  if (ends.length) console.log('baselines start -> end: ' + ends.map((e) => { const s = d.rows.find((q) => q.scene === e.scene && q.variant === 'baseline'); return e.scene + ' ' + f1(s && s.real && s.real.ms) + ' -> ' + f1(e.real && e.real.ms) + (s && s.real && e.real ? ' (' + ((e.real.ms / s.real.ms - 1) * 100).toFixed(0) + '%)' : ''); }).join(' · ') + '   (deltas above are against their mean)');
+  const ff = d.startup && d.startup.firstFrames;   // v9: the honest load number: page start -> first drive frame -> first GPU frame
+  if (ff) console.log('load: first drive frame at ' + f1(ff.any && ff.any.at / 1000) + ' s (' + (ff.any && ff.any.mode) + ', ' + f1(ff.any && ff.any.frameMs) + ' ms) · first GPU frame at ' + f1(ff.gpu && ff.gpu.at / 1000) + ' s (' + f1(ff.gpu && ff.gpu.frameMs) + ' ms to draw; ' + (ff.gpu ? ff.gpu.programs + ' programs, ' + ff.gpu.compileMs + ' ms building them by then' : '-') + ')' + (d.startup.open ? ' · Drive ' + d.startup.open.event + ' began at ' + f1(d.startup.open.at / 1000) + ' s' : ''));
+  const op = d.startup && d.startup.open;
+  if (op) { const done = (op.marks || []).find((m) => /GPU done/.test(m.m)), comp = (op.marks || []).filter((m) => m.m === 'programs compiled').reduce((a, m) => a + (m.n || 0), 0);
+    console.log('   timeline: ' + op.event + ': began ' + f1(op.at / 1000) + ' s after page start · first GPU frame done at +' + f1(done && done.ms) + ' ms · ' + comp + ' programs · ' + (op.frames || []).length + ' frames · ended ' + op.reason + (d.startup.page ? ' · page load event ' + f1(d.startup.page.load) + ' ms' : ''));
+    console.log('   marks: ' + (op.marks || []).slice(0, 14).map((m) => m.m + ' ' + m.ms).join(' · ')); }
   if (d.drift) console.log('heat drift: first ' + f1(d.drift.first) + ' ms → last ' + f1(d.drift.last) + ' ms (x' + d.drift.ratio + ')');
   for (const [name, url] of Object.entries(d.shots || {})) if (/^data:image\/jpeg;base64,/.test(url)) { const out = f.replace(/\.json$/, '') + '-' + name + '.jpg'; fs.writeFileSync(out, Buffer.from(url.split(',')[1], 'base64')); console.log('shot: ' + out); }
 }

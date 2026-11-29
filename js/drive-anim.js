@@ -2010,6 +2010,8 @@ void main() {
     try { V.gl.draw(draw); } catch (e) { if (V.three && V.three.setProbe) V.three.setProbe(null); if (!V.three) throw e; gpuFallback(e.message || e); prepare(layout()); frame(); return; }
     if (draw.probe) { V.three.setProbe(null); const rec = { ms: draw.probe.ms, order: draw.probe.order, total: draw.probe.total() };
       if (V.forceProbe) V.lastProbe = rec; else { (V.stageRing || (V.stageRing = [])).push(rec); if (V.stageRing.length > STAGE_KEEP) V.stageRing.shift(); } }
+    if (!V.firstFrames) V.firstFrames = { any: null, gpu: null };   // v9 bench startup record: page time (ms since the page started loading) of the first drive frame and the first GPU-renderer frame, with the GPU programs built by then (drive-three.js SL_COMPILE)
+    if (!V.firstFrames.any || (V.three && !V.firstFrames.gpu)) { const now = performance.now(), C = globalThis.SL_COMPILE, f = { at: Math.round(now), frameMs: Math.round((now - t0) * 10) / 10, programs: C ? C.programs : null, compileMs: C ? Math.round(C.ms) : null }; if (!V.firstFrames.any) V.firstFrames.any = Object.assign({ mode: V.three ? 'three' : 'cpu' }, f); if (V.three && !V.firstFrames.gpu) V.firstFrames.gpu = f; }
     if (tlB) tlAfter(tlB);
     tableStrip();   // after the draw: a version that completes on this frame clears the strip now, not on the next frame
     if (!contextReady()) return; if (st.game) V.gameRender = { placed, ss, draw };
@@ -3629,7 +3631,7 @@ void main() {
   // ---------------------------------------------------------------- first-open timeline (TL)
   // Marks are performance.now() offsets from t0: the click that opens Drive, or the prepare() rebuild that has no open event. One console.info JSON line per
   // closed event; with debugTimings on, the last 5 events also show in the perf label. Off: one click listener, a few marks, one boolean per frame.
-  const TL = { events: [], cur: null };
+  const TL = { events: [], cur: null, first: null };   // first: the page's first open/load event, kept for the benchmark's startup record (v9), never evicted
   const TL_MAX_MARKS = 40, TL_OPEN_TIMEOUT_MS = 60000, TL_GRACE_MS = 1500;   // the open waits up to a minute: the GPU renderer can take 10-16 s on a real GPU
   function tlOpen(kind) {
     if (TL.cur) tlClose('superseded');
@@ -3667,6 +3669,7 @@ void main() {
       options: { scatterMode: o.scatterMode, scatterRes: o.scatterRes, scatterBlur: o.scatterBlur, scatterTableSteps: o.scatterTableSteps, trafficHalo: o.trafficHalo, detailedModels: !!o.detailedModels, leafyFoliage: !!o.leafyFoliage, gpuRenderer: !!o.gpuRenderer },
       marks: c.marks, frames: c.frames };
     TL.events.push(rec); if (TL.events.length > 5) TL.events.shift();
+    if (!TL.first && (c.kind === 'open' || c.kind === 'load')) TL.first = Object.assign({ at: Math.round(c.t0) }, rec);   // at: ms since the page started loading
     console.info(JSON.stringify(rec));
     perfLabel();
   }
@@ -3772,7 +3775,7 @@ void main() {
     for (let i = 0; i < n; i++) { st.dist += 0.5; st.t += 0.5 / (Math.max(5, kmhOf()) / 3.6); frame(); }
     V.gl.sync(); const ms = (performance.now() - t0) / n; st.dist = d0; st.t = t0s; V.flash = flashes; V.src.traffic.state = traffic; flashText(); return Object.assign({ n, msPerFrame: ms }, stats());
   }
-  RF.DriveAnim = { parseCustomPreset, endlessBiome, timeline: () => TL.events, stateDump, readState, relaxDrift, loadState, STATE_KIND, frameMsSummary, simCeiling, simSize, hfovFor, fpsSettings, nearestMinFps, SIM_CEILINGS, MIN_FPS, laneDistance, laneAdvance, AFS_MAX, AFS_RATE, AFS_RETURN, steeringSignal, afsTarget, lightingStep, lightingSubsteps, curveSections, curveSpeed, curvatureAt, curveEnvelope, autoUrban, autoUrbanInput, autoSpeedKmh, renderedGlare: () => V.info && V.info.o ? D.glareLevel(D.capGlare(V.info.o.glare)) : null, actorPose, crossingPose, pedCrossing, pedCrossingPose, pedestrianStop, stopFor, PED, pitchStep,layoutControls, resolutionState, resolutionStep, shedState, shedStep, shedPatch, lodPatch, LOD_LEVELS, breakdown, TRAFFIC_BRAKE, TURN_SPEED, TURN_PROBABILITY, TURN_GAP, approachSpeed, approachAcceleration, signalStop, junctionPlan, turnPose, turnClear, cameraStep, IDM, idmAcceleration, idmStep, speedLimit, trafficSignal, advanceTraffic, TILE_LEN, TILE_KINDS, roadTile, tileRoute, endlessTile, endlessBiome, endlessElev, endlessSurface, endlessGrade, endlessVerge, whereAt, mlLanes, signalState, tileWorld, tileFrame, TRAFFIC_SPEED, trafficCars, mirrorCars, trafficObjects, eyeLux, flashState, countFlashes, placedObjects, PERIOD, EYE, ANIM_SCENES, CLASSES, source, place, dimFoliage, actorPose, ground, objects, composeCPU, makeGL, tracer, activate, sync, stats, resetStats, details: detailsStats, bench, benchMT, closePop, openPop,
+  RF.DriveAnim = { parseCustomPreset, endlessBiome, timeline: () => TL.events, timelineFirst: () => TL.first, firstFrames: () => V.firstFrames || null, stateDump, readState, relaxDrift, loadState, STATE_KIND, frameMsSummary, simCeiling, simSize, hfovFor, fpsSettings, nearestMinFps, SIM_CEILINGS, MIN_FPS, laneDistance, laneAdvance, AFS_MAX, AFS_RATE, AFS_RETURN, steeringSignal, afsTarget, lightingStep, lightingSubsteps, curveSections, curveSpeed, curvatureAt, curveEnvelope, autoUrban, autoUrbanInput, autoSpeedKmh, renderedGlare: () => V.info && V.info.o ? D.glareLevel(D.capGlare(V.info.o.glare)) : null, actorPose, crossingPose, pedCrossing, pedCrossingPose, pedestrianStop, stopFor, PED, pitchStep,layoutControls, resolutionState, resolutionStep, shedState, shedStep, shedPatch, lodPatch, LOD_LEVELS, breakdown, TRAFFIC_BRAKE, TURN_SPEED, TURN_PROBABILITY, TURN_GAP, approachSpeed, approachAcceleration, signalStop, junctionPlan, turnPose, turnClear, cameraStep, IDM, idmAcceleration, idmStep, speedLimit, trafficSignal, advanceTraffic, TILE_LEN, TILE_KINDS, roadTile, tileRoute, endlessTile, endlessBiome, endlessElev, endlessSurface, endlessGrade, endlessVerge, whereAt, mlLanes, signalState, tileWorld, tileFrame, TRAFFIC_SPEED, trafficCars, mirrorCars, trafficObjects, eyeLux, flashState, countFlashes, placedObjects, PERIOD, EYE, ANIM_SCENES, CLASSES, source, place, dimFoliage, actorPose, ground, objects, composeCPU, makeGL, tracer, activate, sync, stats, resetStats, details: detailsStats, bench, benchMT, closePop, openPop,
     // test hooks
     _: { perfLabel, stageText, timeFrame, V, S, poolOfBeams, trafficCars, trafficObjects, eyeOf, source, fixedIntersection, Wk, postJob, killWorkers, contextLost, contextRestored, toggleGame, gameFrame, gameBackground, gameObjects, advanceCamera, frame, frameMT, mt, size, prepare, exposure, frameSources, readHdr: () => V.gl.gl && V.gl.readHdr(), readCanvas: () => V.gl.readCanvas(), setDist: (d) => { S(V.ui).dist = d; frame(); } } };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

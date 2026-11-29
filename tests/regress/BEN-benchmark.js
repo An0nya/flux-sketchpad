@@ -2,12 +2,12 @@
 // save and checks the results file, the screenshot, the save path, and that the user's own options and spot are put back.
 // Checks:
 //  1. The Benchmark button shows only with GPU stages + Debug timings + GPU renderer; "save benchmark" is hidden before a run.
-//  2. Rows: baseline (real frames + stage means incl. scene/objects/final), one variant (real frames only), "baseline again", drift ratio.
+//  2. Rows: baseline (real frames + stage means incl. scene/objects/final), one variant (real frames only), "baseline end" (v9), "baseline again", drift ratio.
 //  3. The forest screenshot is a JPEG data URL of real size; the file records the profile, env (sim size), the device name typed in
 //     the bench-device box plus screen/dpr, and no error.
 //  4. Afterwards every option and the pose (dist, t) equal what they were before the run; "save benchmark" is visible.
 //  5. save() downloads a flux-bench-*.json that parses to the same rows.
-//  6. v7 settle (SW): every switch settled before its cap (settleMs, >= 3 frames, capped false); option hashes (OH): baseline and baseline
+//  6. (v9: + baseline end has the baseline's hash; startup.open holds the first Drive open/load timeline.) v7 settle (SW): every switch settled before its cap (settleMs, >= 3 frames, capped false); option hashes (OH): baseline and baseline
 //     again match, the variant differs, out.effective.forest holds the baseline's options and hash.
 //  7. ?bench (BL): a page load with ?bench writes forest + PROFILE as the saved drive settings and says so (RF.DriveBench.clean()); a plain load does not.
 // Run: python3 tests/serve.py <port>, then PLAYWRIGHT=... node tests/regress/BEN-benchmark.js <port>
@@ -45,9 +45,9 @@ setTimeout(() => { console.log('[FAIL] watchdog: no result after 8 min (checks s
       scenes: [{ name: 'forest', file: 'forest.json', variants: [['trees off', { veg: false }]] }],
       real: 16, realWarm: 4, stages: 8, stageWarm: 2, settleLoad: 1500, settleToggle: 800,
     }));
-    const rows = out.rows || [], base = rows[0] || {}, vr = rows[1] || {}, again = rows[2] || {};
+    const rows = out.rows || [], base = rows[0] || {}, vr = rows[1] || {}, end = rows[2] || {}, again = rows[3] || {};
     ok('2. rows: baseline with real frames and stage means, variant real-only, baseline again, drift',
-      rows.length === 3 && base.variant === 'baseline' && base.real && base.real.n === 16 && base.stages && ['scene', 'objects', 'final'].every((k) => base.stages[k] >= 0)
+      rows.length === 4 && end.variant === 'baseline end' && end.real && end.real.n === 16 && base.variant === 'baseline' && base.real && base.real.n === 16 && base.stages && ['scene', 'objects', 'final'].every((k) => base.stages[k] >= 0)
       && vr.variant === 'trees off' && vr.real && vr.real.n === 16 && vr.stages === null && again.variant === 'baseline again' && out.drift && out.drift.ratio > 0,
       { rows: rows.map((r) => ({ v: r.variant, real: r.real, stages: r.stages && Object.keys(r.stages) })), drift: out.drift, error: out.error });
     const shot = (out.shots || {}).forest || '';
@@ -68,7 +68,9 @@ setTimeout(() => { console.log('[FAIL] watchdog: no result after 8 min (checks s
     const sws = [base.switch, vr.switch, vr.back].filter(Boolean);
     ok('6. switches settle before the cap; option hashes: baseline = baseline again, variant differs, effective set recorded',
       sws.length === 3 && sws.every((w) => w.capped === false && w.frames >= 3 && w.settleMs > 0) && base.optHash && base.optHash === again.optHash && vr.optHash !== base.optHash
-      && out.effective && out.effective.forest && out.effective.forest.hash === base.optHash && out.effective.forest.options.samples === '1',
+      && out.effective && out.effective.forest && out.effective.forest.hash === base.optHash && out.effective.forest.options.samples === '1' && end.optHash === base.optHash
+      && out.startup && out.startup.open && /^(open|load)$/.test(out.startup.open.event) && out.startup.open.at > 0 && out.startup.open.marks.length > 0
+      && out.startup.firstFrames && out.startup.firstFrames.any && out.startup.firstFrames.gpu && out.startup.firstFrames.gpu.at >= out.startup.firstFrames.any.at && out.startup.firstFrames.gpu.programs > 0,
       { sws, hashes: [base.optHash, vr.optHash, again.optHash], eff: out.effective && out.effective.forest && out.effective.forest.hash });
 
     const page2 = await ctx.newPage(); page2.on('pageerror', (e) => errors.push('page2: ' + e));

@@ -8,7 +8,11 @@
 // "save benchmark" button shares or downloads them (sharing needs a fresh tap: iOS drops the permission during an 85 s run).
 (function () {
   const RF = (window.RF = window.RF || {});
-  const BENCH_VERSION = 8, DIR = 'samples/bench/';
+  const BENCH_VERSION = 9, DIR = 'samples/bench/';
+  // v9 (11-28, halo-perf): baselines you can trust and a startup record. (1) A warm-up: the first scene is loaded and played once, unrecorded, before
+  // the run (the old phone's first baseline ran 30-50 % slow: forest 113.5 -> 77.0 ms at the end, v8). (2) Each scene ends with 'baseline end';
+  // bench-read takes deltas against the mean of the two baselines and prints how far they drifted apart. (3) out.startup.open: the page's first
+  // Drive open/load timeline (drive-anim.js TL.first: when it began, marks to the first GPU frame) and the page's own load timing.
   // v8 (11-28, halo-perf, for the TAA plan): what the halo quality levers cost on city and mountain. Bins and cells change the look; the TAA
   // session measures the error, this measures the time. Crossing refine is forced off while cone equiangular is on (the profile), so it is
   // measured only as a pair with CE off: 'CE off' = the ladder with refine 32 (and the jitter), 'CE off, refine 0' isolates the refine.
@@ -103,11 +107,12 @@
     if (!V || !V.three || !V.three.setProbe) return { error: 'Benchmark needs the GPU renderer running.' };
     if (V.benchRun && V.benchRun.running) return { error: 'A benchmark is already running.' };
     const c = Object.assign({}, FULL, cfg), scenes = c.scenes || SCENES, set = (k, v) => V.setOwn(k, v);
-    const total = scenes.reduce((n, s) => n + 1 + s.variants.length, 0) + (c.drift === false ? 0 : 1);
+    const total = scenes.reduce((n, s) => n + 1 + s.variants.length + (c.endBaseline === false ? 0 : 1), 0) + (c.drift === false ? 0 : 1);
     const B = (V.benchRun = { running: true, step: 0, total, phase: 'starting', t0: performance.now() });
     const say = (phase) => { B.phase = phase; if (A.perfLabel) A.perfLabel(); };
     const mine = RF.DriveAnim.stateDump(ui), C0 = globalThis.SL_COMPILE, out = { kind: 'flux-bench', version: BENCH_VERSION, started: new Date().toISOString(), url: location.href, profile: PROFILE, cfg: { real: c.real, stages: c.stages }, rows: [], shots: {}, effective: {}, view: { expanded: !!(ui.dvAnim && ui.dvAnim.popout) },
       startup: C0 ? { clean: CLEAN, programs: C0.programs, compileMs: r2(C0.ms), parallel: C0.parallel, biggest: C0.log.slice().sort((a, b) => b.ms - a.ms).slice(0, 5).map((q) => r2(q.ms)) } : null };
+    if (out.startup) { const nav = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null; out.startup.open = RF.DriveAnim.timelineFirst ? RF.DriveAnim.timelineFirst() : null; out.startup.firstFrames = RF.DriveAnim.firstFrames ? RF.DriveAnim.firstFrames() : null; out.startup.page = nav ? { domContentLoaded: r2(nav.domContentLoadedEventEnd), load: r2(nav.loadEventEnd) } : null; }
     const load = async (sc) => {
       const d = await fetchSave(sc.file); d.options = Object.assign({}, d.options, PROFILE);
       let msg; const sw = await watch(() => { msg = RF.DriveAnim.loadState(ui, d, (u, k, v) => set(k, v)); }, c.settleLoad); if (!/^Loaded/.test(msg)) throw new Error(sc.name + ': ' + msg);
@@ -123,6 +128,7 @@
       return row;
     };
     try {
+      if (c.warmup !== false) { say('warm-up · ' + scenes[0].name); await load(scenes[0]); await A.timeFrame(0, 0, { real: c.real, realWarm: c.realWarm }); }   // v9: not recorded
       for (const sc of scenes) {
         say(sc.name + ' · loading'); const L = await load(sc);
         const base = await timed(sc, 'baseline', {}, true); base.load = L.msg; base.switch = L.sw;
@@ -134,6 +140,7 @@
           try { row = await timed(sc, name, pt ? { passTest: pt } : ch, false); row.switch = sw; }
           finally { const back = await watch(() => { if (pt) delete globalThis.SL_PASS_TEST; for (const [k, v] of Object.entries(undo)) set(k, v); }, c.settleBack); if (row) row.back = back; }
         }
+        if (c.endBaseline !== false) await timed(sc, 'baseline end', {}, false);   // v9
       }
       if (c.drift !== false) {
         const sc = scenes[0]; say('heat check · ' + sc.name + ' again'); await load(sc);   // its switch numbers are not kept: the programs are warm by now
