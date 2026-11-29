@@ -51,6 +51,7 @@ ok('build: the lookup binds the history only when TAA stored a frame', hs.includ
 const R = require(path.join(ROOT, 'js/options-registry.js')), e = R.OPTIONS.find((o) => o.id === 'haloTaa'), j = R.OPTIONS.find((o) => o.id === 'haloTaaJitter'), fs2 = R.OPTIONS.find((o) => o.id === 'haloFarStagger');
 ok('registry: haloTaa off|2|3|4, default off; haloTaaJitter both|edges|grid, default both', !!e && e.default === 'off' && e.values.join() === 'off,2,3,4' && !!j && j.default === 'both' && j.values.join() === 'both,edges,grid');
 ok('registry: haloTaaJitter requires taaOn; haloTaa ignored with moment2; far stagger ignored with TAA', JSON.stringify(j.requires).includes('taaOn') && JSON.stringify(e.ignoredWhen).includes('momentM2') && JSON.stringify(fs2.ignoredWhen).includes('taaOnFar'));
+ok('registry + build: polar is ignored while TAA is on (Anya 11-29: they flicker together)', JSON.stringify(R.OPTIONS.find((o) => o.id === 'haloPolar').ignoredWhen).includes('taaOnPolar') && hs.includes("const pmode = taaPolarOff ? 'off' :"));
 ok('registry: both appended at the end, in order', R.OPTIONS.slice(-2).map((o) => o.id).join() === 'haloTaa,haloTaaJitter');
 
 console.log(fails ? fails + ' of ' + n + ' halo-taa checks FAILED' : 'all ' + n + ' halo-taa checks passed'); process.exitCode = fails ? 1 : 0;

@@ -193,7 +193,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `haloRange` | oncoming scatter range (m) | profile | advanced halo | 250 | needs `air` [hidden], `haloOn` [none] |
 | `haloBins` | halo bins | profile | advanced halo | 12 | needs `air` [hidden], `haloOn` [none] |
 | `haloDiv` | halo table divisor | profile | advanced halo | 2.8 | needs `air` [hidden], `haloOn` [none] |
-| `haloPolar` | halo polar | profile | advanced halo | "off" | needs `air` [hidden], `haloOn` [none] |
+| `haloPolar` | halo polar | profile | advanced halo | "off" | needs `air` [hidden], `haloOn` [none]; ignored when `taaOnPolar` [none] |
 | `haloPolarBand` | auto polar table size | profile | advanced halo | "128x32" | needs `gpu` [tooltip], `air` [hidden], `haloOn` [none], `polarAuto` [none] |
 | `haloPolarLamps` | halo polar lamps | profile | advanced halo | 2 | needs `air` [hidden], `haloOn` [none] |
 | `haloGain` | halo gain | profile | advanced halo | 0.25 | needs `air` [hidden], `haloOn` [none] |

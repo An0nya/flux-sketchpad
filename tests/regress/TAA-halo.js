@@ -74,7 +74,9 @@ const errors = [];
     }
     await set({ haloTaa: '3', haloMoment: 'moment2' }); await sleep(300);
     { const r = await build(2); ok('moment2: TAA is ignored', r.taa === null, r.taa); }
-    await set({ haloMoment: 'on', haloFarStagger: '2' }); await sleep(300);
+    await set({ haloMoment: 'on', haloPolar: 'merged' }); await sleep(300);
+    { const r = await page.evaluate(() => { RF.DriveAnim._.frame(); RF.DriveAnim._.frame(); const s = RF.DriveAnim._.V.three.haloState(); return { polar: s.polar, polars: (s.polars || []).length, taa: !!s.taa }; }); ok('polar is ignored while TAA is on', r.polar === null && r.polars === 0 && r.taa, r); }
+    await set({ haloPolar: 'off', haloFarStagger: '2' }); await sleep(300);
     { const r = await build(3); ok('far stagger is ignored while TAA is on', r.far === null && !!r.taa, { far: r.far, taa: !!r.taa }); }
     await set({ haloTaa: 'off', haloFarStagger: 'off' });
     // (g) the bin lottery: Anya's straight, the bench profile, 12 bins / refine 8, against the reference (cells 1.4, 32 bins, refine 256)

@@ -820,7 +820,8 @@ export function haloPass(renderer, u) {
       if (!used.length) return 0;
       // HDX7 polar plan. SL_HALO_POLAR (test hook) = one polar table for the nearest lamp, as HDX6. look.haloPolar: off, perlamp (a table per lamp of
       // the nearest car, one or two), merged (one table centred between the car's two lamps, both lamps drawn into it).
-      const pmode = globalThis.SL_HALO_POLAR && (!look.haloPolar || look.haloPolar === 'off') ? 'perlamp' : (look.haloPolar || 'off');
+      const taaPolarOff = look.haloMoment !== 'moment2' && ['2', '3', '4'].includes(String(look.haloTaa));   // TAA (Anya 11-29): polar tables are single-frame and flicker against the jittered screen table, so polar is ignored while TAA is on
+      const pmode = taaPolarOff ? 'off' : globalThis.SL_HALO_POLAR && (!look.haloPolar || look.haloPolar === 'off') ? 'perlamp' : (look.haloPolar || 'off');
       const plamps = look.haloPolarLamps === 1 ? 1 : 2;
       // SP: haloPolar 'auto' = the merged table (below) while the nearest lamp is more than AUTO_FAR_M from the eye, faded out between AUTO_FAR_M and AUTO_NEAR_M (share = smoothstep(8, 12, d)), none
       // inside AUTO_NEAR_M, and the table covers only a band of angles about the beam's top edge (polarBand), at a reduced size (look.haloPolarBand, nT x nR). The screen table carries the rest.
