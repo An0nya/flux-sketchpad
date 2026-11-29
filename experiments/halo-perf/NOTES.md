@@ -800,3 +800,27 @@ averaging the existing step jitter over 1..16 frames changed the table by at mos
 (4: 6.4 %) did not move with averaging at all. INFERRED: those errors are bias (the wrong shape, from interpolating coarse knots or cells), not noise, and
 TAA only removes noise. To buy back coarse cells or bins, the bias has to be turned into noise first, by moving the grid or knots each frame. That is what
 `taa2.js` tests (grid offsets for cells; fewer steps / refine with per-frame step jitter).
+
+## TAA measurement 2 (`taa2.js`, `taa2-856.jsonl`), 2026-11-28
+
+Mac, headless ANGLE Metal, 856x482, bench city + mountain still poses, PROFILE with stagger off. Error = relative L1 vs truth (cells 1.4, 32 bins,
+refine 256, 16 frames). GPU ms = median table draw time per build. Controls passed: repeat 0; a half-cell grid offset, undone in the reader, 2.2 % vs 6.9 % not
+undone (city), 13.1 % vs 24.2 % (mountain), so the offset reaches the shader.
+
+**OBSERVED**
+- today vs truth: city 3.9 %, mountain 19.9 % (whole ray 20.1 %; 41.5 % at 40 m). Today 12.1 / 8.4 ms, truth 95.6 / 64.8 ms.
+- B, grid offsets averaged over N frames, vs truth (N1 -> N16): d2.8 city 3.9 -> 3.7, mountain 19.9 -> 16.1. d4 city 6.5 -> 6.2, mountain 26.0 -> 26.4.
+  d5.6 city 9.7 -> 8.9, mountain 39.8 -> 39.0. d4 b8 noisy (mountain 31-41). Averaging recovers almost nothing at cells 4 and 5.6.
+- A, fewer steps / lower refine, per-frame step jitter (N1 -> N16): city 3.8-4.2 % everywhere, mountain 17.7-20.9 %. Steps 6 -> 2 adds at most ~1 pt at
+  N1, and averaging takes most of it back. Refine 16 scores no worse than 64 (mountain 18.0 vs 19.9).
+- Cost: refine 64 -> 16: city 13.0 -> 7.9 ms, mountain 9.1 -> 6.9. Steps 3 + refine 16: city 6.4. d4: city 6.8, mountain 5.3.
+
+**INFERRED / caveats (data-quality check on my own tool)**
+- The reader ignores the first moment: the PROFILE has haloMoment on, so the real lookup places light inside a bin by the glow-weighted mean depth. The
+  per-depth numbers (and the 41.5 % at 40 m) are partly my reader's error. The whole-ray column does not depend on it.
+- Refine's visible effect (Anya: front/back weighting across bin boundaries, valley case) is exactly the in-bin placement the reader does not model,
+  and neither pose is the valley case. "Refine 16 is as good" is NOT established; it needs her eye.
+- The grid result tests naive TAA (upscale each frame bilinearly, then average). Averaging shifted bilinear reconstructions converges to the scene blurred by a
+  tent one coarse cell wide, so it cannot recover detail by design. Upsampling TAA (FSR2 / TAAU style) instead accumulates each frame's samples into a
+  fine history, weighted by distance to the sample position. Not tested yet: needs the raw tables saved and an offline accumulation.
+- Where cost goes: the crossing refinement is ~40 % of the table on Mac, and the step count matters less than the refinement.
