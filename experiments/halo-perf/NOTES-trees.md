@@ -27,6 +27,21 @@ Fallback Anya approved: cards (`treeNear 0`) look fine at night and save 11 of 1
 Not started: the road-surface half of HANDOFF-trees-road.md. Known side issue: glare flicker through trees (glare-model branch).
 Old phone goes back ~Mon 11-30: batch any phone asks.
 
+**▶ RESUME HERE (11-29 ~06:30 UTC). Pushed through b30f5a1. Since ground grass:**
+- aa82f51 translucency v2 (forward view lobe, yellow-green tint, outer crown only; headlamps keep a 15 % floor). Anya leaves it off;
+  she'll try v2. Not yet looked at by me.
+- fcbf026 **soak test** button (Timings tab, GPU renderer only): 2 min as set + 20 s trees-road options off + 20 s back on, sample per 5 s,
+  restores state, saves flux-soak-*.json via "save benchmark". Anya's phone: ~40 fps for ~30 s then 10 fps; she's investigating herself.
+  My Mac soak (`trees-soak.js`, out trees-soak-1.json/log) was queued on the GPU lock behind other sessions.
+- b30f5a1 option `treeDist` (select "3D trees: N m", 140 default = unchanged, 90/60/45/30/20). TS-tree-style 9/9.
+- Anya on lamps inside crowns: "trees grow and dgaf about where humans put lamps" -> leave it.
+- **NEXT = undergrowth cards** (Anya 11-29: "any low lying plants hidden behind the first row of plants on the side of the road
+  cutouts", distance configurable, 30 m maybe too short). Plan: bake an undergrowth card atlas (bush variants, fern, tuft; CPU bake like
+  bakeNaturalCards, via surfaces() + a JS twin of underCut for funnels + leafCell-free shade), cards as kind 5 in the NT-tree bucket
+  (own rows after the tree rows, or a second texture); swap in D.Models.undergrowth: spread plants (behind the front row) always cards,
+  front-row plants cards beyond option `underDist` (m, configurable). Cross-fade with lod like trees. Tests: off-identical, counts,
+  bake edges. Then bench with treeDist + underDist on the phones.
+
 **▶ 11-29 ~05:30 UTC: ground grass 42be470 pushed (githack 42be470). OBSERVED look (`trees-look/grass-noon-night.png`, software GL):
 noon = a flat lime band, too bright and too uniform, ragged edge visible; night = barely visible under the headlamps. Proposed tune
 (waiting on Anya's phone look): darker, less saturated grassTint, stronger clump contrast. Density 6 / spread / grass not benched.
