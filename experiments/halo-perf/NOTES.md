@@ -860,3 +860,27 @@ Refine 32 restores most of the apex.
   average away *if* the bin edges are jittered per frame. Candidate for step 3 alongside the grid jitter.
 - Refine 64 buys at most ~1 pt anywhere, for +1.5-4 ms on Mac.
 - The ~15 % floor on the mountain poses does not move with bins or refine: it is the cells (2.8 vs truth 1.4) or something else. Untested.
+
+## TAA step 3 on the final image (`taa3.js`, `taa3.jsonl`), 2026-11-29
+
+Each frame: table grid shifted by a Halton sub-cell offset (table and lookup both follow), bin edges moved by a Halton fraction of the log gap. Combined
+over N frames as a plain mean and as a TAAU-style weighted mean (weight by distance to that frame's nearest cell centre, sigma 0.35 cell). Still poses.
+Controls passed on all three poses: repeat 0; half-cell offset with the lookup following 3.4 / 10.8 / 9.5 % vs table only 8.8 / 20.3 / 23.3 %; edge
+jitter changes the image (4-10 %).
+
+**OBSERVED** (err %, plain / weighted are identical to 0.1-1 pt, so one number; N1 -> N2 -> N3 -> N8)
+- Bench (2.8, 16, r32): city 9.9 -> 9.5 -> 9.5 -> 9.3; mountain 15.2 -> 14.9 -> 14.9 -> 14.8; straight 14.5 -> 14.7 -> 14.9 -> 14.4. Nothing to gain.
+- Coarser cells do not come back: city 4/16/r32 13.6 -> 13.0 (N8); mountain 27.6 -> 25.7; straight 25.1 -> 25.4; 5.6 cells flat too.
+- The bin lottery averages out, slowly: straight 2.8/12/r8 64.3 -> 32.6 -> 41.5 -> 22.2; mountain 31.1 -> 22.2 -> 20.6 -> 16.5;
+  mountain 4/12/r8 52.4 -> 38.4 -> 31.4 -> 25.4. At 2-3 frames (Anya's limit) it is still 20-40 %, worse than refine 32 at N1.
+- Edge jitter sometimes hurts at small N (straight 2.8/8/r16: 17.9 -> 32.7 at N3).
+- Table ms, Mac: bench 3.1-4.9; 2.8/16/r8 3.2-4.2; 4/16/r16 1.9-2.3; 4/12/r8 1.1-1.7.
+
+**INFERRED**
+- The weighted mean equals the plain mean, and sub-cell offsets do not recover coarse cells. The cell error is not sampling aliasing that jitter
+  can reach. Most likely it is the table's own low-pass: the light blur pass (1 cell, on whenever jitter is on) plus bilinear reads both scale with cell
+  size, and a blur is bias that no amount of averaging removes. Untested: grid jitter with haloBlur off (the blur exists to hide the noise TAA would
+  average instead).
+- For the bin lottery, refine 32 is the cheaper fix than TAA within 2-3 frames: it costs ~0.8 ms over r8 at 16 bins on Mac and is right on frame 1.
+- Still poses only. On the road the lottery is flicker, and a 2-3 frame history might hide flicker better than this error number suggests. That needs
+  a motion test or Anya's eye.
