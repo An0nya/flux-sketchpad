@@ -851,3 +851,13 @@ module download at page load (modulepreload / early import) so it is usually rea
 - Regression tests, now vs 7ebd554 (before): TL-first-open, LC-lazy-cpu, UX2-drive-ux, BEN-benchmark, GR-gpu-robust, CPU-FALLBACK-PAUSE, RB-drive-robustness pass on both. F2-drive-anim fails the same checks on both (speed slider 30/90, view switch, popout size/focus/resize): stale before this change, left for the phase 3 test pass.
 - Tests GR, CPU-FALLBACK-PAUSE, F2, RB resolve Playwright from `npm root -g`, which has none on this Mac: they only run with PLAYWRIGHT=/Users/anya/Projects/agent-qa/node_modules/playwright set.
 - Phases 2-3 (CPU renderer never animates; tests repinned to GPU references with a margin), Anya 11-29: own branch, after TAA's next merge.
+
+## GW phone runs (1a8a226, 11-29 ~02:25 local) — the load fix confirmed
+
+Files: `flux-bench-{newphone,oldphone}-gw-2026-11-29.json`. Anya: "the drive mode load doesn't freeze anymore". Adaptive Power now off on the new phone.
+- **Drive open -> first GPU frame done (OBSERVED, startup timeline):** old phone 3189 ms (v9) -> **194 ms**; new phone 2463 ms (v9) -> **403 ms**. The 3D renderer is created 66-71 ms after the tap (module preloaded), against 2.4-3.1 s before.
+- New phone startup is clean (?bench); old phone again recorded no ?bench (reused tab, likely). New phone "startup compiles: 122 programs, 925 ms" covers everything from page load to the bench start (Drive opened 45 s after load), not just the first open.
+- Throttling (Anya's pause/unpause test, 11-29): pausing restores the fps, and it sinks again within seconds, faster each time = power/thermal budget, not accumulation. Per-stage breakdown at 43 vs 16 fps (TAA build, mountain): every GPU stage and the CPU main thread slowed 1.8-3.1x together. Anya: new phone sustained is ~1/3 of its peak, still above the old phone's peak.
+- New phone again dropped mid-city (22.6 -> 54.4 ms) and stayed there; its mountain (33.3 -> 31.0, steady throttled state): bins 12 -11 %, bins 8 -19 %, cells 4 -24 %, CE off (refine 32) -7 %, CE off refine 0 -14 %, far stagger 6 -34 %.
+- Old phone (city +12 % drift inside the scene, deltas vs the mean): bins 12 -11 %, bins 8 -15 %, cells 4 -20 %, CE off (r32) -5 %, CE off r0 -14 %. Mountain (stable): bins 8 -13 %, cells 4 -17 %: third run agreeing (v8 -10 / -13, v9 -11 / -13).
+- INFERRED for the targets: the old phone's 20 fps and the new phone's numbers have to be read as **sustained** (warm) numbers; the first scene of a cold run is burst speed. Bench v10 should warm-soak before measuring, or report a burst and a sustained figure.
