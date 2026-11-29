@@ -880,3 +880,142 @@ Not nailed down (carried):
 - Phase 2/3 CPU renderer (decided 11-29, memory feedback_flux_cpu_renderer): never animates; no WebGL2 or GPU off = one CPU still, Drive/Game disabled; auto exposure -> adapt; ~38 tests touch the CPU path (18 set gpuRenderer false): retire CPU-animation tests, repin reference tests to GPU images within a margin. Own branch, after the merges.
 - Mac bench-run hang: fixed by GW (the freeze was CPU frames); watchdog + heartbeat now in tools/bench-run.js.
 - Older list: see "Resume point (11-28 late)" above (wet bounce 2 s first toggle, crashes with many settings, ribbon cache default, unexplained items, backlog).
+
+## CORRECTION to "TAA measurement, first try" (2026-11-28)
+
+I had the precedence backwards. drive-three-halo.js:828: `ceN = refineN ? 0 : (haloConeEqui on ? CE_STEPS : 0)`. The crossing refinement WINS: with
+refine 64 set, cone-clipped equiangular is ignored, and the jitter ("scatter sampling") and refinement are both live, as Anya sees them.
+So the first run was a valid test after all, and its result stands as a finding (OBSERVED, city, one still pose):
+averaging the existing step jitter over 1..16 frames changed the table by at most 0.1 pt. The error from fewer bins (8: 4.4 % vs truth) and coarser cells
+(4: 6.4 %) did not move with averaging at all. INFERRED: those errors are bias (the wrong shape, from interpolating coarse knots or cells), not noise, and
+TAA only removes noise. To buy back coarse cells or bins, the bias has to be turned into noise first, by moving the grid or knots each frame. That is what
+`taa2.js` tests (grid offsets for cells; fewer steps / refine with per-frame step jitter).
+
+## TAA measurement 2 (`taa2.js`, `taa2-856.jsonl`), 2026-11-28
+
+Mac, headless ANGLE Metal, 856x482, bench city + mountain still poses, PROFILE with stagger off. Error = relative L1 vs truth (cells 1.4, 32 bins,
+refine 256, 16 frames). GPU ms = median table draw time per build. Controls passed: repeat 0; a half-cell grid offset, undone in the reader, 2.2 % vs 6.9 % not
+undone (city), 13.1 % vs 24.2 % (mountain), so the offset reaches the shader.
+
+**OBSERVED**
+- today vs truth: city 3.9 %, mountain 19.9 % (whole ray 20.1 %; 41.5 % at 40 m). Today 12.1 / 8.4 ms, truth 95.6 / 64.8 ms.
+- B, grid offsets averaged over N frames, vs truth (N1 -> N16): d2.8 city 3.9 -> 3.7, mountain 19.9 -> 16.1. d4 city 6.5 -> 6.2, mountain 26.0 -> 26.4.
+  d5.6 city 9.7 -> 8.9, mountain 39.8 -> 39.0. d4 b8 noisy (mountain 31-41). Averaging recovers almost nothing at cells 4 and 5.6.
+- A, fewer steps / lower refine, per-frame step jitter (N1 -> N16): city 3.8-4.2 % everywhere, mountain 17.7-20.9 %. Steps 6 -> 2 adds at most ~1 pt at
+  N1, and averaging takes most of it back. Refine 16 scores no worse than 64 (mountain 18.0 vs 19.9).
+- Cost: refine 64 -> 16: city 13.0 -> 7.9 ms, mountain 9.1 -> 6.9. Steps 3 + refine 16: city 6.4. d4: city 6.8, mountain 5.3.
+
+**INFERRED / caveats (data-quality check on my own tool)**
+- The reader ignores the first moment: the PROFILE has haloMoment on, so the real lookup places light inside a bin by the glow-weighted mean depth. The
+  per-depth numbers (and the 41.5 % at 40 m) are partly my reader's error. The whole-ray column does not depend on it.
+- Refine's visible effect (Anya: front/back weighting across bin boundaries, valley case) is exactly the in-bin placement the reader does not model,
+  and neither pose is the valley case. "Refine 16 is as good" is NOT established; it needs her eye.
+- The grid result tests naive TAA (upscale each frame bilinearly, then average). Averaging shifted bilinear reconstructions converges to the scene blurred by a
+  tent one coarse cell wide, so it cannot recover detail by design. Upsampling TAA (FSR2 / TAAU style) instead accumulates each frame's samples into a
+  fine history, weighted by distance to the sample position. Not tested yet: needs the raw tables saved and an offline accumulation.
+- Where cost goes: the crossing refinement is ~40 % of the table on Mac, and the step count matters less than the refinement.
+
+## Bins x crossing refinement on the final image (`refine-bins-image.js`, `refine-bins-image.jsonl`), 2026-11-29
+
+Mac, headless ANGLE Metal, 856x482. Error = sum |L - L_truth| / sum |L_truth - L_off| on the HDR sim image (luminance), i.e. the miss as a fraction of the halo's
+own light; truth = cells 1.4, 32 bins, refine 256. Cells 2.8, refine neighbour on (bench PROFILE). Table ms = median of 5 builds (noisy, about +-1 ms).
+Controls: truth repeat 0; halo light > 0. A rerun that loads each pose once and only switches the halo options gave identical errors, with 0.00 % drift
+(truth and off shot again at the end), so the first run's reload-per-shot did not contaminate it.
+
+**OBSERVED** (err % / table ms)
+| | refine 8 | 16 | 32 | 64 |
+|---|---|---|---|---|
+| city bins 8 | 15.2 / 1.8 | 15.7 / 2.9 | 15.3 / 3.3 | 15.2 / 5.0 |
+| city bins 12 | 12.0 / 3.2 | 11.9 / 3.8 | 11.7 / 5.6 | 11.7 / 7.4 |
+| city bins 16 | 10.2 / 3.5 | 9.9 / 3.9 | 9.9 / 5.2 | 9.8 / 6.7 |
+| city bins 24 | 7.2 / 5.4 | 7.0 / 5.9 | 7.0 / 6.7 | 6.9 / 10.7 |
+| mountain bins 8 | 24.2 / 2.4 | 17.2 / 2.6 | 16.2 / 3.6 | 15.6 / 5.2 |
+| mountain bins 12 | 31.1 / 3.3 | 16.8 / 2.5 | 15.9 / 5.6 | 15.7 / 5.7 |
+| mountain bins 16 | 16.6 / 4.2 | 15.7 / 4.6 | 15.2 / 5.1 | 15.1 / 6.6 |
+| mountain bins 24 | 15.9 / 6.3 | 15.0 / 4.9 | 14.9 / 7.1 | 14.9 / 6.5 |
+| straight-2033 bins 8 | 29.5 / 1.5 | 17.9 / 1.9 | 22.2 / 2.7 | 15.3 / 4.6 |
+| straight-2033 bins 12 | **64.3** / 2.2 | **62.5** / 2.5 | 17.7 / 3.5 | 16.1 / 5.0 |
+| straight-2033 bins 16 | 17.3 / 3.1 | 21.1 / 3.2 | 14.5 / 4.1 | 15.2 / 4.8 |
+| straight-2033 bins 24 | **63.0** / 5.3 | 18.2 / 5.1 | 16.8 / 5.9 | 15.5 / 6.4 |
+
+Looked at the raw images (crops `rbi-straight2033-b12-r8-crop.png`, `-b16-r32-crop.png`: config / truth / |diff| x4, tone-mapped luminance):
+at bins 12 refine 8 the glow of the oncoming car on the crest is spread toward us: the car's silhouette is washed out, and the beam's apex is a flat blob.
+Refine 32 restores most of the apex.
+
+**INFERRED**
+- City: bins buy the look, refine buys nothing measurable (<= 0.4 pt). There, adding bins is the cheaper path to quality.
+- Mountain / straight: below refine 32, error jumps around with the bin count (the 64 % cases). That looks like a lottery on where the car sits inside its
+  crossing bin. At refine >= 32, every bin count lands at 14.5-17.7 %. That fits Anya's "refine 32 makes up for a low bin count".
+- That lottery changes as a car moves through the bin edges, so on the road it is flicker, not a fixed error. That is temporal noise, which TAA can
+  average away *if* the bin edges are jittered per frame. Candidate for step 3 alongside the grid jitter.
+- Refine 64 buys at most ~1 pt anywhere, for +1.5-4 ms on Mac.
+- The ~15 % floor on the mountain poses does not move with bins or refine: it is the cells (2.8 vs truth 1.4) or something else. Untested.
+
+## TAA step 3 on the final image (`taa3.js`, `taa3.jsonl`), 2026-11-29
+
+Each frame: table grid shifted by a Halton sub-cell offset (table and lookup both follow), bin edges moved by a Halton fraction of the log gap. Combined
+over N frames as a plain mean and as a TAAU-style weighted mean (weight by distance to that frame's nearest cell centre, sigma 0.35 cell). Still poses.
+Controls passed on all three poses: repeat 0; half-cell offset with the lookup following 3.4 / 10.8 / 9.5 % vs table only 8.8 / 20.3 / 23.3 %; edge
+jitter changes the image (4-10 %).
+
+**OBSERVED** (err %, plain / weighted are identical to 0.1-1 pt, so one number; N1 -> N2 -> N3 -> N8)
+- Bench (2.8, 16, r32): city 9.9 -> 9.5 -> 9.5 -> 9.3; mountain 15.2 -> 14.9 -> 14.9 -> 14.8; straight 14.5 -> 14.7 -> 14.9 -> 14.4. Nothing to gain.
+- Coarser cells do not come back: city 4/16/r32 13.6 -> 13.0 (N8); mountain 27.6 -> 25.7; straight 25.1 -> 25.4; 5.6 cells flat too.
+- The bin lottery averages out, slowly: straight 2.8/12/r8 64.3 -> 32.6 -> 41.5 -> 22.2; mountain 31.1 -> 22.2 -> 20.6 -> 16.5;
+  mountain 4/12/r8 52.4 -> 38.4 -> 31.4 -> 25.4. At 2-3 frames (Anya's limit) it is still 20-40 %, worse than refine 32 at N1.
+- Edge jitter sometimes hurts at small N (straight 2.8/8/r16: 17.9 -> 32.7 at N3).
+- Table ms, Mac: bench 3.1-4.9; 2.8/16/r8 3.2-4.2; 4/16/r16 1.9-2.3; 4/12/r8 1.1-1.7.
+
+**INFERRED**
+- The weighted mean equals the plain mean, and sub-cell offsets do not recover coarse cells. The cell error is not sampling aliasing that jitter
+  can reach. Most likely it is the table's own low-pass: the light blur pass (1 cell, on whenever jitter is on) plus bilinear reads both scale with cell
+  size, and a blur is bias that no amount of averaging removes. Untested: grid jitter with haloBlur off (the blur exists to hide the noise TAA would
+  average instead).
+- For the bin lottery, refine 32 is the cheaper fix than TAA within 2-3 frames: it costs ~0.8 ms over r8 at 16 bins on Mac and is right on frame 1.
+- Still poses only. On the road the lottery is flicker, and a 2-3 frame history might hide flicker better than this error number suggests. That needs
+  a motion test or Anya's eye.
+
+## TAA app build vs taa3 (11-29, `taa-app.js`, `taa-app.jsonl`, build 5fc1a96)
+Same harness and metric as taa3 (final image, error vs cells 1.4 / 32 bins / r256, Mac headless ANGLE Metal, bench PROFILE). Error % at TAA off / 2 / 3 / 4, after N+2 frames on a still pose.
+
+| pose | config | off | 2 | 3 | 4 | taa3 (N1/2/3/4) |
+|---|---|---|---|---|---|---|
+| city | 12, r8 | 12.0 | 12.2 | 12.0 | 11.3 | 12.0 / 12.1 / 11.9 / 11.4 |
+| city | 16, r32 | 9.9 | 9.7 | 9.3 | 9.4 | 9.9 / 9.5 / 9.5 / 9.4 |
+| mountain | 12, r8 | 31.1 | 17.6 | 25.4 | 15.5 | 31.1 / 22.2 / 20.6 / 19.3 |
+| mountain | 16, r8 | 16.6 | 22.5 | 17.1 | 14.8 | 16.6 / 16.2 / 15.9 / 14.8 |
+| straight 2033 | 12, r8 | 64.3 | 23.1 | 24.3 | 18.1 | 64.3 / 32.6 / 41.5 / 37.0 |
+| straight 2033 | 16, r8 | 17.3 | 19.8 | 25.8 | 16.8 | 17.3 / 19.1 / 17.7 / 15.9 |
+| straight 2033 | 16, r32 | 14.5 | 18.0 | 15.7 | 22.9 | 14.5 / 14.7 / 14.9 / 14.6 |
+
+- OBSERVED: off reproduces taa3's N1 to the decimal (the off path is unchanged).
+- OBSERVED: the no-jitter control (`SL_TAA_NOJIT`, TAA 3, every slot the same table) is 0.001-0.09 % from off. So the atlas rows, the slot offsets and the average read right. History valid counts are 2 / 3 / 4 as asked.
+- OBSERVED: the lottery case (straight 12/r8) improves 64 -> 18-24 %, better than taa3's own numbers.
+- OBSERVED: some cases come out worse than off: straight 16/r32 N4 22.9 vs 14.5; straight 16/r8 N3 25.8; mountain 16/r8 N2 22.5.
+- INFERRED: which Halton frames sit in the window differs from taa3 (the app's index runs on through the settle frames). With 2-4 samples of a lottery, an unlucky set can lose to the one fixed draw that off happens to get. A still pose only shows one window; on the road the window rolls every frame, so it is the average over windows that counts. Not measured.
+- Table ms is unchanged: the history copy is cheap. The lookup's N x reads are NOT in these ms, and their cost is unmeasured (phones especially).
+
+## Anya's look verdict on TAA (11-29, new phone, 5c36b4d, mountain pass, paused pose)
+- "TAA is amazing": at 6 bins, cells 1/2.8, refine 8, TAA 4 the glow looks close to the 32 bins / 1/1.4 / r64 reference, with no noticeable ghosting. With TAA off the same settings show hard banded slabs.
+- Performance not judged: the phone was warm and frame rate varied with traffic density.
+- Her next ask (idea, not built): a mixed-resolution table, with the furthest 1-2 bins (the ones nearest the source lamps, where 1/4 blobs up) at 1/2 and the rest at 1/4, as a low setting. Auto today drops the whole table.
+- Screenshot 4 had cone-equiangular on together with refine 16: CE is ignored there (refine wins), so that shot is just refine 16.
+
+## Far bins fine (haloFarFine, 11-29, `ff-app.js`, `ff-app-r32.jsonl`, `ff-app.jsonl`)
+Built: the last 1 or 2 bins at 2x the table resolution (half the divisor), in one texture after the coarse tiles. Same final-image metric (truth: cells 1.4 / 32 bins / r256).
+- **Plumbing control (OBSERVED):** with `SL_FF_SCALE=1` (fine tiles at the coarse size), FF reproduces off to within 0.003-0.007 %, with every blur and jitter combination. It is also a regress check (FF-far-fine). Any FF difference is resolution, not a bug.
+- **Refine 32 (no lottery), table 1/4 vs 1/4+FF2 vs 1/2:**
+
+| pose | bins | TAA | 1/4 | 1/4+FF2 | 1/2 | ms 1/4 / FF2 / 1/2 |
+|---|---|---|---|---|---|---|
+| mountain | 6 | off | 27.8 | 13.0 | 12.1 | 1.6 / 3.7 / 5.9 |
+| mountain | 8 | off | 25.7 | 19.5 | 9.5 | 1.6 / 3.1 / 6.3 |
+| straight | 6 | 4 | 29.4 | 16.9 | 21.7 | 1.2 / 2.3 / 3.7 |
+| straight | 8 | 4 | 26.0 | 17.9 | 9.6 | 1.3 / 2.1 / 4.5 |
+| straight | 12 | 4 | 25.3 | 21.9 | 8.0 | 1.3 / 1.9 / 5.2 |
+| city | 8 | 4 | 18.1 | 17.2 | 13.4 | 1.6 / 3.8 / 5.9 |
+
+- OBSERVED: FF2 always lands between all-1/4 and all-1/2. It is near 1/2 at 6 bins, where the last two bins are wide and hold the far cars; the gain shrinks as bins go up (the last 2 of 12 cover less depth). FF1 rarely helps. City gains little: its error is near cars, not far ones.
+- Cost: FF2 table is about 1.5-2.5x all-1/4, against 3-4x for all-1/2 (Mac).
+- At refine 8 the lottery swamps it: single-pose numbers are not monotone even for all-1/2 vs all-1/4, and FF1 / FF2 sometimes lose (`ff-app.jsonl`; the first run, `ff-app-v1-basebug.jsonl`, used a bilinear coarse base under the fine knots; the fix changed the numbers by <1 pt).
+- INFERRED low tier to try: 6 bins + FF2 + TAA, refine 16-32.

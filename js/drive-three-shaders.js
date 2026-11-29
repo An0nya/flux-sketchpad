@@ -180,8 +180,46 @@ vec3 haloCurveP3M2(int s, vec4 K0, vec4 K1, vec4 K2, vec4 K3, vec4 M0, vec4 M1, 
   return K1.rgb + u*(K2.rgb-K1.rgb);
 }
 #endif
+#ifdef HALO_TAA
+// TAA (option haloTaa 2 | 3 | 4): the lookup averages the last N tables, kept as N rows of one history atlas (bound as haloTex, so no new sampler).
+// Each table was built with its own sub-cell grid offset and bin-edge scale; a slot is read with its offset undone (p - haloTaaOff[k]) and at
+// depth d / haloTaaR[k] (r = that slot's edge scale over this frame's, so its bins line up with this frame's haloE); the first moment (alpha, metres)
+// is divided by r too. FF (option haloFarFine): the last haloNF bins are tiles of haloTabF cells (finer), packed after the coarse tiles; FF alone
+// uses this path with one slot. Off: HALO_TAA is not defined and this block and the loop below are not compiled (the shipped text).
+uniform int haloTaaN, haloNF; uniform float haloTaaRows; uniform float haloTaaR[4], haloTaaSlot[4]; uniform vec2 haloTaaOff[4], haloTabF;
+// one tile's B-spline read (4 bilinear taps) from slot sl: the tile's own size and x origin, the slot's row; uvs = the pixel in 0..1, off = the slot's grid offset (cells)
+vec4 haloTileT(int k, vec2 uvs, vec2 off, vec2 tab, float sl) {
+  int nc = haloNu - haloNF; bool fine = k >= nc; vec2 tb = fine ? haloTabF : tab; float xb = fine ? float(nc)*tab.x + float(k-nc)*haloTabF.x : float(k)*tab.x;
+  float texW = float(nc)*tab.x + float(haloNF)*haloTabF.x, texH = haloNF > 0 ? max(tab.y, haloTabF.y) : tab.y;
+  vec2 p = uvs*tb - 0.5 - off, pc = floor(p), f = p - pc;
+  vec2 f2=f*f, f3=f2*f, w0=(1.0-f)*(1.0-f)*(1.0-f)/6.0, w1=(3.0*f3-6.0*f2+4.0)/6.0, w2=(-3.0*f3+3.0*f2+3.0*f+1.0)/6.0, w3=f3/6.0;
+  vec2 g0=w0+w1, g1=w2+w3, h0=pc-1.0+w1/g0, h1=pc+1.0+w3/g1;
+  h0=clamp(h0+0.5,vec2(0.5),tb-0.5); h1=clamp(h1+0.5,vec2(0.5),tb-0.5);   // clamped inside the tile AND inside the slot's row, so no bin or slot bleeds into the next
+  float x0=(xb+h0.x)/texW, x1=(xb+h1.x)/texW, y0=(sl*texH+h0.y)/(texH*haloTaaRows), y1=(sl*texH+h1.y)/(texH*haloTaaRows);
+  return g0.y*(g0.x*texture(haloTex,vec2(x0,y0))+g1.x*texture(haloTex,vec2(x1,y0)))
+       + g1.y*(g0.x*texture(haloTex,vec2(x0,y1))+g1.x*texture(haloTex,vec2(x1,y1)));
+}
+// a knot: a coarse tile as is; a fine tile holds only the fine bins' running total, so the coarse total (the last coarse knot, same read) is added
+vec4 haloBinT4(int k, vec2 uvs, vec2 off, vec2 tab, float sl) { int nc = haloNu - haloNF; vec4 v = haloTileT(k, uvs, off, tab, sl); if (k >= nc) v += haloTileT(nc - 1, uvs, off, tab, sl); return v; }
+vec3 haloBinT(int k, vec2 uvs, vec2 off, vec2 tab, float sl) { return haloBinT4(k, uvs, off, tab, sl).rgb; }
+vec4 haloBin4T(int k, vec2 uvs, vec2 off, vec2 tab, float sl, float r) { vec4 v = haloBinT4(k, uvs, off, tab, sl); return vec4(v.rgb, v.a/r); }   // the first moment is in that slot's metres: into this frame's
+#endif
 vec3 haloScatterScr(float d) {
   if(haloOn==0 || d<=0.5) return vec3(0.0);
+#ifdef HALO_TAA
+  if(haloTaaN>0) {
+    vec3 acc=vec3(0.0); vec2 uvs=gl_FragCoord.xy*haloUV;
+    for(int k=0;k<4;k++) {
+      if(k>=haloTaaN) break;
+      vec2 o=haloTaaOff[k]; float r=haloTaaR[k], sl=haloTaaSlot[k], de=min(d/r,haloSMax);
+      int sk=haloSeg(de), j0=max(sk-1,0), j3=min(sk+2,haloNu-1);
+      if(haloMoment==1) acc+=haloCurveP3H(sk, haloBin4T(j0,uvs,o,haloTab,sl,r), haloBin4T(sk,uvs,o,haloTab,sl,r), haloBin4T(sk+1,uvs,o,haloTab,sl,r), haloBin4T(j3,uvs,o,haloTab,sl,r), de);
+      else if(haloMoment==2) acc+=haloCurveP3L2d(sk, haloBin4T(j0,uvs,o,haloTab,sl,r), haloBin4T(sk,uvs,o,haloTab,sl,r), haloBin4T(sk+1,uvs,o,haloTab,sl,r), haloBin4T(j3,uvs,o,haloTab,sl,r), de);
+      else acc+=haloCurve(sk, haloBinT(j0,uvs,o,haloTab,sl), haloBinT(sk,uvs,o,haloTab,sl), haloBinT(sk+1,uvs,o,haloTab,sl), haloBinT(j3,uvs,o,haloTab,sl), de);
+    }
+    return acc/float(haloTaaN);
+  }
+#endif
   vec2 p=gl_FragCoord.xy*haloUV*haloTab-0.5, pc=floor(p), f=p-pc;
   float dd=min(d,haloSMax);
   int s=haloSeg(dd), i0=max(s-1,0), i3=min(s+2,haloNu-1);

@@ -39,7 +39,7 @@ ok("registry: the option lists its suite in tests (the lander gates with the swa
 
 // ---- GPU table text
 const H = await import('file://' + path.join(ROOT, 'js/drive-three-halo.js'));
-ok('halo: exports CE_PLANES/CE_STEPS and the ce parameter is declared', H.CE_PLANES === 8 && H.CE_STEPS === 16 && has(haloSrc, 'wb = false, ce = 0) {'));
+ok('halo: exports CE_PLANES/CE_STEPS and the ce parameter is declared', H.CE_PLANES === 8 && H.CE_STEPS === 16 && has(haloSrc, 'wb = false, ce = 0, taa = false, fine = false) {'));   // claude 11-29 (halo-taa): ce is no longer the last parameter (taa follows)
 const base = H.haloTableSource(false, false, false, '', false, false);
 ok('OFF: ce omitted and ce=0 give the identical text', H.haloTableSource(false, false, false, '', false, false, 0, 0, false, 0, 0, false, 0) === base);
 ok('OFF: the default text carries no CE uniforms and keeps the ladder', !base.includes('hPl[') && has(base, 'float qq = pow(hi / lo'));
@@ -64,10 +64,10 @@ ok('ON composes with the polar band table', pol.includes('haloBandA') && cnt(pol
 
 // ---- build wiring (source-level)
 ok('halo: build reads the option (refine wins per registry ignoredWhen) and forces lw/width/jit off', has(haloSrc, "const ceN = refineN ? 0 : look.haloConeEqui === 'on' ? CE_STEPS : 0;") && has(haloSrc, 'const lwRaw = ceN ? \'off\' : look.haloLampWin') && has(haloSrc, 'const refineEff = refineN;') && has(haloSrc, 'const widthStep = ceN ? 0 :') && has(haloSrc, "const jm = ceN ? '' :"));
-ok('halo: state + pick key carry ce', has(haloSrc, 'halo.ce = ceN;') && has(haloSrc, '!widthStep && !ce) return') && has(haloSrc, 'widthStep, wb, ce, globalThis.HALO_WB_PLANE'));
+ok('halo: state + pick key carry ce', has(haloSrc, 'halo.ce = ceN;') && has(haloSrc, '!widthStep && !ce && !taa && !fine) return') && has(haloSrc, 'widthStep, wb, ce, globalThis.HALO_WB_PLANE'));
 ok('halo: setCone guarded by ceN at all 3 lamp draws (OFF is zero-cost, cannot throw — claude review 11-08) + hPl/hNPl in all 3 uniform blocks', cnt(haloSrc, 'setPlane(q.L); if (ceN) setCone(q, legacy);') === 3 && cnt(haloSrc, 'hPl: { value: hPlArr }, hNPl: hNPlU,') === 3);
 ok('halo: setCone uses beamExtentOf + coneClip (the cull/CP planes)', has(haloSrc, 'coneClip([L.x, L.y, L.z], basisOf(q), ext.e, ext.conv)'));
-ok('halo: all 5 pick call sites pass ceN', cnt(haloSrc, ', ceN)') === 5);
+ok('halo: all 5 pick call sites pass ceN', cnt(haloSrc, ', ceN)') + cnt(haloSrc, ', ceN, taaGrid, !!lay)') === 5);   // claude 11-29 (halo-taa): the two screen-table picks also pass the TAA grid flag
 
 // ---- CPU twin (drive.js): source + a functional run through RF.Drive
 const D = globalThis.RF.Drive;

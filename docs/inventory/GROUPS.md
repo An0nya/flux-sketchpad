@@ -87,7 +87,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `road` | Road and route | 18 | 2 | 14 | 0 | 0 | 0 | 2 |
 | `surface` | Road surface | 13 | 0 | 10 | 0 | 0 | 1 | 2 |
 | `air` | Fog and air beam | 16 | 0 | 4 | 10 | 1 | 0 | 1 |
-| `halo` | Traffic halo | 37 | 0 | 4 | 0 | 33 | 0 | 0 |
+| `halo` | Traffic halo | 40 | 0 | 4 | 0 | 36 | 0 | 0 |
 | `street-lamps` | Street lamps | 6 | 0 | 6 | 0 | 0 | 0 | 0 |
 | `traffic` | Traffic | 17 | 0 | 14 | 0 | 0 | 1 | 2 |
 | `scenery` | Scenery and objects | 14 | 0 | 14 | 0 | 0 | 0 | 0 |
@@ -193,7 +193,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `haloRange` | oncoming scatter range (m) | profile | advanced halo | 250 | needs `air` [hidden], `haloOn` [none] |
 | `haloBins` | halo bins | profile | advanced halo | 12 | needs `air` [hidden], `haloOn` [none] |
 | `haloDiv` | halo table divisor | profile | advanced halo | 2.8 | needs `air` [hidden], `haloOn` [none] |
-| `haloPolar` | halo polar | profile | advanced halo | "off" | needs `air` [hidden], `haloOn` [none] |
+| `haloPolar` | halo polar | profile | advanced halo | "off" | needs `air` [hidden], `haloOn` [none]; ignored when `taaOnPolar` [none], `fineOnPolar` [none] |
 | `haloPolarBand` | auto polar table size | profile | advanced halo | "128x32" | needs `gpu` [tooltip], `air` [hidden], `haloOn` [none], `polarAuto` [none] |
 | `haloPolarLamps` | halo polar lamps | profile | advanced halo | 2 | needs `air` [hidden], `haloOn` [none] |
 | `haloGain` | halo gain | profile | advanced halo | 0.25 | needs `air` [hidden], `haloOn` [none] |
@@ -223,8 +223,11 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `haloQuality` | oncoming scatter quality | derived | More | (derived) | - |
 | `haloRangeRow` | oncoming range | derived | More | (derived) | - |
 | `haloConeEqui` | cone-clipped equiangular halo | profile | advanced halo | "off" | needs `air` [hidden], `haloOn` [none]; ignored when `crossingRefineOn` [none] |
-| `haloFarStagger` | far lamp stagger | profile | advanced halo | "off" | needs `gpu` [tooltip], `air` [hidden], `haloOn` [none]; ignored when `momentM2` [none] |
+| `haloFarStagger` | far lamp stagger | profile | advanced halo | "off" | needs `gpu` [tooltip], `air` [hidden], `haloOn` [none]; ignored when `momentM2` [none], `taaOnFar` [none] |
 | `haloFarFrom` | far lamp stagger from | profile | advanced halo | 45 | needs `gpu` [tooltip], `air` [hidden], `haloOn` [none], `farStaggerOn` [none] |
+| `haloTaa` | halo TAA | profile | advanced halo | "off" | needs `gpu` [tooltip], `air` [hidden], `haloOn` [none]; ignored when `momentM2` [none] |
+| `haloTaaJitter` | halo TAA jitter | profile | advanced halo | "both" | needs `gpu` [tooltip], `air` [hidden], `haloOn` [none], `taaOn` [none] |
+| `haloFarFine` | far bins fine | profile | advanced halo | "off" | needs `gpu` [tooltip], `air` [hidden], `haloOn` [none]; ignored when `momentM2` [none] |
 
 #### Street lamps (`street-lamps`)
 
