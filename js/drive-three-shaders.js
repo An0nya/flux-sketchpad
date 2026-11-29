@@ -458,6 +458,12 @@ vec3 grassOn(vec3 lit,float s,float off,float e0,float e1,float hl){
   vec3 g=lit*grassTint*vec3(.8+.35*c,.85+.3*c,.75+.2*(1.0-c))*(.85+.3*c2);   // clumps: lighter-yellower / darker-greener patches
   float bl=surfH(floor(S*30.0)*57.3+floor(off*8.0)*13.7),fade=1.0-smoothstep(.015,.06,hl);   // blade streaks, only where each is a few px
   g*=1.0+fade*(.5*bl-.25);
+  // hatching (11-29): two crossing families of diagonal strokes ~12 cm apart, each stroke its own shade (lighter or darker), so grass
+  // differs from dirt by texture and lightness, not only by hue (red-green); fades to the average where strokes get under a few pixels
+  float hA=S*6.0+off*6.0,hB=S*6.0-off*6.0+.37,fh=1.0-smoothstep(.03,.12,hl);
+  float mA=smoothstep(.45,.8,1.0-abs(fract(hA)-.5)*2.0),mB=smoothstep(.45,.8,1.0-abs(fract(hB)-.5)*2.0);
+  float sA=surfH(floor(hA)*31.7+floor(off*1.5)*7.1),sB=surfH(floor(hB)*17.3+floor(S*1.5)*5.3);
+  g*=.85*(1.0+fh*(.9*mA*(sA-.5)+.9*mB*(sB-.5)));
   return mix(lit,g,w);
 }
 ` + SURF)

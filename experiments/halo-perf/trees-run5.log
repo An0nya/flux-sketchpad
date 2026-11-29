@@ -1,0 +1,10 @@
+load: Loaded: tiles · t-junction · 11397 m. Paused. Not in this build (dropped): glareModel, gmVeil, gmVeilLaw, gmTail, gmTailAlpha, gmTailBeta +13. Beam reference loading: low builtin:sqm-samples.json:4 (loading). Not in the file (default): treeStyle, treeWedges, treeSeeThrough, treeTranslucency, treeDist, undergrowth +4.
+canvas [ 1600, 900 ] objScene true multi 0
+classic                      real 29.72 objects 14.75 near/far 80/89 inst 1552 proxy L/px 10.311 hit L/px 1.776 hit cov 0.4437
+classic + shade once         real 30.68 objects 15.23 near/far 80/89 inst 1552 proxy L/px 10.311 hit L/px 1.776 hit cov 0.4437
+classic again                real 30.34 objects 15.22 near/far 80/89 inst 1552 proxy L/px 10.311 hit L/px 1.776 hit cov 0.4437
+classic + shade once again   real 30.66 objects 14.79 near/far 80/89 inst 1552 proxy L/px 10.311 hit L/px 1.776 hit cov 0.4437
+full look                    real 29.18 objects 18.31 near/far 80/89 inst 2434 proxy L/px 10.362 hit L/px 1.687 hit cov 0.4445
+full look + shade once       real 30.37 objects 17.8 near/far 80/89 inst 2434 proxy L/px 10.362 hit L/px 1.687 hit cov 0.4445
+full look again              real 29.68 objects 16.53 near/far 80/89 inst 2434 proxy L/px 10.362 hit L/px 1.687 hit cov 0.4445
+full look + shade once again real 30.37 objects 17.64 near/far 80/89 inst 2434 proxy L/px 10.362 hit L/px 1.687 hit cov 0.4445
