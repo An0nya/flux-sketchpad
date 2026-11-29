@@ -1773,6 +1773,16 @@
       note: 'trees-road step 3 (11-29), a measurement spike: the object pass first traces every object for depth only (no lighting) into its own target, then draws as usual but a fragment behind the nearest object quits before its lighting, so each covered pixel is lit once instead of once per overlapping object (about 10 layers per pixel in a dense forest). Traces twice, lights once. Same picture. Flat roads only (the mountain pass keeps the plain path); mesh cars stay out of the pre-pass. GPU-only.',
     },
     {
+      id: 'tightBounds', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'tight bounds (box rect)',
+      control: '[data-anim="tight-bounds"]', where: 'more', query: null,
+      group: 'performance', cost: 'per-frame-gpu',
+      owner: ['js/drive-three-objects.js'],
+      requires: [need('gpuOn')],
+      tests: ['TS-tight-bounds'],
+      note: 'trees-road step 3 (11-29): each object is traced only inside the screen rectangle of its own box (8 corners; a card or a plane its 4), clipped to the old bounding-sphere rectangle, instead of the sphere rectangle alone. In a dense forest about 8 of the 10 traced layers per pixel were rays that miss the object; a tighter rectangle cuts those. Same picture. sdf models and lamp discs keep the sphere; flat roads only (the mountain pass keeps the plain path). GPU-only.',
+    },
+    {
       id: 'underCards', kind: 'profile', type: 'enum', values: [0, 90, 60, 45, 30, 20],
       default: 0, label: 'plant cards past (m)',
       control: '[data-anim="under-cards"]', where: 'more', query: null,

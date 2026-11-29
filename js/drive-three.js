@@ -427,6 +427,8 @@ export function create(canvas, gl, onModelsReady) {
     lampConeTimeObjects(gl, repeats) { return lampCone.timeObjects(gl, repeats); },
     // CD test hook: the scene (ground-pass) target's depth as ray distance in metres (depth * 5000), row 0 = bottom as the target; null before the first frame. { W, H, t: Float32Array(W*H) (.x of each rgba group)}
     sceneDepth() { if (!target) return null; const t = readDepthMetres(target); const W = target.width, H = target.height, o = new Float32Array(W * H); for (let i = 0; i < W * H; i++) o[i] = t[4 * i]; return { W, H, t: o }; },
+    // tightBounds test hook (inert): screen area of the object rects in the last update, per kind: [sphere rect, final rect, count] (fractions of the screen, summed); null when off
+    boundArea() { return objectView.prototype.boundArea; },
     // shadeOnce test hook (inert): the last pre-pass depth (R = t/5000, 1 = nothing) and how much of it holds a surface
     preDepthStats() { if (!preTarget) return null; const W = preTarget.width, H = preTarget.height, px = new Float32Array(W * H * 4); renderer.readRenderTargetPixels(preTarget, 0, 0, W, H, px); let n = 0, s = 0; for (let i = 0; i < px.length; i += 4) if (px[i] < 1) { n++; s += px[i]; } return { W, H, covered: n / (W * H), meanT: n ? s / n * 5000 : null }; },
     objectBuffers() {

@@ -139,6 +139,27 @@ export const leafyFragment = objectFragment.replace(
 // depth test); glow instances don't occlude there. Pass B is the normal draw, but a fragment deeper than pass A's nearest quits before the
 // material, lights and scatter. Same depth expression both passes, so the nearest fragment matches exactly. Applied per material source
 // (any base: objectFragment, leafyFragment, naturalFragment); the bases are untouched. Mesh cars stay out of pass A (their own shader).
+// trees-road step 3 (11-29), option tightBounds: the screen rect of a shape's own box (its 8 corners, a card's or plane's 4), instead of
+// its bounding sphere. null = keep the sphere (sdf models, lamp discs, a corner at or behind the eye's near limit, a vertical plane normal).
+// Same projection as the sphere rect: camera looks along +x, screen x = -dy/dx/tanH, y = dz/dx/tanV.
+export function boxRect(ob,eye,tanH,tanV,W,H){
+  const k=ob.k,perp=(A)=>{const L0=Math.hypot(A[0],A[1],A[2])||1,a=[A[0]/L0,A[1]/L0,A[2]/L0],t=Math.abs(a[2])<.9?[0,0,1]:[1,0,0];
+    let u=[a[1]*t[2]-a[2]*t[1],a[2]*t[0]-a[0]*t[2],a[0]*t[1]-a[1]*t[0]];const L=Math.hypot(...u);u=u.map(v=>v/L);return [a,u,[a[1]*u[2]-a[2]*u[1],a[2]*u[0]-a[0]*u[2],a[0]*u[1]-a[1]*u[0]]];};
+  let c,ax;
+  if(k==='box'){const cy=Math.cos(ob.yaw||0),sy=Math.sin(ob.yaw||0),hz=(ob.z1-ob.z0)/2;c=[ob.x,ob.y,(ob.z0+ob.z1)/2];ax=[[cy*ob.hx,sy*ob.hx,0],[-sy*ob.hy,cy*ob.hy,0],[0,0,hz]];}
+  else if(k==='ell'){c=[ob.x,ob.y,ob.z];ax=[[ob.rx,0,0],[0,ob.ry,0],[0,0,ob.rz]];}
+  else if(k==='cyl'&&!ob.axis){c=[ob.x,ob.y,(ob.z0+ob.z1)/2];ax=[[ob.r,0,0],[0,ob.r,0],[0,0,(ob.z1-ob.z0)/2]];}
+  else if(k==='cyl'||k==='cone'){const [a,u,w]=perp(ob.axis),h=k==='cone'?ob.hl:(ob.z1-ob.z0)/2,r=k==='cone'?Math.max(ob.ra,ob.rb):ob.r;c=[ob.x,ob.y,k==='cone'?ob.z:(ob.z0+ob.z1)/2];ax=[a.map(v=>v*h),u.map(v=>v*r),w.map(v=>v*r)];}
+  else if(k==='impostor'){c=[ob.x,ob.y,ob.z];ax=[[-ob.ny*ob.rx,ob.nx*ob.rx,0],[0,0,ob.rz],[0,0,0]];}
+  else if(k==='rect'){const n=[ob.nx||0,ob.ny||0,ob.nz||0],L=Math.hypot(n[0],n[1]);if(L<1e-6)return null;const t=[-n[1]/L,n[0]/L,0],up=[n[1]*t[2]-n[2]*t[1],n[2]*t[0]-n[0]*t[2],n[0]*t[1]-n[1]*t[0]];c=[ob.x,ob.y,ob.z];ax=[t.map(v=>v*ob.rx),up.map(v=>v*ob.rz),[0,0,0]];}
+  else return null;
+  if(!c.every(Number.isFinite)||!ax.flat().every(Number.isFinite))return null;
+  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+  for(let i=0;i<8;i++){const s0=i&1?1:-1,s1=i&2?1:-1,s2=i&4?1:-1,dx=c[0]+s0*ax[0][0]+s1*ax[1][0]+s2*ax[2][0]-eye[0];if(dx<=.05)return null;
+    const sx=-(c[1]+s0*ax[0][1]+s1*ax[1][1]+s2*ax[2][1]-eye[1])/dx/tanH,sy=(c[2]+s0*ax[0][2]+s1*ax[1][2]+s2*ax[2][2]-eye[2])/dx/tanV;
+    if(sx<x0)x0=sx;if(sx>x1)x1=sx;if(sy<y0)y0=sy;if(sy>y1)y1=sy;}
+  return [x0-4/W,x1+4/W,y0-4/H,y1+4/H];
+}
 const shadeOnceSources=new Map();
 export function shadeOnceFragment(base){
   if(shadeOnceSources.has(base))return shadeOnceSources.get(base);
@@ -355,7 +376,7 @@ export function objects(renderer, uniforms, onModelsReady) {
       // Preserve that order before converting geometry to float; only axis-aligned box faces share these groups.
       for(const ob of obs)if(ob.k==='box' && Math.abs(ob.yaw||0)<1e-8){const ranks=[0,0,0,0];tieRanks.set(ob,ranks);for(let face=0;face<4;face++){const center=face<2?ob.x:ob.y,half=face<2?ob.hx:ob.hy,eye=face<2?(p.eye||[-2,.37,1.2])[0]:(p.eye||[-2,.37,1.2])[1],bound=face%2?half:-half,world=center+bound,key=face+':'+Math.round(world*1e7);if(!planes.has(key))planes.set(key,[]);planes.get(key).push({ob,face,d:Math.abs(bound-(eye-center))});}}
       for(const values of planes.values())if(values.length>1){values.sort((a,b)=>a.d-b.d);values.forEach((v,i)=>tieRanks.get(v.ob)[v.face]=i);}
-      const buckets=new Map(),tanH=Math.tan(p.hfov*Math.PI/360),tanV=tanH*p.h/p.w,eye=p.eye||[-2,.37,1.2];let count=0;
+      const tight=!!p.tightBounds&&!p.touge;prototype.boundArea=tight?{}:null;const buckets=new Map(),tanH=Math.tan(p.hfov*Math.PI/360),tanV=tanH*p.h/p.w,eye=p.eye||[-2,.37,1.2];let count=0;
       obs.forEach((ob,index)=>{
         if(!ob.bs){if(ob.k==='rect')ob.bs=[ob.x,ob.y,ob.z,ob.r];else D.boundOf(ob);}const [x,y,z,R]=ob.bs; let dx=x-eye[0],dy=y-eye[1],dz=z-eye[2];
         if(p.touge){const q=new T.Vector3(x,y,z).sub(uniforms.eye.value).applyMatrix3(uniforms.carFromWorld.value);dx=q.x;dy=q.y;dz=q.z;}
@@ -363,6 +384,9 @@ export function objects(renderer, uniforms, onModelsReady) {
         if(dx+R<=.05)return;
         let bounds=[-1,1,-1,1];
         if(d>R*1.001 && dx>.05){const cx=-dy/dx/tanH,cy=dz/dx/tanV,rp=Math.tan(Math.asin(Math.min(1,R/d)))*1.15;bounds=[cx-rp/tanH-4/p.w,cx+rp/tanH+4/p.w,cy-rp/tanV-4/p.h,cy+rp/tanV+4/p.h];if(bounds[0]>1||bounds[1]<-1||bounds[2]>1||bounds[3]<-1)return;}
+        if(tight){const sphere=bounds,area=(b)=>Math.max(0,Math.min(1,b[1])-Math.max(-1,b[0]))*Math.max(0,Math.min(1,b[3])-Math.max(-1,b[2]))/4,kb=ob.k+(ob.natural?'-nt':''),bx=d>R*1.001&&dx>.05?boxRect(ob,eye,tanH,tanV,p.w,p.h):null;
+          if(bx){bounds=[Math.max(bx[0],sphere[0]),Math.min(bx[1],sphere[1]),Math.max(bx[2],sphere[2]),Math.min(bx[3],sphere[3])];if(bounds[0]>=bounds[1]||bounds[2]>=bounds[3]||bounds[0]>1||bounds[1]<-1||bounds[2]>1||bounds[3]<-1)bounds=[2,2,2,2];}
+          const ak=prototype.boundArea[kb]||(prototype.boundArea[kb]=[0,0,0]);ak[0]+=area(sphere);ak[1]+=area(bounds);ak[2]++;}
         const leafy=!ob.natural&&!!(p.leafyFoliage&&!p.touge&&ob.k==='ell'&&ob.mat==='foliage'&&(ob.foliage||ob.detailPart==='analytic-tree'));
         const source=typeof ob.mat==='function'?String(ob.mat):'',key=ob.natural?'NT-tree':leafy?'FO-leaves':source.includes('hivis-tape')?'vest':source.includes('face === 5')?'cabin':source?ob.mat:'constant';if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push({ob,index,bounds,leafy});count++;if(leafy)prototype.leafPrimitives++;if(ob.natural)prototype.naturalPieces++;if(ob.under)prototype.underPieces++;if(ob.underCard)prototype.underCards++;
       });
