@@ -15,6 +15,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.addScriptTag({ url: '/tests/regress/UX2-drive-ux.js' }); await page.evaluate(() => UX2Page.ready()); await sleep(1500);
     await page.evaluate(() => RF.DriveAnim._.V.setOwn('gpuRenderer', true)); await page.waitForFunction(() => RF.DriveAnim.stats().renderer === 'three', null, { timeout: 120000 });
     await page.evaluate(async (on) => { const d = await (await fetch('/samples/bench/forest.json')).json(), V = RF.DriveAnim._.V; d.options = Object.assign({}, d.options, RF.DriveBench.PROFILE, on); await RF.DriveAnim.loadState(V.ui, d, (u, k, v) => V.setOwn(k, v)); for (const [k, v] of Object.entries(on)) V.setOwn(k, v); }, ON);
+    await page.evaluate(() => { const A = RF.DriveAnim._; A.S(RF.UI).playing = true; A.V.setOwn('playing', true); });   // the option alone doesn't start the drive (11-29: soak-1 sat parked)
     await page.evaluate(() => { window.__ft = []; let last = performance.now(); const tick = (t) => { window.__ft.push(t - last); last = t; requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
     const t0 = Date.now();
     while (Date.now() - t0 < SECS * 1000) {

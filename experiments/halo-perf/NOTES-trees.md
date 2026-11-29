@@ -33,6 +33,12 @@ shader picks it on planes.w 7). Also fixed: natural tree cards faced the road-re
 **Mac soak (trees-soak-1.json/log, OBSERVED):** 180 s, forest save + trees-road options on: frame 11.8-12.6 ms flat, heap 168 -> 132 MB
 (one GC) then flat, geometries 16 / textures 17 constant: no slowdown, no leak. BUT dist stayed 11397 the whole run although playing
 was true: the car never moved, so this is a parked soak and does not reproduce Anya's drive (new tiles, traffic). Needs a moving rerun.
+**Soak fix (11-29):** RF.DriveBench.soak set only the `playing` option, which is just stored; the drive starts on S(ui).playing (as the Drive
+button does). Fixed in drive-bench.js (+ summary.drivenM, TS-undergrowth check 8 requires the car to move) and trees-soak.js. Phone soaks
+started while paused were parked: check the dist column. **Moving Mac soak (trees-soak-2, OBSERVED):** 2059 m in 180 s, frame 12.4-15.3 ms
+with no downward trend, heap a sawtooth 156-318 MB (no growth), textures 17-20 flat, geometries 17 -> 31 in three steps (25 s, 95 s,
+140 s) then flat: something adds meshes as it drives (new car variants or tiles? INFERRED, unchecked), not an obvious runaway.
+So no slowdown on the Mac; the phone's 40 -> 10 fps is not reproduced here (heat or phone memory pressure? untested guesses).
 **Road, Anya's direction (11-29):** the road should be random tiles that vary, elevation included, so the mountain pass model
 (`drive-touge-three.js`, a mesh) is the basis. The swarm tried this as "endless road" and couldn't do it (see project_swarm memory /
 agent-qa swarm handoffs for what they left). The surface texture (demo: 512² noise + shader layers) sits on top of that. Not started.

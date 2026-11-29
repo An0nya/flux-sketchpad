@@ -121,7 +121,7 @@
     const say = (phase) => { B.phase = phase; if (A.perfLabel) A.perfLabel(); };
     const mine = RF.DriveAnim.stateDump(ui), on = Object.fromEntries(Object.keys(SOAK_OFF).map((k) => [k, ui.dvOpts[k]]));
     const out = { kind: 'flux-soak', version: BENCH_VERSION, started: new Date().toISOString(), url: location.href, cfg: c, options: { ...ui.dvOpts }, rows: [] };
-    let ft = [], last = performance.now(), live = true;
+    let ft = [], last = performance.now(), live = true, wasPlaying = null;
     const tick = (t) => { if (!live) return; ft.push(t - last); last = t; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
     const sample = (phase) => {
       const f = ft.splice(0).sort((a, b) => a - b), m = V.three.modelState ? V.three.modelState() : {};
@@ -133,7 +133,8 @@
     };
     const span = async (phase, secs) => { for (let t = 0; t < secs; t += c.step) { say(phase + ' · ' + Math.round(t) + '/' + secs + ' s'); await sleep(c.step * 1000); sample(phase); } };
     try {
-      if (!ui.dvOpts.playing) set('playing', true); await sleep(1000); ft = [];
+      // drive, as the Drive button does: the anim state, then the option (the option alone is only stored, so the car stayed parked; 11-29)
+      const st0 = A.S(ui); wasPlaying = !!st0.playing; st0.playing = true; set('playing', true); await sleep(1000); ft = [];
       await span('as set', c.secs);
       for (const [k, v] of Object.entries(SOAK_OFF)) set(k, v); await sleep(1500); ft = [];
       await span('trees-road off', c.offSecs);
@@ -141,12 +142,13 @@
       await span('back on', c.offSecs);
       const first = out.rows.slice(0, 3), asSet = out.rows.filter((r) => r.phase === 'as set'), lastAs = asSet.slice(-3), off = out.rows.filter((r) => r.phase === 'trees-road off');
       const fps = (rows) => r2(mean(rows.map((r) => r.fps).filter((v) => v)));
-      out.summary = { firstFps: fps(first), lastFps: fps(lastAs), offFps: fps(off), backOnFps: fps(out.rows.filter((r) => r.phase === 'back on')) };
+      const dists = out.rows.map((r) => r.dist).filter((v) => v !== null);
+      out.summary = { firstFps: fps(first), lastFps: fps(lastAs), offFps: fps(off), backOnFps: fps(out.rows.filter((r) => r.phase === 'back on')), drivenM: dists.length ? Math.round(dists[dists.length - 1] - dists[0]) : null };
       out.device = deviceInfo(V);
     } catch (e) { out.error = String(e && e.message || e); }
     finally {
       live = false; out.finished = new Date().toISOString(); out.seconds = r2((performance.now() - B.t0) / 1000);
-      try { RF.DriveAnim.loadState(ui, mine, (u, k, v) => set(k, v)); } catch (e) { out.restoreError = String(e); }
+      try { RF.DriveAnim.loadState(ui, mine, (u, k, v) => set(k, v)); if (wasPlaying !== null) A.S(ui).playing = wasPlaying; } catch (e) { out.restoreError = String(e); }
       B.running = false; const s = out.summary; B.phase = out.error ? 'failed: ' + out.error : 'soak done: fps ' + (s ? s.firstFps + ' -> ' + s.lastFps + ', off ' + s.offFps + ', on again ' + s.backOnFps : '?') + '; tap "save benchmark"';
       RF.DriveBench.last = out; if (A.perfLabel) A.perfLabel();
       const bs = ui.driveBar && ui.driveBar.querySelector('[data-anim="bench-save"]'); if (bs) bs.hidden = false;
