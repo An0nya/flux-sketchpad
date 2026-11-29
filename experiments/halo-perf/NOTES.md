@@ -637,3 +637,31 @@ What's built (none of it changes pixels with options at their defaults):
   EV identical, 0 CPU stills when skipped, all three scenes. LC-lazy-cpu 7/7. Bench now records `view.expanded` and `cpuStills` per switch.
 - Anya 11-28: wet road toggled in the same recording "took a little bit more, but still fast enough to feel snappy". So the wet program's
   compile (1.6 s on the new phone's bench) is not a felt problem there; background compile of it drops down the list. Old phone not tried.
+
+### v4c phone runs (d39f110, expanded view, 11-28 ~21:54; flux-bench-{newphone,oldphone}-v4c-2026-11-28.json) — OBSERVED
+- CPU stills per switch: 0 everywhere, both phones. LAZYCPU2b works in the expanded view.
+- Setting call, old phone, v4b → v4c: city wet road 4090 → 696 ms, mountain wet road 2112 → 529, haze off 447 → 38, scatter beams off
+  547 → (not in the excerpt; see file). New phone: city wet road 2650 → 228, haze off 201 → 22.
+- Startup compiles (since page load, before the bench): old phone 27 programs / 4783 ms, biggest 1195, 845, 753 ms; new 2 / 22 ms.
+  The number depends on what the page compiled before the bench (her own state at load), so it isn't comparable run to run.
+- Ribbon cache, driving 50 km/h: new 13.8 → 12.5 ms (−9 %), old 53.8 → 51.9 (−4 %). Old phone driving (53.8) = parked (53.7) now.
+
+## Resume point (11-28 late, before compaction) — what is NOT nailed down
+Done and pushed through d39f110: GPU lock, RB1, ribbon cache (option `ribbonCache`, default off), compile counter, bench v4 switch costs,
+CPU still skipped under adapt + expanded view. Uncommitted: the v4c files and this block.
+1. **Benchmark waits** (Anya: "slowed down by scripted waits more than settings loads"). settleLoad 2500 / settleToggle 1500 / settleBack
+   800 ms are fixed sleeps sized for the old 0.5-4 s switches. Next: wait until frames flow again (N frames under 2x the median) with a cap.
+2. **Wet bounce first toggle ~2 s on the old phone** (Anya, normal view; quick once cached; wet sheen quick). Shader or CPU: NOT known.
+   Next: Mac CPU profile of `wetBounce` alone (setting-profile.js, add the case). If shader: compileAsync that variant (both phones have
+   KHR_parallel_shader_compile) or precompile at load.
+3. **Slow drive-mode load**: old phone 4.8 s building 27 programs at startup (biggest 1.2 s). Candidate: compileAsync at load. Not measured
+   in a controlled way (depends on the saved state at load). A clean "load drive mode" measurement is the first step.
+4. **Crashes with many settings on**: no data. THEORIES: the long synchronous setting calls (mostly gone now) or the compile burst at load.
+   Safari Web Inspector over a cable would show memory and the console up to the crash.
+5. Ribbon cache default: on or off? Small gain (4-9 % driving), exact picture, canary costs 2 rows/frame. Anya's call; needs no UI.
+6. Old phone wet-road compile ms looked undercounted on v4/v4b (96-101 ms) before the counter was widened; v4c shows 190-197. Probably the
+   widening; not proven.
+7. Unexplained, carried: own-lamp shadows skipped is slower (+20-35 %); mountain scatter/traffic-shadow deltas swing between runs (−30 % → −6 %);
+   haze-off instability; old phone v4b forest first scene slow (101 ms).
+8. Carried backlog (each needs an OK): async height-map readback, TOUGE-SKY-VEIL stale pins, wetVeil/tiles `A.surface` crash, glare flicker
+   (glare-model branch), 'auto' exposure still renders the CPU still by design (only auto reads the still's tone map).
