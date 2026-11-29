@@ -88,6 +88,8 @@ const EXEMPT = {
   simCeiling:      'Performance; solver resolution ceiling',
   trafficShuffle:  'Table-rebuild; handled by trafficLogic in tkey',
   trafficOutIds:   'Table-rebuild; handled by trafficLogic in tkey',
+  ribbonCache:     'GPU-only per-frame; in V.p.look; same picture to float rounding (RC canary drops the cache over 1 cm)',
+  gpuStages:       'Diagnostics: stage-timing switch, no picture change',
 };
 
 console.log('\nExemptions (' + Object.keys(EXEMPT).length + ' total):');

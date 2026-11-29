@@ -665,3 +665,128 @@ CPU still skipped under adapt + expanded view. Uncommitted: the v4c files and th
    haze-off instability; old phone v4b forest first scene slow (101 ms).
 8. Carried backlog (each needs an OK): async height-map readback, TOUGE-SKY-VEIL stale pins, wetVeil/tiles `A.surface` crash, glare flicker
    (glare-model branch), 'auto' exposure still renders the CPU still by design (only auto reads the still's tone map).
+
+---
+
+*(merged 11-28 from halo-temporal: its sections from the same stretch follow)*
+
+## Per-lamp cost split (halo-temporal, 11-28) — `lamp-split.js`, rows in `lamp-split-1600.jsonl`, read with `lamp-split-read.js`
+Mac, 1600×900, bench PROFILE, table 572×322 × 16 bins. 150 playing frames per scene from each save's start (a few seconds of
+driving, so a narrow slice of each scene), plus 3 paused poses where the table build is timed (SL_HALO_TIMING, synced) with only one
+distance band of lamps kept (test-only patch of drive-three-halo.js served to the browser). `lamp-split-1600-frozen.jsonl` is a first
+run where play never started (one pose per scene); superseded.
+
+OBSERVED, share of the table cells drawn per frame (after `scatterCull: fast`), by the lamp's distance from the eye:
+
+| scene | lamps/frame | cells/frame (× full table) | < 45 m | 45–120 m | ≥ 120 m |
+|---|---|---|---|---|---|
+| forest | 2.0 | 1.14 | 31 % | 69 % | 0.2 % |
+| city | 11.5 | 5.39 | 8 % | 17 % | 75 % |
+| mountain | 4.0 | 3.31 | 13 % | 30 % | 56 % |
+
+- OBSERVED: a lamp covers 0.4–0.9 of the full table at every distance up to 250 m (≥ 250 m: 0.26 city, ~0 forest). The cull does not
+  shrink a far lamp's draw much: its beam points at us, so the bound (cone + fast ball) spans the air from the lamp to our car.
+- OBSERVED, timed bands agree: city all lamps 17.4–19.1 ms, the ≥ 120 m lamps alone 10.5–13.8 ms; mountain all 10.9–12.8 ms, the far
+  pair alone 9.1–9.8 ms. Bands don't add up exactly (fixed cost: clear, blur, prefix).
+- INFERRED: the cost is close to "per lamp", and most lamps are far, so the far lamps carry most of the build in city and mountain.
+  Refreshing far lamps every k-th frame (round-robin groups) would cut the build by roughly far share × (1 − 1/k).
+- Not tested: phones; later parts of each scene; the crossing-bin 32 steps (not in the cell count; the timings include them).
+
+## Far-lamp stagger (FS), first phone benchmark, 2026-11-28 20:23 — bench v4, 79a51c4 — `flux-bench-{new,old}phone-v4-fs-2026-11-28.json`
+OBSERVED (Anya's runs, real ms, one run each; the old phone's forest baseline is an outlier, drift ×0.65: first forest 103.7, again at the end 67.4):
+
+| | new phone (18 Pro Max) | old phone (12 Pro Max) |
+|---|---|---|
+| city baseline | 23.5 | 104.5 |
+| city far stagger 2 | 19.3 (−18 %) | 83.2 (−20 %) |
+| city far stagger 3 | 18.7 (−21 %) | 77.7 (−26 %) |
+| mountain baseline | 12.0 | 54.3 |
+| mountain far stagger 2 | 11.1 (−7 %) | 58.1 (+7 %) |
+| mountain far stagger 3 | 10.7 (−11 %) | 58.8 (+8 %) |
+
+- City (≈ 10 far lamps): a large win on both phones, close to the "headlamps off" share on the new phone (−38 %).
+- Mountain (4 lamps, ≈ 1 far car): small win on the new phone, a LOSS on the old one. On the old phone "scatter beams off" is only −7 % here.
+- INFERRED (not measured): fixed per-frame overhead of the stagger beats the saving when few lamps are far. Per frame it adds a far-table clear,
+  render-target switches (rt → far table → back to rt, so the GPU reloads rt from memory: expensive on tile-based phone GPUs) and K full-table add passes.
+  Candidate fixes: draw the far group first and bind rt once (no reload); one add pass reading K textures; skip the stagger when few lamps are far.
+- Look: not judged yet.
+
+### FS second build (243397e: far tables first, one sum pass, idle below 4 far lamps) — new phone, `flux-bench-newphone-v4-fs2-2026-11-28.json`
+Phone warm from Anya playing with the stagger (drift ×1.21). Old phone run pending.
+- city: stagger 2 = 18.9 ms, stagger 3 = 17.7 ms (first build: 19.3 / 18.7). The city baseline in this run (30.5) is an outlier:
+  "models off" 20.9 and "headlamps off" 12.4 sit far below it, so don't read the % against it. INFERRED: against the first build's
+  baseline (23.5) stagger 3 is about −25 %.
+- mountain: stagger 2 / 3 = 15.6 / 15.5 vs baseline 15.6: the stagger idles (fewer than 4 far lamps), as designed. The first build's
+  old-phone +7 % should be gone; the old-phone run will show it.
+- Look (Anya, by eye, 11-28): "every 3 frames is barely noticeable, only the distant hairpin starts to look a little choppier, and even
+  then it's comparable to fps drop." Accepted.
+- Old phone on 243397e (`flux-bench-oldphone-v4-fs2-2026-11-28.json`, drift ×0.68): city baseline 105.5, stagger 2 = 79.5 (−25 %),
+  stagger 3 = 77.1 (−27 %); the first build gave 83.2 / 77.7, so stagger 3 reproduces. Mountain: 60.2 / 58.6 vs baseline 59.5:
+  the +7 % is gone (the stagger idles there).
+- OBSERVED, both old-phone runs: the FIRST forest baseline is ~98–104 ms and the closing forest re-run ~67 ms. It's the same in the
+  run without AirDrop, so it's a benchmark warm-up problem (first scene, probably shader compiles or caches), not heat. The forest
+  baseline and the drift ratio are unreliable on the old phone until the bench warms up before its first scene.
+
+## Moving stale far tables: error measurement (halo-temporal, 11-28) — `reproj-error.js`, rows in `reproj-error-856.jsonl`
+Mac, 856×482, bench PROFILE (cone pass, polar, stagger off), one far car's lamps only per sequence, sim stepped 1/20 s per frame.
+The table from k frames ago vs a fresh one: C = unchanged (today's stagger), A = shifted by the car's screen motion,
+B = A + scaled about the car + depth knots shifted by the distance change + fog correction. Relative L1 error of the running-total table
+(luminance): all depths / whole ray (last knot). k = 0 control: 0.0 % for every method in every sequence (the comparison code is exact).
+
+OBSERVED:
+| | k = 3 | k = 6 | k = 10 |
+|---|---|---|---|
+| city, 4 oncoming cars 105–166 m: C (whole ray) | 3.0–4.4 % | 5.9–8.8 % | 9.0–15.1 % |
+| same, A | 2.8–4.1 % | 5.8–8.2 % | 8.5–15.3 % |
+| same, B (all depths) | 8.5–10.6 % | 18–24 % | 33–43 % |
+| city, 2 preceding cars (distance constant) C | 1.4–2.0 % | 2.5–4.3 % | 5.0–7.6 % |
+| mountain, 1 oncoming car on a bend, 187 m: C / A / B (whole ray) | 20 / 18 / 17 % | 36 / 34 / 29 % | 70 / 37 / 29 % |
+
+- City: far oncoming cars barely move on screen (0.1–1.2 cells in 10 frames); they come straight at us. The error is the glow itself
+  changing as the car closes, and no move of the old table can fix that: shifting (A) gains almost nothing.
+- B's depth shift makes the city WORSE (all depths 2-3x C). INFERRED: a far beam aimed at us lights air all the way to our car, so the
+  running total is not a blob that travels with the lamp; moving its depth knots with the lamp is the wrong model. Drop the depth part.
+- Mountain bend: here motion matters, and moving the table helps at k = 10 (70 % → 37 % shift, 29 % with B). ONE car: 5 of 6 tries found
+  no far car on the pass save. Weak sample.
+- Preceding cars drift 1.4–2 % per 3 frames at constant distance. Not explained (our own lamp pitch? traffic sub-ticks?). Not chased.
+- INFERRED: stagger K shows tables 0..K-1 frames old. Stagger 3 = at most 2 frames old ≈ 2–3 % on the city's oncoming cars, which Anya
+  rated "barely noticeable". Every extra frame of age costs ≈ 1.2–1.5 % there, and reprojection doesn't buy it back on straight roads.
+
+## FS third build (593b735): look verdict and bench v5 (2026-11-28)
+
+**Anya's look verdict (OBSERVED, by eye on the phones):**
+- every 6th frame and every 200 ms: "choppy as hell". Not usable.
+- every 4th frame and every 100 ms: the highest acceptable.
+- every 50 ms: indistinguishable from off.
+- (earlier) every 3rd frame: "barely noticeable"; the distant hairpin is a little choppier.
+
+**Bench v5, frame ms (OBSERVED; files `flux-bench-{new,old}phone-v5-fs3-2026-11-28.json`):**
+
+| step | new phone (18 Pro Max) | old phone (12 Pro Max) |
+|---|---|---|
+| city baseline | 21.2 | 89.7 |
+| city stagger 2 | 19.2 | 80.1 |
+| city stagger 3 | 18.6 | 77.6 |
+| city stagger 6 | 18.1 | 73.6 |
+| city 100 ms | 18.2 | 90.0 |
+| mountain baseline | 13.4 | 54.2 |
+| mountain stagger 2 / 3 / 6 / 100 ms | 13.5 / 13.1 / 13.8 / 12.7 | 51.9 / 49.1 / 50.4 / 49.3 |
+
+**Reading (INFERRED):**
+- Old phone, city 100 ms = baseline: at ~90 ms frames, time mode picks K = round(100/90) = 1 and idles. Expected; it means time mode gives the old phone nothing at 100 ms. For the old phone the useful setting is a frames mode (3 or 4).
+- City gains flatten past 3: 2→3→6 saves 9.6 → 12.1 → 16.1 ms on the old phone, but 6 is rejected by eye, so 3–4 is the working range.
+- Mountain moves within a few ms on both; single runs, so not separable from noise. The stagger mostly idles there (few far lamps).
+- Old phone forest first baseline again ~100 ms vs 66 at the end: the warm-up issue is still there.
+- Next lever for "drop settings and clean up" is TAA on a coarser table (not started).
+
+## TAA measurement, first try: invalid as a TAA test, one useful side result (2026-11-28)
+
+`taa-coarse.js` (per-frame jitter seed patched into the served shader, N-frame averages of the cum table, compared on a common screen grid).
+**Invalid for TAA (OBSERVED):** the bench PROFILE (and Anya's phone settings) have `haloConeEqui: on`. Cone-clipped equiangular replaces the ladder, and the
+jitter ("scatter sampling"), the crossing refinement and the lamp window are forced off while it is on (comment at drive-three-halo.js ~387). Seed 0 vs 1
+changed the table by 0.05 %, and averaging 1..16 frames changed nothing. Stopped after city.
+**Side result, city, still pose, CE on (OBSERVED, one pose):** today vs a fine truth (div 1.4, 32 bins, refine 256) 3.6 %. Bins 16 -> 8: 4.4 % vs truth.
+Cells 2.8 -> 4: 6.4-6.5 % vs truth (4.4-4.6 % vs today). Refine 64 -> 32: +0.2 pts (nearly inert, as expected under CE).
+**Design point (INFERRED):** the existing jitter moves the depth steps along each ray. Averaging it can stand in for fewer depth samples (bins, steps),
+but not for coarser cells: that needs the table grid itself shifted by a sub-cell offset each frame and accumulated in screen space (game-style TAA).
+Also: with CE on, any temporal jitter has to go into the equiangular sample positions, not the ladder.

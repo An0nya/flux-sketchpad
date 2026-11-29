@@ -118,6 +118,12 @@ const EXEMPT = [
   { file: 'history.js', bodySig: '/* keep */', why: 'try { if (!c.show({ scene: b })) continue; } catch (e) { /* keep */ } — c.show() throws, keep the control in the diff (hidden = follows another control). Not data-affecting — the control stays in the list.' },
   { file: 'solver-pool.js', bodySig: '/* gone */', why: 'try { w.terminate(); } catch (e) { /* gone */ } — the worker may already be terminated. Not data-affecting — the worker is being retired anyway.' },
   { file: 'ui.js', bodySig: '/* none */', why: 'try { recs = RF.Modes.recommend(...); } catch (e) { /* none */ } — recommend() throws, no recommendations available. Not data-affecting — recs stays empty, the UI shows no recommendations.' },
+  // drive-bench.js (11-28 halo-perf merge): the benchmark writes the error into its results file instead of stopping the run.
+  { file: 'drive-bench.js', bodySig: "out.shots[sc.name] = 'error: ' + e.message;", why: 'A failed screenshot is recorded as an error string in the bench JSON; the rest of the run continues. Not data-affecting: bench output only.' },
+  { file: 'drive-bench.js', bodySig: 'out.restoreError = String(e);', why: 'Restoring the user\'s settings after a bench run failed: recorded in the bench JSON as restoreError. Display/diagnostic only.' },
+  { file: 'drive-bench.js', bodySig: "if (e && e.name === 'AbortError') return 'Share cancelled.';", why: 'navigator.share rejected: AbortError = the user cancelled (reported as such); any other error falls through to the download path below.' },
+  // drive-three.js SC (11-28 halo-perf): compile counter.
+  { file: 'drive-three.js', bodySig: 'C.parallel = null;', why: 'getExtension threw while probing KHR_parallel_shader_compile: recorded as null = unknown. Diagnostic counter only; pixels untouched.' },
 ];
 
 // ---- run the audit ----

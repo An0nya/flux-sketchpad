@@ -1,0 +1,51 @@
+{"kind":"scene","scene":"forest","load":"Loaded: tiles · t-junction · 11397 m. Paused. Not in this build (dropped): glareModel, gmVeil, gmVeilLaw, gmTail, gmTailAlpha, gmTailBeta +13. Beam reference loading: low builtin:sqm-samples.json:4 (loading).","canvas":[1600,900]}
+{"kind":"cells","scene":"forest","i":0,"tab":[572,322],"bins":16,"passes":2,"cone":0,"lamps":[{"d":117.73620150677095,"car":"oncoming:43","cull":{"k0":0,"k1":13,"rect":[0,571,0,321],"cells":2578576,"full":2946944,"radius":355.444055175097,"table":"screen"},"polar":false},{"d":118.10979239209667,"car":"oncoming:43","cull":{"k0":0,"k1":13,"rect":[0,571,0,321],"cells":2578576,"full":2946944,"radius":355.444055175097,"table":"screen"},"polar":false}]}
+{"kind":"time","scene":"forest","pose":0,"band":"all","haloMs":7.700000286102295,"frameMs":38.10000038146973,"lamps":2,"cells":5157152}
+{"kind":"time","scene":"forest","pose":0,"band":"<45 m","haloMs":0,"frameMs":28.59999990463257,"lamps":2,"cells":5157152}
+{"kind":"time","scene":"forest","pose":0,"band":"45-120 m","haloMs":7.599999904632568,"frameMs":37.59999990463257,"lamps":2,"cells":5157152}
+{"kind":"time","scene":"forest","pose":0,"band":">=120 m","haloMs":0,"frameMs":29.100000381469727,"lamps":2,"cells":5157152}
+{"kind":"time","scene":"forest","pose":0,"band":"none","haloMs":0,"frameMs":29,"lamps":2,"cells":5157152}
+{"kind":"time","scene":"forest","pose":1,"band":"all","haloMs":7.699999809265137,"frameMs":38.09999990463257,"lamps":2,"cells":5157152}
+{"kind":"time","scene":"forest","pose":1,"band":"<45 m","haloMs":0,"frameMs":28.59999990463257,"lamps":2,"cells":5157152}
+{"kind":"time","scene":"forest","pose":1,"band":"45-120 m","haloMs":7.5,"frameMs":36.90000009536743,"lamps":2,"cells":5157152}
+{"kind":"time","scene":"forest","pose":1,"band":">=120 m","haloMs":0,"frameMs":27.700000286102295,"lamps":2,"cells":5157152}
+{"kind":"time","scene":"forest","pose":1,"band":"none","haloMs":0,"frameMs":27.899999618530273,"lamps":2,"cells":5157152}
+{"kind":"time","scene":"forest","pose":2,"band":"all","haloMs":7.599999904632568,"frameMs":37.799999713897705,"lamps":2,"cells":5157152}
+{"kind":"time","scene":"forest","pose":2,"band":"<45 m","haloMs":0,"frameMs":27.799999713897705,"lamps":2,"cells":5157152}
+{"kind":"time","scene":"forest","pose":2,"band":"45-120 m","haloMs":7.699999809265137,"frameMs":37,"lamps":2,"cells":5157152}
+{"kind":"time","scene":"forest","pose":2,"band":">=120 m","haloMs":0,"frameMs":27.699999809265137,"lamps":2,"cells":5157152}
+{"kind":"time","scene":"forest","pose":2,"band":"none","haloMs":0,"frameMs":28.199999809265137,"lamps":2,"cells":5157152}
+{"kind":"scene","scene":"city","load":"Loaded: tiles · intersection · 11092 m. Paused. Not in this build (dropped): glareModel, gmVeil, gmVeilLaw, gmTail, gmTailAlpha, gmTailBeta +13.","canvas":[1600,900]}
+{"kind":"cells","scene":"city","i":0,"tab":[572,322],"bins":16,"passes":12,"cone":2,"lamps":[{"d":34.87396421651262,"car":"oncoming:254","cull":{"k0":0,"k1":10,"rect":[0,571,0,321],"cells":2026024,"full":2946944,"radius":355.444055175097,"table":"screen"},"polar":false},{"d":34.98507939357295,"car":"oncoming:254","cull":{"k0":0,"k1":10,"rect":[0,571,0,321],"cells":2026024,"full":2946944,"radius":355.444055175097,"table":"screen"},"polar":false},{"d":176.35168426856427,"car":"oncoming:255","cull":{"k0":0,"k1":14,"rect":[0,571,0,321],"cells":2762760,"full":2946944,"radius":355.444055175097,"table":"screen"},"polar":false},{"d":176.37369119105998,"car":"oncoming:255","cull":{"k0":0,"k1":14,"rect":[0,571,0,321],"cells":2762760,"full":2946944,"radius":355.444055175097,"table":"screen"},"polar":false},{"d":180.4687057726488,"car":"preceding:-2","cull":{"k0":14,"k1":15,"rect":[12,558,0,264],"cells":289910,"full":2946944,"radius":355.444055175097,"table":"screen"},"polar":false},{"d":180.47157605355721,"car":"preceding:-2","cull":{"k0":14,"k1":15,"rect":[14,560,0,264],"cells":289910,"full":2946944,"radius":355.444055175097,"table":"screen"},"polar":false},{"d":256.58964653753065,"car":"oncoming:256","cull":{"k0":0,"k1":14,"rect":[0,571,0,321],"cells":2762760,"full":2946944,"radius":355.444055175097,"table":"screen"},"polar":false},{"d":256.6047721891682,"car":"oncoming:256","cull":{"k0":0,"k1":14,"rect":[0,571,0,321],"cells":2762760,"full":2946944,"radius":355.444055175097,"table":"screen"},"polar":false},{"d":329.21798951673645,"car":"preceding:-1","cull":{"k0":15,"k1":15,"rect":[196,374,87,194],"cells":19332,"full":2946944,"radius":278.56659703199233,"table":"screen"},"polar":false},{"d":329.21956293853805,"car":"preceding:-1","cull":{"k0":15,"k1":15,"rect":[198,376,87,194],"cells":19332,"full":2946944,"radius":278.56659703199233,"table":"screen"},"polar":false},{"d":365.89551336503206,"car":"oncoming:257","cull":{"k0":14,"k1":15,"rect":[0,571,0,306],"cells":351208,"full":2946944,"radius":156.063688871885,"table":"screen"},"polar":false},{"d":365.95563162079816,"car":"oncoming:257","cull":{"k0":14,"k1":15,"rect":[0,571,0,306],"cells":351208,"full":2946944,"radius":156.063688871885,"table":"screen"},"polar":false}]}
+{"kind":"time","scene":"city","pose":0,"band":"all","haloMs":17.200000286102295,"frameMs":50.5,"lamps":12,"cells":16423988}
+{"kind":"time","scene":"city","pose":0,"band":"<45 m","haloMs":6.700000286102295,"frameMs":39.30000019073486,"lamps":2,"cells":4052048}
+{"kind":"time","scene":"city","pose":0,"band":"45-120 m","haloMs":0,"frameMs":31.5,"lamps":2,"cells":4052048}
+{"kind":"time","scene":"city","pose":0,"band":">=120 m","haloMs":13.700000286102295,"frameMs":46.09999990463257,"lamps":10,"cells":12371940}
+{"kind":"time","scene":"city","pose":0,"band":"none","haloMs":0,"frameMs":31.199999809265137,"lamps":10,"cells":12371940}
+{"kind":"time","scene":"city","pose":1,"band":"all","haloMs":17.199999809265137,"frameMs":50,"lamps":12,"cells":16423988}
+{"kind":"time","scene":"city","pose":1,"band":"<45 m","haloMs":6.800000190734863,"frameMs":39.09999990463257,"lamps":2,"cells":4052048}
+{"kind":"time","scene":"city","pose":1,"band":"45-120 m","haloMs":0,"frameMs":31.199999809265137,"lamps":2,"cells":4052048}
+{"kind":"time","scene":"city","pose":1,"band":">=120 m","haloMs":13.599999904632568,"frameMs":45.80000019073486,"lamps":10,"cells":12371940}
+{"kind":"time","scene":"city","pose":1,"band":"none","haloMs":0,"frameMs":31.90000009536743,"lamps":10,"cells":12371940}
+{"kind":"time","scene":"city","pose":2,"band":"all","haloMs":17,"frameMs":49.40000009536743,"lamps":12,"cells":16423988}
+{"kind":"time","scene":"city","pose":2,"band":"<45 m","haloMs":6.699999809265137,"frameMs":38.799999713897705,"lamps":2,"cells":4052048}
+{"kind":"time","scene":"city","pose":2,"band":"45-120 m","haloMs":0,"frameMs":31.399999618530273,"lamps":2,"cells":4052048}
+{"kind":"time","scene":"city","pose":2,"band":">=120 m","haloMs":13.699999809265137,"frameMs":46,"lamps":10,"cells":12371940}
+{"kind":"time","scene":"city","pose":2,"band":"none","haloMs":0,"frameMs":31.59999990463257,"lamps":10,"cells":12371940}
+{"kind":"scene","scene":"mountain","load":"Loaded: mountain pass · 40R · 12549 m. Paused. Not in this build (dropped): glareModel, gmVeil, gmVeilLaw, gmTail, gmTailAlpha, gmTailBeta +13.","canvas":[1600,900]}
+{"kind":"cells","scene":"mountain","i":0,"tab":[572,322],"bins":16,"passes":4,"cone":0,"lamps":[{"d":85.46225136122031,"car":"oncoming:95","cull":{"k0":0,"k1":12,"rect":[0,571,0,321],"cells":2394392,"full":2946944,"radius":355.444055175097,"table":"screen"},"polar":false},{"d":85.5118858122805,"car":"oncoming:95","cull":{"k0":0,"k1":12,"rect":[0,571,0,321],"cells":2394392,"full":2946944,"radius":355.444055175097,"table":"screen"},"polar":false},{"d":228.37639233516728,"car":"oncoming:96","cull":{"k0":0,"k1":14,"rect":[0,571,0,321],"cells":2762760,"full":2946944,"radius":355.444055175097,"table":"screen"},"polar":false},{"d":228.68360294900884,"car":"oncoming:96","cull":{"k0":0,"k1":14,"rect":[0,571,0,321],"cells":2762760,"full":2946944,"radius":355.444055175097,"table":"screen"},"polar":false}]}
+{"kind":"time","scene":"mountain","pose":0,"band":"all","haloMs":13.799999713897705,"frameMs":30.699999809265137,"lamps":4,"cells":10314304}
+{"kind":"time","scene":"mountain","pose":0,"band":"<45 m","haloMs":0,"frameMs":20.09999990463257,"lamps":4,"cells":10314304}
+{"kind":"time","scene":"mountain","pose":0,"band":"45-120 m","haloMs":8.900000095367432,"frameMs":26.199999809265137,"lamps":2,"cells":4788784}
+{"kind":"time","scene":"mountain","pose":0,"band":">=120 m","haloMs":9.700000286102295,"frameMs":29,"lamps":2,"cells":5525520}
+{"kind":"time","scene":"mountain","pose":0,"band":"none","haloMs":0,"frameMs":18.800000190734863,"lamps":2,"cells":5525520}
+{"kind":"time","scene":"mountain","pose":1,"band":"all","haloMs":13.699999809265137,"frameMs":30.40000009536743,"lamps":4,"cells":10314304}
+{"kind":"time","scene":"mountain","pose":1,"band":"<45 m","haloMs":0,"frameMs":18.299999713897705,"lamps":4,"cells":10314304}
+{"kind":"time","scene":"mountain","pose":1,"band":"45-120 m","haloMs":8.5,"frameMs":25.40000009536743,"lamps":2,"cells":4788784}
+{"kind":"time","scene":"mountain","pose":1,"band":">=120 m","haloMs":10,"frameMs":28.299999713897705,"lamps":2,"cells":5525520}
+{"kind":"time","scene":"mountain","pose":1,"band":"none","haloMs":0,"frameMs":17.699999809265137,"lamps":2,"cells":5525520}
+{"kind":"time","scene":"mountain","pose":2,"band":"all","haloMs":14.400000095367432,"frameMs":33.80000019073486,"lamps":4,"cells":10314304}
+{"kind":"time","scene":"mountain","pose":2,"band":"<45 m","haloMs":0,"frameMs":19.5,"lamps":4,"cells":10314304}
+{"kind":"time","scene":"mountain","pose":2,"band":"45-120 m","haloMs":9.300000190734863,"frameMs":28.699999809265137,"lamps":2,"cells":4788784}
+{"kind":"time","scene":"mountain","pose":2,"band":">=120 m","haloMs":8.900000095367432,"frameMs":26.100000381469727,"lamps":2,"cells":5525520}
+{"kind":"time","scene":"mountain","pose":2,"band":"none","haloMs":0,"frameMs":17.5,"lamps":2,"cells":5525520}
