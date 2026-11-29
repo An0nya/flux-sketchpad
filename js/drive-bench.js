@@ -8,7 +8,10 @@
 // "save benchmark" button shares or downloads them (sharing needs a fresh tap: iOS drops the permission during an 85 s run).
 (function () {
   const RF = (window.RF = window.RF || {});
-  const BENCH_VERSION = 7, DIR = 'samples/bench/';
+  const BENCH_VERSION = 8, DIR = 'samples/bench/';
+  // v8 (11-28, halo-perf, for the TAA plan): what the halo quality levers cost on city and mountain. Bins and cells change the look; the TAA
+  // session measures the error, this measures the time. Crossing refine is forced off while cone equiangular is on (the profile), so it is
+  // measured only as a pair with CE off: 'CE off' = the ladder with refine 32 (and the jitter), 'CE off, refine 0' isolates the refine.
   // v7 (11-28, halo-perf): settle waits (SW) replace the fixed sleeps; every row records a hash of the full option set and each scene the set
   // itself (OH), so two runs can be checked for a setting that differed; index.html?bench (BL) writes forest + PROFILE as the saved drive settings at page load.
   // v6 (11-28): merge of v4 (switch costs, driving steps; halo-perf) and v5 (far stagger steps; halo-temporal).
@@ -41,13 +44,14 @@
       localStorage.setItem('flux/driveView', RF.Options.serialize(Object.assign({}, RF.Options.defaults(), JSON.parse(x.responseText).options, PROFILE))); CLEAN = true;
     } catch (e) { console.warn('flux bench: ?bench could not write the saved drive settings: ' + (e && e.message || e)); }
   }
+  const HALO_Q = [['bins 12', { haloBins: 12 }], ['bins 8', { haloBins: 8 }], ['cells 4', { haloDiv: 4 }], ['CE off (refine 32)', { haloConeEqui: 'off' }], ['CE off, refine 0', { haloConeEqui: 'off', haloCrossingRefine: 0 }]];
   const SCENES = [
     { name: 'forest', file: 'forest.json', variants: [['trees off', { veg: false }], ['leafy off', { leafyFoliage: false }], ['density 1', { density: 1 }]] },
-    { name: 'city', file: 'city.json', variants: [['headlamps off', { trafficBeams: false }], ['models off', { detailedModels: false }], ['far stagger 2', { haloFarStagger: '2' }], ['far stagger 3', { haloFarStagger: '3' }], ['far stagger 6', { haloFarStagger: '6' }], ['far stagger 100 ms', { haloFarStagger: 't100' }], ['wet road', WET]] },
+    { name: 'city', file: 'city.json', variants: [['headlamps off', { trafficBeams: false }], ['models off', { detailedModels: false }], ['far stagger 2', { haloFarStagger: '2' }], ['far stagger 3', { haloFarStagger: '3' }], ['far stagger 6', { haloFarStagger: '6' }], ['far stagger 100 ms', { haloFarStagger: 't100' }], ...HALO_Q, ['wet road', WET]] },
     // v3 (11-28): the mountain's lit road/terrain draw costs 2-4x the forest's on the phones but not on the Mac. Traffic shadows exist only on the pass; the last three
     // steps are test switches (globalThis.SL_PASS_TEST, drive-touge-three.js passShader), not settings: each drops one pass-only per-pixel cost.
     { name: 'mountain', file: 'mountain.json', variants: [['haze off', { visibility: null }], ['scatter beams off', { trafficHalo: 0 }], ['traffic shadows off', { trafficShadows: 'off' }],
-      ['own-lamp shadows skipped', {}, { ownShadow: 'skip' }], ['lamp pitch math skipped', {}, { pitch: 'skip' }], ['ribbon real depth', {}, { depthZ: 'on' }], ['driving 50 km/h', { speed: 50 }], ['driving + ribbon cache', { speed: 50, ribbonCache: true }], ['far stagger 2', { haloFarStagger: '2' }], ['far stagger 3', { haloFarStagger: '3' }], ['far stagger 6', { haloFarStagger: '6' }], ['far stagger 100 ms', { haloFarStagger: 't100' }], ['wet road', WET]] },
+      ['own-lamp shadows skipped', {}, { ownShadow: 'skip' }], ['lamp pitch math skipped', {}, { pitch: 'skip' }], ['ribbon real depth', {}, { depthZ: 'on' }], ['driving 50 km/h', { speed: 50 }], ['driving + ribbon cache', { speed: 50, ribbonCache: true }], ['far stagger 2', { haloFarStagger: '2' }], ['far stagger 3', { haloFarStagger: '3' }], ['far stagger 6', { haloFarStagger: '6' }], ['far stagger 100 ms', { haloFarStagger: 't100' }], ...HALO_Q, ['wet road', WET]] },
   ];
   // v4 (11-28): every settings step also records what the switch cost (switch / back: programs built, ms spent building them, the longest
   // gap between animation frames = the hitch you feel, and how long the setting call itself took), and the file records the compile totals
