@@ -1,0 +1,93 @@
+{
+ "rows": [
+  {
+   "style": "classic",
+   "pose": [
+    11550,
+    1056.25
+   ],
+   "near": 79,
+   "far": 87,
+   "natural": 0,
+   "file": "classic-11550_1056.25.png"
+  },
+  {
+   "style": "natural",
+   "pose": [
+    11550,
+    1056.25
+   ],
+   "near": 79,
+   "far": 87,
+   "natural": 925,
+   "file": "natural-11550_1056.25.png"
+  },
+  {
+   "style": "classic",
+   "pose": [
+    11580,
+    1056.25
+   ],
+   "near": 72,
+   "far": 100,
+   "natural": 0,
+   "file": "classic-11580_1056.25.png"
+  },
+  {
+   "style": "natural",
+   "pose": [
+    11580,
+    1056.25
+   ],
+   "near": 72,
+   "far": 100,
+   "natural": 854,
+   "file": "natural-11580_1056.25.png"
+  },
+  {
+   "style": "classic",
+   "pose": [
+    11610,
+    1056.25
+   ],
+   "near": 71,
+   "far": 96,
+   "natural": 0,
+   "file": "classic-11610_1056.25.png"
+  },
+  {
+   "style": "natural",
+   "pose": [
+    11610,
+    1056.25
+   ],
+   "near": 71,
+   "far": 96,
+   "natural": 849,
+   "file": "natural-11610_1056.25.png"
+  },
+  {
+   "style": "classic",
+   "pose": [
+    11640,
+    1056.25
+   ],
+   "near": 75,
+   "far": 94,
+   "natural": 0,
+   "file": "classic-11640_1056.25.png"
+  },
+  {
+   "style": "natural",
+   "pose": [
+    11640,
+    1056.25
+   ],
+   "near": 75,
+   "far": 94,
+   "natural": 904,
+   "file": "natural-11640_1056.25.png"
+  }
+ ],
+ "errors": []
+}

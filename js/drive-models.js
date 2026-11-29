@@ -54,6 +54,242 @@
     }
     return out;
   }
+  // trees-road (11-28), option treeStyle 'natural' (GPU only; the classic tree() above is untouched).
+  // One row per species. A new variety is one more row: its build, how many shape variants, its share of the mix and a foliage tint
+  // (multiplies the shaded foliage colour). Card rows follow the table order; the bake and the shader read NATURAL_ROWS.
+  // Shapes are in metres for a 9 m tree (k = h / 9 scales them), z up; ported from experiments/halo-perf/tree-cost-lab.html.
+  // Every piece carries ntPlane = [crown centre x, y, z, role] (role 1 broadleaf leaves, 2 bark, 3 needles) and ntTie = [tint r, g, b, k].
+  const SPECIES=[
+    {name:'broadleaf',variants:3,share:65,tint:[1,1,1],build:broadleafPieces},
+    {name:'conifer',variants:2,share:35,tint:[.7,.85,1.4],build:coniferPieces},
+  ];
+  SPECIES.reduce((row,s)=>{s.row=row;return row+s.variants;},0);
+  const NATURAL_ROWS=SPECIES.reduce((n,s)=>n+s.variants,0);
+  // Tapered cylinder with flat caps between a = centre - axis*hl and b = centre + axis*hl, radius ra at a and rb at b.
+  function cone(a,b,ra,rb,extra){const d=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],L=Math.hypot(...d);return {k:'cone',x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,z:(a[2]+b[2])/2,axis:d.map(v=>v/L),hl:L/2,ra,rb,cls:'veg',natural:true,...extra};}
+  function broadleafPieces(o,v,k,put){
+    const spread=[1,.82,1.12][v],lift=[1,1.08,.94][v],turn=v*.9,rnd=D.rng(7001+v),bark=o.birch?'trunk-birch':'bark',C=[0,0,6.2*lift];
+    put(cone([0,0,0],[0,0,.7],.4,.24,{mat:bark}),2,C);
+    put(cone([0,0,.6],[0,0,4.3],.24,.17,{mat:bark}),2,C);
+    for(let i=0;i<3;i++){const a=i*2.1+.4+turn;put(cone([0,0,4.1],[Math.cos(a)*1.5*spread,Math.sin(a)*1.5*spread,6.4*lift],.14,.06,{mat:bark}),2,C);}
+    for(let i=0;i<8;i++){const a=i*2.39996+turn,e=.55+.75*(i%3)/2,s=.85+.3*rnd();
+      put({k:'ell',x:Math.cos(a)*Math.sin(e)*2.2*spread,y:Math.sin(a)*Math.sin(e)*2.2*spread,z:C[2]+Math.cos(e)*1.5-.3,rx:1.45*s*spread,ry:1.45*s*spread,rz:s,mat:'foliage',cls:'veg',natural:true},1,C);}
+    put({k:'ell',x:.2,y:-.1,z:C[2]+1.7,rx:1.3,ry:1.3,rz:.95,mat:'foliage',cls:'veg',natural:true},1,C);
+  }
+  function coniferPieces(o,v,k,put){
+    const tall=[1,1.1][v],wide=[1,.85][v],C=[0,0,5.2*tall];
+    put(cone([0,0,0],[0,0,9.6*tall],.22,.04,{mat:o.birch?'trunk-birch':'bark'}),2,C);
+    // Layers overlap (2.5 m tall, 1.3 m apart), each tilted up to ~4 degrees and sized +-10 % so the stack doesn't read as a pagoda.
+    // They are open underneath (role 3: the shader skips the floor), so from below you look up into the branches.
+    const rnd=D.rng(7101+v);
+    for(let i=0;i<6;i++){const z=(1.5+i*1.3)*tall,a=rnd()*6.283,lean=.07*rnd(),top=z+2.5*tall;put(cone([0,0,z],[Math.cos(a)*lean*2.5,Math.sin(a)*lean*2.5,top],2.4*wide*(1-i/6.6)*(.9+.2*rnd()),.15,{mat:'foliage'}),3,C);}
+  }
+  // Which species and shape variant a tree id gets. Birches stay broadleaf.
+  function naturalKind(o){
+    const id=String(o.id||'tree'),roll=stableId(id+':species')%100;let acc=0,sp=SPECIES[0];
+    for(const s of SPECIES){acc+=s.share;if(roll<acc){sp=s;break;}}
+    if(o.birch)sp=SPECIES[0];
+    const v=stableId(id)%sp.variants;return {species:sp,variant:v,cardRow:sp.row+v};
+  }
+  // The pieces of one natural tree at o.x, o.y (height o.h). Same tagging as tree(): only the first piece carries detail (the LOD code
+  // in drive-three-objects.js finds trees by it), every piece carries treeId. Pass pick = {species, variant, cardRow} to build a given variant (the card bake does).
+  // yaw (optional): the road's direction at the tree in this frame's axes. The recipe turns with it, so limbs, leans and leaf cells stay put
+  // relative to the road when the world turns about the car on a bend (the card view is picked relative to it too).
+  function naturalTree(o,pick,yaw){
+    const h=o.h||9,k=h/9,x=o.x||0,y=o.y||0,{species,variant,cardRow}=pick||naturalKind(o),out=[],w=yaw||0,c=Math.cos(w),s=Math.sin(w),R2=(u,v)=>[u*c-v*s,u*s+v*c];
+    const put=(ob,role,C)=>{
+      const [ox,oy]=R2(ob.x,ob.y),[cx,cy]=R2(C[0],C[1]);
+      if(ob.k==='cone'){ob.x=x+ox*k;ob.y=y+oy*k;ob.z*=k;ob.hl*=k;ob.ra*=k;ob.rb*=k;const [ax,ay]=R2(ob.axis[0],ob.axis[1]);ob.axis=[ax,ay,ob.axis[2]];}
+      else{ob.x=x+ox*k;ob.y=y+oy*k;ob.z*=k;ob.rx*=k;ob.ry*=k;ob.rz*=k;}
+      ob.detailPart='analytic-tree';ob.treeId=o.id;ob.ntPlane=[x+cx*k,y+cy*k,C[2]*k,role];ob.ntTie=[...species.tint,k];ob.yaw=w;
+      if(!out.length)ob.detail={...o,species:species.name,variant,cardRow,tint:species.tint,yaw:w};
+      out.push(ob);
+    };
+    species.build(o,variant,k,put);return out;
+  }
+  // Undergrowth (option undergrowth, trees-road 11-29): low plants for the natural shader copy, built per frame in the GPU path (never on the CPU).
+  // ntPlane[3] role: 4 bush leaves (ntTie[3] = bush radius, for crown-relative shading), 5 fern, 6 grass tuft (ntTie[3] = a seed in 0..1).
+  // A fern or a grass tuft is one open funnel (kind 8 cone, narrow at the ground); the shader cuts its fronds or blades out by angle and height.
+  // Ids come from each plant's own sizes or foliageId, never from its position (the world moves under a fixed eye every frame).
+  const UNDER_TINT={bush:[.92,1.05,.85],fern:[.75,1.12,.62],grass:[1.1,1.06,.55]},UNDER_NEAR=60,SPREAD_N=3,SPREAD_MAX=10;
+  const roadYaw=(A,x,y)=>{if(!A||!A.frame)return 0;const f=A.frame(x,y);return f&&f.t?Math.atan2(f.t[1],f.t[0]):0;};
+  const isBush=ob=>ob.k==='ell'&&ob.mat==='foliage'&&ob.cls==='veg'&&!ob.detailPart&&!ob.foliage&&!ob.natural;
+  // 2-4 flattened clusters inside the footprint radius r of the blob they replace (so verge clearance holds), height H.
+  function bushPieces(x,y,r,H,id,yaw){
+    const R=D.rng(stableId(id+':bush')),n=r<.45?2:r<.8?3:4,out=[],tone=.88+.22*R(),tint=UNDER_TINT.bush.map(c=>c*tone),turn=R()*6.283+(yaw||0);
+    for(let i=0;i<n;i++){
+      const cr=r*(i?.55+.15*R():.68),d=i?(r-cr)*(.75+.25*R()):0,a=turn+i*2.39996,rz=H*(i?.32+.1*R():.42);
+      R();out.push({k:'ell',x:x+Math.cos(a)*d,y:y+Math.sin(a)*d,z:i?rz*1.05:H-rz,rx:cr,ry:cr,rz,yaw:yaw||0,mat:'foliage',cls:'veg',natural:true,under:'bush',underId:id,ntPlane:[x,y,H*.5,4],ntTie:[...tint,r]});
+    }
+    out[0].plant={kind:'bush',r,H,id};return out;
+  }
+  function fernPiece(x,y,s,id,yaw){const R=D.rng(stableId(id+':fern')),h=.35+.35*R(),a=R()*6.283+(yaw||0),lean=.06*R(),tone=.9+.2*R();
+    return cone([x,y,0],[x+Math.cos(a)*lean,y+Math.sin(a)*lean,h],.05,Math.max(.15,s-.06),{mat:'foliage',under:'fern',underId:id,ntPlane:[x,y,0,5],ntTie:[...UNDER_TINT.fern.map(c=>c*tone),R()],yaw:yaw||0,plant:{kind:'fern',s,id}});}
+  function grassPiece(x,y,s,id,yaw){const R=D.rng(stableId(id+':grass')),h=.28+.3*R(),tone=.85+.3*R();
+    return cone([x,y,0],[x,y,h],.035,s*(.8+.4*R()),{mat:'foliage',under:'grass',underId:id,ntPlane:[x,y,0,6],ntTie:[...UNDER_TINT.grass.map(c=>c*tone),R()],yaw:yaw||0,plant:{kind:'grass',s,id}});}
+  // obs -> obs with every bush (kit.bush) a mini crown and every verge plant (vergeFoliage's two lobes) a bush (45 %), a fern and a tuft
+  // (30 %) or three tufts (25 %); plants within UNDER_NEAR m of the eye get two more tufts along the verge, offset away from the road only.
+  // A (optional): this frame's road arc; a bush's layout is turned to the road direction at it (A.frame), like natural trees.
+  // opt.spread (option undergrowthSpread): each verge plant also scatters SPREAD_N plants past the verge, inside a band that widens with
+  // distance from the eye (1.5 m beside the car, SPREAD_MAX m from ~28 m on: a cone, like the view); a plant near the band's edge is drawn
+  // smaller so the edge doesn't pop as the car moves. Plants outside the view (opt.tanH = tan of half the horizontal fov) aren't built.
+  // opt.cards (option underCards, m; 0 / absent = off): plants become flat cards (underCard below). Spread plants (behind the front row)
+  // always; front-row plants past opt.cards m, with a 4 m dithered cross-fade (lod, like the trees' handover).
+  function undergrowth(obs,eye,A,opt){
+    const plants=new Map(),out=[],e=eye||[-2,.37],spread=!!(opt&&opt.spread),tanH=opt&&opt.tanH||1,cards=+(opt&&opt.cards)||0;
+    const add=(ps,behind)=>{
+      if(!cards){out.push(...ps);return;}
+      for(let i=0;i<ps.length;){let j=i+1;while(j<ps.length&&!ps[j].plant)j++;const unit=ps.slice(i,j);i=j;
+        const f=behind?1:Math.max(0,Math.min(1,(Math.hypot(unit[0].ntPlane[0]-e[0],unit[0].ntPlane[1]-e[1])-(cards-4))/4));
+        if(f<1)for(const pc of unit)out.push(f>0?{...pc,lod:[f,1]}:pc);
+        if(f>0)out.push(underCard(unit,e,behind?null:[f,-1]));}
+    };
+    for(const ob of obs){
+      if(ob.foliage&&ob.foliageId&&ob.k==='ell'){const lobe=ob.foliageId.endsWith(':-1')?'a':'b',key=ob.foliageId.replace(/:-?1$/,'');if(!plants.has(key))plants.set(key,{});plants.get(key)[lobe]=ob;continue;}
+      if(isBush(ob)){add(bushPieces(ob.x,ob.y,ob.rx,ob.z+ob.rz,'b:'+ob.rx.toFixed(4)+':'+ob.rz.toFixed(4),roadYaw(A,ob.x,ob.y)));continue;}
+      out.push(ob);
+    }
+    for(const [key,{a,b}] of plants){
+      if(!a||!b){if(a)out.push(a);if(b)out.push(b);continue;}
+      const x=(a.x+b.x)/2,y=(a.y+b.y)/2,rad=a.rx/.78,H=a.rz*2,id='v'+key,R=D.rng(stableId(id+':place'));
+      // the lobes sit .84 r along the road and .24 r out from each other (vergeFoliage), so the road tangent is that line turned back
+      let ux=b.x-a.x,uy=b.y-a.y;const L=Math.hypot(ux,uy)||1,q=-Math.atan2(.12,.42),c=Math.cos(q),sn=Math.sin(q);ux/=L;uy/=L;
+      const tx=ux*c-uy*sn,ty=ux*sn+uy*c,side=key.startsWith('-')?-1:1,nx=-ty*side,ny=tx*side,yw=Math.atan2(ty,tx);   // n: away from the road; yw: road direction
+      const at=(al,out_)=>[x+tx*al+nx*out_,y+ty*al+ny*out_],roll=stableId(id+':under')%100,tuft=(al,o,j)=>{const [px,py]=at(al,o),g=grassPiece(px,py,.12+.1*R(),id+':'+j,yw);g.underId=id;return g;};   // seeded per tuft, tagged with its plant
+      if(roll<45)add(bushPieces(x,y,rad,H,id,yw));
+      else if(roll<75)add([fernPiece(x,y,rad,id,yw),tuft(rad*.7,rad*.4,0)]);
+      else add([tuft(-rad*.5,.05,0),tuft(0,rad*.3,1),tuft(rad*.5,.1,2)]);
+      if(Math.hypot(x-e[0],y-e[1])<UNDER_NEAR)add([tuft(-(1.3+R()),.5*R(),3),tuft(1.3+R(),.5*R(),4)]);
+      if(spread)for(let j=0;j<SPREAD_N;j++){
+        const Q=D.rng(stableId(id+':spread'+j)),al=(Q()-.5)*5,off=rad+.4+(SPREAD_MAX-.4)*Math.pow(Q(),.8),kind=Q(),size=Q(),[px,py]=at(al,off);
+        const dx=px-e[0],dy=py-e[1],w=Math.min(SPREAD_MAX,1.5+.3*Math.max(0,dx)),grow=Math.max(0,Math.min(1,w-off+rad));
+        if(grow<=.05||dx<-2||Math.abs(dy)>dx*tanH*1.2+2)continue;
+        const sid=id+':s'+j,k=.4+.6*grow;
+        const ps=kind<.4?bushPieces(px,py,(.3+.5*size)*k,(.4+.7*size)*k,sid,yw):[kind<.75?fernPiece(px,py,(.3+.3*size)*k+.06,sid,yw):grassPiece(px,py,(.12+.12*size)*k,sid,yw)];
+        for(const pc of ps){pc.underId=id;pc.spread=true;}add(ps,true);
+      }
+    }
+    return out;
+  }
+  // Undergrowth cards (option underCards): UNDER_CARD kinds x variants rows x 8 views. Each kind is baked at a reference size (ref = bush
+  // radius / fern or tuft top radius, refH = bush height) in its own fw x fh m frame; a card is that frame scaled by the plant's size.
+  // The card's view is picked relative to the plant's road yaw, like the trees'. Texels as bakeNaturalCards; the shader reads them from
+  // underCard when planes.w is 7.
+  const UNDER_CARD=[{kind:'bush',variants:3,fw:1.5,fh:1,ref:.6,refH:.8},{kind:'fern',variants:2,fw:1.2,fh:.85,ref:.45},{kind:'grass',variants:2,fw:.6,fh:.7,ref:.17}];
+  UNDER_CARD.reduce((row,c)=>{c.row=row;return row+c.variants;},0);
+  const UNDER_ROWS=UNDER_CARD.reduce((n,c)=>n+c.variants,0);
+  function underCard(unit,e,lod){
+    const pl=unit[0].plant,c=UNDER_CARD.find(u=>u.kind===pl.kind),x=unit[0].ntPlane[0],y=unit[0].ntPlane[1],yaw=unit[0].yaw||0;
+    const sx=(pl.kind==='bush'?pl.r:pl.s)/c.ref,sz=pl.kind==='bush'?pl.H/c.refH:sx,rx=c.fw*sx/2,rz=c.fh*sz/2;
+    const row=c.row+stableId(pl.id+':card')%c.variants,ang=Math.atan2(e[1]-y,e[0]-x)-yaw,view=((Math.round(ang*4/Math.PI)%8)+8)%8,a=view*Math.PI/4+yaw;
+    const ob={k:'impostor',natural:true,under:pl.kind,underCard:true,underId:unit[0].underId,x,y,z:rz,rx,rz,r:Math.hypot(rx,rz),nx:Math.cos(a),ny:Math.sin(a),nz:0,
+      cardIndex:row*8+view,ntPlane:[0,0,row*8+view,7],ntTie:[...unit[0].ntTie.slice(0,3),1],mat:'foliage',bs:[x,y,rz,Math.hypot(rx,rz)]};
+    if(unit[0].spread)ob.spread=true;if(lod)ob.lod=lod;return ob;
+  }
+  // JS twin of naturalFragment's underCut (same constants): true where a fern's or a tuft's funnel is cut away (between fronds / blades).
+  const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+  function underY(q,ax,hl){return Math.max(0,Math.min(1,((q[0]*ax[0]+q[1]*ax[1]+q[2]*ax[2])+hl)/(2*hl)));}
+  function underCut(q,ax,hl,role,sd,rot){
+    const y=underY(q,ax,hl),a=(Math.atan2(q[1],q[0])-rot)/(2*Math.PI);
+    if(role===5){const u=a*7+sd*7,wi=Math.floor(u),f=Math.abs(fr(u)-.5);let w=.34*Math.pow(Math.sin(Math.PI*Math.min(1,y*1.05+.02)),.6);
+      w*=1-.45*smooth(.55,.95,fr(y*11+(fr(u)>.5?.5:0)));return f>w||y>.9+.1*fr(Math.sin(wi*7.13+sd*31)*43758.5);}
+    const u=a*17+sd*17,wi=Math.floor(u),f=Math.abs(fr(u)-.5),top=.55+.45*fr(Math.sin(wi*12.9898+sd*78.233)*43758.5);
+    return f>.46*Math.pow(Math.max(0,1-y/top),.7)||y>top;
+  }
+  // Bake: horizontal rays toward the plant; bush clusters shaded like the near shader without leaf cells (crown bend + inner darkening),
+  // funnels cut by underCut (near wall, else far wall, else nothing) and shaded as the near shader does (sky-bent normal, darker low down).
+  function bakeUnderCards(w,h){
+    const views=8,data=new Float32Array(w*h*views*UNDER_ROWS*4),FOLI=D.MAT_KEYS.indexOf('foliage');
+    for(const c of UNDER_CARD)for(let v=0;v<c.variants;v++){
+      const row=c.row+v,id='card-'+c.kind+v,ps=c.kind==='bush'?bushPieces(0,0,c.ref,c.refH,id,0):[c.kind==='fern'?fernPiece(0,0,c.ref,id,0):grassPiece(0,0,c.ref,id,0)];
+      for(let view=0;view<views;view++){
+        const angle=view*Math.PI/4,n=[Math.cos(angle),Math.sin(angle)],t=[-n[1],n[0]],dx=-n[0],dy=-n[1],O=4;
+        for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){
+          const u=((xx+.5)/w-.5)*c.fw,zz=(yy+.5)/h*c.fh,ox=n[0]*O+t[0]*u,oy=n[1]*O+t[1]*u;let best=Infinity,normal=null,shade=1;
+          for(const ob of ps){
+            const role=ob.ntPlane[3];
+            if(role===4){const s0=surfaces(ob,ox,oy,zz,dx,dy,0)[0];if(!s0||s0.t>=best)continue;
+              const P=[ox+dx*s0.t,oy+dy*s0.t,zz],C=ob.ntPlane,r=ob.ntTie[3],cv=[P[0]-C[0],P[1]-C[1],P[2]-C[2]],L=Math.hypot(...cv)||1;let nn=s0.n.slice();if(nn[0]*dx+nn[1]*dy>0)nn=nn.map(q=>-q);
+              nn=nn.map((q,i)=>q*.55+cv[i]/L*.45);const M=Math.hypot(...nn)||1;best=s0.t;normal=nn.map(q=>q/M);shade=Math.max(.3,Math.min(1,.3+.7*Math.hypot(cv[0]/r,cv[1]/r,cv[2]/(.8*r))));continue;}
+            for(const [far,hit] of [[false,coneHit(ob,ox,oy,zz,dx,dy,0,1e9,false,true)],[true,coneHit(ob,ox,oy,zz,dx,dy,0,1e9,true)]]){
+              if(!hit.n||hit.t>=best)continue;const P=[ox+dx*hit.t,oy+dy*hit.t,zz],q=[P[0]-ob.x,P[1]-ob.y,P[2]-ob.z];
+              if(underCut(q,ob.axis,ob.hl,role,ob.ntTie[3],ob.yaw||0))continue;
+              let nn=hit.n.slice();if(nn[0]*dx+nn[1]*dy>0)nn=nn.map(k=>-k);nn=[nn[0]*.5,nn[1]*.5,nn[2]*.5+.5];const M=Math.hypot(...nn)||1;
+              best=hit.t;normal=nn.map(k=>k/M);shade=(.45+.55*underY(q,ob.axis,ob.hl))*(far?.8:1);break;
+            }
+          }
+          if(!normal)continue;
+          data.set([normal[0]*t[0]+normal[1]*t[1],normal[2],-(O-best)/c.fh,FOLI+1+.9*shade],4*(((row*views+view)*h+yy)*w+xx));
+        }
+      }
+    }
+    return data;
+  }
+  // The natural trees' far cards: see the comment above bakeNaturalCards.
+  const CARD_W=9,CARD_H=12;
+  // Shared with naturalFragment (GLSL twins, same constants): a needle layer's wedges. Seed from the layer's height in its tree, 4 or 5
+  // sectors, each filled 50-80 % (36-72 degree wedges), the rest a gap.
+  const fr=x=>x-Math.floor(x);
+  function wedgeSeed(ob){return Math.floor((ob.z-ob.ntPlane[2])/ob.ntTie[3]*10+100);}
+  function wedgeGap(lx,ly,sd){const N=4+sd%2,u=Math.atan2(ly,lx)/(2*Math.PI)*N+fr(sd*.6180339),wi=Math.floor(u);return fr(u)>.5+.3*fr(Math.sin(wi*12.9898+sd*.731)*437.5);}
+  // See-through: the chance a leaf cell is open grows from 0 at 35 % of the crown radius to 60 % at its edge.
+  function seeOpen(radial){return Math.max(0,Math.min(1,(radial-.35)/.65))*.6;}
+  // One piece's surfaces along a ray, near first: [{t, n}]. Ellipsoid: both roots. Cone: near hit, then the far side of the body.
+  function surfaces(ob,ox,oy,oz,dx,dy,dz){
+    if(ob.k==='cone'){const a=coneHit(ob,ox,oy,oz,dx,dy,dz,1e9),out=[];if(a.n)out.push({t:a.t,n:a.n});if(ob.ntPlane[3]!==2){const b=coneHit(ob,ox,oy,oz,dx,dy,dz,1e9,true);if(b.n&&(!a.n||b.t>a.t+1e-6))out.push({t:b.t,n:b.n,inner:true});}return out;}
+    const ix=1/ob.rx,iy=1/ob.ry,iz=1/ob.rz,px=(ox-ob.x)*ix,py=(oy-ob.y)*iy,pz=(oz-ob.z)*iz,qx=dx*ix,qy=dy*iy,qz=dz*iz;
+    const A=qx*qx+qy*qy+qz*qz,B=2*(px*qx+py*qy+pz*qz),Cc=px*px+py*py+pz*pz-1,q=B*B-4*A*Cc;if(q<0)return [];
+    return [-1,1].map((sg,i)=>{const t=(-B+sg*Math.sqrt(q))/(2*A),hx=(ox+t*dx-ob.x)*ix*ix,hy=(oy+t*dy-ob.y)*iy*iy,hz=(oz+t*dz-ob.z)*iz*iz,L=Math.hypot(hx,hy,hz)||1;return {t,n:[hx/L,hy/L,hz/L],inner:i===1};}).filter(c=>c.t>1e-4);
+  }
+  // The natural trees' far cards: NATURAL_ROWS shape variants x 8 views, w x h texels each, a frame 9 m wide and 12 m tall (the classic
+  // bake's 7.2 x 9 clips the wider dome and the taller spruce). Texel = [normal across, normal up, depth, material id + 1 + 0.9 * shade]:
+  // the near shader's leaf bend and inner darkening (shade) are baked in, so the card matches the near tree at the handover.
+  // Read unfiltered (nearest): the last channel is both the cut-out and the material number, a blended texel would invent both.
+  // fx = {wedges, see}: the same gaps as the near shader (wedges exactly, see-through as the same open chance per texel).
+  function bakeNaturalCards(w,h,fx){
+    fx=fx||{};const views=8,data=new Float32Array(w*h*views*NATURAL_ROWS*4);
+    for(const sp of SPECIES)for(let v=0;v<sp.variants;v++){
+      const row=sp.row+v,tree=naturalTree({h:9,id:'card'},{species:sp,variant:v,cardRow:row});
+      for(let view=0;view<views;view++){
+        const angle=view*Math.PI*2/views,n=[Math.cos(angle),Math.sin(angle)],t=[-n[1],n[0]],dx=-n[0],dy=-n[1];
+        for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+          const yy=((x+.5)/w-.5)*CARD_W,zz=(y+.5)/h*CARD_H,ox=n[0]*12+t[0]*yy,oy=n[1]*12+t[1]*yy;let best=30,normal=null,hitOb=null;
+          tree.forEach((ob,pi)=>{
+            if(!fx.wedges&&!fx.see){const d=D.hitObj(ob,ox,oy,zz,dx,dy,0,best,0);if(d<best){best=d;normal=D.hit().n.slice();hitOb=ob;}return;}
+            for(const [si,c] of surfaces(ob,ox,oy,zz,dx,dy,0).entries()){
+              if(c.t>=best)break;
+              const P=[ox+dx*c.t,oy+dy*c.t,zz],role=ob.ntPlane[3];
+              if(role===3&&fx.wedges&&wedgeGap(P[0]-ob.x,P[1]-ob.y,wedgeSeed(ob)))continue;
+              if(role!==2&&fx.see){const C=ob.ntPlane,rad=role===3?[2,2,4.5]:[2.7,2.7,2],radial=Math.hypot((P[0]-C[0])/rad[0],(P[1]-C[1])/rad[1],(P[2]-C[2])/rad[2]);
+                if(fr(Math.sin((x*7.13+y*3.71+pi*17.3+si*5.9+view*1.3)*12.9898)*43758.5453)<seeOpen(radial)*.69)continue;}
+              best=c.t;normal=c.n.slice();if(normal[0]*dx+normal[1]*dy>0)normal=normal.map(q=>-q);hitOb=ob;break;
+            }
+          });
+          if(!normal)continue;
+          const P=[ox-n[0]*best,oy-n[1]*best,zz],C=hitOb.ntPlane,role=C[3],c=[P[0]-C[0],P[1]-C[1],P[2]-C[2]];let shade=1;
+          if(role===2)shade=c[2]>-2.2?.6:1;
+          else{const L=Math.hypot(...c)||1,rad=role===3?[2,2,4.5]:[2.7,2.7,2];normal=normal.map((q,i)=>q*.55+c[i]/L*.45);const M=Math.hypot(...normal)||1;normal=normal.map(q=>q/M);
+            shade=Math.max(.3,Math.min(1,.3+.7*Math.hypot(c[0]/rad[0],c[1]/rad[1],c[2]/rad[2])));}
+          data.set([normal[0]*t[0]+normal[1]*t[1],normal[2],-(12-best)/CARD_H,D.MAT_KEYS.indexOf(hitOb.mat)+1+.9*shade],4*(((row*views+view)*h+y)*w+x));
+        }
+      }
+    }
+    return data;
+  }
+  // CPU hit for a cone piece (Inigo Quilez's capped-cone formula; the GPU twin is kind 8 in drive-three-objects.js naturalFragment).
+  function coneHit(ob,ox,oy,oz,dx,dy,dz,tmax,far,nocap){   // far: the body's far root, no caps (the far side of a needle layer); nocap: near root, no caps (open funnels)
+    const A=ob.axis,h=ob.hl,ra=ob.ra,rb=ob.rb;
+    const bax=2*h*A[0],bay=2*h*A[1],baz=2*h*A[2],oax=ox-(ob.x-A[0]*h),oay=oy-(ob.y-A[1]*h),oaz=oz-(ob.z-A[2]*h),obx=oax-bax,oby=oay-bay,obz=oaz-baz;
+    const m0=bax*bax+bay*bay+baz*baz,m1=oax*bax+oay*bay+oaz*baz,m2=dx*bax+dy*bay+dz*baz,m3=dx*oax+dy*oay+dz*oaz,m5=oax*oax+oay*oay+oaz*oaz,m9=obx*bax+oby*bay+obz*baz,s=1/Math.sqrt(m0);
+    let t=Infinity,n=null;
+    if(far||nocap){}
+    else if(m1<0){const wx=oax*m2-dx*m1,wy=oay*m2-dy*m1,wz=oaz*m2-dz*m1;if(wx*wx+wy*wy+wz*wz<ra*ra*m2*m2){t=-m1/m2;n=[-bax*s,-bay*s,-baz*s];}}
+    else if(m9>0){const q=-m9/m2,wx=obx+dx*q,wy=oby+dy*q,wz=obz+dz*q;if(wx*wx+wy*wy+wz*wz<rb*rb){t=q;n=[bax*s,bay*s,baz*s];}}
+    if(!n){const rr=ra-rb,hy=m0+rr*rr,k2=m0*m0-m2*m2*hy,k1=m0*m0*m3-m1*m2*hy+m0*ra*(rr*m2),k0=m0*m0*m5-m1*m1*hy+m0*ra*(rr*m1*2-m0*ra),disc=k1*k1-k2*k0;
+      if(disc<0)return {t:Infinity};const q=(-k1+(far?1:-1)*Math.sqrt(disc))/k2,yy=m1+q*m2;if(yy<0||yy>m0)return {t:Infinity};
+      const nx=m0*(m0*(oax+q*dx)+rr*bax*ra)-bax*hy*yy,ny=m0*(m0*(oay+q*dy)+rr*bay*ra)-bay*hy*yy,nz=m0*(m0*(oaz+q*dz)+rr*baz*ra)-baz*hy*yy,L=Math.hypot(nx,ny,nz)||1;t=q;n=[nx/L,ny/L,nz/L];}
+    return t>1e-4&&t<tmax?{t,n}:{t:Infinity};
+  }
   function build(kind, o) {
     o=o||{};const nodes=[],eyes=[],yaw=(o.yaw||0)+(kind==='person'?Math.atan2((o.dir||[1,0])[1],(o.dir||[1,0])[0]):0),c=Math.cos(yaw),s=Math.sin(yaw),F=o.face||1;
     const yawPoint=p=>[c*p[0]-s*p[1],s*p[0]+c*p[1],p[2]];
@@ -170,5 +406,5 @@
   function meshMount(id,end,type,side){const v=MESH_MOUNTS[stableId(id)%MESH_NAMES.length];return v[end+':'+type+':'+side]||null;}
   // The pass car's rigid basis: X = heading (with the face flip F) projected on the road normal, Y = U x X, U = normal. Used by the GPU mesh (drive-three-models.js adapt, update) and the CPU lamps (drive-touge.js).
   function carBasis(m){const F=m.face===-1?-1:1,n=m.normal,t=[Math.cos(m.yaw)*F,Math.sin(m.yaw)*F,(m.grade||0)*F],k=t[0]*n[0]+t[1]*n[1]+t[2]*n[2],X=[t[0]-k*n[0],t[1]-k*n[1],t[2]-k*n[2]],L=Math.hypot(...X),x=X.map(v=>v/L),Y=[n[1]*x[2]-n[2]*x[1],n[2]*x[0]-n[0]*x[2],n[0]*x[1]-n[1]*x[0]];return{X:x,Y,U:n};}
-  D.Models={TREE_COUNT:128,carBasis,meshMount,MESH_MOUNTS,TREE_DISTANCE:140,deerEnabled,deerProfile,deerAttention,build,distance,trace,cylinder,actors,tree,stableId,locomotion,foot,pedestrian,PERSON_STRIDE,BLEND_T,LEG_SWING,GAITS,MAX_NODES,STEPS,EPS,BLEND,material:()=>material};
+  D.Models={SPECIES,NATURAL_ROWS,UNDER_CARD,UNDER_ROWS,bakeUnderCards,underCut,undergrowth,UNDER_NEAR,roadYaw,CARD_W,CARD_H,bakeNaturalCards,naturalTree,naturalKind,cone:coneHit,TREE_COUNT:128,carBasis,meshMount,MESH_MOUNTS,TREE_DISTANCE:140,deerEnabled,deerProfile,deerAttention,build,distance,trace,cylinder,actors,tree,stableId,locomotion,foot,pedestrian,PERSON_STRIDE,BLEND_T,LEG_SWING,GAITS,MAX_NODES,STEPS,EPS,BLEND,material:()=>material};
 })(typeof self!=='undefined'?self:globalThis);

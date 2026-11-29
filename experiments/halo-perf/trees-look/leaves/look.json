@@ -1,0 +1,71 @@
+{
+ "rows": [
+  {
+   "style": "classic",
+   "pose": [
+    11580,
+    1056.25
+   ],
+   "near": 72,
+   "far": 100,
+   "natural": 0,
+   "file": "classic-11580_1056.25.png"
+  },
+  {
+   "style": "natural",
+   "pose": [
+    11580,
+    1056.25
+   ],
+   "near": 72,
+   "far": 100,
+   "natural": 854,
+   "file": "natural-11580_1056.25.png"
+  },
+  {
+   "style": "classic",
+   "pose": [
+    11640,
+    1056.25
+   ],
+   "near": 75,
+   "far": 94,
+   "natural": 0,
+   "file": "classic-11640_1056.25.png"
+  },
+  {
+   "style": "natural",
+   "pose": [
+    11640,
+    1056.25
+   ],
+   "near": 75,
+   "far": 94,
+   "natural": 904,
+   "file": "natural-11640_1056.25.png"
+  },
+  {
+   "style": "classic",
+   "pose": [
+    11480,
+    1056.25
+   ],
+   "near": 83,
+   "far": 86,
+   "natural": 0,
+   "file": "classic-11480_1056.25.png"
+  },
+  {
+   "style": "natural",
+   "pose": [
+    11480,
+    1056.25
+   ],
+   "near": 83,
+   "far": 86,
+   "natural": 1002,
+   "file": "natural-11480_1056.25.png"
+  }
+ ],
+ "errors": []
+}

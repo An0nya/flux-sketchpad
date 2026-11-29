@@ -16,7 +16,7 @@
   function vergeFoliage(ctx, opt) {
     if (!opt || !opt.leafyFoliage || opt.veg === false) return [];
     const R = rng(((ctx.foliageSeed ?? ctx.seed) >>> 0) ^ 0x464f), out = [];
-    const density = Math.max(0, Math.min(3, ctx.density === undefined ? 1.5 : +ctx.density || 0));
+    const density = Math.max(0, Math.min(6, ctx.density === undefined ? 1.5 : +ctx.density || 0));   // trees-road 11-29: up to 6 (was 3)
     const count = Math.round(30 * density), lane = ctx.Lw || 3.5;
     for (const side of [-1, 1]) for (let i = 0; i < count; i++) {
       const s = (i + .15 + .7 * R()) * 300 / count, h = .3 + .9 * R();
@@ -394,7 +394,7 @@
    * ctx { Lw, us, seed (a number for THIS chunk), density (1 = about what the still view has, ×1.5 default in the view), broken (US centre line) },
    * o { people, animals, signs, posts, veg, obstacle, rpm }. → { objects (still), actors (walkers and deer: data, drive-anim.js poses them), markings, verge }.  */
   function wildChunk(ctx, o) {
-    const R = rng(ctx.seed), c = Object.assign({}, ctx, { rand: R, A: null }), k = kit(c), Lw = c.Lw, dn = c.density === undefined ? 1 : c.density, us = c.us, P = 300;
+    const R = rng(ctx.seed), c = Object.assign({}, ctx, { rand: R, A: null }), k = kit(c), Lw = c.Lw, dn = c.density === undefined ? 1 : Math.min(3, c.density), us = c.us   /* capped at 3: the slider goes to 6 for the verge plants only */, P = 300;
     const markings = D.laneMarkings(Lw, { us, broken: !!c.broken }), actors = [];
     if (o.posts !== false) for (let s = 20; s < P; s += 50) { k.post(s, k.edgeR - 0.9); k.post(s + 25, k.edgeL + 0.9); }
     if (o.signs) {

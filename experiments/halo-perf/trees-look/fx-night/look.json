@@ -1,0 +1,49 @@
+{
+ "rows": [
+  {
+   "style": "classic",
+   "pose": [
+    11420,
+    1056.25
+   ],
+   "near": 89,
+   "far": 84,
+   "natural": 0,
+   "file": "classic-11420_1056.25.png"
+  },
+  {
+   "style": "natural",
+   "pose": [
+    11420,
+    1056.25
+   ],
+   "near": 89,
+   "far": 84,
+   "natural": 1035,
+   "file": "natural-11420_1056.25.png"
+  },
+  {
+   "style": "classic",
+   "pose": [
+    11640,
+    1056.25
+   ],
+   "near": 75,
+   "far": 94,
+   "natural": 0,
+   "file": "classic-11640_1056.25.png"
+  },
+  {
+   "style": "natural",
+   "pose": [
+    11640,
+    1056.25
+   ],
+   "near": 75,
+   "far": 94,
+   "natural": 904,
+   "file": "natural-11640_1056.25.png"
+  }
+ ],
+ "errors": []
+}

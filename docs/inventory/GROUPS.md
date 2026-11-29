@@ -90,10 +90,10 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `halo` | Traffic halo | 40 | 0 | 4 | 0 | 36 | 0 | 0 |
 | `street-lamps` | Street lamps | 6 | 0 | 6 | 0 | 0 | 0 | 0 |
 | `traffic` | Traffic | 17 | 0 | 14 | 0 | 0 | 1 | 2 |
-| `scenery` | Scenery and objects | 14 | 0 | 14 | 0 | 0 | 0 | 0 |
+| `scenery` | Scenery and objects | 24 | 0 | 24 | 0 | 0 | 0 | 0 |
 | `own-lamp` | Our lamp | 7 | 0 | 6 | 0 | 0 | 1 | 0 |
 | `exposure` | Exposure and eye | 4 | 1 | 3 | 0 | 0 | 0 | 0 |
-| `performance` | Speed and quality | 10 | 0 | 8 | 0 | 0 | 0 | 2 |
+| `performance` | Speed and quality | 11 | 0 | 9 | 0 | 0 | 0 | 2 |
 | `diagnostics` | Panels and layout | 9 | 0 | 9 | 0 | 0 | 0 | 0 |
 | `internal` | Internal (no control) | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
 
@@ -279,6 +279,16 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `junctionGantries` | overhead sign gantries at junction tiles | profile | More | false | needs `tiles` [none] |
 | `leafyFoliage` | leafy foliage | profile | More | false | ignored when `mountainPassScene` [none], `cityScene` [none] |
 | `detailedModels` | detailed models | profile | More | false | - |
+| `treeNear` | detailed trees (nearest) | profile | More | 128 | needs `gpuOn` [none] |
+| `treeStyle` | tree style | profile | More | "classic" | needs `gpuOn` [none] |
+| `treeWedges` | conifer wedges | profile | More | false | needs `gpuOn` [none] |
+| `treeSeeThrough` | see-through leaves | profile | More | false | needs `gpuOn` [none] |
+| `treeTranslucency` | leaf translucency | profile | More | false | needs `gpuOn` [none] |
+| `treeDist` | 3D trees within (m) | profile | More | 140 | needs `gpuOn` [none] |
+| `undergrowth` | natural undergrowth | profile | More | false | needs `gpuOn` [none] |
+| `undergrowthSpread` | undergrowth spread | profile | More | false | needs `gpuOn` [none] |
+| `underCards` | plant cards past (m) | profile | More | 0 | needs `gpuOn` [none] |
+| `groundGrass` | ground grass | profile | More | false | needs `gpuOn` [none] |
 | `deerBehaviour` | deer behaviour | extra | More | (unset) | - |
 
 #### Our lamp (`own-lamp`)
@@ -310,6 +320,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `gpuRenderer` | GPU drive renderer | profile | More | true | - |
 | `dynamicResolution` | dynamic resolution | profile | More | false | - |
 | `frameTargetMs` | frame target (ms) | profile | no control | 33 | needs `dynResOn` [none] |
+| `shadeOnce` | shade once (depth pre-pass) | profile | More | false | needs `gpuOn` [none] |
 | `simCeiling` | resolution ceiling | profile | More | "high" | - |
 | `minFps` | minimum frame rate | profile | More | 30 | needs `dynResOn` [none] |
 | `samples` | supersampling | profile | More | "1" | - |

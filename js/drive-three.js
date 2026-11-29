@@ -1,6 +1,6 @@
 /* Opt-in Drive ground renderer. CPU objects and the established display passes share its WebGL context. */
 import * as T from '../vendor/three/three.module.min.js';
-import { vertex, ground, withLighting, withShimmer, withWetBounce, withBouncePlane, tableSource, tablePassSource, tableBlurSource, withMaterialIds } from './drive-three-shaders.js';
+import { vertex, ground, withLighting, withShimmer, withGroundGrass, withWetBounce, withBouncePlane, tableSource, tablePassSource, tableBlurSource, withMaterialIds } from './drive-three-shaders.js';
 // frenchie 11-10 (Anya defect via cyrus 75a8): rewrite the shade() sheen/streak id gates from the live
 // MAT_DEF lists, so the appended road-surface materials (48-51) keep the wet sheen on the GPU like on the CPU.
 // Stock ids are unchanged and first in the lists, so the OFF picture is untouched.
@@ -45,7 +45,7 @@ export function create(canvas, gl, onModelsReady) {
   const renderer = shared(canvas, gl);
   renderer.setClearColor(0x000000, 1); renderer.setRenderTarget(null); renderer.resetState();
   renderer.outputColorSpace = T.LinearSRGBColorSpace; renderer.toneMapping = T.NoToneMapping;
-  let failure = '', target, objectTarget, beamRef, beamTexture, otherRef, otherTexture;
+  let failure = '', target, objectTarget, preTarget, beamRef, beamTexture, otherRef, otherTexture;
   // Test readback: a render target's depth texture as ray distance in metres (depth * 5000), RGBA Float32 (.x holds it).
   function readDepthMetres(rt) {
     const W = rt.width, H = rt.height;
@@ -339,10 +339,10 @@ export function create(canvas, gl, onModelsReady) {
     set('sigma', D.sigmaOf(look)); set('scatterSteps', D.sigmaOf(look) > 0 && look.scatter > 0 ? Math.round(look.scatter) : 0); set('scatGain', scatterGainOf(look)); set('scatMode', D.sigmaOf(look) > 0 && look.scatter > 0 && look.scatterMode === 'table' && !p.airHold ? 1 : 0); set('scatGFwd', D.SCAT.gFwd); set('scatGBack', D.SCAT.gBack); set('scatWFwd', D.SCAT.wFwd); set('scatRMin', D.SCAT.rMin); set('scatSMax', scatRangeGpu(look)); set('ambient', look.ambient || 0); const wetEff = Math.max(D.wetnessOf(look), look.dryStreaks === true ? D.dryStreakFloorOf(look) : 0); set('wetness', wetEff); set('sheen', wetEff > 0 && look.wetSheen ? 1 : 0); set('kSurf', D.surfKOf(look)); set('wetModel', look.wetModel === 'ggx' ? 1 : 0);   // frenchie (dryStreaks): the wetness uniform feeds only the two streak terms in the GROUND shader; dry floor 0.25
     set('distance', dist); set('grain', look.grain && (p.src.tiles || (D.wetnessOf(look) > 0 && look.wetSheen)) ? 0.4 * (D.wetnessOf(look) > 0 ? 0.5 : 1) : 0);
     const shimAmp = look.heatShimmer === 'high' ? 0.0025 : look.heatShimmer === 'low' ? 0.0008 : 0;   // frenchie (heatShimmer, GPU only): recompile the ground program only when the on/off state flips; OFF = shipped text
-    const shimOn = shimAmp > 0, baseSrc = shimOn ? withShimmer(GROUND) : GROUND;   // frenchie (wetBounce): compose over the shimmer variant so the two flips cannot overwrite each other
+    const shimOn = shimAmp > 0, ggOn = look.groundGrass === true, baseSrc = ggOn ? withGroundGrass(shimOn ? withShimmer(GROUND) : GROUND) : shimOn ? withShimmer(GROUND) : GROUND;   // trees-road: groundGrass splice (OFF = shipped text)   // frenchie (wetBounce): compose over the shimmer variant so the two flips cannot overwrite each other
     const wpOn = wbOn && look.wetBouncePlane === true;   // frenchie (crest Ladder A): plane-mirror shader variant; OFF = shipped wetBounce text
     // one check for all flips: a separate shim-first check (as before) reset fragmentShader to baseSrc and left userData.wb true, dropping the wetBounce loop on a shimmer flip
-    if (!!mat.userData.wb !== wbOn || !!mat.userData.shim !== shimOn || !!mat.userData.wp !== wpOn) { mat.fragmentShader = wpOn ? withBouncePlane(withWetBounce(baseSrc)) : wbOn ? withWetBounce(baseSrc) : baseSrc; mat.userData.wb = wbOn; mat.userData.shim = shimOn; mat.userData.wp = wpOn; mat.needsUpdate = true; }
+    if (!!mat.userData.wb !== wbOn || !!mat.userData.shim !== shimOn || !!mat.userData.wp !== wpOn || !!mat.userData.gg !== ggOn) { mat.userData.gg = ggOn; mat.fragmentShader = wpOn ? withBouncePlane(withWetBounce(baseSrc)) : wbOn ? withWetBounce(baseSrc) : baseSrc; mat.userData.wb = wbOn; mat.userData.shim = shimOn; mat.userData.wp = wpOn; mat.needsUpdate = true; }
     const m2On = look.haloMoment === 'moment2'; haloM2 = m2On;   // P3-M2/glm5.2: recompile the ground program when moment2 flips; OFF = the #ifdef HALO_M2 blocks are stripped (shipped text, 13 samplers); ON = the blocks are compiled in (14 samplers, under the 16 limit)
     const taaOn = !m2On && (['2', '3', '4'].includes(String(look.haloTaa)) || ['1', '2'].includes(String(look.haloFarFine))); haloTaaD = taaOn;   // FF (haloFarFine) reads its mixed layout through the same multi-table lookup   // TAA (haloTaa): the ground program compiles the history loop only when on; off = the #ifdef HALO_TAA blocks are stripped (shipped text)
     if (!!mat.userData.taa !== taaOn) { mat.defines = mat.defines || {}; if (taaOn) mat.defines.HALO_TAA = 1; else delete mat.defines.HALO_TAA; mat.userData.taa = taaOn; mat.needsUpdate = true; }
@@ -350,6 +350,7 @@ export function create(canvas, gl, onModelsReady) {
     set('shimmerAmp', shimAmp); set('shimmerT', (performance.now() * 0.001) % 512);
     const vg = p.src.verge; set('vergeWidth', vg[1] || 1.5); u.verge.value.set(D.MAT_KEYS.indexOf(vg[0]), D.MAT_KEYS.indexOf(vg[2] || vg[0]));
     const materials = D.materials(look), width = D.MAT_KEYS.length;
+    if (ggOn) { const outer = materials[vg[2] || vg[0]], gr = materials.grass; set('grassTint', new T.Vector3(...gr.rho.map((g, i) => g / Math.max(1e-4, outer.rho[i])))); set('grassAll', (vg[2] || vg[0]) === 'grass' ? 1 : 0); }   // trees-road groundGrass
     D.MAT_KEYS.forEach((k, i) => { const m = materials[k]; materialData.set(m.rho, i * 4); materialData.set(m.emit || [0, 0, 0], (3 * width + i) * 4); materialData.set(m.retro || [0, 0, 0], (width + i) * 4); materialData.set(m.gloss ? [m.gloss.a, m.gloss.F0, 0, 0] : [0, 0, 0, 0], (2 * width + i) * 4); }); materialTexture.needsUpdate = true;
     materialTexture.needsUpdate = true;   // the table is rewritten every render (the wire albedo is a live option); without this the GPU keeps the old rows
     const marks = world.markings || p.src.markings.map(m => m.pat ? { ...m, pat: { ...m.pat, s0: m.pat.s0 - dist % m.pat.period, s1: m.pat.s1 - dist % m.pat.period } } : m);
@@ -426,6 +427,8 @@ export function create(canvas, gl, onModelsReady) {
     lampConeTimeObjects(gl, repeats) { return lampCone.timeObjects(gl, repeats); },
     // CD test hook: the scene (ground-pass) target's depth as ray distance in metres (depth * 5000), row 0 = bottom as the target; null before the first frame. { W, H, t: Float32Array(W*H) (.x of each rgba group)}
     sceneDepth() { if (!target) return null; const t = readDepthMetres(target); const W = target.width, H = target.height, o = new Float32Array(W * H); for (let i = 0; i < W * H; i++) o[i] = t[4 * i]; return { W, H, t: o }; },
+    // shadeOnce test hook (inert): the last pre-pass depth (R = t/5000, 1 = nothing) and how much of it holds a surface
+    preDepthStats() { if (!preTarget) return null; const W = preTarget.width, H = preTarget.height, px = new Float32Array(W * H * 4); renderer.readRenderTargetPixels(preTarget, 0, 0, W, H, px); let n = 0, s = 0; for (let i = 0; i < px.length; i += 4) if (px[i] < 1) { n++; s += px[i]; } return { W, H, covered: n / (W * H), meanT: n ? s / n * 5000 : null }; },
     objectBuffers() {
       if (!objectTarget) return null;
       const W = objectTarget.width, H = objectTarget.height;
@@ -469,7 +472,7 @@ export function create(canvas, gl, onModelsReady) {
       let ribboned = false; const ribbon = () => { if (!ribboned) { pass.update(world.A, dist, !!(p.look && p.look.ribbonCache)); ribboned = true; } };   // RC: ribbonCache keeps rows between frames
       let occ = null; if (p.touge && !p.airHold && p.look && (p.look.crestOcclusion === 'on' || (p.look.trafficShadows && p.look.trafficShadows !== 'off')) && D.haloN(p)) { ribbon(); occ = pass.heightMap(renderer); if (occ) occ = { ...occ, wfc: u.worldFromCar.value }; }
       // SM: the maps need the ribbon up to date before the table is built (as E2). sm = null (off, flat frames): the table is the old one.
-      let sm = null, objDone = false; if (smOn(p) && !p.airHold && D.haloN(p)) { ribbon(); const oc = objectDestination && p.look.trafficShadowObjects !== 'off'; if (oc) { objectView.update(p, world.objects, ss); objDone = true; }   // SM1b: this frame's instances, before the maps
+      let sm = null, objDone = false; if (smOn(p) && !p.airHold && D.haloN(p)) { ribbon(); const oc = objectDestination && p.look.trafficShadowObjects !== 'off'; if (oc) { objectView.update(p, world.objects, ss, world.A || p.A); objDone = true; }   // SM1b: this frame's instances, before the maps
         sm = { render: (list, res) => trafficMaps.render(pass.geometry, u.carFromWorld.value, pass.geomVer, list, res, oc ? objectView.casters : null) }; }
       if (probe) probe.lap('crest map');   // GST: everything since the last lap (prep when the air table is off) up to the halo build
       if (!p.airHold) halo.build(p, world, occ, sm); else { u.haloOn.value = 0; halo.cone = null; halo.smCars = null; }
@@ -491,7 +494,7 @@ export function create(canvas, gl, onModelsReady) {
       gl.blitFramebuffer(0, 0, p.w, p.h, 0, p.h, p.w, 0, gl.COLOR_BUFFER_BIT, gl.NEAREST);
       if (objectDestination) {
         if (!objectTarget || objectTarget.width !== p.w * ss || objectTarget.height !== p.h * ss) { if (objectTarget) objectTarget.dispose(); objectTarget = new T.WebGLRenderTarget(p.w * ss, p.h * ss, { type: T.FloatType, depthTexture: new T.DepthTexture(p.w * ss, p.h * ss, T.FloatType), depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); }
-        u.scatUV.value.set(1 / (p.w * ss), 1 / (p.h * ss)); u.haloUV.value.set(1 / (p.w * ss), 1 / (p.h * ss)); if (!objDone) objectView.update(p, world.objects, ss); objectView.scene.traverse(ob => { if (ob.material) shading(ob.material, extras, !!p.touge, tableOn); }); objectView.mask(false); renderer.setRenderTarget(objectTarget); renderer.setClearColor(0, 0); renderer.render(objectView.scene, objectView.camera);
+        u.scatUV.value.set(1 / (p.w * ss), 1 / (p.h * ss)); u.haloUV.value.set(1 / (p.w * ss), 1 / (p.h * ss)); if (!objDone) objectView.update(p, world.objects, ss, world.A || p.A); objectView.scene.traverse(ob => { if (ob.material) shading(ob.material, extras, !!p.touge, tableOn); }); objectView.mask((globalThis.SL_PASS_TEST || {}).objLight === 'skip' ? 1 : false); if (p.shadeOnce && !p.touge) { if (!preTarget || preTarget.width !== p.w * ss || preTarget.height !== p.h * ss) { if (preTarget) preTarget.dispose(); preTarget = new T.WebGLRenderTarget(p.w * ss, p.h * ss, { type: T.FloatType, depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); } objectView.prepass(renderer, preTarget); }   /* shadeOnce (trees-road step 3): depth pre-pass, then each pixel shaded once */ renderer.setRenderTarget(objectTarget); renderer.setClearColor(0, 0); renderer.render(objectView.scene, objectView.camera);   // PT objLight 'skip' (benchmark test switch, inert unless set): objects stop after the hit (mask output, wrong picture) to time their lighting
         const lcObj = lampCone.drawObjects(p, objectTarget);   // LAMP-CONE-OBJECTS: cone added to object pixels up to their distance; leaves the target bound for the blit
         beamCone.drawObjects(lcObj || objectTarget, objectTarget.depthTexture);   // CP: the same for the cone-pass lamps (its own target, left bound; no-op when none)
         if (failure) throw Error(failure);
@@ -527,6 +530,6 @@ export function create(canvas, gl, onModelsReady) {
         if(gl.getQueryParameter(query,gl.QUERY_RESULT_AVAILABLE)){const gpuMs=gl.getQueryParameter(query,gl.QUERY_RESULT)/1e6/repeats;gl.deleteQuery(query);return {gpuMs,repeats};}}
       gl.deleteQuery(query);return {gpuMs:null,reason:'timer timeout'};
     },
-    dispose() { renderer.setRenderTarget(null); renderer.debug.onShaderError = null; objectView.dispose(); if (objectTarget) objectTarget.dispose(); if (target) target.dispose(); if (atlasTexture) atlasTexture.dispose(); if (beamTexture) beamTexture.dispose(); if (otherTexture) otherTexture.dispose(); materialTexture.dispose(); markTexture.dispose(); mat.dispose(); mesh.geometry.dispose(); pass.dispose(); renderer.resetState(); },       // the renderer itself stays with the GL context (see shared)
+    dispose() { renderer.setRenderTarget(null); renderer.debug.onShaderError = null; objectView.dispose(); if (objectTarget) objectTarget.dispose(); if (preTarget) preTarget.dispose(); if (target) target.dispose(); if (atlasTexture) atlasTexture.dispose(); if (beamTexture) beamTexture.dispose(); if (otherTexture) otherTexture.dispose(); materialTexture.dispose(); markTexture.dispose(); mat.dispose(); mesh.geometry.dispose(); pass.dispose(); renderer.resetState(); },       // the renderer itself stays with the GL context (see shared)
   };
 }

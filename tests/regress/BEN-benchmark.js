@@ -10,6 +10,8 @@
 //  6. (v9: + baseline end has the baseline's hash; startup.open holds the first Drive open/load timeline.) v7 settle (SW): every switch settled before its cap (settleMs, >= 3 frames, capped false); option hashes (OH): baseline and baseline
 //     again match, the variant differs, out.effective.forest holds the baseline's options and hash.
 //  7. ?bench (BL): a page load with ?bench writes forest + PROFILE as the saved drive settings and says so (RF.DriveBench.clean()); a plain load does not.
+//  8. treeNear 0 makes every near tree a card; 128 again restores the counts (v4 step "all tree cards").
+//  9. the objLight test switch changes the object pass while set and leaves no trace once removed (v4 step "object lighting skipped").
 // Run: python3 tests/serve.py <port>, then PLAYWRIGHT=... node tests/regress/BEN-benchmark.js <port>
 const pw = require(process.env.PLAYWRIGHT || '/Users/anya/Projects/agent-qa/node_modules/playwright');
 const fs = require('fs');
@@ -79,6 +81,16 @@ setTimeout(() => { console.log('[FAIL] watchdog: no result after 8 min (checks s
     await page2.goto('http://127.0.0.1:' + port + '/index.html'); await page2.waitForFunction(() => window.RF && RF.DriveBench, null, { timeout: 60000 });
     const plain = await page2.evaluate(() => RF.DriveBench.clean()); await page2.close();
     ok('7. ?bench writes forest + PROFILE as the saved drive settings (density from the save, not the user 2), a plain load does not', bl.clean === true && bl.profileKept && bl.samples === '1' && bl.haloBins === 16 && bl.density !== 2 && bl.dv && plain === false, { bl, plain });
+    // v4 steps (trees-road 11-28). treeNear: 128 (default) keeps the near detailed trees, 0 makes every tree a card, back to 128 restores them.
+    // objLight test switch: changes the object pass output while set, and the first picture comes back once it is removed.
+    await set({ scene: 'forest', leafyFoliage: true, detailedModels: true, samples: '1', treeNear: 128 }); await sleep(2500);
+    const trees = () => page.evaluate(() => { const A = RF.DriveAnim._; A.frame(); const m = A.V.three.modelState(); return { near: m.nearTrees, far: m.farTrees }; });
+    const objSum = () => page.evaluate(() => { const A = RF.DriveAnim._; A.frame(); const b = A.V.three.objectBuffers(); let s = 0; for (let i = 0; i < b.rgba.length; i += 7) s += b.rgba[i] * ((i % 13) + 1); return s; });
+    const t0 = await trees(); await set({ treeNear: 0 }); await sleep(800); const t1 = await trees(); await set({ treeNear: 128 }); await sleep(800); const t2 = await trees();
+    ok('8. treeNear: 0 = every tree a card, 128 again = the first counts', t0.near > 0 && t1.near === 0 && t1.far >= t0.far + t0.near * 0.9 && t2.near === t0.near && t2.far === t0.far, { t0, t1, t2 });
+    const o0 = await objSum(); await page.evaluate(() => { globalThis.SL_PASS_TEST = { objLight: 'skip' }; }); const o1 = await objSum();
+    await page.evaluate(() => { delete globalThis.SL_PASS_TEST; }); const o2 = await objSum();
+    ok('9. objLight skip changes the object pass; removing it gives the first picture back', o0 !== o1 && o2 === o0, { o0, o1, o2 });
   } catch (e) { ok('no exception', false, String(e && e.stack || e)); }
   finally {
     if (errors.length) ok('no page errors', false, errors.slice(0, 5));

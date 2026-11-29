@@ -1,0 +1,434 @@
+<title>Tree Cost Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: one night-scene canvas split into tree cells, controls above, plain explainer below. Scene stays dark in both themes. */
+:root {
+  --bg: #f3f4f1; --fg: #1d211c; --muted: #5d655a; --line: #d5d9d0; --panel: #ffffff; --accent: #3d6fb6;
+  --night: #05070c; --night-fg: #e8ead9; --night-muted: #a3a99a;
+  --display: "Space Grotesk", system-ui, sans-serif; --body: "Inter", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #111410; --fg: #e5e8df; --muted: #9aa294; --line: #2b3029; --panel: #171b16; --accent: #7fa6e0; color-scheme: dark } }
+:root[data-theme="dark"] { --bg: #111410; --fg: #e5e8df; --muted: #9aa294; --line: #2b3029; --panel: #171b16; --accent: #7fa6e0; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); line-height: 1.5; }
+.wrap { max-width: 1100px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 40px; display: grid; gap: 16px; }
+h1 { font-family: var(--display); font-size: 1.6rem; margin: 0; text-wrap: balance; }
+.lede { margin: 0; color: var(--muted); max-width: 68ch; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+.seg button { font: 500 0.85rem var(--body); color: var(--fg); background: none; border: 0; padding: 7px 12px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.seg button:focus-visible, label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+label.tog { display: inline-flex; gap: 6px; align-items: center; font-size: 0.85rem; cursor: pointer; }
+.stage { position: relative; background: var(--night); border-radius: 10px; overflow: hidden; }
+canvas { display: block; width: 100%; }
+.cells { position: absolute; inset: 0; display: grid; pointer-events: none; }
+.cell { position: relative; border: 1px solid rgba(255,255,255,0.06); }
+.cell .name { position: absolute; top: 8px; left: 10px; right: 10px; color: var(--night-fg); font: 600 0.82rem var(--display); }
+.cell .name small { display: block; font: 400 0.72rem var(--body); color: var(--night-muted); }
+.cell .stats { position: absolute; left: 10px; right: 10px; bottom: 8px; color: var(--night-fg); font: 0.72rem var(--body); font-variant-numeric: tabular-nums; }
+.cell .stats b { font-size: 0.95rem; font-family: var(--display); }
+.legend { display: flex; gap: 10px; align-items: center; font-size: 0.8rem; color: var(--muted); }
+.ramp { width: 180px; height: 10px; border-radius: 3px; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.notes section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+.notes h2 { font: 600 1rem var(--display); margin: 0 0 6px; }
+.notes p { margin: 0 0 8px; font-size: 0.88rem; }
+.notes p:last-child { margin-bottom: 0; }
+.err { color: #c0392b; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+  <h1>Tree Cost Lab</h1>
+  <p class="lede">Six trees, drawn the way the drive draws objects: every piece gets a screen rectangle, every pixel in it traces the shape, and every hit gets lit. Switch the view to see where that work lands. The cost line under each tree compares it with today's tree.</p>
+
+  <div class="controls">
+    <div class="seg" role="group" aria-label="View">
+      <button id="v-look" aria-pressed="true">Look</button>
+      <button id="v-lit" aria-pressed="false">Lit layers</button>
+      <button id="v-traced" aria-pressed="false">Traced rectangles</button>
+    </div>
+    <div class="seg" role="group" aria-label="Light">
+      <button id="l-head" aria-pressed="false">High beam</button>
+      <button id="l-street" aria-pressed="false">Street lamp</button>
+      <button id="l-both" aria-pressed="true">Both</button>
+      <button id="l-back" aria-pressed="false">Lamp behind</button>
+    </div>
+    <label class="tog"><input type="checkbox" id="shadeOnce"> Shade once per pixel</label>
+    <label class="tog"><input type="checkbox" id="rotate" checked> Turn</label>
+  </div>
+
+  <div class="stage" id="stage">
+    <canvas id="c" aria-label="Six trees at night, side by side"></canvas>
+    <div class="cells" id="cells"></div>
+  </div>
+  <div class="legend" id="legend" hidden><span id="lg0">1</span><canvas class="ramp" id="ramp" width="180" height="10"></canvas><span id="lg1">6+</span><span id="lgname">lit layers per pixel</span></div>
+
+  <div class="notes">
+    <section>
+      <h2>What a "piece" is</h2>
+      <p>One simple shape: a ball, a cylinder, a cone, or a flat card. Today's detailed tree is 15 pieces: a trunk, 7 thin branches and 7 leaf balls.</p>
+      <p>Each piece costs work over its whole screen rectangle, even where it ends up hidden. Pieces that overlap get lit several times per pixel; only the front one is seen.</p>
+    </section>
+    <section>
+      <h2>Reading the cost line</h2>
+      <p><b>traced</b>: rectangles that ran a trace, per tree pixel. <b>lit</b>: hits that ran the lighting, per tree pixel. The × number weights them like the Mac measurement (28 % trace, 72 % lighting) against today's tree.</p>
+      <p>It's a rough guide. The old phone leans harder on the trace: there, cards saved 11 of 12.7 ms.</p>
+    </section>
+    <section>
+      <h2>What this mock leaves out</h2>
+      <p>Shadows, haze, the halo, traffic lamps and fog. The lamp behind is a glow with no haze around it, so gaps in the crown show it more sharply than the drive would. The card here is baked from one angle and turns to face you; the real cards use 8 angles. The "heavy" tree stands in for a mesh crown with many small leaf clusters.</p>
+      <p>"Shade once" here traces twice and lights once; the full version would trace once.</p>
+    </section>
+  </div>
+  <p class="err" id="err" hidden></p>
+</div>
+
+<script>
+(() => {
+const errEl = document.getElementById('err');
+const fail = (m) => { errEl.hidden = false; errEl.textContent = m; };
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
+if (!gl) { fail('This demo needs WebGL 2.'); return; }
+
+// ---------------------------------------------------------------- trees (metres, y up, base at 0)
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const BARK = 0, LEAF = 1, NEEDLE = 2, GROUND = 3;
+const ell = (c, r, mat, leaf) => ({ k: 0, c, r, mat, leaf, tint: 0.85 + 0.3 * rnd() });
+const cone = (a, b, ra, rb, mat, leaf = 0) => ({ k: 1, a, b, ra, rb, mat, leaf, tint: 0.85 + 0.3 * rnd() });
+const ground = { k: 3, mat: GROUND, leaf: 0, tint: 1 };
+
+function lollipop() {
+  const h = 9, out = [cone([0, 0, 0], [0, h * 0.55, 0], 0.2, 0.2, BARK)];
+  for (let i = 0; i < 3; i++) { const f = i / 2, rr = 1.9 * (1.15 - 0.5 * f); out.push(ell([(rnd() - 0.5) * 0.9, h * (0.5 + 0.38 * f), (rnd() - 0.5) * 0.9], [rr, rr * 1.15, rr], LEAF, 0)); }
+  return out;
+}
+function today() {   // same recipe as D.Models.tree (variant 1): trunk, 7 branches, 7 balls, leaf holes over the whole surface
+  const h = 9, v = 1, out = [cone([0, 0, 0], [0, h * 0.65, 0], h * 0.018, h * 0.018, BARK)];
+  for (let i = 0; i < 6 + v; i++) {
+    const a = i * 2.399 + v * 0.7, r = h * (0.125 + 0.017 * (i % 3)), spread = h * 0.13, x = Math.cos(a) * spread, z = Math.sin(a) * spread, y = h * (0.48 + 0.045 * i);
+    out.push(cone([0, h * 0.37, 0], [x, y, z], h * 0.007, h * 0.007, BARK), ell([x, y, z], [r, r, r], LEAF, 1));
+  }
+  return out;
+}
+function broadleaf() {   // tapered trunk with a root flare, three leaders, 9 flattened leaf clusters on a dome
+  const out = [cone([0, 0, 0], [0, 0.7, 0], 0.4, 0.24, BARK), cone([0, 0.6, 0], [0, 4.3, 0], 0.24, 0.17, BARK)];
+  for (let i = 0; i < 3; i++) { const a = i * 2.1 + 0.4; out.push(cone([0, 4.1, 0], [Math.cos(a) * 1.5, 6.4, Math.sin(a) * 1.5], 0.14, 0.06, BARK)); }
+  const C = [0, 6.2, 0];
+  for (let i = 0; i < 8; i++) {
+    const a = i * 2.39996, e = 0.55 + 0.75 * (i % 3) / 2, s = 0.85 + 0.3 * rnd();
+    out.push(ell([C[0] + Math.cos(a) * Math.sin(e) * 2.2, C[1] + Math.cos(e) * 1.5 - 0.3, C[2] + Math.sin(a) * Math.sin(e) * 2.2], [1.45 * s, 1.0 * s, 1.45 * s], LEAF, 2));
+  }
+  out.push(ell([0.2, C[1] + 1.7, -0.1], [1.3, 0.95, 1.3], LEAF, 2));
+  return out;
+}
+function conifer() {   // spruce: thin tapered trunk, six skirts of needles that narrow upward
+  const out = [cone([0, 0, 0], [0, 9.6, 0], 0.22, 0.04, BARK)];
+  for (let i = 0; i < 6; i++) { const y = 1.5 + i * 1.3, R = 2.4 * (1 - i / 6.6); out.push(cone([0, y, 0], [0, y + 2.1, 0], R, 0.15, NEEDLE, 2)); }
+  return out;
+}
+function heavy() {   // stand-in for a mesh crown: the broadleaf trunk with ~70 small leaf clusters
+  const out = broadleaf().filter((p) => p.mat === BARK), C = [0, 6.2, 0];
+  for (let i = 0; i < 70; i++) {
+    const a = i * 2.39996, u = (i + 0.5) / 70, e = Math.acos(1 - 1.7 * u), shell = 0.75 + 0.25 * rnd(), s = 0.5 + 0.3 * rnd();
+    out.push(ell([C[0] + Math.cos(a) * Math.sin(e) * 2.6 * shell, C[1] + Math.cos(e) * 1.9 * shell - 0.2, C[2] + Math.sin(a) * Math.sin(e) * 2.6 * shell], [s * 1.15, s * 0.8, s * 1.15], LEAF, 2));
+  }
+  return out;
+}
+const CARD = { W: 8.4, H: 10.6 };
+const TREES = [
+  { name: 'Lollipop', note: 'detailed models + leafy off', pieces: lollipop(), better: 0 },
+  { name: "Today's detailed", note: 'what you see now, near trees', pieces: today(), better: 0, ref: true },
+  { name: 'Better broadleaf', note: 'same budget, built smarter', pieces: broadleaf(), better: 1, crown: [0, 6.2, 0] },
+  { name: 'Conifer', note: 'cheaper shape, adds variety', pieces: conifer(), better: 1, crown: [0, 5.2, 0] },
+  { name: 'Card', note: 'the broadleaf baked to one picture', pieces: [{ k: 2, mat: LEAF, leaf: 0, tint: 1 }], better: 1, crown: [0, 6.2, 0], card: true },
+  { name: 'Heavy crown', note: 'mock of a mesh-style crown', pieces: heavy(), better: 1, crown: [0, 6.2, 0] },
+];
+for (const t of TREES) t.count = t.pieces.length, t.pieces.push(ground);
+
+// ---------------------------------------------------------------- shaders
+const VS = `#version 300 es
+in vec2 corner; in vec4 iA, iB, iC, iD;
+uniform mat4 uView; uniform float uTanY, uAspect;
+flat out vec4 vA, vB, vC, vD;
+void main() {
+  vA = iA; vB = iB; vC = iC; vD = iD;
+  vec4 vc = uView * vec4(iB.xyz, 1.0); float z = -vc.z, r = iB.w;
+  if (z < r + 0.1) { gl_Position = vec4(corner, 0.0, 1.0); return; }
+  vec2 ndc = vec2(vc.x / (z * uTanY * uAspect), vc.y / (z * uTanY));
+  float s = 1.2 * r / sqrt(z * z - r * r);
+  gl_Position = vec4(ndc + corner * vec2(s / (uTanY * uAspect), s / uTanY), 0.0, 1.0);
+}`;
+const FS = `#version 300 es
+precision highp float;
+flat in vec4 vA, vB, vC, vD;
+uniform vec3 uEye, uRight, uUp, uFwd; uniform float uTanY, uAspect; uniform vec4 uVP;
+uniform int uMode, uBetter; uniform vec3 uCrown; uniform vec3 uLights; uniform vec2 uCard;
+uniform sampler2D uAlb, uNrm;
+layout(location = 0) out vec4 o0; layout(location = 1) out vec4 o1;
+float dot2(vec3 v) { return dot(v, v); }
+vec4 capped(vec3 ro, vec3 rd, vec3 pa, vec3 pb, float ra, float rb) {   // capped cone (Inigo Quilez's formulation)
+  vec3 ba = pb - pa, oa = ro - pa, ob = ro - pb;
+  float m0 = dot(ba, ba), m1 = dot(oa, ba), m2 = dot(rd, ba), m3 = dot(rd, oa), m5 = dot(oa, oa), m9 = dot(ob, ba);
+  if (m1 < 0.0) { if (dot2(oa * m2 - rd * m1) < ra * ra * m2 * m2) return vec4(-m1 / m2, -ba * inversesqrt(m0)); }
+  else if (m9 > 0.0) { float t = -m9 / m2; if (dot2(ob + rd * t) < rb * rb) return vec4(t, ba * inversesqrt(m0)); }
+  float rr = ra - rb, hy = m0 + rr * rr;
+  float k2 = m0 * m0 - m2 * m2 * hy, k1 = m0 * m0 * m3 - m1 * m2 * hy + m0 * ra * (rr * m2), k0 = m0 * m0 * m5 - m1 * m1 * hy + m0 * ra * (rr * m1 * 2.0 - m0 * ra);
+  float h = k1 * k1 - k2 * k0; if (h < 0.0) return vec4(-1.0);
+  float t = (-k1 - sqrt(h)) / k2, y = m1 + t * m2; if (y < 0.0 || y > m0) return vec4(-1.0);
+  return vec4(t, normalize(m0 * (m0 * (oa + t * rd) + rr * ba * ra) - ba * hy * y));
+}
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+const vec3 BACK = vec3(-3.0, 6.4, -4.6);
+vec3 shade(vec3 p, vec3 n, vec3 alb, bool fol, vec3 d) {
+  vec3 c = alb * vec3(0.05, 0.06, 0.09);
+  if (uLights.x > 0.0) {   // high beam: low, behind the camera, aimed slightly up
+    vec3 pos = uEye + uFwd * 1.0 + vec3(0.0, 0.8 - uEye.y, 0.0), L = pos - p; float dd = dot(L, L); L *= inversesqrt(dd);
+    float nl = fol ? max((dot(n, L) + 0.35) / 1.35, 0.0) : max(dot(n, L), 0.0);
+    float beam = smoothstep(0.86, 0.985, dot(-L, normalize(uFwd + vec3(0.0, 0.06, 0.0))));
+    c += alb * nl * beam * vec3(1.0, 0.95, 0.86) * 900.0 * uLights.x / dd;
+  }
+  if (uLights.y > 0.0) {   // sodium street lamp beside the tree, 7.5 m up
+    vec3 pos = vec3(3.0, 7.5, 3.4), L = pos - p; float dd = dot(L, L); L *= inversesqrt(dd);
+    float nl = fol ? max((dot(n, L) + 0.35) / 1.35, 0.0) : max(dot(n, L), 0.0);
+    c += alb * nl * vec3(1.0, 0.5, 0.12) * 55.0 / dd;
+  }
+  if (uLights.z > 0.0) {   // sodium lamp behind the tree: lights the far side, and shines through thin leaves toward the viewer
+    vec3 L = BACK - p; float dd = dot(L, L); L *= inversesqrt(dd); vec3 lc = vec3(1.0, 0.5, 0.12) * 70.0 / dd;
+    c += alb * max(dot(n, L), 0.0) * lc;
+    if (fol) c += alb * vec3(1.7, 2.1, 0.7) * pow(max(dot(d, L), 0.0), 5.0) * (0.35 + 0.65 * (1.0 - abs(dot(n, d)))) * lc;
+  }
+  return c;
+}
+void main() {
+  int k = int(vA.x + 0.5), mat = int(vA.y + 0.5), leaf = int(vA.z + 0.5);
+  if ((k == 3 || k == 4) && uMode != 0) discard;
+  if (k == 4) {
+    vec2 q4 = (gl_FragCoord.xy - uVP.xy) / uVP.zw * 2.0 - 1.0; vec3 d4 = normalize(uFwd + q4.x * uTanY * uAspect * uRight + q4.y * uTanY * uUp);
+    vec3 nc = -uFwd; float t4 = dot(BACK - uEye, nc) / dot(d4, nc); float r = length(uEye + t4 * d4 - BACK);
+    vec3 g = vec3(1.0, 0.55, 0.16) * (6.0 * exp(-r * r / 0.03) + 0.9 * exp(-r * r / 0.6) + 0.12 / (r * r + 0.4));
+    gl_FragDepth = clamp(t4 / 200.0, 0.0, 1.0); o0 = vec4(1.0 - exp(-g), 1.0); return;
+  }
+  if (uMode == 1) { o0 = vec4(1.0 / 255.0); return; }
+  vec2 q = (gl_FragCoord.xy - uVP.xy) / uVP.zw * 2.0 - 1.0;
+  vec3 d = normalize(uFwd + q.x * uTanY * uAspect * uRight + q.y * uTanY * uUp), o = uEye;
+  float t = -1.0; vec3 n = vec3(0.0, 1.0, 0.0), alb = vec3(0.0); bool baked = false;
+  if (k == 0) {
+    vec3 oc = (o - vB.xyz) / vC.xyz, dd = d / vC.xyz; float a = dot(dd, dd), b = dot(oc, dd), c = dot(oc, oc) - 1.0, h = b * b - a * c;
+    if (h < 0.0) discard; t = (-b - sqrt(h)) / a; n = normalize((o + t * d - vB.xyz) / (vC.xyz * vC.xyz));
+  } else if (k == 1) {
+    vec4 r = capped(o, d, vC.xyz, vD.xyz, vC.w, vD.w); t = r.x; n = r.yzw;
+  } else if (k == 2) {
+    vec3 nc = normalize(vec3(uEye.x - vB.x, 0.0, uEye.z - vB.z)), tg = normalize(cross(vec3(0.0, 1.0, 0.0), nc));
+    float den = dot(d, nc); if (abs(den) < 1e-5) discard; t = dot(vB.xyz - o, nc) / den;
+    vec3 p = o + t * d; vec2 uv = vec2(dot(p - vB.xyz, tg) / uCard.x + 0.5, p.y / uCard.y);
+    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) discard;
+    vec4 a = texture(uAlb, uv); if (a.a < 0.5) discard;
+    vec3 nb = texture(uNrm, uv).xyz * 2.0 - 1.0; n = normalize(tg * nb.x + vec3(0.0, 1.0, 0.0) * nb.y + nc * nb.z); alb = a.rgb; baked = true;
+  } else {
+    t = -o.y / d.y; vec3 p = o + t * d; if (t <= 0.0 || length(p.xz) > 9.0) discard;
+  }
+  if (t <= 0.0) discard;
+  vec3 p = o + t * d; bool fol = mat == 1 || mat == 2;
+  float edge = 1.0 - abs(dot(n, d)), cellShade = 1.0;
+  if (leaf == 1) {   // today's leaf holes: the same pattern cut over the whole surface
+    vec3 Q = p * 5.0, ax = abs(n); vec2 uv = ax.y > max(ax.x, ax.z) ? Q.xz : ax.x > ax.z ? Q.zy : Q.xy;
+    vec2 cell = floor(uv), f = fract(uv) - 0.5; if (hash(cell) > 0.5) f = f.yx;
+    float tip = dot(f * vec2(1.25, 2.0), f * vec2(1.25, 2.0)); if (tip > mix(1.05, 0.65, edge)) discard;
+  } else if (leaf == 2) {   // better: leaf clumps shade the surface; holes only near the outline
+    vec3 Q = p * 8.0, ax = abs(n); vec2 uv = ax.y > max(ax.x, ax.z) ? Q.xz : ax.x > ax.z ? Q.zy : Q.xy;
+    vec2 cell = floor(uv), f = fract(uv) - 0.5; float h1 = hash(cell); if (h1 > 0.5) f = f.yx;
+    float tip = dot(f * vec2(1.25, 2.0), f * vec2(1.25, 2.0));
+    if (edge > 0.55 && tip > mix(1.0, 0.25, (edge - 0.55) / 0.45)) discard;
+    cellShade = 0.75 + 0.45 * h1 - 0.3 * tip;
+    n = normalize(n + 0.3 * (vec3(h1, hash(cell + 3.1), hash(cell + 7.7)) - 0.5));
+  }
+  gl_FragDepth = clamp(t / 200.0, 0.0, 1.0);
+  if (uMode == 2) { o0 = vec4(1.0 / 255.0); return; }
+  float ao = 1.0;
+  if (!baked) {
+    alb = mat == 0 ? vec3(0.11, 0.075, 0.05) : mat == 1 ? vec3(0.055, 0.1, 0.03) : mat == 2 ? vec3(0.025, 0.065, 0.035) : vec3(0.035, 0.03, 0.022);
+    alb *= vA.w * cellShade;
+    if (uBetter == 1 && fol) { n = normalize(mix(n, normalize(p - uCrown), 0.45)); ao = clamp(0.3 + 0.7 * length((p - uCrown) / vec3(2.7, 2.0, 2.7)), 0.3, 1.0); }
+    if (uBetter == 1 && mat == 0) { float ang = atan(p.z, p.x); alb *= 0.8 + 0.25 * sin(ang * 15.0 + p.y * 1.7) * sin(ang * 6.0 - p.y * 0.9); ao = p.y > 4.0 ? 0.6 : 1.0; }
+  }
+  if (uMode == 4) { o0 = vec4(alb * ao, 1.0); o1 = vec4(vec3(dot(n, uRight), dot(n, uUp), dot(n, -uFwd)) * 0.5 + 0.5, 1.0); return; }
+  vec3 c = shade(p, n, alb * ao, fol, d);
+  c = 1.0 - exp(-c * 1.6);
+  o0 = vec4(pow(c, vec3(1.0 / 2.2)), 1.0);
+}`;
+const HVS = `#version 300 es
+void main() { vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0); gl_Position = vec4(p, 0.0, 1.0); }`;
+const HFS = `#version 300 es
+precision highp float;
+uniform sampler2D uCount; uniform int uChan; uniform float uMax; out vec4 o;
+vec3 ramp(float x) {   // dark blue -> grey -> yellow (readable without red/green)
+  vec3 a = vec3(0.05, 0.16, 0.42), b = vec3(0.5, 0.5, 0.5), c = vec3(1.0, 0.88, 0.2);
+  return x < 0.5 ? mix(a, b, x * 2.0) : mix(b, c, x * 2.0 - 2.0 * 0.5);
+}
+void main() {
+  vec4 s = texelFetch(uCount, ivec2(gl_FragCoord.xy), 0); float v = (uChan == 0 ? s.r : uChan == 1 ? s.g : s.b) * 255.0;
+  o = v < 0.5 ? vec4(0.02, 0.025, 0.04, 1.0) : vec4(ramp(clamp((v - 1.0) / (uMax - 1.0), 0.0, 1.0)), 1.0);
+}`;
+function prog(vs, fs) {
+  const p = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p)); return p;
+}
+let P, H; try { P = prog(VS, FS); H = prog(HVS, HFS); } catch (e) { fail('Shader error: ' + e.message); return; }
+const U = {}; for (const n of ['uView', 'uTanY', 'uAspect', 'uEye', 'uRight', 'uUp', 'uFwd', 'uVP', 'uMode', 'uBetter', 'uCrown', 'uLights', 'uCard', 'uAlb', 'uNrm']) U[n] = gl.getUniformLocation(P, n);
+const HU = { uCount: gl.getUniformLocation(H, 'uCount'), uChan: gl.getUniformLocation(H, 'uChan'), uMax: gl.getUniformLocation(H, 'uMax') };
+
+// ---------------------------------------------------------------- instance buffers
+const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+const locCorner = gl.getAttribLocation(P, 'corner'), locI = ['iA', 'iB', 'iC', 'iD'].map((n) => gl.getAttribLocation(P, n));
+for (const t of TREES) {
+  const f = new Float32Array(t.pieces.length * 16);
+  t.pieces.forEach((p, i) => {
+    let B, C = [0, 0, 0, 0], D = [0, 0, 0, 0];
+    if (p.k === 0) { B = [...p.c, Math.max(...p.r)]; C = [...p.r, 0]; }
+    else if (p.k === 1) { const m = p.a.map((v, j) => (v + p.b[j]) / 2), L = Math.hypot(...p.a.map((v, j) => v - p.b[j])); B = [...m, L / 2 + Math.max(p.ra, p.rb)]; C = [...p.a, p.ra]; D = [...p.b, p.rb]; }
+    else if (p.k === 2) { B = [0, CARD.H / 2, 0, Math.hypot(CARD.W, CARD.H) / 2]; }
+    else { B = [0, 0, 0, 9]; }
+    f.set([p.k, p.mat, p.leaf, p.tint, ...B, ...C, ...D], i * 16);
+  });
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.enableVertexAttribArray(locCorner); gl.vertexAttribPointer(locCorner, 2, gl.FLOAT, false, 0, 0);
+  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, f, gl.STATIC_DRAW);
+  locI.forEach((loc, j) => { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 64, j * 16); gl.vertexAttribDivisor(loc, 1); });
+  t.vao = vao; t.n = t.pieces.length;
+}
+const glowVao = gl.createVertexArray(); gl.bindVertexArray(glowVao);
+gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.enableVertexAttribArray(locCorner); gl.vertexAttribPointer(locCorner, 2, gl.FLOAT, false, 0, 0);
+{ const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([4, 9, 0, 1, -3.0, 6.4, -4.6, 3.0, 0, 0, 0, 0, 0, 0, 0, 0]), gl.STATIC_DRAW);
+  locI.forEach((loc, j) => { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 64, j * 16); gl.vertexAttribDivisor(loc, 1); }); }
+gl.bindVertexArray(null);
+
+// ---------------------------------------------------------------- camera + drawing
+const sub = (a, b) => a.map((v, i) => v - b[i]), norm = (a) => { const l = Math.hypot(...a); return a.map((v) => v / l); };
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+function camera(eye, target, tanY, aspect) {
+  const f = norm(sub(target, eye)), r = norm(cross(f, [0, 1, 0])), u = cross(r, f);
+  return { eye, f, r, u, tanY, aspect, view: new Float32Array([r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -dot(r, eye), -dot(u, eye), dot(f, eye), 1]) };
+}
+function setCam(c, vp) {
+  gl.uniformMatrix4fv(U.uView, false, c.view); gl.uniform1f(U.uTanY, c.tanY); gl.uniform1f(U.uAspect, c.aspect);
+  gl.uniform3fv(U.uEye, c.eye); gl.uniform3fv(U.uRight, c.r); gl.uniform3fv(U.uUp, c.u); gl.uniform3fv(U.uFwd, c.f); gl.uniform4fv(U.uVP, vp);
+}
+function drawTree(t, mode) {
+  gl.uniform1i(U.uMode, mode); gl.uniform1i(U.uBetter, t.better); gl.uniform3fv(U.uCrown, t.crown || [0, 6, 0]);
+  gl.bindVertexArray(t.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, t.n);
+}
+
+// bake the broadleaf into a card: albedo (with its shading detail) + normal, from far away (nearly flat projection)
+const BW = 256, BH = 324;
+function tex(w, h) { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; }
+const albT = tex(BW, BH), nrmT = tex(BW, BH);
+(function bake() {
+  for (const u of [0, 1]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); }   // the bake targets must not also be bound for reading
+  const fb = gl.createFramebuffer(), db = gl.createRenderbuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, albT, 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, nrmT, 0);
+  gl.bindRenderbuffer(gl.RENDERBUFFER, db); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, BW, BH); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, db);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); gl.viewport(0, 0, BW, BH);
+  gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(P); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS);
+  const c = camera([0, CARD.H / 2, 200], [0, CARD.H / 2, 0], CARD.H / 2 / 200, CARD.W / CARD.H); setCam(c, [0, 0, BW, BH]); gl.uniform3f(U.uLights, 0, 0, 0);
+  const src = TREES[2], keep = src.n; src.n = src.count; drawTree(src, 4); src.n = keep;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.DEPTH_TEST);
+})();
+
+// count target: R = traced, G = lit, B = lit with shade-once
+let countFB, countT, countDB, cw = 0, ch = 0;
+function ensureCount(w, h) {
+  if (w === cw && h === ch) return; cw = w; ch = h;
+  if (countFB) { gl.deleteFramebuffer(countFB); gl.deleteTexture(countT); gl.deleteRenderbuffer(countDB); }
+  countT = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, countT); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  countDB = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, countDB); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+  countFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, countFB); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, countT, 0);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, countDB); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+
+// ---------------------------------------------------------------- UI state
+const S = { view: 'look', lights: [1, 1, 0], shadeOnce: false, rotate: !matchMedia('(prefers-reduced-motion: reduce)').matches, angle: 0.6 };
+document.getElementById('rotate').checked = S.rotate;
+const seg = (ids, on) => ids.forEach((id) => document.getElementById(id).addEventListener('click', () => { ids.forEach((j) => document.getElementById(j).setAttribute('aria-pressed', String(j === id))); on(id); draw(true); }));
+seg(['v-look', 'v-lit', 'v-traced'], (id) => { S.view = id.slice(2); });
+seg(['l-head', 'l-street', 'l-both', 'l-back'], (id) => { S.lights = id === 'l-head' ? [1, 0, 0] : id === 'l-street' ? [0, 1, 0] : id === 'l-back' ? [0.12, 0, 1] : [1, 1, 0]; });
+document.getElementById('shadeOnce').addEventListener('change', (e) => { S.shadeOnce = e.target.checked; draw(true); });
+document.getElementById('rotate').addEventListener('change', (e) => { S.rotate = e.target.checked; if (S.rotate) loop(); });
+
+const cellsEl = document.getElementById('cells');
+TREES.forEach((t) => { const d = document.createElement('div'); d.className = 'cell'; d.innerHTML = '<div class="name">' + t.name + '<small>' + t.note + ' · ' + t.count + (t.count === 1 ? ' piece' : ' pieces') + '</small></div><div class="stats"></div>'; cellsEl.appendChild(d); t.statsEl = d.querySelector('.stats'); });
+let cols = 3, rows = 2;
+function layout() {
+  cols = canvas.parentElement.clientWidth < 620 ? 2 : 3; rows = Math.ceil(TREES.length / cols);
+  const cssW = canvas.parentElement.clientWidth, cellW = cssW / cols, cssH = cellW * 4 / 3 * rows, dpr = Math.min(2, devicePixelRatio || 1);
+  canvas.style.height = cssH + 'px'; canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
+  cellsEl.style.gridTemplateColumns = 'repeat(' + cols + ', 1fr)'; cellsEl.style.gridTemplateRows = 'repeat(' + rows + ', 1fr)';
+}
+const vpOf = (i) => { const w = Math.floor(canvas.width / cols), h = Math.floor(canvas.height / rows), cx = i % cols, cy = Math.floor(i / cols); return [cx * w, canvas.height - (cy + 1) * h, w, h]; };
+
+function camFor(vp) { const R = 15, a = S.angle; return camera([Math.sin(a) * R, 3.0, Math.cos(a) * R], [0, 4.7, 0], Math.tan(21 * Math.PI / 180), vp[2] / vp[3]); }
+
+function counts() {
+  ensureCount(canvas.width, canvas.height);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, countFB); gl.drawBuffers([gl.COLOR_ATTACHMENT0]); gl.viewport(0, 0, cw, ch);
+  gl.colorMask(true, true, true, true); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(P); gl.uniform3f(U.uLights, 0, 0, 0); gl.uniform2f(U.uCard, CARD.W, CARD.H);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, albT); gl.uniform1i(U.uAlb, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nrmT); gl.uniform1i(U.uNrm, 1);
+  gl.enable(gl.SCISSOR_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.blendEquation(gl.FUNC_ADD);
+  TREES.forEach((t, i) => {
+    const vp = vpOf(i); gl.viewport(...vp); gl.scissor(...vp); setCam(camFor(vp), vp);
+    gl.disable(gl.DEPTH_TEST); gl.colorMask(true, false, false, false); drawTree(t, 1);
+    gl.colorMask(false, true, false, false); drawTree(t, 2);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.colorMask(false, false, false, false); gl.disable(gl.BLEND); drawTree(t, 2);
+    gl.enable(gl.BLEND); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); gl.colorMask(false, false, true, false); drawTree(t, 2);
+    gl.depthMask(true); gl.disable(gl.DEPTH_TEST);
+  });
+  gl.colorMask(true, true, true, true); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
+}
+function stats() {
+  const px = new Uint8Array(cw * ch * 4); gl.readPixels(0, 0, cw, ch, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  const out = TREES.map((t, i) => { const [x0, y0, w, h] = vpOf(i); let cov = 0, tr = 0, lit = 0, so = 0; for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const k = (y * cw + x) * 4; tr += px[k]; lit += px[k + 1]; so += px[k + 2]; if (px[k + 1]) cov++; } return { cov, tr, lit, so }; });
+  const ref = out[TREES.findIndex((t) => t.ref)];
+  out.forEach((s, i) => {
+    const litUsed = S.shadeOnce ? s.so : s.lit, x = 0.28 * s.tr / ref.tr + 0.72 * litUsed / ref.lit;
+    TREES[i].statsEl.innerHTML = '<b>' + x.toFixed(2) + '×</b> today\'s cost<br>traced ' + (s.tr / Math.max(1, s.cov)).toFixed(1) + ' · lit ' + (litUsed / Math.max(1, s.cov)).toFixed(1) + ' per tree pixel';
+  });
+}
+let lastStats = 0;
+function draw(forceStats) {
+  if (!canvas.width) return;
+  const needCounts = S.view !== 'look' || forceStats || performance.now() - lastStats > 700;
+  if (needCounts) { counts(); if (forceStats || performance.now() - lastStats > 700) { stats(); lastStats = performance.now(); } }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.drawBuffers([gl.BACK]); gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.clearColor(0.015, 0.018, 0.03, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const legend = document.getElementById('legend');
+  if (S.view === 'look') {
+    legend.hidden = true;
+    gl.useProgram(P); gl.uniform3fv(U.uLights, S.lights); gl.uniform2f(U.uCard, CARD.W, CARD.H);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, albT); gl.uniform1i(U.uAlb, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nrmT); gl.uniform1i(U.uNrm, 1);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.enable(gl.SCISSOR_TEST);
+    TREES.forEach((t, i) => {
+      const vp = vpOf(i); gl.viewport(...vp); gl.scissor(...vp); setCam(camFor(vp), vp); drawTree(t, 0);
+      if (S.lights[2]) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); gl.uniform1i(U.uMode, 0); gl.bindVertexArray(glowVao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1); gl.depthMask(true); gl.disable(gl.BLEND); }
+    });
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.SCISSOR_TEST);
+  } else {
+    const chan = S.view === 'traced' ? 0 : S.shadeOnce ? 2 : 1, mx = S.view === 'traced' ? 16 : 6;
+    legend.hidden = false; document.getElementById('lg1').textContent = mx + '+'; document.getElementById('lgname').textContent = S.view === 'traced' ? 'traced rectangles per pixel' : 'lit layers per pixel';
+    gl.useProgram(H); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, countT); gl.uniform1i(HU.uCount, 0); gl.uniform1i(HU.uChan, chan); gl.uniform1f(HU.uMax, mx);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+}
+(function rampLegend() { const c = document.getElementById('ramp').getContext('2d'), g = c.createLinearGradient(0, 0, 180, 0); g.addColorStop(0, 'rgb(13,41,107)'); g.addColorStop(0.5, 'rgb(128,128,128)'); g.addColorStop(1, 'rgb(255,224,51)'); c.fillStyle = g; c.fillRect(0, 0, 180, 10); })();
+let raf = 0, last = 0;
+function loop(now) { cancelAnimationFrame(raf); if (now && last) S.angle += Math.min(0.05, (now - last) / 1000) * 0.35; last = now || 0; draw(false); if (S.rotate) raf = requestAnimationFrame(loop); else last = 0; }
+function resize() { layout(); draw(true); }
+new ResizeObserver(resize).observe(canvas.parentElement);
+resize(); loop();
+})();
+</script>

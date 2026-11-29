@@ -214,6 +214,7 @@ const surfTexCPU = (s, off, mat) => {
     else if (ob.k === 'ell') ob.bs = [ob.x, ob.y, ob.z, Math.max(ob.rx, ob.ry, ob.rz)];
     else if (ob.k === 'box') ob.bs = [ob.x, ob.y, (ob.z0 + ob.z1) / 2, Math.hypot(ob.hx, ob.hy, (ob.z1 - ob.z0) / 2)];
     else if (ob.k === 'disc') ob.bs = [ob.x, ob.y, ob.z, ob.r];
+    else if (ob.k === 'cone') ob.bs = [ob.x, ob.y, ob.z, Math.hypot(Math.max(ob.ra, ob.rb), ob.hl)];
     if (ob.k === 'box') { ob.cy = Math.cos(ob.yaw || 0); ob.sy = Math.sin(ob.yaw || 0); }
     return ob;
   }
@@ -228,6 +229,7 @@ const surfTexCPU = (s, off, mat) => {
   function hitObj(ob, ox, oy, oz, dx, dy, dz, tmax, delta) {
     HSCALE = 1; HF = 0;
     if (ob.k === 'sdf') { const h=RF.Drive.Models.trace(ob,ox,oy,oz,dx,dy,dz,tmax); if(Number.isFinite(h.t)){[NX,NY,NZ]=h.n;HU=h.id;}return h.t; }
+    if (ob.k === 'cone') { const h=RF.Drive.Models.cone(ob,ox,oy,oz,dx,dy,dz,tmax);if(h.n)[NX,NY,NZ]=h.n;return h.t; }   // trees-road: natural trees (treeStyle)
     if (ob.k === 'cyl' && ob.axis) { const h=RF.Drive.Models.cylinder(ob,ox,oy,oz,dx,dy,dz,tmax);if(h.n)[NX,NY,NZ]=h.n;return h.t; }
     if (ob.k === 'cyl') {
       const px = ox - ob.x, py = oy - ob.y, a = dx * dx + dy * dy; let best = Infinity;

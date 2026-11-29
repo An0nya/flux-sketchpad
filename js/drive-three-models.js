@@ -123,6 +123,16 @@ export function modelMeshes(scene,uniforms,onReady) {
     dispose(){disposed=true;const geometries=new Set(),textures=new Set();for(const g of groups.values()){scene.remove(g.mesh);geometries.add(g.mesh.geometry);textures.add(g.local.bodyMap.value);g.mesh.dispose();g.mesh.material.dispose();}for(const geometry of geometries)geometry.dispose();for(const tex of textures)if(tex)tex.dispose();groups.clear();},
   };
 }
+// trees-road (option treeStyle 'natural'): the natural trees' cards (D.Models.bakeNaturalCards), 128 x 256 per view, unfiltered. bakeTree below is the classic set, unchanged.
+export function bakeNaturalTrees(fx) {   // fx = {wedges, see}: one atlas per combination (drive-three-objects.js keeps them)
+  const w=128,h=256,data=D.Models.bakeNaturalCards(w,h,fx);
+  const tex=new T.DataTexture(data,w,h*8*D.Models.NATURAL_ROWS,T.RGBAFormat,T.FloatType);tex.minFilter=tex.magFilter=T.NearestFilter;tex.needsUpdate=true;return tex;
+}
+// trees-road (option underCards): the undergrowth cards (D.Models.bakeUnderCards), 64 x 64 per view, unfiltered.
+export function bakeUnderCards() {
+  const w=64,h=64,data=D.Models.bakeUnderCards(w,h);
+  const tex=new T.DataTexture(data,w,h*8*D.Models.UNDER_ROWS,T.RGBAFormat,T.FloatType);tex.minFilter=tex.magFilter=T.NearestFilter;tex.needsUpdate=true;return tex;
+}
 export function bakeTree() {
   const w=64,h=128,views=8,variants=3,data=new Float32Array(w*h*views*variants*4);
   for(let v=0;v<variants;v++){
