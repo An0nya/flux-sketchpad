@@ -64,9 +64,10 @@ const errors = [];
       await set({ haloTaaJitter: 'edges' }); await sleep(300); const je = await build(2);
       await set({ haloTaaJitter: 'grid' }); await sleep(300); const jg = await build(2);
       ok(name + ': jitter edges: no grid offset, an edge scale; grid: no edge scale, a grid offset', je.taa && je.taa.off.join() === '0,0' && jg.taa && jg.taa.sc === 1 && jg.taa.slots.some((s) => s.off.join() !== '0,0'), { edges: je.taa && [je.taa.sc, je.taa.off], grid: jg.taa && [jg.taa.sc, jg.taa.off] });
-      await set({ haloTaaJitter: 'both' }); await sleep(300); await build(4);
-      await pose(d + 25); const rj = await build(1);
-      ok(name + ': a scrub drops the history (reset ' + (rj.taa && rj.taa.reset) + ', valid ' + (rj.taa && rj.taa.valid) + ')', !!rj.taa && rj.taa.stat.reset > 0 && (rj.taa.reset !== null || rj.taa.valid < 3), rj.taa && { reset: rj.taa.reset, valid: rj.taa.valid, stat: rj.taa.stat });
+      await set({ haloTaaJitter: 'both' }); await sleep(300); const rb = await build(4);
+      await pose(d + 25); const rj = await build(1);   // the page redraws while the pose settles, so the history may have refilled by now: count the resets instead
+      const jb = rb.taa ? rb.taa.stat.jump + rb.taa.stat.gap : 0, ja = rj.taa ? rj.taa.stat.jump + rj.taa.stat.gap : 0;
+      ok(name + ': a scrub drops the history (jump + gap resets ' + jb + ' -> ' + ja + ')', !!rj.taa && ja > jb, rj.taa && { before: rb.taa && rb.taa.stat, after: rj.taa.stat });
       await set({ haloTaa: 'off' }); await pose(d);
       const off2 = await build(2);
       ok(name + ': off after on: the table (' + sha(off1.cum) + ') and the image are byte-identical to the first off', off2.cum === off1.cum && off2.img === off1.img && off2.taa === null, { table: off2.cum === off1.cum, image: off2.img === off1.img });
