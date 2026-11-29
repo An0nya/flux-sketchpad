@@ -1,5 +1,5 @@
 // barbicane (11-05, cyrus assignment) — ambient option test. ambient is an enum exposure option
-// (values [0, 0.2, 5], default 0) that adds sky ambient light (lx) to diffuse surfaces and the sky veil.
+// (values [0, 0.2, 5, 10000], default 0; 10000 = noon, a daylight test setting) that adds sky ambient light (lx) to diffuse surfaces and the sky veil.
 //
 // neb 11-10 (item 2, text -> behaviour): this suite was 15 checks over the SOURCE TEXT of five
 // files (options-registry.js, drive.js, drive-three.js, drive-anim.js, drive-layout.js, tests/gate.js).
@@ -30,7 +30,7 @@ const Opt = RF.Options;
 const reg = Opt.OPTIONS.filter((o) => o.id === 'ambient');
 ok('the option is declared exactly once in the registry module', reg.length === 1, { declarations: reg.length });
 const a = reg[0] || {};
-ok('the option is an enum with the values [0, 0.2, 5]', a.type === 'enum' && JSON.stringify(a.values) === JSON.stringify([0, 0.2, 5]), a.values);
+ok('the option is an enum with the values [0, 0.2, 5, 10000]', a.type === 'enum' && JSON.stringify(a.values) === JSON.stringify([0, 0.2, 5, 10000]), a.values);   // 10000 = noon test setting (trees-road 11-29)
 ok('the option defaults to off (0 lx)', a.default === 0, a.default);
 ok('the option is in the exposure group', a.group === 'exposure', a.group);
 ok('the option is labelled "ambient light (lx)"', a.label === 'ambient light (lx)', a.label);
@@ -181,7 +181,7 @@ if (ambientSel) {
   ok('changing the ambient control asks the store to set ambient to its value', false, asked);
 }
 ok('the ambient control is a select with the registry values',
-  !!ambientSel && ambientSel.tagName === 'SELECT' && ambientSel.options.length === 3,
+  !!ambientSel && ambientSel.tagName === 'SELECT' && ambientSel.options.length === 4,   // + noon (trees-road 11-29)
   ambientSel && { tag: ambientSel.tagName, options: ambientSel.options.length });
 
 // ---------------- 4. the layout (behaviour: ask the layout module) ----------------

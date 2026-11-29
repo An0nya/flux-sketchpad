@@ -1547,7 +1547,7 @@
       ],
     },
     {
-      id: 'ambient', kind: 'profile', type: 'enum', values: [0, 0.2, 5],
+      id: 'ambient', kind: 'profile', type: 'enum', values: [0, 0.2, 5, 10000],   // 10000: noon, a daylight test setting (trees-road 11-29)
       default: 0, label: 'ambient light (lx)',
       control: '[data-anim="ambient"]', where: 'more', query: null,
       group: 'exposure', cost: 'free',

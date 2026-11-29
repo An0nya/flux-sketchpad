@@ -2459,7 +2459,7 @@ void main() {
     V.reflSel = refl; (ui.driveExtras || bar).append(refl);   // in the More panel: a control in the toolbar changed the picture (measured, see the report)
     // ambient light: moved here from the sidebar's Road section (drive only; the Spec view never reads it). Light from the sky on diffuse surfaces, besides the lamps; None judges the beam alone
     const ambient = E('select', { 'data-anim': 'ambient', 'aria-label': 'Ambient light', title: 'Light on diffuse surfaces from the sky, besides the lamps. None judges the beam alone.' });
-    for (const [value, label] of [['0', 'ambient: none (headlamp only)'], ['0.2', 'ambient: full moon 0.2 lx'], ['5', 'ambient: dusk 5 lx']]) ambient.append(E('option', { value }, label));
+    for (const [value, label] of [['0', 'ambient: none (headlamp only)'], ['0.2', 'ambient: full moon 0.2 lx'], ['5', 'ambient: dusk 5 lx'], ['10000', 'ambient: noon 10 klx (testing)']]) ambient.append(E('option', { value }, label));
     ambient.addEventListener('change', () => setDV(ui, 'ambient', +ambient.value)); bar.append(ambient);
     V.tileLab = E('span', { class: 'anim-speed', 'data-anim': 'tile-status', 'aria-live': 'off' }); bar.append(V.tileLab);
     for (const [k, txt, title] of CLASSES) btn('c-' + k, title, () => setDV(ui, k, !info().o[k]), txt);

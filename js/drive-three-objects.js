@@ -165,17 +165,20 @@ export function naturalFragment() {
      // Leaf cells (tree-cost-lab "better" leaves): holes only at grazing angles; each cell its own brightness and a jittered normal,
      // so neighbouring leaves catch the light differently. All of it fades out once a cell is under ~1 pixel (filterLeaf).
      vec3 lq=q*8.0/kk,axn=abs(n);vec2 leafUV=axn.z>max(axn.x,axn.y)?lq.xy:axn.x>axn.y?lq.yz:lq.xz;
+     leafUV.x+=.5*mod(floor(leafUV.y),2.0);   // staggered rows: square cells in a grid read as tiles
      vec2 cell=floor(leafUV),f=fract(leafUV)-.5;
      float h1=fract(dot(fract(vec3(cell.x,cell.y,cell.x)*.1031),vec3(17.1,31.7,13.3))),h2=fract(dot(fract(vec3(cell.y,cell.x,cell.y)*.1173),vec3(13.7,23.9,31.1))),h3=fract(h1*7.31+h2*3.17);
      if(h1>.5)f=f.yx;
      float footprint=max(length(dFdx(leafUV)),length(dFdy(leafUV))),tip=dot(f*vec2(1.25,2.0),f*vec2(1.25,2.0)),filterLeaf=1.0-smoothstep(.35,1.0,footprint);
-     float edge=inner?.65:1.0-abs(dot(n,ray));
-     // irregular holes: a third of the cells never open, the rest open by their own size (a regular grid reads as netting)
-     if(filterLeaf>0.0&&edge>.55&&h2>.33&&tip>mix(1.0,.25,(edge-.55)/.45)*(.6+.8*h3)/filterLeaf)discard;
+     float edge=1.0-abs(dot(n,ray));
+     // Holes only on the outline seen from the side: none on a conifer layer's inside or on faces that point down (from below a whole
+     // underside is "grazing", and holes there read as netting); those keep only the per-leaf shading. Irregular: a third of cells never open.
+     bool open=!inner&&n.z>-.25;
+     if(open&&filterLeaf>0.0&&edge>.55&&h2>.33&&tip>mix(1.0,.25,(edge-.55)/.45)*(.6+.8*h3)/filterLeaf)discard;
      vec3 rad=(role==3.0?vec3(2.0,2.0,4.5):vec3(2.7,2.7,2.0))*kk;
      n=normalize(mix(n,normalize(cr),.45));
      n=normalize(n+.3*filterLeaf*(vec3(h1,h2,h3)-.5));
-     treeAO=clamp(.3+.7*length(cr/rad),.3,1.0)*mix(1.0,.75+.45*h1-.3*tip,filterLeaf);
+     treeAO=clamp(.3+.7*length(cr/rad),.3,1.0)*mix(1.0,clamp(.8+.45*h1-.55*tip,.35,1.3),filterLeaf);   // stronger dark rim per leaf: rounded leaves, not squares
    } else {float ang=atan(q.y,q.x);treeAO=(.8+.25*sin(ang*15.0+q.z/kk*1.7)*sin(ang*6.0-q.z/kk*.9))*(cr.z>-2.2*kk?.6:1.0);}
  }`],
     ['vec3 color=shade(p,n,v,id);', 'vec3 color=shade(p,n,v,id)*treeAO*(id==' + FOL + '?ties.rgb:vec3(1));'],
