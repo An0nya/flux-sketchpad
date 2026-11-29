@@ -3,7 +3,8 @@
 //  1. off is untouched: objectFragment and leafyFragment hash to the base commit eed5ae7; the shade-once copy builds from all three bases
 //     (object, leafy, natural) and only adds the pre-pass lines.
 //  2. same picture: forest (leafy + detailed models, so mesh cars too), classic trees, then natural trees + undergrowth + spread + plant
-//     cards: on gives the identical object buffer, the groups really run the pre-pass copy, and off gives the plain materials back.
+//     cards: on gives the identical object buffer, the groups really run the pre-pass copy, the pre-pass depth really holds surfaces
+//     (11-29: it was empty, a WebGL feedback loop dropped every pre-pass draw, and the old check passed anyway), off gives the plain materials back.
 //  3. the "shade once" button toggles the option and shows its state.
 // Run: python3 tests/serve.py <port>, then node tests/regress/TS-shade-once.js <port>
 const pw = require(process.env.PLAYWRIGHT || '/Users/anya/Projects/agent-qa/node_modules/playwright');
@@ -41,14 +42,14 @@ setTimeout(() => { console.log('[FAIL] watchdog: no result after 6 min (checks s
       let pre = 0, mats = 0; const keep = T.Object3D.prototype.onBeforeRender;
       T.Object3D.prototype.onBeforeRender = function () { if (this.isInstancedMesh && this.material && this.material.fragmentShader && this.count) { mats++; if (this.material.fragmentShader.includes('preDepth')) pre++; } };
       try { A.frame(); } finally { T.Object3D.prototype.onBeforeRender = keep; }
-      return { sum, px, mats, pre };
+      return { sum, px, mats, pre, depth: A.V.three.preDepthStats() };
     });
     const a0 = await state(); await set({ shadeOnce: true }); await sleep(1500); const a1 = await state(); await set({ shadeOnce: false }); await sleep(1200); const a2 = await state();
     await set({ treeStyle: 'natural', undergrowth: true, undergrowthSpread: true, underCards: 30 }); await sleep(2500);
     const b0 = await state(); await set({ shadeOnce: true }); await sleep(1500); const b1 = await state(); await set({ shadeOnce: false }); await sleep(1200); const b2 = await state();
     await set({ treeStyle: 'classic', undergrowth: false, undergrowthSpread: false, underCards: 0 }); await sleep(800);
     ok('2. same picture with the pre-pass (classic; natural + undergrowth + cards); groups run the pre-pass copy; off gives the plain materials back',
-      a0.px > 1000 && a1.sum === a0.sum && a1.pre > 0 && a0.pre === 0 && a2.sum === a0.sum && a2.pre === 0 && b1.sum === b0.sum && b1.pre > 0 && b2.sum === b0.sum && b0.sum !== a0.sum, { a0, a1, a2, b0, b1, b2 });
+      a0.px > 1000 && a1.sum === a0.sum && a1.pre > 0 && a1.depth && a1.depth.covered > 0.2 && b1.depth && b1.depth.covered > 0.2 && a0.pre === 0 && a2.sum === a0.sum && a2.pre === 0 && b1.sum === b0.sum && b1.pre > 0 && b2.sum === b0.sum && b0.sum !== a0.sum, { a0, a1, a2, b0, b1, b2 });
     const click = () => page.evaluate(async () => { const b = RF.UI.driveBar.querySelector('[data-anim="shade-once"]'); b.click(); await new Promise((r) => setTimeout(r, 600)); return { on: RF.DriveAnim._.V.ui.dvOpts.shadeOnce, pressed: b.getAttribute('aria-pressed') }; });
     const k1 = await click(), k2 = await click();
     ok('3. the "shade once" button toggles the option and shows its state', k1.on === true && k1.pressed === 'true' && !k2.on && k2.pressed === 'false', { k1, k2 });

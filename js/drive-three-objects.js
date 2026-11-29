@@ -402,7 +402,7 @@ export function objects(renderer, uniforms, onModelsReady) {
     prepass(renderer,pre){
       const keep=[],mine=new Set([...groups.values()].map(g=>g.mesh));
       for(const ob of scene.children)if(ob.visible&&!mine.has(ob)){keep.push(ob);ob.visible=false;}
-      for(const g of groups.values())g.uniforms.maskMode.value=4;
+      for(const g of groups.values()){g.uniforms.maskMode.value=4;g.uniforms.preDepth.value=null;}   // never sample pre while drawing into it (WebGL drops the draw: feedback loop)
       renderer.setRenderTarget(pre);renderer.setClearColor(0xffffff,1);renderer.clear(true,true,false);renderer.render(scene,this.camera);
       for(const g of groups.values()){g.uniforms.maskMode.value=0;g.uniforms.preDepth.value=pre.texture;}
       for(const ob of keep)ob.visible=true;

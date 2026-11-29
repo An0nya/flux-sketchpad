@@ -39,6 +39,21 @@ started while paused were parked: check the dist column. **Moving Mac soak (tree
 with no downward trend, heap a sawtooth 156-318 MB (no growth), textures 17-20 flat, geometries 17 -> 31 in three steps (25 s, 95 s,
 140 s) then flat: something adds meshes as it drives (new car variants or tiles? INFERRED, unchecked), not an obvious runaway.
 So no slowdown on the Mac; the phone's 40 -> 10 fps is not reproduced here (heat or phone memory pressure? untested guesses).
+**11-29 false alarm, retracted:** I suspected trees-measure counted the traffic shadow-map scene (cull probe showed ~1400 m object
+distances vs 3-283 m on the CPU). Wrong: the probe's 'dbg' mode fell through to the lit shader, so those were colours, not distances.
+With the hook restricted to the object vertex (kept, harmless) the counts are bit-identical (trees-run6 = run5): 10.3 traced / ~1.7 lit
+layers per pixel stand.
+**▶ 11-29 SHADE-ONCE WAS A NO-OP (OBSERVED, fixed uncommitted then):** the pre-pass drew with preDepth still bound to the texture
+it was rendering into; WebGL logs "Feedback loop formed between Framebuffer and active Texture" and drops every pre-pass draw, so the
+depth target stayed 1 (empty, preDepthStats covered 0) and pass B never discarded. TS-shade-once passed vacuously (same picture
+because nothing changed); the trees-run5 "no saving" bench timed a failed extra pass, not the idea. Fix: preDepth = null during pass A.
+Test now also requires the pre-pass depth to hold surfaces (covered > 20 %). Rerun: pre-check2, tso2, trees-run7, trees-cull4.
+Merge point given to Anya for the other session: e17652d (shade-once off by default = harmless).
+**After the fix (OBSERVED):** pre-pass holds surfaces (40 % of pixels, mean 34 m), no GL errors, TS-shade-once 3/3 with the real check.
+Mac bench trees-run7: still no gain (classic 30.01/30.62 off vs 30.54/30.48 on; full look 29.34/29.74 vs 30.01/30.06). So on the Mac,
+lighting ~4 -> 1 per covered pixel buys nothing measurable; phones untested. **Cull probe trees-cull4 (upper bounds, perfect order):**
+of traced fragments, front-to-back could skip 53 % (classic) / 44 % (full look); misses with nothing in front (only tighter bounds
+help) 41 % / 50 %; visible hits ~6 %. Both routes have a large target; batching gets only part of its 53 % with a few bands.
 **▶ STEP 3, shade once (11-29, 389cc60): built, same picture (TS-shade-once 3/3), and NO SAVING on the Mac (OBSERVED, trees-run5,
 1600x900 forest save, interleaved twice): classic 29.72/30.34 ms off vs 30.68/30.66 on; full look (natural + undergrowth + spread)
 29.18/29.68 off vs 30.37/30.37 on: +0.6 to +1 ms, about the drift size, so at best no gain. Why (OBSERVED in the same rows): lighting

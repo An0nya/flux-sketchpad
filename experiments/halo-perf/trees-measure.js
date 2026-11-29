@@ -36,7 +36,7 @@ const VARIANTS = process.env.VARIANTS ? JSON.parse(process.env.VARIANTS) : [   /
       const T = await import('/vendor/three/three.module.min.js'); window.__T = T;
       // three.js defines render() per instance, so hook Object3D.onBeforeRender (called with renderer, scene, camera)
       T.Object3D.prototype.onBeforeRender = function (renderer, scene, camera) {
-        if (this.isInstancedMesh && this.material && this.material.uniforms && this.material.uniforms.maskMode && this.material.uniforms.treeCard !== undefined && /if\(maskMode>0\)\{/.test(this.material.fragmentShader) && /shade\(/.test(this.material.fragmentShader)) { if (window.__objScene && window.__objScene !== scene) window.__multi = (window.__multi || 0) + 1; window.__objScene = scene; window.__objCam = camera; window.__renderer = renderer; }
+        if (this.isInstancedMesh && this.material && this.material.uniforms && this.material.uniforms.maskMode && this.material.uniforms.treeCard !== undefined && /screen=mix\(aBounds/.test(this.material.vertexShader) && /if\(maskMode>0\)\{/.test(this.material.fragmentShader) && /shade\(/.test(this.material.fragmentShader)) { if (window.__objScene && window.__objScene !== scene) window.__multi = (window.__multi || 0) + 1; window.__objScene = scene; window.__objCam = camera; window.__renderer = renderer; }
       };
     });
     const load = await page.evaluate(async () => {
