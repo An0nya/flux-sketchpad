@@ -176,19 +176,18 @@ ${body}
   return main.slice(0, a) + repl + main.slice(tailAt + '\n    }'.length);
 };
 // FF (option haloFarFine 1 | 2): the last F bins are tiles at twice the resolution (half the divisor), packed after the coarse tiles in the same texture
-// (width nc * tw + F * fw, height fh; coarse tiles use rows 0..th-1). The running total of a fine tile starts from the coarse bins read bilinearly at the
-// fine cell's centre (offJ: TAA's grid offset, in each table's own cells). The blur keeps to each tile's own size and does not blur across the two sizes.
-const TCUMF = `uniform sampler2D src; uniform vec2 cTab, fTab, offJ; uniform int nc;
+// (width nc * tw + F * fw, height fh; coarse tiles use rows 0..th-1). A fine tile holds the running total of the FINE bins only; the lookup adds the coarse
+// total (the last coarse knot, read with the same B-spline as the coarse knots), so the base under the fine knots matches the coarse knots exactly.
+// The blur keeps to each tile's own size and does not blur across the two sizes.
+const TCUMF = `uniform sampler2D src; uniform vec2 cTab, fTab; uniform int nc;
 void main() {
-  ivec2 px = ivec2(gl_FragCoord.xy), sz = textureSize(src, 0); int Wc = int(cTab.x), Wf = int(fTab.x), xf = nc * Wc; vec3 acc = vec3(0.0); float accM = 0.0;
+  ivec2 px = ivec2(gl_FragCoord.xy); int Wc = int(cTab.x), Wf = int(fTab.x), xf = nc * Wc; vec3 acc = vec3(0.0); float accM = 0.0;
   if (px.x < xf) {
     if (px.y >= int(cTab.y)) { gl_FragColor = vec4(0.0); return; }
     int tile = px.x / Wc, cx = px.x - tile * Wc;
     for (int k = 0; k < ${HALO_MAX}; k++) { if (k > tile) break; vec4 t = texelFetch(src, ivec2(k * Wc + cx, px.y), 0); acc += t.rgb; accM += t.a; }
   } else {
     int t2 = (px.x - xf) / Wf, cx = px.x - xf - t2 * Wf;
-    vec2 q = clamp(((vec2(float(cx), float(px.y)) + 0.5 + offJ) / fTab) * cTab - offJ, vec2(0.5), cTab - 0.5);   // the fine cell's centre in coarse texel space (coarse centres sit at c + 0.5 + offJ)
-    for (int k = 0; k < ${HALO_MAX}; k++) { if (k >= nc) break; vec4 t = texture(src, vec2(float(k) * cTab.x + q.x, q.y) / vec2(sz)); acc += t.rgb; accM += t.a; }
     for (int k = 0; k < ${HALO_MAX}; k++) { if (k > t2) break; vec4 t = texelFetch(src, ivec2(xf + k * Wf + cx, px.y), 0); acc += t.rgb; accM += t.a; }
   }
   gl_FragColor = vec4(acc, accM);
@@ -654,9 +653,9 @@ export function haloPass(renderer, u) {
   };
   // PREFIX pass: src (bin texels, tiles of width W) -> dst (running totals). Full-target quad, no blending.
   let cumMatF = null, blurMatF = null;
-  const prefixL = (src, dst, off) => {   // FF: the running totals over the mixed layout
-    if (!cumMatF) cumMatF = new T.ShaderMaterial({ uniforms: { src: { value: null }, cTab: { value: new T.Vector2() }, fTab: { value: new T.Vector2() }, offJ: { value: new T.Vector2() }, nc: { value: 0 } }, vertexShader: TVERT, fragmentShader: TCUMF, blending: T.NoBlending, depthTest: false, depthWrite: false });
-    const U = cumMatF.uniforms; U.src.value = src; U.cTab.value.set(lay.tw, lay.th); U.fTab.value.set(lay.fw, lay.fh); U.offJ.value.set(off[0], off[1]); U.nc.value = lay.nc;
+  const prefixL = (src, dst) => {   // FF: the running totals over the mixed layout
+    if (!cumMatF) cumMatF = new T.ShaderMaterial({ uniforms: { src: { value: null }, cTab: { value: new T.Vector2() }, fTab: { value: new T.Vector2() }, nc: { value: 0 } }, vertexShader: TVERT, fragmentShader: TCUMF, blending: T.NoBlending, depthTest: false, depthWrite: false });
+    const U = cumMatF.uniforms; U.src.value = src; U.cTab.value.set(lay.tw, lay.th); U.fTab.value.set(lay.fw, lay.fh); U.nc.value = lay.nc;
     renderer.setRenderTarget(dst); mesh.material = cumMatF; renderer.render(scene, camera);
   };
   const blurBinsL = (srcRt, r, rd = 0) => {   // FF: the blur over the mixed layout (each tile at its own size; depth taps stay within one size)
@@ -1028,7 +1027,7 @@ export function haloPass(renderer, u) {
         if (farK) farDraw(used, drawScreenLamp, { m, bandPlan, polarSet, cone, eye, sig, tanH, p, jitAmt, lwK, useSm, useOcc, moment: halo.moment, look });   // FS: near lamps fresh, far lamps by round-robin group, summed into rt
         else used.forEach(drawScreenLamp);
         if (blurR || blurD) { if (lay) blurBinsL(rt, blurR, blurD); else blurBins(rt, tab[0], blurR, blurD); }   // IL (FF: the mixed-layout blur)
-        if (lay) prefixL(rt.texture, cumRt, taaGrid ? [taaJ.ox, taaJ.oy] : [0, 0]); else prefix(rt.texture, cumRt, tab[0]);   // PREFIX: the screen table's running totals (FF: the mixed layout)
+        if (lay) prefixL(rt.texture, cumRt); else prefix(rt.texture, cumRt, tab[0]);   // PREFIX: the screen table's running totals (FF: the mixed layout)
         if (taaJ) taaTex = taaStore(taaN, taaJ, [tab[0], tab[1], taaN, HALO_N, HALO_RANGE, taaJ.mode, blurR, blurD, refineEff, nbN, divAuto, sig, tanH, p.w, p.h, eye.join(), halo.moment, jit, jitAmt, lwK, widthStep, ceN, useOcc, useSm, atlas, cullMode, halo.wb, nearSub, lay ? lay.F : 0].join('|'), used, eye);   // TAA: into the history (the key: what every lamp's table depends on)
         // P3-M2/glm5.2: the second-moment march (Σw·s²). Same lamps, same culling, same sub-passes as the main march, but a different material
         // (moment2Text) and render target (rt2). Doubles the march cost, but only when haloMoment is 'moment2' (default off). The polar tables

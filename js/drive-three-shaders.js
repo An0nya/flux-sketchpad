@@ -187,8 +187,8 @@ vec3 haloCurveP3M2(int s, vec4 K0, vec4 K1, vec4 K2, vec4 K3, vec4 M0, vec4 M1, 
 // is divided by r too. FF (option haloFarFine): the last haloNF bins are tiles of haloTabF cells (finer), packed after the coarse tiles; FF alone
 // uses this path with one slot. Off: HALO_TAA is not defined and this block and the loop below are not compiled (the shipped text).
 uniform int haloTaaN, haloNF; uniform float haloTaaRows; uniform float haloTaaR[4], haloTaaSlot[4]; uniform vec2 haloTaaOff[4], haloTabF;
-// one bin's B-spline read (4 bilinear taps) from slot sl: the bin's own tile size and x origin, the slot's row; uvs = the pixel in 0..1, off = the slot's grid offset (cells)
-vec4 haloBinT4(int k, vec2 uvs, vec2 off, vec2 tab, float sl) {
+// one tile's B-spline read (4 bilinear taps) from slot sl: the tile's own size and x origin, the slot's row; uvs = the pixel in 0..1, off = the slot's grid offset (cells)
+vec4 haloTileT(int k, vec2 uvs, vec2 off, vec2 tab, float sl) {
   int nc = haloNu - haloNF; bool fine = k >= nc; vec2 tb = fine ? haloTabF : tab; float xb = fine ? float(nc)*tab.x + float(k-nc)*haloTabF.x : float(k)*tab.x;
   float texW = float(nc)*tab.x + float(haloNF)*haloTabF.x, texH = haloNF > 0 ? max(tab.y, haloTabF.y) : tab.y;
   vec2 p = uvs*tb - 0.5 - off, pc = floor(p), f = p - pc;
@@ -199,6 +199,8 @@ vec4 haloBinT4(int k, vec2 uvs, vec2 off, vec2 tab, float sl) {
   return g0.y*(g0.x*texture(haloTex,vec2(x0,y0))+g1.x*texture(haloTex,vec2(x1,y0)))
        + g1.y*(g0.x*texture(haloTex,vec2(x0,y1))+g1.x*texture(haloTex,vec2(x1,y1)));
 }
+// a knot: a coarse tile as is; a fine tile holds only the fine bins' running total, so the coarse total (the last coarse knot, same read) is added
+vec4 haloBinT4(int k, vec2 uvs, vec2 off, vec2 tab, float sl) { int nc = haloNu - haloNF; vec4 v = haloTileT(k, uvs, off, tab, sl); if (k >= nc) v += haloTileT(nc - 1, uvs, off, tab, sl); return v; }
 vec3 haloBinT(int k, vec2 uvs, vec2 off, vec2 tab, float sl) { return haloBinT4(k, uvs, off, tab, sl).rgb; }
 vec4 haloBin4T(int k, vec2 uvs, vec2 off, vec2 tab, float sl, float r) { vec4 v = haloBinT4(k, uvs, off, tab, sl); return vec4(v.rgb, v.a/r); }   // the first moment is in that slot's metres: into this frame's
 #endif
