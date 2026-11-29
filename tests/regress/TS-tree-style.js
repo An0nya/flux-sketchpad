@@ -9,6 +9,7 @@
 //  5. forest, leafy + detailed models: natural swaps the pieces (NT-tree bucket, compiled from naturalFragment, cone pieces packed as
 //     kind 8, not the disc fallback), keeps the near/far tree counts, and changes the object pass; classic again gives the first picture back.
 //  6. natural + treeNear 0: every tree a natural card, no near pieces.
+//  8. treeWedges / treeSeeThrough / treeTranslucency each change natural trees; off restores the natural picture.
 //  7. the "natural trees" button (Scene > Objects) toggles classic <-> natural and its pressed state follows.
 // Run: python3 tests/serve.py <port>, then PLAYWRIGHT=... node tests/regress/TS-tree-style.js <port>
 const pw = require(process.env.PLAYWRIGHT || '/Users/anya/Projects/agent-qa/node_modules/playwright');
@@ -91,6 +92,11 @@ setTimeout(() => { console.log('[FAIL] watchdog: no result after 6 min (checks s
     // naturalPieces counts what is drawn (cards off screen are culled), so compare kinds, not far
     ok('6. natural + treeNear 0: every tree a card', s3.near === 0 && s3.far >= s0.far + s0.near * 0.9 && g3.found && Object.keys(g3.kinds).join() === '5' && g3.count === s3.natural, { s3, g3 });
     await set({ treeStyle: 'classic', treeNear: 128 });
+    // 8. each sub-toggle (natural trees only) moves the object pass, and turning it off gives the natural picture back
+    await set({ treeStyle: 'natural' }); await sleep(1200); const base = await state(), moved = {};
+    for (const k of ['treeWedges', 'treeSeeThrough', 'treeTranslucency']) { await set({ [k]: true }); await sleep(1500); const on = await state(); await set({ [k]: false }); await sleep(800); const off = await state(); moved[k] = { on: on.sum !== base.sum, back: off.sum === base.sum }; }
+    ok('8. wedges, see-through and translucency each change natural trees and leave no trace when off', Object.values(moved).every((m) => m.on && m.back), moved);
+    await set({ treeStyle: 'classic' }); await sleep(800);
     const click = () => page.evaluate(async () => { const b = RF.UI.driveBar.querySelector('[data-anim="tree-style"]'); b.click(); await new Promise((r) => setTimeout(r, 600)); return { style: RF.DriveAnim._.V.ui.dvOpts.treeStyle, pressed: b.getAttribute('aria-pressed') }; });
     const k1 = await click(), k2 = await click();
     ok('7. the "natural trees" button toggles treeStyle and shows its state', k1.style === 'natural' && k1.pressed === 'true' && k2.style === 'classic' && k2.pressed === 'false', { k1, k2 });

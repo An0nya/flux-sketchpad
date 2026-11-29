@@ -124,8 +124,8 @@ export function modelMeshes(scene,uniforms,onReady) {
   };
 }
 // trees-road (option treeStyle 'natural'): the natural trees' cards (D.Models.bakeNaturalCards), 128 x 256 per view, unfiltered. bakeTree below is the classic set, unchanged.
-export function bakeNaturalTrees() {
-  const w=128,h=256,data=D.Models.bakeNaturalCards(w,h);
+export function bakeNaturalTrees(fx) {   // fx = {wedges, see}: one atlas per combination (drive-three-objects.js keeps them)
+  const w=128,h=256,data=D.Models.bakeNaturalCards(w,h,fx);
   const tex=new T.DataTexture(data,w,h*8*D.Models.NATURAL_ROWS,T.RGBAFormat,T.FloatType);tex.minFilter=tex.magFilter=T.NearestFilter;tex.needsUpdate=true;return tex;
 }
 export function bakeTree() {

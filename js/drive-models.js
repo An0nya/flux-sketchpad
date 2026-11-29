@@ -109,15 +109,44 @@
   // the near shader's leaf bend and inner darkening (shade) are baked in, so the card matches the near tree at the handover.
   // Read unfiltered (nearest): the last channel is both the cut-out and the material number, a blended texel would invent both.
   const CARD_W=9,CARD_H=12;
-  function bakeNaturalCards(w,h){
-    const views=8,data=new Float32Array(w*h*views*NATURAL_ROWS*4);
+  // Shared with naturalFragment (GLSL twins, same constants): a needle layer's wedges. Seed from the layer's height in its tree, 4 or 5
+  // sectors, each filled 50-80 % (36-72 degree wedges), the rest a gap.
+  const fr=x=>x-Math.floor(x);
+  function wedgeSeed(ob){return Math.floor((ob.z-ob.ntPlane[2])/ob.ntTie[3]*10+100);}
+  function wedgeGap(lx,ly,sd){const N=4+sd%2,u=Math.atan2(ly,lx)/(2*Math.PI)*N+fr(sd*.6180339),wi=Math.floor(u);return fr(u)>.5+.3*fr(Math.sin(wi*12.9898+sd*.731)*437.5);}
+  // See-through: the chance a leaf cell is open grows from 0 at 35 % of the crown radius to 60 % at its edge.
+  function seeOpen(radial){return Math.max(0,Math.min(1,(radial-.35)/.65))*.6;}
+  // One piece's surfaces along a ray, near first: [{t, n}]. Ellipsoid: both roots. Cone: near hit, then the far side of the body.
+  function surfaces(ob,ox,oy,oz,dx,dy,dz){
+    if(ob.k==='cone'){const a=coneHit(ob,ox,oy,oz,dx,dy,dz,1e9),out=[];if(a.n)out.push({t:a.t,n:a.n});if(ob.ntPlane[3]!==2){const b=coneHit(ob,ox,oy,oz,dx,dy,dz,1e9,true);if(b.n&&(!a.n||b.t>a.t+1e-6))out.push({t:b.t,n:b.n,inner:true});}return out;}
+    const ix=1/ob.rx,iy=1/ob.ry,iz=1/ob.rz,px=(ox-ob.x)*ix,py=(oy-ob.y)*iy,pz=(oz-ob.z)*iz,qx=dx*ix,qy=dy*iy,qz=dz*iz;
+    const A=qx*qx+qy*qy+qz*qz,B=2*(px*qx+py*qy+pz*qz),Cc=px*px+py*py+pz*pz-1,q=B*B-4*A*Cc;if(q<0)return [];
+    return [-1,1].map((sg,i)=>{const t=(-B+sg*Math.sqrt(q))/(2*A),hx=(ox+t*dx-ob.x)*ix*ix,hy=(oy+t*dy-ob.y)*iy*iy,hz=(oz+t*dz-ob.z)*iz*iz,L=Math.hypot(hx,hy,hz)||1;return {t,n:[hx/L,hy/L,hz/L],inner:i===1};}).filter(c=>c.t>1e-4);
+  }
+  // The natural trees' far cards: NATURAL_ROWS shape variants x 8 views, w x h texels each, a frame 9 m wide and 12 m tall (the classic
+  // bake's 7.2 x 9 clips the wider dome and the taller spruce). Texel = [normal across, normal up, depth, material id + 1 + 0.9 * shade]:
+  // the near shader's leaf bend and inner darkening (shade) are baked in, so the card matches the near tree at the handover.
+  // Read unfiltered (nearest): the last channel is both the cut-out and the material number, a blended texel would invent both.
+  // fx = {wedges, see}: the same gaps as the near shader (wedges exactly, see-through as the same open chance per texel).
+  function bakeNaturalCards(w,h,fx){
+    fx=fx||{};const views=8,data=new Float32Array(w*h*views*NATURAL_ROWS*4);
     for(const sp of SPECIES)for(let v=0;v<sp.variants;v++){
       const row=sp.row+v,tree=naturalTree({h:9,id:'card'},{species:sp,variant:v,cardRow:row});
       for(let view=0;view<views;view++){
-        const angle=view*Math.PI*2/views,n=[Math.cos(angle),Math.sin(angle)],t=[-n[1],n[0]];
+        const angle=view*Math.PI*2/views,n=[Math.cos(angle),Math.sin(angle)],t=[-n[1],n[0]],dx=-n[0],dy=-n[1];
         for(let y=0;y<h;y++)for(let x=0;x<w;x++){
           const yy=((x+.5)/w-.5)*CARD_W,zz=(y+.5)/h*CARD_H,ox=n[0]*12+t[0]*yy,oy=n[1]*12+t[1]*yy;let best=30,normal=null,hitOb=null;
-          for(const ob of tree){const d=D.hitObj(ob,ox,oy,zz,-n[0],-n[1],0,best,0);if(d<best){best=d;normal=D.hit().n.slice();hitOb=ob;}}
+          tree.forEach((ob,pi)=>{
+            if(!fx.wedges&&!fx.see){const d=D.hitObj(ob,ox,oy,zz,dx,dy,0,best,0);if(d<best){best=d;normal=D.hit().n.slice();hitOb=ob;}return;}
+            for(const [si,c] of surfaces(ob,ox,oy,zz,dx,dy,0).entries()){
+              if(c.t>=best)break;
+              const P=[ox+dx*c.t,oy+dy*c.t,zz],role=ob.ntPlane[3];
+              if(role===3&&fx.wedges&&wedgeGap(P[0]-ob.x,P[1]-ob.y,wedgeSeed(ob)))continue;
+              if(role!==2&&fx.see){const C=ob.ntPlane,rad=role===3?[2,2,4.5]:[2.7,2.7,2],radial=Math.hypot((P[0]-C[0])/rad[0],(P[1]-C[1])/rad[1],(P[2]-C[2])/rad[2]);
+                if(fr(Math.sin((x*7.13+y*3.71+pi*17.3+si*5.9+view*1.3)*12.9898)*43758.5453)<seeOpen(radial)*.69)continue;}
+              best=c.t;normal=c.n.slice();if(normal[0]*dx+normal[1]*dy>0)normal=normal.map(q=>-q);hitOb=ob;break;
+            }
+          });
           if(!normal)continue;
           const P=[ox-n[0]*best,oy-n[1]*best,zz],C=hitOb.ntPlane,role=C[3],c=[P[0]-C[0],P[1]-C[1],P[2]-C[2]];let shade=1;
           if(role===2)shade=c[2]>-2.2?.6:1;
@@ -130,15 +159,16 @@
     return data;
   }
   // CPU hit for a cone piece (Inigo Quilez's capped-cone formula; the GPU twin is kind 8 in drive-three-objects.js naturalFragment).
-  function coneHit(ob,ox,oy,oz,dx,dy,dz,tmax){
+  function coneHit(ob,ox,oy,oz,dx,dy,dz,tmax,far){   // far: the body's far root, no caps (the far side of a needle layer)
     const A=ob.axis,h=ob.hl,ra=ob.ra,rb=ob.rb;
     const bax=2*h*A[0],bay=2*h*A[1],baz=2*h*A[2],oax=ox-(ob.x-A[0]*h),oay=oy-(ob.y-A[1]*h),oaz=oz-(ob.z-A[2]*h),obx=oax-bax,oby=oay-bay,obz=oaz-baz;
     const m0=bax*bax+bay*bay+baz*baz,m1=oax*bax+oay*bay+oaz*baz,m2=dx*bax+dy*bay+dz*baz,m3=dx*oax+dy*oay+dz*oaz,m5=oax*oax+oay*oay+oaz*oaz,m9=obx*bax+oby*bay+obz*baz,s=1/Math.sqrt(m0);
     let t=Infinity,n=null;
-    if(m1<0){const wx=oax*m2-dx*m1,wy=oay*m2-dy*m1,wz=oaz*m2-dz*m1;if(wx*wx+wy*wy+wz*wz<ra*ra*m2*m2){t=-m1/m2;n=[-bax*s,-bay*s,-baz*s];}}
+    if(far){}
+    else if(m1<0){const wx=oax*m2-dx*m1,wy=oay*m2-dy*m1,wz=oaz*m2-dz*m1;if(wx*wx+wy*wy+wz*wz<ra*ra*m2*m2){t=-m1/m2;n=[-bax*s,-bay*s,-baz*s];}}
     else if(m9>0){const q=-m9/m2,wx=obx+dx*q,wy=oby+dy*q,wz=obz+dz*q;if(wx*wx+wy*wy+wz*wz<rb*rb){t=q;n=[bax*s,bay*s,baz*s];}}
     if(!n){const rr=ra-rb,hy=m0+rr*rr,k2=m0*m0-m2*m2*hy,k1=m0*m0*m3-m1*m2*hy+m0*ra*(rr*m2),k0=m0*m0*m5-m1*m1*hy+m0*ra*(rr*m1*2-m0*ra),disc=k1*k1-k2*k0;
-      if(disc<0)return {t:Infinity};const q=(-k1-Math.sqrt(disc))/k2,yy=m1+q*m2;if(yy<0||yy>m0)return {t:Infinity};
+      if(disc<0)return {t:Infinity};const q=(-k1+(far?1:-1)*Math.sqrt(disc))/k2,yy=m1+q*m2;if(yy<0||yy>m0)return {t:Infinity};
       const nx=m0*(m0*(oax+q*dx)+rr*bax*ra)-bax*hy*yy,ny=m0*(m0*(oay+q*dy)+rr*bay*ra)-bay*hy*yy,nz=m0*(m0*(oaz+q*dz)+rr*baz*ra)-baz*hy*yy,L=Math.hypot(nx,ny,nz)||1;t=q;n=[nx/L,ny/L,nz/L];}
     return t>1e-4&&t<tmax?{t,n}:{t:Infinity};
   }

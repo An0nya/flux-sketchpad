@@ -144,7 +144,27 @@ export function naturalFragment() {
   if (naturalSource) return naturalSource;
   const FOL = D.MAT_KEYS.indexOf('foliage'), rows = D.Models.NATURAL_ROWS * 8;
   const swaps = [
-    ['void main() {\n if(lod.y', 'float treeAO=1.0;bool inner=false;\nvoid main() {\n if(lod.y'],
+    ['void main() {\n if(lod.y', 'float treeAO=1.0;bool inner=false;float tFar=-1.0;vec3 nFar=vec3(0);\nvoid main() {\n if(lod.y'],
+    // treeFx = [conifer wedges, see-through leaves, translucency] (options treeWedges, treeSeeThrough, treeTranslucency). GLSL twins of
+    // D.Models wedgeGap / seeOpen (drive-models.js): same constants, so the baked cards match.
+    ['float retroScale=1.0,eyeFalloff=0.0;\nvec3 shade(', `uniform vec3 treeFx;float treeTr=0.0;
+bool wedgeGap(vec2 l,float sd){float N=4.0+mod(sd,2.0),u=atan(l.y,l.x)/6.2831853*N+fract(sd*.6180339),wi=floor(u);return fract(u)>.5+.3*fract(sin(wi*12.9898+sd*.731)*437.5);}
+float seeOpen(float radial){return clamp((radial-.35)/.65,0.0,1.0)*.6;}
+vec4 leafCell(vec3 q,vec3 n,float kk,out float filterLeaf){
+ vec3 lq=q*8.0/kk,axn=abs(n);vec2 leafUV=axn.z>max(axn.x,axn.y)?lq.xy:axn.x>axn.y?lq.yz:lq.xz;
+ leafUV.x+=.5*mod(floor(leafUV.y),2.0);   // staggered rows: square cells in a grid read as tiles
+ vec2 cell=floor(leafUV),f=fract(leafUV)-.5;
+ float h1=fract(dot(fract(vec3(cell.x,cell.y,cell.x)*.1031),vec3(17.1,31.7,13.3))),h2=fract(dot(fract(vec3(cell.y,cell.x,cell.y)*.1173),vec3(13.7,23.9,31.1))),h3=fract(h1*7.31+h2*3.17);
+ if(h1>.5)f=f.yx;
+ filterLeaf=1.0-smoothstep(.35,1.0,max(length(dFdx(leafUV)),length(dFdy(leafUV))));
+ return vec4(h1,h2,h3,dot(f*vec2(1.25,2.0),f*vec2(1.25,2.0)));
+}
+float retroScale=1.0,eyeFalloff=0.0;
+vec3 shade(`],
+    // translucency: a lamp behind a leaf lights it through at treeTr (0.4 when on, foliage only); no extra light loops
+    ['max(0.0,dot(d,n))/(PI*r2*sqrt(r2))', '(max(0.0,dot(d,n))+treeTr*max(0.0,-dot(d,n)))/(PI*r2*sqrt(r2))'],
+    ['NoL=-dot(d,n)/rr; if(NoL<=0.0) continue;', 'NoL=-dot(d,n)/rr; if(NoL<=0.0){if(treeTr<=0.0) continue; NoL=-NoL*treeTr;}'],
+    ['t=(-b-sqrt(disc))/(2.0*a);', 't=(-b-sqrt(disc))/(2.0*a);tFar=(-b+sqrt(disc))/(2.0*a);nFar=normalize((o+tFar*ray)/(shape.xyz*shape.xyz));'],
     ['vec4 card=texture(treeCard,vec2(uv.x,(uv.y+planes.z)/24.0));if(card.w<.5)discard;modelId=floor(card.w+.5)-1.0;',
      'vec4 card=texture(treeCard,vec2(uv.x,(uv.y+planes.z)/' + rows + '.0));if(card.w<.5)discard;modelId=floor(card.w)-1.0;treeAO=fract(card.w)/0.9;'],
     ['} else if(kind==6) {', `} else if(kind==8) {
@@ -157,31 +177,37 @@ export function naturalFragment() {
      // Needle layers (role 3) have no floor: a ray up through the open base meets the layer's inside (the far root).
      if(open&&(y<0.0||y>m0||tt<1e-4)){tt=(-k1+sqrt(h))/k2;y=m1+tt*m2;inner=true;}
      if(y<0.0||y>m0||tt<1e-4)discard;t=tt;n=normalize(m0*(m0*(oa+tt*ray)+rr*ba*ra)-ba*hy*y);}
+   if(open&&!inner){float rr=ra-rb,hy=m0+rr*rr,k2=m0*m0-m2*m2*hy,k1=m0*m0*m3-m1*m2*hy+m0*ra*(rr*m2),k0=m0*m0*m5-m1*m1*hy+m0*ra*(rr*m1*2.0-m0*ra),h=k1*k1-k2*k0;
+     if(h>=0.0){float tf=(-k1+sqrt(h))/k2,yf=m1+tf*m2;if(tf>t+1e-5&&yf>=0.0&&yf<=m0){tFar=tf;nFar=normalize(m0*(m0*(oa+tf*ray)+rr*ba*ra)-ba*hy*yf);}}}
+   // conifer wedges (treeFx.x): a near point in a gap shows the layer's far side, a far point in a gap shows what is behind
+   if(open&&treeFx.x>0.0){float sd=floor((center.z-planes.z)/max(ties.w,.05)*10.0+100.0);vec3 lp=o+t*ray;
+     if(wedgeGap(lp.xy,sd)){if(tFar>0.0&&!inner){vec3 lf=o+tFar*ray;if(wedgeGap(lf.xy,sd))discard;t=tFar;n=nFar;inner=true;tFar=-1.0;}else discard;}}
  } else if(kind==6) {`],
     ['if(dot(n,ray)>0.0)n=-n;', `if(dot(n,ray)>0.0)n=-n;
  float role=kind==5?0.0:planes.w;
  if(role>0.0){vec3 q=p-center,cr=p-planes.xyz;float kk=max(ties.w,.05);
    if(role!=2.0){
-     // Leaf cells (tree-cost-lab "better" leaves): holes only at grazing angles; each cell its own brightness and a jittered normal,
-     // so neighbouring leaves catch the light differently. All of it fades out once a cell is under ~1 pixel (filterLeaf).
-     vec3 lq=q*8.0/kk,axn=abs(n);vec2 leafUV=axn.z>max(axn.x,axn.y)?lq.xy:axn.x>axn.y?lq.yz:lq.xz;
-     leafUV.x+=.5*mod(floor(leafUV.y),2.0);   // staggered rows: square cells in a grid read as tiles
-     vec2 cell=floor(leafUV),f=fract(leafUV)-.5;
-     float h1=fract(dot(fract(vec3(cell.x,cell.y,cell.x)*.1031),vec3(17.1,31.7,13.3))),h2=fract(dot(fract(vec3(cell.y,cell.x,cell.y)*.1173),vec3(13.7,23.9,31.1))),h3=fract(h1*7.31+h2*3.17);
-     if(h1>.5)f=f.yx;
-     float footprint=max(length(dFdx(leafUV)),length(dFdy(leafUV))),tip=dot(f*vec2(1.25,2.0),f*vec2(1.25,2.0)),filterLeaf=1.0-smoothstep(.35,1.0,footprint);
+     // Leaf cells (tree-cost-lab "better" leaves, leafCell above): each cell its own brightness and a jittered normal, fading out under ~1 pixel.
+     vec3 rad=(role==3.0?vec3(2.0,2.0,4.5):vec3(2.7,2.7,2.0))*kk;float fl;vec4 c=leafCell(q,n,kk,fl);
+     // see-through (treeFx.y): cells open more often toward the crown's edge; through a hole you see the piece's far side, then what is behind
+     // faces pointing down open a third as often: from below a whole underside is in view, and dense holes there read as netting
+     float under=n.z<-.25?.35:1.0;
+     if(treeFx.y>0.0&&fl>.5&&c.z<seeOpen(length(cr/rad))*under&&c.w>.25){
+       if(tFar>0.0&&!inner){t=tFar;n=nFar;if(dot(n,ray)>0.0)n=-n;p=eye+t*ray;q=p-center;cr=p-planes.xyz;inner=true;c=leafCell(q,n,kk,fl);
+         if(fl>.5&&c.z<seeOpen(length(cr/rad))*(n.z<-.25?.35:1.0)&&c.w>.25)discard;}
+       else discard;
+     }
      float edge=1.0-abs(dot(n,ray));
-     // Holes only on the outline seen from the side: none on a conifer layer's inside or on faces that point down (from below a whole
-     // underside is "grazing", and holes there read as netting); those keep only the per-leaf shading. Irregular: a third of cells never open.
+     // Holes only on the outline seen from the side: none on an inside or on faces that point down (from below a whole underside is
+     // "grazing", and holes there read as netting). Irregular: a third of cells never open, the rest by their own size.
      bool open=!inner&&n.z>-.25;
-     if(open&&filterLeaf>0.0&&edge>.55&&h2>.33&&tip>mix(1.0,.25,(edge-.55)/.45)*(.6+.8*h3)/filterLeaf)discard;
-     vec3 rad=(role==3.0?vec3(2.0,2.0,4.5):vec3(2.7,2.7,2.0))*kk;
+     if(open&&fl>0.0&&edge>.55&&c.y>.33&&c.w>mix(1.0,.25,(edge-.55)/.45)*(.6+.8*c.z)/fl)discard;
      n=normalize(mix(n,normalize(cr),.45));
-     n=normalize(n+.3*filterLeaf*(vec3(h1,h2,h3)-.5));
-     treeAO=clamp(.3+.7*length(cr/rad),.3,1.0)*mix(1.0,clamp(.8+.45*h1-.55*tip,.35,1.3),filterLeaf);   // stronger dark rim per leaf: rounded leaves, not squares
+     n=normalize(n+.3*fl*(c.xyz-.5));
+     treeAO=clamp(.3+.7*length(cr/rad),.3,1.0)*mix(1.0,clamp(.8+.45*c.x-.55*c.w,.35,1.3),fl);   // dark rim per leaf: rounded leaves, not squares
    } else {float ang=atan(q.y,q.x);treeAO=(.8+.25*sin(ang*15.0+q.z/kk*1.7)*sin(ang*6.0-q.z/kk*.9))*(cr.z>-2.2*kk?.6:1.0);}
  }`],
-    ['vec3 color=shade(p,n,v,id);', 'vec3 color=shade(p,n,v,id)*treeAO*(id==' + FOL + '?ties.rgb:vec3(1));'],
+    ['vec3 color=shade(p,n,v,id);', 'treeTr=id==' + FOL + '?.4*treeFx.z:0.0;vec3 color=shade(p,n,v,id)*treeAO*(id==' + FOL + '?ties.rgb:vec3(1));'],
   ];
   let src = objectFragment;
   for (const [a, b] of swaps) { if (src.split(a).length !== 2) throw Error('treeStyle: object text changed near ' + a.slice(0, 40)); src = src.replace(a, b); }
@@ -217,7 +243,7 @@ function mapText(source) {
 export function objects(renderer, uniforms, onModelsReady) {
   const scene = new T.Scene(), camera = new T.Camera(), groups = new Map(), maps = new Map();
   const mapScene = new T.Scene(), omU = { omEye: { value: new T.Vector3() }, omEyeW: { value: new T.Vector3() }, omF: { value: new T.Vector3() }, omL: { value: new T.Vector3() }, omU: { value: new T.Vector3() }, omTan: { value: new T.Vector2(1, 1) }, omRes: { value: new T.Vector2(1, 1) }, omRow: { value: 0 } }; let ver = 0, lastHash = -1;   // SM1b
-  const models=modelMeshes(scene,uniforms,onModelsReady);let nodeTexture=null,nodeData=null,card=null,naturalCard=null;const prototype={actors:0,nearTrees:0,farTrees:0,leafPrimitives:0,naturalPieces:0,proxyPrimitives:0,proxyTriangles:0};
+  const models=modelMeshes(scene,uniforms,onModelsReady);let nodeTexture=null,nodeData=null,card=null,naturalCard=null;const naturalCards=new Map();const prototype={actors:0,nearTrees:0,farTrees:0,leafPrimitives:0,naturalPieces:0,proxyPrimitives:0,proxyTriangles:0};
   const zero = new T.DataArrayTexture(new Uint8Array(6), 1, 1, 6); zero.format=T.RedFormat;zero.needsUpdate=true;
   const fields={aCenter:3,aShape:4,aPose:4,aBounds:4,aEmit:4,aPlane:4,aTie:4,aMat:3,aFlags:4};
   function materialMap(ob) {
@@ -243,7 +269,7 @@ export function objects(renderer, uniforms, onModelsReady) {
     if(g)drop(g);
     const capacity=Math.max(16,2**Math.ceil(Math.log2(count))),geometry=new T.PlaneGeometry(1,1),attrs={};
     for(const [name,n]of Object.entries(fields)){attrs[name]=new T.InstancedBufferAttribute(new Float32Array(n*capacity),n).setUsage(T.DynamicDrawUsage);geometry.setAttribute(name,attrs[name]);}
-    const local={...uniforms,materialMap:{value:map?map.tex:zero},mapExtent:{value:map?map.extent:new T.Vector3(1,0,1)},mapped:{value:map?map.mode:0},signKind:{value:map?map.signKind:0},maskMode:{value:0},samples:{value:1},detailed:{value:false},sdfNodes:{value:null},treeCard:{value:null}};
+    const local={...uniforms,materialMap:{value:map?map.tex:zero},mapExtent:{value:map?map.extent:new T.Vector3(1,0,1)},mapped:{value:map?map.mode:0},signKind:{value:map?map.signKind:0},maskMode:{value:0},samples:{value:1},detailed:{value:false},sdfNodes:{value:null},treeCard:{value:null},treeFx:{value:new T.Vector3()}};
     const material=new T.ShaderMaterial({uniforms:local,vertexShader:objectVertex,fragmentShader:frag,depthTest:true,depthWrite:true,depthFunc:T.LessDepth});
     const mesh=new T.InstancedMesh(geometry,material,capacity);mesh.frustumCulled=false;scene.add(mesh);g={mesh,attrs,capacity,uniforms:local,leafy,frag,mapMesh:null};groups.set(key,g);return g;
   }
@@ -259,7 +285,7 @@ export function objects(renderer, uniforms, onModelsReady) {
         if(!card)card=bakeTree();
         // treeStyle 'natural': each classic tree becomes a natural one at its root's spot (same id, height, birch).
         const natural=p.treeStyle==='natural';
-        if(natural){if(!naturalCard)naturalCard=bakeNaturalTrees();obs=obs.flatMap(ob=>ob.detailPart!=='analytic-tree'?[ob]:ob.detail?D.Models.naturalTree({...ob.detail,x:ob.detail.x===undefined?ob.x:ob.detail.x,y:ob.detail.y===undefined?ob.y:ob.detail.y}):[]);}
+        if(natural){const fx={wedges:!!p.treeWedges,see:!!p.treeSeeThrough},fk=+fx.wedges+2*fx.see;if(!naturalCards.has(fk))naturalCards.set(fk,bakeNaturalTrees(fx));naturalCard=naturalCards.get(fk);obs=obs.flatMap(ob=>ob.detailPart!=='analytic-tree'?[ob]:ob.detail?D.Models.naturalTree({...ob.detail,x:ob.detail.x===undefined?ob.x:ob.detail.x,y:ob.detail.y===undefined?ob.y:ob.detail.y}):[]);}
         const roots=obs.filter(ob=>ob.detailPart==='analytic-tree'&&ob.detail),ranges=roots.map(ob=>Math.hypot(ob.x+2,ob.y-.37)).sort((a,b)=>a-b),cutoff=Math.min(D.Models.TREE_DISTANCE,ranges[p.treeNear===undefined?D.Models.TREE_COUNT:+p.treeNear]||Infinity),detailed=[];
         const fades=new Map(roots.map(ob=>[ob.treeId,Math.max(0,Math.min(1,(Math.hypot(ob.x+2,ob.y-.37)-(cutoff-8))/8))]));
         for(const ob of obs){
@@ -299,7 +325,7 @@ export function objects(renderer, uniforms, onModelsReady) {
         const source=typeof ob.mat==='function'?String(ob.mat):'',key=ob.natural?'NT-tree':leafy?'FO-leaves':source.includes('hivis-tape')?'vest':source.includes('face === 5')?'cabin':source?ob.mat:'constant';if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push({ob,index,bounds,leafy});count++;if(leafy)prototype.leafPrimitives++;if(ob.natural)prototype.naturalPieces++;
       });
       for(const g of groups.values())g.mesh.count=0;
-      for(const [key,items]of buckets){const g=group(key,items.length,materialMap(items[0].ob),items[0].leafy);g.mesh.count=items.length;g.mesh.renderOrder=items[0].index;g.uniforms.samples.value=ss;g.uniforms.detailed.value=!!p.detailedModels;g.uniforms.sdfNodes.value=nodeTexture;g.uniforms.treeCard.value=key==='NT-tree'?naturalCard:card;
+      for(const [key,items]of buckets){const g=group(key,items.length,materialMap(items[0].ob),items[0].leafy);g.mesh.count=items.length;g.mesh.renderOrder=items[0].index;g.uniforms.samples.value=ss;g.uniforms.detailed.value=!!p.detailedModels;g.uniforms.sdfNodes.value=nodeTexture;g.uniforms.treeCard.value=key==='NT-tree'?naturalCard:card;if(key==='NT-tree')g.uniforms.treeFx.value.set(p.treeWedges?1:0,p.treeSeeThrough?1:0,p.treeTranslucency?1:0);
         items.forEach(({ob,index,bounds},i)=>{const k=ob.k,kind=k==='cone'?8:k==='sdf'?4:k==='impostor'?5:k==='rect'?6:k==='ell'?0:k==='box'?1:k==='cyl'?(ob.axis?7:2):3,zc=k==='box'||k==='cyl'?(ob.z0+ob.z1)/2:ob.z;
           const values={aCenter:[ob.x,ob.y,zc],aShape:k==='cone'?[ob.ra,ob.rb,ob.hl,kind]:k==='sdf'?[ob.r,ob.r,ob.r,kind]:k==='impostor'||k==='rect'?[ob.rx,ob.rx,ob.rz,kind]:k==='ell'?[ob.rx,ob.ry,ob.rz,kind]:k==='box'?[ob.hx,ob.hy,(ob.z1-ob.z0)/2,kind]:[ob.r,ob.r,k==='cyl'?(ob.z1-ob.z0)/2:ob.r,kind],aPose:[k==='impostor'?(ob.birch?1:0):(ob.yaw||0),...(ob.axis||[ob.nx||0,ob.ny||0,ob.nz||0])],aBounds:bounds,aTie:ob.ntTie||(p.touge ? (ob.passSlope||[0,0,0,0]) : tieRanks.get(ob)||[0,0,0,0]),aPlane:ob.ntPlane||(k==='sdf'?[ob.sdfRow,ob.nodeCount,0,0]:k==='impostor'?[0,0,ob.cardIndex,0]:[ob.x-(ob.hx||0),ob.x+(ob.hx||0),ob.y-(ob.hy||0),ob.y+(ob.hy||0)]),aEmit:[...(ob.emit||[0,0,0]),ob.emit?(ob.emitPow||1):-1],aMat:[Math.max(0,D.MAT_KEYS.indexOf(ob.mat)),ob.gameHazard||0,index],aFlags:[ob.sub?1:0,ob.glow?1:0,...(ob.lod||[ob.eyeFalloff?-ob.eyeFalloff:ob.facadeStyle||0,0])]};
           for(const [name,v]of Object.entries(values))g.attrs[name].array.set(v,i*fields[name]);
@@ -330,6 +356,6 @@ export function objects(renderer, uniforms, onModelsReady) {
       },
     },
     mask(on){models.mask(on);for(const g of groups.values())g.uniforms.maskMode.value=typeof on==='number'?on:on?1:0;},
-    dispose(){models.dispose();if(nodeTexture)nodeTexture.dispose();if(card)card.dispose();for(const g of groups.values())drop(g);for(const m of maps.values())m.tex.dispose();zero.dispose();groups.clear();maps.clear();},
+    dispose(){models.dispose();if(nodeTexture)nodeTexture.dispose();if(card)card.dispose();for(const c of naturalCards.values())c.dispose();naturalCards.clear();for(const g of groups.values())drop(g);for(const m of maps.values())m.tex.dispose();zero.dispose();groups.clear();maps.clear();},
   };
 }
