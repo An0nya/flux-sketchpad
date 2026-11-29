@@ -1652,6 +1652,16 @@
       note: 'trees-road (11-29): natural trees only (treeStyle natural): lamps behind a leaf light it through at 40 %, inside the existing light loops (no extra lighting passes). The far cards are baked to match (wedges, see-through). GPU-only.',
     },
     {
+      id: 'treeDist', kind: 'profile', type: 'enum', values: [140, 90, 60, 45, 30, 20],
+      default: 140, label: '3D trees within (m)',
+      control: '[data-anim="tree-dist"]', where: 'more', query: null,
+      group: 'scenery', cost: 'per-frame-gpu',
+      owner: ['js/drive-anim.js', 'js/drive-three-objects.js'],
+      requires: [need('gpuOn')],
+      tests: ['TS-tree-style'],
+      note: 'trees-road (11-29): trees nearer than this are 3D, further ones far cards (the existing 8 m cross-fade). 140 = D.Models.TREE_DISTANCE, the shipped cut-off, so the default is unchanged; treeNear (count) still applies too. Phone bench: all cards saved 11 of 12.7 ms on the old phone.',
+    },
+    {
       id: 'undergrowth', kind: 'profile', type: 'bool', values: null,
       default: false, label: 'natural undergrowth',
       control: '[data-anim="undergrowth"]', where: 'more', query: null,

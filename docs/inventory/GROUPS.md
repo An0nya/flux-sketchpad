@@ -90,7 +90,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `halo` | Traffic halo | 35 | 0 | 4 | 0 | 31 | 0 | 0 |
 | `street-lamps` | Street lamps | 6 | 0 | 6 | 0 | 0 | 0 | 0 |
 | `traffic` | Traffic | 17 | 0 | 14 | 0 | 0 | 1 | 2 |
-| `scenery` | Scenery and objects | 22 | 0 | 22 | 0 | 0 | 0 | 0 |
+| `scenery` | Scenery and objects | 23 | 0 | 23 | 0 | 0 | 0 | 0 |
 | `own-lamp` | Our lamp | 7 | 0 | 6 | 0 | 0 | 1 | 0 |
 | `exposure` | Exposure and eye | 4 | 1 | 3 | 0 | 0 | 0 | 0 |
 | `performance` | Speed and quality | 9 | 0 | 8 | 0 | 0 | 0 | 1 |
@@ -279,6 +279,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `treeWedges` | conifer wedges | profile | More | false | needs `gpuOn` [none] |
 | `treeSeeThrough` | see-through leaves | profile | More | false | needs `gpuOn` [none] |
 | `treeTranslucency` | leaf translucency | profile | More | false | needs `gpuOn` [none] |
+| `treeDist` | 3D trees within (m) | profile | More | 140 | needs `gpuOn` [none] |
 | `undergrowth` | natural undergrowth | profile | More | false | needs `gpuOn` [none] |
 | `undergrowthSpread` | undergrowth spread | profile | More | false | needs `gpuOn` [none] |
 | `groundGrass` | ground grass | profile | More | false | needs `gpuOn` [none] |
