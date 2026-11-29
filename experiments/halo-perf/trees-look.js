@@ -1,8 +1,9 @@
 // Trees: side-by-side look at treeStyle classic vs natural on the forest bench save (bench PROFILE + leafy + detailed models), headless Metal.
+// env KEY + VALS (JSON list) flip another option instead, e.g. KEY=undergrowth VALS='[false,true]'.
 // node trees-look.js <port> <outdir> [poses as dist:t,dist:t]   Writes <style>-<pose>.png and look.json (tree counts, page errors).
 const fs = require('fs'), path = require('path'), pw = require('/Users/anya/Projects/agent-qa/node_modules/playwright');
 const port = +(process.argv[2] || 8992), OUT = process.argv[3] || '.', POSES = (process.argv[4] || '').split(',').filter(Boolean).map((s) => s.split(':').map(Number));
-const EXTRA = JSON.parse(process.env.EXTRA || '{}');
+const EXTRA = JSON.parse(process.env.EXTRA || '{}'), KEY = process.env.KEY || 'treeStyle', VALS = JSON.parse(process.env.VALS || '["classic","natural"]');   // KEY/VALS: the option to flip (default tree style)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
@@ -25,12 +26,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await sleep(3000);
     const start = await page.evaluate(() => { const st = RF.DriveAnim._.S(RF.UI); return [st.dist, st.t]; });
     const poses = POSES.length ? POSES : [start];
-    for (const pose of poses) for (const style of ['classic', 'natural']) {
-      const row = await page.evaluate(async ([style, pose]) => {
-        const A = RF.DriveAnim._, V = A.V, st = A.S(RF.UI); V.setOwn('treeStyle', style); st.dist = pose[0]; st.t = pose[1]; RF.UI.redrawSpec();
-        await new Promise((r) => setTimeout(r, 2500)); A.frame(); const m = V.three.modelState(); return { style, pose, near: m.nearTrees, far: m.farTrees, natural: m.naturalPieces };
-      }, [style, pose]);
-      const canvas = await page.$('canvas'); const file = path.join(OUT, style + '-' + pose.join('_') + '.png');
+    for (const pose of poses) for (const style of VALS) {
+      const row = await page.evaluate(async ([style, pose, KEY]) => {
+        const A = RF.DriveAnim._, V = A.V, st = A.S(RF.UI); V.setOwn(KEY, style); st.dist = pose[0]; st.t = pose[1]; RF.UI.redrawSpec();
+        await new Promise((r) => setTimeout(r, 2500)); A.frame(); const m = V.three.modelState(); return { style, pose, near: m.nearTrees, far: m.farTrees, natural: m.naturalPieces, under: m.underPieces };
+      }, [style, pose, KEY]);
+      const canvas = await page.$('canvas'); const file = path.join(OUT, String(style) + '-' + pose.join('_') + '.png');
       await page.evaluate(() => RF.DriveAnim._.V.canvas.scrollIntoView()); await (await page.evaluateHandle(() => RF.DriveAnim._.V.canvas)).screenshot({ path: file });
       row.file = path.basename(file); out.rows.push(row); console.log(JSON.stringify(row));
     }

@@ -1,0 +1,97 @@
+// TS: option undergrowth (trees-road 11-29). Off = the shipped bushes and verge blobs, byte-identical; on = D.Models.undergrowth rebuilds them
+// each frame in the GPU object pass: bushes as 2-4 leafy clusters (role 4), verge plants as a bush / fern / grass-tuft mix (roles 5, 6: open
+// funnels, cut in naturalFragment).
+// Checks:
+//  1. off is untouched: objectFragment and leafyFragment hash to the base commit eed5ae7 (same pins as TS-tree-style).
+//  2. recipe, straight road: every verge plant (two lobes) becomes one plant (one underId), no lobe survives, nothing is a tree piece,
+//     every piece clears the edge line by >= .3 m (vergeFoliage's promise), and a kit.bush becomes 2-4 role-4 clusters inside its footprint.
+//  3. recipe is stable under a shift of the world (ids never come from position): shifted input -> the same pieces, shifted.
+//  4. forest, leafy + detailed models: on puts undergrowth pieces in the natural bucket (ellipsoids and kind 8 funnels), keeps the tree
+//     counts, removes the leafy verge lobes and changes the picture; off gives the first picture back. Also with natural trees.
+//  5. the "natural undergrowth" button toggles the option and its pressed state follows.
+// Run: python3 tests/serve.py <port>, then PLAYWRIGHT=... node tests/regress/TS-undergrowth.js <port>
+const pw = require(process.env.PLAYWRIGHT || '/Users/anya/Projects/agent-qa/node_modules/playwright');
+const port = +(process.argv[2] || 8806);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const checks = [], ok = (name, pass, detail) => { checks.push(!!pass); console.log((pass ? '[PASS] ' : '[FAIL] ') + name + (detail !== undefined ? ' ' + JSON.stringify(detail).slice(0, 600) : '')); };
+const errors = [];
+const BASE = { obj: 1088197629, leafy: 1987181204 };   // eed5ae7
+setTimeout(() => { console.log('[FAIL] watchdog: no result after 6 min (checks so far: ' + checks.length + ')'); process.exit(1); }, 6 * 60 * 1000).unref();
+(async () => {
+  const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--enable-unsafe-swiftshader'] });
+  try {
+    const page = await (await browser.newContext({ viewport: { width: 1200, height: 860 } })).newPage();
+    await page.addInitScript(() => localStorage.clear());
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.goto('http://127.0.0.1:' + port + '/index.html');
+    await page.waitForFunction(() => window.RF && RF.UI && RF.UI.loadScene && RF.DriveAnim, null, { timeout: 60000 });
+    await page.addScriptTag({ url: '/tests/regress/UX2-drive-ux.js' }); await page.evaluate(() => UX2Page.ready()); await sleep(1500);
+
+    const pins = await page.evaluate(async () => {
+      const o = await import('/js/drive-three-objects.js');
+      const h = (s) => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619) >>> 0; return x; };
+      return { obj: h(o.objectFragment), leafy: h(o.leafyFragment), natFunnel: o.naturalFragment().includes('underCut') };
+    });
+    ok('1. off: classic shader text equals the base commit', pins.obj === BASE.obj && pins.leafy === BASE.leafy && pins.natFunnel, pins);
+
+    const rec = await page.evaluate(() => {
+      const D = RF.Drive, M = D.Models, Lw = 3.5, lobes = D.vergeFoliage({ seed: 7, density: 1.5, Lw }, { leafyFoliage: true });
+      const plants = new Set(lobes.map((l) => l.foliageId.replace(/:-?1$/, ''))), out = M.undergrowth(lobes, [-2, 0.37]);
+      const radius = (p) => p.k === 'cone' ? Math.max(p.ra, p.rb) : Math.max(p.rx, p.ry);
+      let clear = Infinity; for (const p of out) clear = Math.min(clear, p.y > 0 ? p.y - radius(p) - 1.5 * Lw : -Lw / 2 - (p.y + radius(p)));
+      const kinds = {}; for (const p of out) kinds[p.under] = (kinds[p.under] || 0) + 1;
+      const bush = M.undergrowth([{ k: 'ell', cls: 'veg', mat: 'foliage', x: 10, y: 8, z: 0.55 * 0.9, rx: 0.9, ry: 0.9, rz: 0.54 }]);
+      const inside = bush.every((p) => Math.hypot(p.x - 10, p.y - 8) + Math.max(p.rx, p.ry) <= 0.9 + 1e-9 && p.ntPlane[3] === 4 && p.natural);
+      return { plants: plants.size, under: new Set(out.map((p) => p.underId)).size, lobesLeft: out.filter((p) => p.foliage).length, treeParts: out.filter((p) => p.detailPart || p.treeId).length,
+        clear: +clear.toFixed(4), kinds, bushN: bush.length, inside, roles: [...new Set(out.map((p) => p.ntPlane[3]))].sort().join() };
+    });
+    ok('2. one plant per verge plant, no lobes or tree parts left, edge line cleared by >= .3 m; a bush is 2-4 clusters inside its footprint',
+      rec.plants > 50 && rec.under === rec.plants && rec.lobesLeft === 0 && rec.treeParts === 0 && rec.clear >= 0.3 - 1e-9 && rec.kinds.bush && rec.kinds.fern && rec.kinds.grass
+      && rec.bushN >= 2 && rec.bushN <= 4 && rec.inside && rec.roles === '4,5,6', rec);
+
+    const shift = await page.evaluate(() => {
+      const D = RF.Drive, M = D.Models, lobes = D.vergeFoliage({ seed: 7, density: 1.5, Lw: 3.5 }, { leafyFoliage: true }).filter((l) => l.x < 40);
+      const bush = { k: 'ell', cls: 'veg', mat: 'foliage', x: 12, y: -4, z: 0.4, rx: 0.7, ry: 0.7, rz: 0.42 }, dx = 13.7, dy = -5.1;
+      const sig = (list, ox, oy) => list.map((p) => [p.k, p.under, (p.x - ox).toFixed(5), (p.y - oy).toFixed(5), p.z.toFixed(5), p.k === 'cone' ? p.rb.toFixed(5) : p.rx.toFixed(5)].join()).sort().join('|');
+      const eye = [-2, 0.37], a = M.undergrowth([...lobes, bush], eye), b = M.undergrowth([...lobes, bush].map((o) => ({ ...o, x: o.x + dx, y: o.y + dy })), [eye[0] + dx, eye[1] + dy]);
+      return { same: sig(a, 0, 0) === sig(b, dx, dy), n: a.length };
+    });
+    ok('3. the same pieces after shifting the world (ids from sizes, not position)', shift.same && shift.n > 10, shift);
+
+    const set = (o) => page.evaluate((o) => { const V = RF.DriveAnim._.V; for (const [k, v] of Object.entries(o)) V.setOwn(k, v); }, o);
+    await set({ gpuRenderer: true, playing: false });
+    await page.waitForFunction(() => RF.DriveAnim.stats().renderer === 'three', null, { timeout: 120000 });
+    await set({ scene: 'forest', leafyFoliage: true, detailedModels: true, samples: '1', treeNear: 128, treeStyle: 'classic', undergrowth: false }); await sleep(2500);
+    await page.waitForFunction(() => RF.DriveAnim.stats().renderer === 'three' && RF.DriveAnim._.V.three, null, { timeout: 120000 }); await sleep(1000);
+    const state = () => page.evaluate(async () => {
+      const A = RF.DriveAnim._; A.frame(); const m = A.V.three.modelState(), b = A.V.three.objectBuffers();
+      let sum = 0; for (let i = 0; i < b.rgba.length; i += 7) sum += b.rgba[i] * ((i % 13) + 1);
+      return { near: m.nearTrees, far: m.farTrees, leaf: m.leafPrimitives, under: m.underPieces, sum };
+    });
+    const nt = () => page.evaluate(async () => {
+      const o = await import('/js/drive-three-objects.js'), T = await import('/vendor/three/three.module.min.js'), src = o.naturalFragment(); let found = null;
+      const keep = T.Object3D.prototype.onBeforeRender;
+      T.Object3D.prototype.onBeforeRender = function () { if (this.isInstancedMesh && this.material && this.material.fragmentShader === src && this.count) found = this; };
+      try { RF.DriveAnim._.frame(); } finally { T.Object3D.prototype.onBeforeRender = keep; }
+      if (!found) return { found: false };
+      const w = found.geometry.getAttribute('aShape').array, kinds = {}; for (let i = 0; i < found.count; i++) { const k = Math.round(w[i * 4 + 3]); kinds[k] = (kinds[k] || 0) + 1; }
+      return { found: true, count: found.count, kinds };
+    });
+    const s0 = await state(); await set({ undergrowth: true }); await sleep(1500); const s1 = await state(), g1 = await nt();
+    await set({ undergrowth: false }); await sleep(1000); const s2 = await state();
+    await set({ treeStyle: 'natural' }); await sleep(1500); const n0 = await state(); await set({ undergrowth: true }); await sleep(1500); const n1 = await state();
+    await set({ undergrowth: false }); await sleep(1000); const n2 = await state(); await set({ treeStyle: 'classic' }); await sleep(800);
+    ok('4. on: undergrowth in the natural bucket (ellipsoids + kind 8), tree counts kept, verge lobes gone, picture changed; off restores it (classic and natural trees)',
+      s0.under === 0 && s1.under > 50 && s1.near === s0.near && s1.far === s0.far && s1.leaf < s0.leaf && s1.sum !== s0.sum && s2.sum === s0.sum
+      && g1.found && g1.kinds[0] > 0 && g1.kinds[8] > 0 && n1.under > 50 && n1.sum !== n0.sum && n2.sum === n0.sum, { s0, s1, s2, g1, n0, n1, n2 });
+
+    const click = () => page.evaluate(async () => { const b = RF.UI.driveBar.querySelector('[data-anim="undergrowth"]'); b.click(); await new Promise((r) => setTimeout(r, 600)); return { on: RF.DriveAnim._.V.ui.dvOpts.undergrowth, pressed: b.getAttribute('aria-pressed') }; });
+    const k1 = await click(), k2 = await click();
+    ok('5. the "natural undergrowth" button toggles undergrowth and shows its state', k1.on === true && k1.pressed === 'true' && !k2.on && k2.pressed === 'false', { k1, k2 });
+  } catch (e) { ok('no exception', false, String(e && e.stack || e)); }
+  finally {
+    if (errors.length) ok('no page errors', false, errors.slice(0, 5));
+    await browser.close();
+    const pass = checks.every(Boolean); console.log((pass ? 'PASS' : 'FAIL') + ' TS-undergrowth ' + checks.filter(Boolean).length + '/' + checks.length); process.exit(pass ? 0 : 1);
+  }
+})();

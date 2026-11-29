@@ -104,10 +104,49 @@
     };
     species.build(o,variant,k,put);return out;
   }
-  // The natural trees' far cards: NATURAL_ROWS shape variants x 8 views, w x h texels each, a frame 9 m wide and 12 m tall (the classic
-  // bake's 7.2 x 9 clips the wider dome and the taller spruce). Texel = [normal across, normal up, depth, material id + 1 + 0.9 * shade]:
-  // the near shader's leaf bend and inner darkening (shade) are baked in, so the card matches the near tree at the handover.
-  // Read unfiltered (nearest): the last channel is both the cut-out and the material number, a blended texel would invent both.
+  // Undergrowth (option undergrowth, trees-road 11-29): low plants for the natural shader copy, built per frame in the GPU path (never on the CPU).
+  // ntPlane[3] role: 4 bush leaves (ntTie[3] = bush radius, for crown-relative shading), 5 fern, 6 grass tuft (ntTie[3] = a seed in 0..1).
+  // A fern or a grass tuft is one open funnel (kind 8 cone, narrow at the ground); the shader cuts its fronds or blades out by angle and height.
+  // Ids come from each plant's own sizes or foliageId, never from its position (the world moves under a fixed eye every frame).
+  const UNDER_TINT={bush:[.92,1.05,.85],fern:[.75,1.12,.62],grass:[1.1,1.06,.55]},UNDER_NEAR=60;
+  const isBush=ob=>ob.k==='ell'&&ob.mat==='foliage'&&ob.cls==='veg'&&!ob.detailPart&&!ob.foliage&&!ob.natural;
+  // 2-4 flattened clusters inside the footprint radius r of the blob they replace (so verge clearance holds), height H.
+  function bushPieces(x,y,r,H,id){
+    const R=D.rng(stableId(id+':bush')),n=r<.45?2:r<.8?3:4,out=[],tone=.88+.22*R(),tint=UNDER_TINT.bush.map(c=>c*tone),turn=R()*6.283;
+    for(let i=0;i<n;i++){
+      const cr=r*(i?.55+.15*R():.68),d=i?(r-cr)*(.75+.25*R()):0,a=turn+i*2.39996,rz=H*(i?.32+.1*R():.42);
+      out.push({k:'ell',x:x+Math.cos(a)*d,y:y+Math.sin(a)*d,z:i?rz*1.05:H-rz,rx:cr,ry:cr*(.85+.15*R()),rz,mat:'foliage',cls:'veg',natural:true,under:'bush',underId:id,ntPlane:[x,y,H*.5,4],ntTie:[...tint,r]});
+    }
+    return out;
+  }
+  function fernPiece(x,y,s,id){const R=D.rng(stableId(id+':fern')),h=.35+.35*R(),a=R()*6.283,lean=.06*R(),tone=.9+.2*R();
+    return cone([x,y,0],[x+Math.cos(a)*lean,y+Math.sin(a)*lean,h],.05,Math.max(.15,s-.06),{mat:'foliage',under:'fern',underId:id,ntPlane:[x,y,0,5],ntTie:[...UNDER_TINT.fern.map(c=>c*tone),R()]});}
+  function grassPiece(x,y,s,id){const R=D.rng(stableId(id+':grass')),h=.28+.3*R(),tone=.85+.3*R();
+    return cone([x,y,0],[x,y,h],.035,s*(.8+.4*R()),{mat:'foliage',under:'grass',underId:id,ntPlane:[x,y,0,6],ntTie:[...UNDER_TINT.grass.map(c=>c*tone),R()]});}
+  // obs -> obs with every bush (kit.bush) a mini crown and every verge plant (vergeFoliage's two lobes) a bush (45 %), a fern and a tuft
+  // (30 %) or three tufts (25 %); plants within UNDER_NEAR m of the eye get two more tufts along the verge, offset away from the road only.
+  function undergrowth(obs,eye){
+    const plants=new Map(),out=[],e=eye||[-2,.37];
+    for(const ob of obs){
+      if(ob.foliage&&ob.foliageId&&ob.k==='ell'){const lobe=ob.foliageId.endsWith(':-1')?'a':'b',key=ob.foliageId.replace(/:-?1$/,'');if(!plants.has(key))plants.set(key,{});plants.get(key)[lobe]=ob;continue;}
+      if(isBush(ob)){out.push(...bushPieces(ob.x,ob.y,ob.rx,ob.z+ob.rz,'b:'+ob.rx.toFixed(4)+':'+ob.rz.toFixed(4)));continue;}
+      out.push(ob);
+    }
+    for(const [key,{a,b}] of plants){
+      if(!a||!b){if(a)out.push(a);if(b)out.push(b);continue;}
+      const x=(a.x+b.x)/2,y=(a.y+b.y)/2,rad=a.rx/.78,H=a.rz*2,id='v'+key,R=D.rng(stableId(id+':place'));
+      // the lobes sit .84 r along the road and .24 r out from each other (vergeFoliage), so the road tangent is that line turned back
+      let ux=b.x-a.x,uy=b.y-a.y;const L=Math.hypot(ux,uy)||1,q=-Math.atan2(.12,.42),c=Math.cos(q),sn=Math.sin(q);ux/=L;uy/=L;
+      const tx=ux*c-uy*sn,ty=ux*sn+uy*c,side=key.startsWith('-')?-1:1,nx=-ty*side,ny=tx*side;   // n: away from the road
+      const at=(al,out_)=>[x+tx*al+nx*out_,y+ty*al+ny*out_],roll=stableId(id+':under')%100,tuft=(al,o,j)=>{const [px,py]=at(al,o),g=grassPiece(px,py,.12+.1*R(),id+':'+j);g.underId=id;return g;};   // seeded per tuft, tagged with its plant
+      if(roll<45)out.push(...bushPieces(x,y,rad,H,id));
+      else if(roll<75)out.push(fernPiece(x,y,rad,id),tuft(rad*.7,rad*.4,0));
+      else out.push(tuft(-rad*.5,.05,0),tuft(0,rad*.3,1),tuft(rad*.5,.1,2));
+      if(Math.hypot(x-e[0],y-e[1])<UNDER_NEAR)out.push(tuft(-(1.3+R()),.5*R(),3),tuft(1.3+R(),.5*R(),4));
+    }
+    return out;
+  }
+  // The natural trees' far cards: see the comment above bakeNaturalCards.
   const CARD_W=9,CARD_H=12;
   // Shared with naturalFragment (GLSL twins, same constants): a needle layer's wedges. Seed from the layer's height in its tree, 4 or 5
   // sectors, each filled 50-80 % (36-72 degree wedges), the rest a gap.
@@ -288,5 +327,5 @@
   function meshMount(id,end,type,side){const v=MESH_MOUNTS[stableId(id)%MESH_NAMES.length];return v[end+':'+type+':'+side]||null;}
   // The pass car's rigid basis: X = heading (with the face flip F) projected on the road normal, Y = U x X, U = normal. Used by the GPU mesh (drive-three-models.js adapt, update) and the CPU lamps (drive-touge.js).
   function carBasis(m){const F=m.face===-1?-1:1,n=m.normal,t=[Math.cos(m.yaw)*F,Math.sin(m.yaw)*F,(m.grade||0)*F],k=t[0]*n[0]+t[1]*n[1]+t[2]*n[2],X=[t[0]-k*n[0],t[1]-k*n[1],t[2]-k*n[2]],L=Math.hypot(...X),x=X.map(v=>v/L),Y=[n[1]*x[2]-n[2]*x[1],n[2]*x[0]-n[0]*x[2],n[0]*x[1]-n[1]*x[0]];return{X:x,Y,U:n};}
-  D.Models={SPECIES,NATURAL_ROWS,CARD_W,CARD_H,bakeNaturalCards,naturalTree,naturalKind,cone:coneHit,TREE_COUNT:128,carBasis,meshMount,MESH_MOUNTS,TREE_DISTANCE:140,deerEnabled,deerProfile,deerAttention,build,distance,trace,cylinder,actors,tree,stableId,locomotion,foot,pedestrian,PERSON_STRIDE,BLEND_T,LEG_SWING,GAITS,MAX_NODES,STEPS,EPS,BLEND,material:()=>material};
+  D.Models={SPECIES,NATURAL_ROWS,undergrowth,UNDER_NEAR,CARD_W,CARD_H,bakeNaturalCards,naturalTree,naturalKind,cone:coneHit,TREE_COUNT:128,carBasis,meshMount,MESH_MOUNTS,TREE_DISTANCE:140,deerEnabled,deerProfile,deerAttention,build,distance,trace,cylinder,actors,tree,stableId,locomotion,foot,pedestrian,PERSON_STRIDE,BLEND_T,LEG_SWING,GAITS,MAX_NODES,STEPS,EPS,BLEND,material:()=>material};
 })(typeof self!=='undefined'?self:globalThis);
