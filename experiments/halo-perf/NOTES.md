@@ -798,3 +798,24 @@ Also: with CE on, any temporal jitter has to go into the equiangular sample posi
 - **BL ?bench:** `index.html?bench` writes forest.json options + PROFILE (all else default) to `flux/driveView` before spec-ui reads it (drive-bench.js loads first; sync XHR, page load only). `out.startup.clean` records it; bench-read prints "startup state: clean / NOT clean". tools/bench-run.js now always loads `?bench`. Phones: use `.../index.html?bench`.
 - Mac 856x482 v7 run (`flux-bench-mac-856-v7-2026-11-28.json`, OBSERVED): whole bench 25.4 s (27 steps); 4.3 s of settle over 49 switches, longest 276 ms, none capped. Clean startup: 8 programs, 78 ms. BEN 7/7 (new checks 6: settle + hashes, 7: ?bench).
 - Not yet known: whether Safari settles the same way (its compile wait sits in a different GL call; a switch that settles early would show as a slow first real frame, one that never settles as "HIT THE CAP"). Next phone run answers it and gives the clean startup baseline for the slow-load item.
+
+## v8 phone runs (e15aa79, expanded view, 11-28 ~19:00 local) — halo lever costs for the TAA plan
+
+Files: `flux-bench-{newphone,oldphone}-v8-2026-11-28.json`. Settings fingerprint: forest / city / mountain identical in both files (OBSERVED: the forcing works).
+**Not a clean startup:** both recorded `index.html` without `?bench` (startup clean: false), so the startup compile numbers are not the baseline yet.
+
+Real ms vs the scene's baseline (OBSERVED, one run each):
+
+| step | new city | old city | new mountain | old mountain |
+|---|---|---|---|---|
+| baseline | 23.2 | 103.0 | 13.2 | 60.1 |
+| bins 12 | -14 % | -16 % | +3 % | +2 % |
+| bins 8 | -17 % | -20 % | +2 % | -10 % |
+| cells 4 | -22 % | -25 % | -1 % | -13 % |
+| CE off (refine 32) | -10 % | -10 % | -1 % | +2 % |
+| CE off, refine 0 | -18 % | -18 % | -0 % | -6 % |
+
+- INFERRED: in city, cone equiangular costs ~10 % over the ladder with refine 32, and refine 32 itself ~8 points. On the new phone the mountain is not halo-bound (all levers ~0).
+- CAVEAT (OBSERVED pattern, cause THEORY): every city variant except wet road is below the city baseline, and the old phone's first-scene baseline is inflated again (forest 113.5 -> 77.0 ms "baseline again", x0.68; v5-fs3 had 99.8 -> 65.9; halo-temporal noted the first-scene warm-up). The old phone also ran ~10-17 % slower than v4c overall (forest again 77 vs 66, mountain 60 vs 54): heat or background state. A baseline taken once at scene start can flatter every delta. Fix proposed: a second baseline at the end of each scene, deltas against the mean, plus a throwaway warm-up of the first scene.
+- Settle waits on Safari: none hit the cap. New phone 6.6 s over 69 switches (longest 333 ms), whole run 48.4 s for 37 steps (v4c: 71 s for 27). Old phone 27.6 s (longest 1408 ms: forest load), whole run 210.8 s (v4c: 150 s for 27 steps).
+- Switch cost: "CE off, refine 0" is the one lever that builds a program: 583 ms on the old phone (city), 363 ms (mountain).
