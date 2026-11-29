@@ -1019,3 +1019,9 @@ Built: the last 1 or 2 bins at 2x the table resolution (half the divisor), in on
 - Cost: FF2 table is about 1.5-2.5x all-1/4, against 3-4x for all-1/2 (Mac).
 - At refine 8 the lottery swamps it: single-pose numbers are not monotone even for all-1/2 vs all-1/4, and FF1 / FF2 sometimes lose (`ff-app.jsonl`; the first run, `ff-app-v1-basebug.jsonl`, used a bilinear coarse base under the fine knots; the fix changed the numbers by <1 pt).
 - INFERRED low tier to try: 6 bins + FF2 + TAA, refine 16-32.
+
+## The merge (11-29 ~03:20 local)
+- Merged into halo-perf, in order: halo-taa 79af341 (cbddf91), trees-road a06fff9 (37309bd; tree session said a06fff9 over e17652d: adds the working shade-once, off by default), glare-model ae10855 (6a93e55: glare model + HDR output via the WebGPU presenter, both opt-in).
+- Conflicts: drive-anim look projection (union of both option lists), drive-bench (forest gets the trees v4 steps, city/mountain keep ours, exports union; BENCH_VERSION 10), BEN-benchmark (trees' checks renumbered 8, 9), gate.js (token-level 3-way merge), GST 'final' lap moved after the HDR hand-off. Both sides' v4 phone runs kept (trees' copy as *-trees.json). Docs regenerated.
+- Node: all green but t3-ui-jsdom (missing jsdom, known). glare-model 21/21, halo-taa 26/26, options-registry 39/39, both audits pass.
+- GPU regress set: running at push time; results go below.
