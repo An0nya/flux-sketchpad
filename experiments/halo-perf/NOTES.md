@@ -1027,3 +1027,12 @@ Built: the last 1 or 2 bins at 2x the table resolution (half the divisor), in on
 - GPU regress set: running at push time; results go below.
 - GPU regress after the merge (OBSERVED): 13/16 pass (TL, LC, UX2, BEN 9/9, GR, CPU-FALLBACK-PAUSE, RB, GST 17, TAA-halo 27, FF 29, FS 39, GM 12, GM2 7). TS-shade-once 2/3, TS-tree-style 8/9, TS-undergrowth 8/9 all fail only check 1: the object/leafy shader text hash vs the pin from eed5ae7. INFERRED: pin drift from halo-perf/TAA shader changes after eed5ae7 (TAA hit the same thing and moved its pins to HALO_TAA-stripped text, d0f389e); not checked. Fix: repin, or hash the stripped text like TAA did.
 - NEXT (resume here): (1) TS-* check 1 pins (above); (2) the planned bench changes (60 s warm soak, A B A B baselines, clean-reload button) ship as **v11**: the merge already took v10; (3) CPU renderer phases 2-3 on their own branch.
+
+## Cache-key "camera position" claim: retracted (11-29 evening)
+An outside review said farDraw and taaStore reset every frame while driving because their keys include `eye.join()`.
+OBSERVED: the eye is a constant (`drive.js` `eyeFor = () => EYE.slice()`, set once on the config, `drive-anim.js:1927`);
+the world moves around a fixed camera, and touge lamps are mapped into the car frame. So `eye.join()` never changes
+while driving and the keys are fine. Car motion is what the jump tests already handle. No change made.
+Real finds from the same review pass: GPU-stage probe stalls every 8th frame (debug only), and the lamp cones
+(8 lamps x 8 steps every pixel, twice, object pass at 2x res) = 90-120 -> 30-40 fps on the 18 Pro Max (Anya, phone).
+Next: cone meshes (back faces), low-res target + depth-aware composite, then APSF multiple-scatter glow (Narasimhan & Nayar 2003).
