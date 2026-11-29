@@ -12,6 +12,9 @@
 //     none outside the view; spread off = exactly the plain undergrowth; on the GPU it adds pieces and off restores the picture.
 //  7. groundGrass: shared ground text untouched, on changes the picture, off restores it (canvas screenshot hashes).
 //  8. the soak test (shortened): three phases sampled, settings put back, file kind flux-soak.
+//  9. underCards (plant cards past N m): 0 = exactly the 3D recipe; on, every spread plant is one card and none stays 3D, front-row plants
+//     are 3D within N m and cards past N - 4 m (cross-fade between); the baked atlas has every view filled and nothing clipped at its
+//     sides or top; on the GPU it draws cards, fewer 3D pieces, a changed picture, and 0 gives the picture back.
 //  5. the "natural undergrowth" button toggles the option and its pressed state follows.
 // Run: python3 tests/serve.py <port>, then PLAYWRIGHT=... node tests/regress/TS-undergrowth.js <port>
 const pw = require(process.env.PLAYWRIGHT || '/Users/anya/Projects/agent-qa/node_modules/playwright');
@@ -78,7 +81,7 @@ setTimeout(() => { console.log('[FAIL] watchdog: no result after 6 min (checks s
     const state = () => page.evaluate(async () => {
       const A = RF.DriveAnim._; A.frame(); const m = A.V.three.modelState(), b = A.V.three.objectBuffers();
       let sum = 0; for (let i = 0; i < b.rgba.length; i += 7) sum += b.rgba[i] * ((i % 13) + 1);
-      return { near: m.nearTrees, far: m.farTrees, leaf: m.leafPrimitives, under: m.underPieces, sum };
+      return { near: m.nearTrees, far: m.farTrees, leaf: m.leafPrimitives, under: m.underPieces, cards: m.underCards, sum };
     });
     const nt = () => page.evaluate(async () => {
       const o = await import('/js/drive-three-objects.js'), T = await import('/vendor/three/three.module.min.js'), src = o.naturalFragment(); let found = null;
@@ -101,6 +104,25 @@ setTimeout(() => { console.log('[FAIL] watchdog: no result after 6 min (checks s
     await set({ undergrowthSpread: false }); await sleep(1000); const u2 = await state(); await set({ undergrowth: false }); await sleep(800);
     ok('6. spread: past the verge only, band narrow beside the car and wide ahead, nothing out of view; off = plain undergrowth; GPU adds pieces, off restores',
       spr.same && spr.n > 100 && spr.minBeyond > 0.3 && spr.nearMax < 5.6 && spr.farMax > 8 && spr.outOfView === 0 && spr.behind === 0 && u1.under > u0.under && u1.sum !== u0.sum && u2.sum === u0.sum, { spr, u0, u1, u2 });
+    // 9. underCards
+    const crd = await page.evaluate(() => {
+      const D = RF.Drive, M = D.Models, lobes = D.vergeFoliage({ seed: 7, density: 3, Lw: 3.5 }, { leafyFoliage: true }), eye = [-2, 0.37], tanH = 1, N = 30;
+      const sig = (l) => l.map((p) => [p.k, p.x.toFixed(4), p.y.toFixed(4), p.z.toFixed(4)].join()).join('|');
+      const on = M.undergrowth(lobes, eye, null, { spread: true, tanH }), zero = M.undergrowth(lobes, eye, null, { spread: true, tanH, cards: 0 }), c = M.undergrowth(lobes, eye, null, { spread: true, tanH, cards: N });
+      const units = (l, f) => l.filter((p) => p.plant && f(p)).length;
+      const at = (p) => Math.hypot((p.underCard ? p.x : p.ntPlane[0]) - eye[0], (p.underCard ? p.y : p.ntPlane[1]) - eye[1]);
+      const cards = c.filter((p) => p.underCard), solid = c.filter((p) => !p.underCard);
+      const w = 64, h = 64, data = M.bakeUnderCards(w, h), views = M.UNDER_ROWS * 8; let edge = 0, empty = 0;
+      for (let v = 0; v < views; v++) { let filled = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const a = data[4 * ((v * h + y) * w + x) + 3]; if (a > 0.5) { filled++; if (x === 0 || x === w - 1 || y === h - 1) edge++; } } if (filled < 20) empty++; }
+      return { same: sig(zero) === sig(on), spreadUnits: units(on, (p) => p.spread), spreadCards: cards.filter((p) => p.spread).length, spreadSolid: solid.filter((p) => p.spread).length,
+        frontCards: cards.filter((p) => !p.spread).length, nearestCard: +Math.min(...cards.filter((p) => !p.spread).map(at)).toFixed(2), farthestSolid: +Math.max(...solid.filter((p) => p.under).map(at)).toFixed(2),
+        faded: solid.filter((p) => p.lod).length, rows: M.UNDER_ROWS, views, edge, empty };
+    });
+    await set({ undergrowth: true, undergrowthSpread: true }); await sleep(1200); const c0 = await state(); await set({ underCards: 30 }); await sleep(2500); const c1 = await state();
+    await set({ underCards: 0 }); await sleep(1200); const c2 = await state(); await set({ undergrowth: false, undergrowthSpread: false }); await sleep(800);
+    ok('9. plant cards: 0 = the 3D recipe; spread plants all cards, front row 3D within N m and cards past N - 4 m; atlas filled, unclipped; GPU draws cards, 0 restores',
+      crd.same && crd.spreadUnits > 50 && crd.spreadCards === crd.spreadUnits && crd.spreadSolid === 0 && crd.frontCards > 0 && crd.nearestCard >= 26 - 1e-6 && crd.farthestSolid <= 30 + 1e-6 && crd.faded > 0
+      && crd.edge === 0 && crd.empty === 0 && c0.cards === 0 && c1.cards > 50 && c1.under - c1.cards < c0.under && c1.sum !== c0.sum && c2.sum === c0.sum, { crd, c0, c1, c2 });
     // 7. groundGrass: the shared ground text is untouched (the splice is applied per material), on changes the picture, off gives it back
     const gtext = await page.evaluate(async () => { const m = await import('/js/drive-three-shaders.js'); return { clean: !m.ground.includes('grassOn'), spliced: m.withGroundGrass(m.ground).includes('grassOn(shade(') }; });
     const shot = async () => { await page.evaluate(() => RF.DriveAnim._.frame()); await sleep(300); const buf = await (await page.evaluateHandle(() => RF.DriveAnim._.V.canvas)).screenshot(); let h = 2166136261; for (const x of buf) h = Math.imul(h ^ x, 16777619) >>> 0; return h; };

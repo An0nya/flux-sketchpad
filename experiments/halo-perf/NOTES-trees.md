@@ -27,6 +27,16 @@ Fallback Anya approved: cards (`treeNear 0`) look fine at night and save 11 of 1
 Not started: the road-surface half of HANDOFF-trees-road.md. Known side issue: glare flicker through trees (glare-model branch).
 Old phone goes back ~Mon 11-30: batch any phone asks.
 
+**▶ 11-29 ~07:30 UTC: undergrowth cards built (option `underCards`, select "plant cards: past N m", 0 = off). Spread plants always cards,
+front row past N m (4 m dither fade); atlas D.Models.bakeUnderCards (3 bush / 2 fern / 2 tuft x 8 views, 64², own texture `underCard`,
+shader picks it on planes.w 7). Also fixed: natural tree cards faced the road-relative view angle, not world (off by the road yaw on bends).
+**Mac soak (trees-soak-1.json/log, OBSERVED):** 180 s, forest save + trees-road options on: frame 11.8-12.6 ms flat, heap 168 -> 132 MB
+(one GC) then flat, geometries 16 / textures 17 constant: no slowdown, no leak. BUT dist stayed 11397 the whole run although playing
+was true: the car never moved, so this is a parked soak and does not reproduce Anya's drive (new tiles, traffic). Needs a moving rerun.
+**Road, Anya's direction (11-29):** the road should be random tiles that vary, elevation included, so the mountain pass model
+(`drive-touge-three.js`, a mesh) is the basis. The swarm tried this as "endless road" and couldn't do it (see project_swarm memory /
+agent-qa swarm handoffs for what they left). The surface texture (demo: 512² noise + shader layers) sits on top of that. Not started.
+
 **▶ RESUME HERE (11-29 ~06:30 UTC). Pushed through b30f5a1. Since ground grass:**
 - aa82f51 translucency v2 (forward view lobe, yellow-green tint, outer crown only; headlamps keep a 15 % floor). Anya leaves it off;
   she'll try v2. Not yet looked at by me.

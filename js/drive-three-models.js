@@ -128,6 +128,11 @@ export function bakeNaturalTrees(fx) {   // fx = {wedges, see}: one atlas per co
   const w=128,h=256,data=D.Models.bakeNaturalCards(w,h,fx);
   const tex=new T.DataTexture(data,w,h*8*D.Models.NATURAL_ROWS,T.RGBAFormat,T.FloatType);tex.minFilter=tex.magFilter=T.NearestFilter;tex.needsUpdate=true;return tex;
 }
+// trees-road (option underCards): the undergrowth cards (D.Models.bakeUnderCards), 64 x 64 per view, unfiltered.
+export function bakeUnderCards() {
+  const w=64,h=64,data=D.Models.bakeUnderCards(w,h);
+  const tex=new T.DataTexture(data,w,h*8*D.Models.UNDER_ROWS,T.RGBAFormat,T.FloatType);tex.minFilter=tex.magFilter=T.NearestFilter;tex.needsUpdate=true;return tex;
+}
 export function bakeTree() {
   const w=64,h=128,views=8,variants=3,data=new Float32Array(w*h*views*variants*4);
   for(let v=0;v<variants;v++){

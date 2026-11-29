@@ -1,0 +1,40 @@
+gpu-lock: waiting, held by halo-temporal (halo-taa touched gate, pid 65664, since 2026-11-29T04:57:59.761Z)
+gpu-lock: waiting, held by flux-hdr-spike (bench 856x482, pid 69193, since 2026-11-29T05:38:25.444Z)
+gpu-lock: waiting, held by trees-road (trees-road TS-undergrowth cards, pid 78986, since 2026-11-29T05:42:26.875Z)
+gpu-lock: acquired by trees-road (trees-road soak)
+{"frames":408,"ms":12.24,"p95":26.6,"heapMB":168.2,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":5}
+{"frames":409,"ms":12.24,"p95":26.2,"heapMB":168.3,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":10}
+{"frames":397,"ms":12.59,"p95":26.4,"heapMB":168.3,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":15}
+{"frames":412,"ms":12.16,"p95":26.7,"heapMB":168.4,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":20}
+{"frames":422,"ms":11.88,"p95":18.3,"heapMB":132.7,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":25}
+{"frames":397,"ms":12.59,"p95":27.1,"heapMB":132.8,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":30}
+{"frames":407,"ms":12.3,"p95":26.7,"heapMB":132.2,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":35}
+{"frames":415,"ms":12.04,"p95":18.4,"heapMB":132.3,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":40}
+{"frames":401,"ms":12.52,"p95":27.2,"heapMB":132.3,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":45}
+{"frames":411,"ms":12.2,"p95":26.7,"heapMB":132.4,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":50}
+{"frames":397,"ms":12.6,"p95":27.1,"heapMB":132.5,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":55}
+{"frames":414,"ms":12.08,"p95":25.7,"heapMB":132.6,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":60}
+{"frames":406,"ms":12.32,"p95":26,"heapMB":132.7,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":65}
+{"frames":405,"ms":12.37,"p95":26.6,"heapMB":132.7,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":70}
+{"frames":417,"ms":12,"p95":18.2,"heapMB":132.8,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":75}
+{"frames":416,"ms":12.03,"p95":18.2,"heapMB":132.9,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":80}
+{"frames":416,"ms":12.03,"p95":27.1,"heapMB":133,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":85}
+{"frames":402,"ms":12.46,"p95":27.1,"heapMB":132.2,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":90}
+{"frames":418,"ms":11.97,"p95":18.5,"heapMB":132.3,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":95}
+{"frames":417,"ms":12,"p95":26,"heapMB":132.4,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":100}
+{"frames":412,"ms":12.15,"p95":26.4,"heapMB":132.5,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":105}
+{"frames":404,"ms":12.38,"p95":26.7,"heapMB":132.5,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":110}
+{"frames":405,"ms":12.38,"p95":26.6,"heapMB":132.6,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":115}
+{"frames":409,"ms":12.25,"p95":18.6,"heapMB":132.7,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":120}
+{"frames":406,"ms":12.32,"p95":26.3,"heapMB":132.8,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":125}
+{"frames":411,"ms":12.17,"p95":26.6,"heapMB":132.9,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":130}
+{"frames":400,"ms":12.51,"p95":25.8,"heapMB":132.9,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":135}
+{"frames":425,"ms":11.77,"p95":18,"heapMB":133,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":140}
+{"frames":409,"ms":12.26,"p95":27,"heapMB":132.2,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":145}
+{"frames":414,"ms":12.1,"p95":25.5,"heapMB":132.3,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":150}
+{"frames":414,"ms":12.05,"p95":26,"heapMB":132.4,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":155}
+{"frames":412,"ms":12.15,"p95":25.6,"heapMB":132.5,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":160}
+{"frames":413,"ms":12.12,"p95":25.5,"heapMB":132.6,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":165}
+{"frames":409,"ms":12.24,"p95":27,"heapMB":132.6,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":170}
+{"frames":418,"ms":11.99,"p95":18.4,"heapMB":132.7,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":175}
+{"frames":414,"ms":12.07,"p95":25.5,"heapMB":132.8,"geo":16,"tex":17,"under":2748,"natural":3647,"near":80,"far":89,"dist":11397,"playing":true,"t":180}

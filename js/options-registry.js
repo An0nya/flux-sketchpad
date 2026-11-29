@@ -1682,6 +1682,16 @@
       note: 'trees-road (11-29): natural undergrowth only: each verge plant also scatters 3 plants (bush 40 %, fern 35 %, tuft 25 %) past the verge, inside a band that widens with distance from the car (1.5 m beside it, 10 m from ~28 m on), smaller near the band edge so it does not pop; plants outside the view are not built. GPU-only.',
     },
     {
+      id: 'underCards', kind: 'profile', type: 'enum', values: [0, 90, 60, 45, 30, 20],
+      default: 0, label: 'plant cards past (m)',
+      control: '[data-anim="under-cards"]', where: 'more', query: null,
+      group: 'scenery', cost: 'per-frame-gpu',
+      owner: ['js/drive-models.js', 'js/drive-three-objects.js', 'js/drive-anim.js'],
+      requires: [need('gpuOn')],
+      tests: ['TS-undergrowth'],
+      note: 'trees-road (11-29): natural undergrowth only; 0 = off (all plants 3D, unchanged). On: every bush, fern and tuft becomes a flat card (pre-baked atlas, 3 bush / 2 fern / 2 tuft shapes x 8 views, D.Models.bakeUnderCards) when it is a spread plant (behind the front row) or a front-row plant further than this, with a 4 m dithered cross-fade. GPU-only.',
+    },
+    {
       id: 'groundGrass', kind: 'profile', type: 'bool', values: null,
       default: false, label: 'ground grass',
       control: '[data-anim="ground-grass"]', where: 'more', query: null,

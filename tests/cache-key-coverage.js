@@ -88,6 +88,7 @@ const EXEMPT = {
   treeTranslucency: 'GPU-only per-frame; in V.p, read each frame by the object pass update() (trees-road 11-29)',
   groundGrass: 'GPU-only per-frame; in V.p.look, the ground material recompiles when it flips (trees-road 11-29)',
   undergrowthSpread: 'GPU-only per-frame; in V.p, read each frame by D.Models.undergrowth in the object pass (trees-road 11-29)',
+  underCards: 'GPU-only per-frame; in V.p, read each frame by D.Models.undergrowth (plants to cards) in the object pass (trees-road 11-29)',
   treeDist: 'GPU-only per-frame; in V.p, read each frame by the object pass LOD cut-off (trees-road 11-29)',
   undergrowth: 'GPU-only per-frame; in V.p, the object pass update() rebuilds bushes and verge plants from the scene each frame (trees-road 11-29)',
   gpuRenderer:     'Renderer swap; handled by V.three',
