@@ -844,3 +844,10 @@ run's URL lost ?bench). My Mac harness froze identically from 04:10 UTC on (16e4
 - Not proven: which CPU stage is slow (the profiler could not stop while frozen).
 Proposed fix (not built): while the GPU renderer is on and its module is loading, do not draw CPU frames (show a loading status); start the
 module download at page load (modulepreload / early import) so it is usually ready before Drive opens.
+
+## GW fix (1a8a226): no CPU frames while the 3D module loads; preload at page load
+
+- Mac (OBSERVED): the ?bench bench run that froze now completes (35.6 s, clean startup). First drive frame is a GPU frame; "three renderer created" 15 ms after the drive load began (module already preloaded); first GPU frame done at +332 ms (5 programs, 61 ms building them).
+- Regression tests, now vs 7ebd554 (before): TL-first-open, LC-lazy-cpu, UX2-drive-ux, BEN-benchmark, GR-gpu-robust, CPU-FALLBACK-PAUSE, RB-drive-robustness pass on both. F2-drive-anim fails the same checks on both (speed slider 30/90, view switch, popout size/focus/resize): stale before this change, left for the phase 3 test pass.
+- Tests GR, CPU-FALLBACK-PAUSE, F2, RB resolve Playwright from `npm root -g`, which has none on this Mac: they only run with PLAYWRIGHT=/Users/anya/Projects/agent-qa/node_modules/playwright set.
+- Phases 2-3 (CPU renderer never animates; tests repinned to GPU references with a margin), Anya 11-29: own branch, after TAA's next merge.
