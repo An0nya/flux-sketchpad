@@ -436,6 +436,34 @@ export function withShimmer(source) {
     float g=clamp(1.0+ray.z*6.0,0.0,1.0); float n=fract(sin(dot(floor(screen*vec2(240.0,120.0))+vec2(0.0,shimmerT*1.5),vec2(12.9898,78.233)))*43758.5453); ray=normalize(ray+vec3(0.0,(n-0.5)*2.0*shimmerAmp*g,0.0)); }`);
 }
 
+// trees-road (option groundGrass, 11-29, GPU flat ground only; the pass ribbon builds its own text from `ground` and is untouched):
+// a ragged strip of grass past the gravel verge, fading into the outer material (leaf litter in the forest) 1.5-4.5 m in; where the outer
+// material is grass already, all of it. No second lighting call: the lit outer surface is scaled by grassTint (rho grass / rho outer,
+// from JS), then patchy colour clumps and fine blade streaks that fade out where a streak would be under a pixel (hl = footprint length).
+// Positions use s + distance (world-fixed along the road), wrapped every km to keep sin() hashes precise in float. OFF = shipped text.
+export function withGroundGrass(source) {
+  const OUTER = 'r+=rest*(coverage(off,ho,-1e9,e0-vergeWidth)+coverage(off,ho,e1+vergeWidth,1e9))*shade(p,n,v,int(verge.y));';
+  const SURF = 'vec3 surface(vec3 p,vec3 v,float t,float sinB) {';
+  for (const m of [OUTER, SURF]) if (source.split(m).length !== 2) throw Error('groundGrass: ground shader text changed near ' + m.slice(0, 40));
+  return source
+    .replace(SURF, `uniform vec3 grassTint; uniform float grassAll;
+float gnoise(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.0-2.0*f);
+  float a=surfH(i.x*57.3+i.y*13.7),b=surfH((i.x+1.0)*57.3+i.y*13.7),c=surfH(i.x*57.3+(i.y+1.0)*13.7),d=surfH((i.x+1.0)*57.3+(i.y+1.0)*13.7);
+  return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);}
+vec3 grassOn(vec3 lit,float s,float off,float e0,float e1,float hl){
+  float S=mod(s+distance,1000.0),d=off>e1?off-e1-vergeWidth:e0-vergeWidth-off;
+  float edge=gnoise(vec2(S*.35,off*.35)),w=grassAll>0.5?1.0:clamp(1.0-(d-1.5-3.0*edge)/1.2,0.0,1.0);
+  if(w<=0.0) return lit;
+  float c=gnoise(vec2(S*1.3,off*1.3)),c2=gnoise(vec2(S*4.1+7.0,off*4.1));
+  vec3 g=lit*grassTint*vec3(.8+.35*c,.85+.3*c,.75+.2*(1.0-c))*(.85+.3*c2);   // clumps: lighter-yellower / darker-greener patches
+  float bl=surfH(floor(S*30.0)*57.3+floor(off*8.0)*13.7),fade=1.0-smoothstep(.015,.06,hl);   // blade streaks, only where each is a few px
+  g*=1.0+fade*(.5*bl-.25);
+  return mix(lit,g,w);
+}
+` + SURF)
+    .replace(OUTER, 'r+=rest*(coverage(off,ho,-1e9,e0-vergeWidth)+coverage(off,ho,e1+vergeWidth,1e9))*grassOn(shade(p,n,v,int(verge.y)),s,off,e0,e1,hl);');
+}
+
 // frenchie (wetBounce, 4-O): splice the road-mirrored own lamps into inScatter's march. OFF = the shipped text, byte-identical
 // (the caller only applies this when look.wetBounce is on, like withShimmer). The block carries its own uniforms, so nothing
 // else in the shader changes. Mirror: lampM[i] = (x, y, -z) of lamp[i]; the beam is read toward the reflected direction

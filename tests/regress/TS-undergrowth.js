@@ -10,6 +10,7 @@
 //     counts, removes the leafy verge lobes and changes the picture; off gives the first picture back. Also with natural trees.
 //  6. undergrowthSpread: plants past the verge, never toward the road, inside a band that widens with distance (narrow beside the car),
 //     none outside the view; spread off = exactly the plain undergrowth; on the GPU it adds pieces and off restores the picture.
+//  7. groundGrass: shared ground text untouched, on changes the picture, off restores it (canvas screenshot hashes).
 //  5. the "natural undergrowth" button toggles the option and its pressed state follows.
 // Run: python3 tests/serve.py <port>, then PLAYWRIGHT=... node tests/regress/TS-undergrowth.js <port>
 const pw = require(process.env.PLAYWRIGHT || '/Users/anya/Projects/agent-qa/node_modules/playwright');
@@ -99,6 +100,11 @@ setTimeout(() => { console.log('[FAIL] watchdog: no result after 6 min (checks s
     await set({ undergrowthSpread: false }); await sleep(1000); const u2 = await state(); await set({ undergrowth: false }); await sleep(800);
     ok('6. spread: past the verge only, band narrow beside the car and wide ahead, nothing out of view; off = plain undergrowth; GPU adds pieces, off restores',
       spr.same && spr.n > 100 && spr.minBeyond > 0.3 && spr.nearMax < 5.6 && spr.farMax > 8 && spr.outOfView === 0 && spr.behind === 0 && u1.under > u0.under && u1.sum !== u0.sum && u2.sum === u0.sum, { spr, u0, u1, u2 });
+    // 7. groundGrass: the shared ground text is untouched (the splice is applied per material), on changes the picture, off gives it back
+    const gtext = await page.evaluate(async () => { const m = await import('/js/drive-three-shaders.js'); return { clean: !m.ground.includes('grassOn'), spliced: m.withGroundGrass(m.ground).includes('grassOn(shade(') }; });
+    const shot = async () => { await page.evaluate(() => RF.DriveAnim._.frame()); await sleep(300); const buf = await (await page.evaluateHandle(() => RF.DriveAnim._.V.canvas)).screenshot(); let h = 2166136261; for (const x of buf) h = Math.imul(h ^ x, 16777619) >>> 0; return h; };
+    const gg0 = await shot(); await set({ groundGrass: true }); await sleep(1500); const gg1 = await shot(); await set({ groundGrass: false }); await sleep(1500); const gg2 = await shot();
+    ok('7. ground grass: ground text untouched, on changes the picture, off restores it', gtext.clean && gtext.spliced && gg1 !== gg0 && gg2 === gg0, { gtext, gg0, gg1, gg2 });
     const click = () => page.evaluate(async () => { const b = RF.UI.driveBar.querySelector('[data-anim="undergrowth"]'); b.click(); await new Promise((r) => setTimeout(r, 600)); return { on: RF.DriveAnim._.V.ui.dvOpts.undergrowth, pressed: b.getAttribute('aria-pressed') }; });
     const k1 = await click(), k2 = await click();
     ok('5. the "natural undergrowth" button toggles undergrowth and shows its state', k1.on === true && k1.pressed === 'true' && !k2.on && k2.pressed === 'false', { k1, k2 });

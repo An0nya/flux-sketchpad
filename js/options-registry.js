@@ -1672,6 +1672,16 @@
       note: 'trees-road (11-29): natural undergrowth only: each verge plant also scatters 3 plants (bush 40 %, fern 35 %, tuft 25 %) past the verge, inside a band that widens with distance from the car (1.5 m beside it, 10 m from ~28 m on), smaller near the band edge so it does not pop; plants outside the view are not built. GPU-only.',
     },
     {
+      id: 'groundGrass', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'ground grass',
+      control: '[data-anim="ground-grass"]', where: 'more', query: null,
+      group: 'scenery', cost: 'per-frame-gpu',
+      owner: ['js/drive-three-shaders.js', 'js/drive-three.js'],
+      requires: [need('gpuOn')],
+      tests: ['TS-undergrowth'],
+      note: 'trees-road (11-29): the GPU flat ground draws grass past the gravel verge: a ragged strip 1.5-4.5 m wide fading into the outer material (leaf litter in the forest), or all of it where the outer material is grass; patchy clumps and fine blade streaks near the car. A splice (withGroundGrass) over the lit outer surface, no extra lighting. The pass ribbon and the CPU picture are unchanged.',
+    },
+    {
       id: 'trafficRange', kind: 'profile', type: 'enum', values: [160, 230, 250, 400, 600, 800],
       default: 250, label: 'traffic range',
       defaultHistory: [
