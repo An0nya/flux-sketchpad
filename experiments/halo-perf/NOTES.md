@@ -629,3 +629,15 @@ OBSERVED:
 - Mountain moves within a few ms on both; single runs, so not separable from noise. The stagger mostly idles there (few far lamps).
 - Old phone forest first baseline again ~100 ms vs 66 at the end: the warm-up issue is still there.
 - Next lever for "drop settings and clean up" is TAA on a coarser table (not started).
+
+## TAA measurement, first try: invalid as a TAA test, one useful side result (2026-11-28)
+
+`taa-coarse.js` (per-frame jitter seed patched into the served shader, N-frame averages of the cum table, compared on a common screen grid).
+**Invalid for TAA (OBSERVED):** the bench PROFILE (and Anya's phone settings) have `haloConeEqui: on`. Cone-clipped equiangular replaces the ladder, and the
+jitter ("scatter sampling"), the crossing refinement and the lamp window are forced off while it is on (comment at drive-three-halo.js ~387). Seed 0 vs 1
+changed the table by 0.05 %, and averaging 1..16 frames changed nothing. Stopped after city.
+**Side result, city, still pose, CE on (OBSERVED, one pose):** today vs a fine truth (div 1.4, 32 bins, refine 256) 3.6 %. Bins 16 -> 8: 4.4 % vs truth.
+Cells 2.8 -> 4: 6.4-6.5 % vs truth (4.4-4.6 % vs today). Refine 64 -> 32: +0.2 pts (nearly inert, as expected under CE).
+**Design point (INFERRED):** the existing jitter moves the depth steps along each ray. Averaging it can stand in for fewer depth samples (bins, steps),
+but not for coarser cells: that needs the table grid itself shifted by a sub-cell offset each frame and accumulated in screen space (game-style TAA).
+Also: with CE on, any temporal jitter has to go into the equiangular sample positions, not the ladder.
