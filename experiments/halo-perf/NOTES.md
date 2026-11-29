@@ -884,3 +884,23 @@ jitter changes the image (4-10 %).
 - For the bin lottery, refine 32 is the cheaper fix than TAA within 2-3 frames: it costs ~0.8 ms over r8 at 16 bins on Mac and is right on frame 1.
 - Still poses only. On the road the lottery is flicker, and a 2-3 frame history might hide flicker better than this error number suggests. That needs
   a motion test or Anya's eye.
+
+## TAA app build vs taa3 (11-29, `taa-app.js`, `taa-app.jsonl`, build 5fc1a96)
+Same harness and metric as taa3 (final image, error vs cells 1.4 / 32 bins / r256, Mac headless ANGLE Metal, bench PROFILE). Error % at TAA off / 2 / 3 / 4, after N+2 frames on a still pose.
+
+| pose | config | off | 2 | 3 | 4 | taa3 (N1/2/3/4) |
+|---|---|---|---|---|---|---|
+| city | 12, r8 | 12.0 | 12.2 | 12.0 | 11.3 | 12.0 / 12.1 / 11.9 / 11.4 |
+| city | 16, r32 | 9.9 | 9.7 | 9.3 | 9.4 | 9.9 / 9.5 / 9.5 / 9.4 |
+| mountain | 12, r8 | 31.1 | 17.6 | 25.4 | 15.5 | 31.1 / 22.2 / 20.6 / 19.3 |
+| mountain | 16, r8 | 16.6 | 22.5 | 17.1 | 14.8 | 16.6 / 16.2 / 15.9 / 14.8 |
+| straight 2033 | 12, r8 | 64.3 | 23.1 | 24.3 | 18.1 | 64.3 / 32.6 / 41.5 / 37.0 |
+| straight 2033 | 16, r8 | 17.3 | 19.8 | 25.8 | 16.8 | 17.3 / 19.1 / 17.7 / 15.9 |
+| straight 2033 | 16, r32 | 14.5 | 18.0 | 15.7 | 22.9 | 14.5 / 14.7 / 14.9 / 14.6 |
+
+- OBSERVED: off reproduces taa3's N1 to the decimal (the off path is unchanged).
+- OBSERVED: the no-jitter control (`SL_TAA_NOJIT`, TAA 3, every slot the same table) is 0.001-0.09 % from off. So the atlas rows, the slot offsets and the average read right. History valid counts are 2 / 3 / 4 as asked.
+- OBSERVED: the lottery case (straight 12/r8) improves 64 -> 18-24 %, better than taa3's own numbers.
+- OBSERVED: some cases come out worse than off: straight 16/r32 N4 22.9 vs 14.5; straight 16/r8 N3 25.8; mountain 16/r8 N2 22.5.
+- INFERRED: which Halton frames sit in the window differs from taa3 (the app's index runs on through the settle frames). With 2-4 samples of a lottery, an unlucky set can lose to the one fixed draw that off happens to get. A still pose only shows one window; on the road the window rolls every frame, so it is the average over windows that counts. Not measured.
+- Table ms is unchanged: the history copy is cheap. The lookup's N x reads are NOT in these ms, and their cost is unmeasured (phones especially).
