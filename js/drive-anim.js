@@ -3197,6 +3197,7 @@ void main() {
 
   // The optional ES module is loaded only on HTTP; the classic CPU app still opens from file://.
   let threeModule, threeLoading;
+  const GW_MSG = 'Starting the 3D renderer…';
   function gpuFallback(why) {
     tableStripClear(); if (V.three) { V.three.dispose(); V.three = null; }
     // CPU-FALLBACK-PAUSE: a failure while the owner wanted the GPU and the sim was driving stops the sim, so the slower CPU never animates unasked. Deliberate CPU (gpuRenderer off) never reaches here.
@@ -3219,8 +3220,20 @@ void main() {
     if (V.three || V.gpuFailure) return;
     if (root.location && root.location.protocol === 'file:') { gpuFallback('ES modules need HTTP'); return; }
     if (threeModule) { if (!V.gpuRetry) gpuCreate(); return; }
-    if (!threeLoading) threeLoading = import('./drive-three.js').then(m => { threeModule = m; threeLoading = null; if (V.ui) V.ui.redrawSpec(); }).catch(e => { threeLoading = null; if (V.info && info().o.gpuRenderer) gpuFallback(e.message || e); });
+    threeImport();
   }
+  // GW (claude 11-29, halo-perf): the 3D module (drive-three.js and ~15 modules under it, ~1.1 MB) used to start downloading only when Drive
+  // opened, and the drive drew CPU frames until it arrived; with heavy settings one CPU frame took minutes and froze the page (old phone ~1 min,
+  // Mac > 90 s: experiments/halo-perf/NOTES.md). Now the download starts once the page has loaded (unless the saved settings turn the GPU
+  // renderer off), and sync() draws nothing while it is pending (Anya 11-29: the CPU renderer is compatibility only).
+  function threeImport() {
+    if (threeModule || threeLoading) return;
+    threeLoading = import('./drive-three.js').then(m => { threeModule = m; threeLoading = null; if (V.ui) V.ui.redrawSpec(); }).catch(e => { threeLoading = null; if (V.info && info().o.gpuRenderer) gpuFallback(e.message || e); });
+  }
+  if (root.addEventListener && root.location && root.location.protocol !== 'file:') root.addEventListener('load', () => {
+    let o = {}; try { o = JSON.parse(root.localStorage.getItem('flux/driveView') || '{}'); } catch (e) { /* storage blocked: the default, GPU renderer on */ }
+    if (o.gpuRenderer !== false) setTimeout(threeImport, 0);
+  });
 
   // ---------------------------------------------------------------- hook from drawDrive
   /* I: { rd, o (dvOpts), A (arc|null), mirrored, us, conv, lut () → the beam lookup, tm (the still picture's tone map), groundKey, setDV, toolbar } */
@@ -3243,6 +3256,10 @@ void main() {
     if (!visible()) { stop(); return; }
     try {
       gpuRenderer();
+      // GW: the GPU renderer is on but not up yet (its module is downloading, or create() is retrying): draw nothing, no CPU frame.
+      // The import's redrawSpec (or the retry timer) runs sync() again when it is ready; a pressed Drive resumes then (st.playing is kept).
+      if (I.o.gpuRenderer && !V.three && !V.gpuFailure) { stop(); if (V.why !== GW_MSG) say(GW_MSG); return; }
+      if (V.why === GW_MSG) say('');
       const sz = layout();
       if (I.o.expMode === 'auto' && I.tm) { const ak = I.groundKey + '|' + I.o.ev; if (!V.kAuto || V.autoKey !== ak) { V.kAuto = I.tm.k; V.autoKey = ak; } } else V.kAuto = null;      // auto exposure would flicker as the scene moves: frozen at the still picture's
       prepare(sz);
