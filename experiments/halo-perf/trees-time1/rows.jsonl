@@ -1,0 +1,8 @@
+{"round":0,"name":"classic","opts":{},"ms":[8.9166900625,8.743416625,8.8536874375,8.6718801875,8.12816925],"med":8.743416625}
+{"round":0,"name":"classic tight","opts":{"tightBounds":true},"ms":[8.3700624375,7.192578125,8.0135963125,8.0492265625,8.3144635],"med":8.0492265625}
+{"round":0,"name":"full","opts":{"treeStyle":"natural","undergrowth":true,"undergrowthSpread":true},"ms":[8.993625,8.7956926875,8.7227186875,9.5948150625,8.94241925],"med":8.94241925}
+{"round":0,"name":"full tight","opts":{"treeStyle":"natural","undergrowth":true,"undergrowthSpread":true,"tightBounds":true},"ms":[8.435341125,8.211679625,8.31098175,6.995872375,8.3571328125],"med":8.31098175}
+{"round":1,"name":"classic","opts":{},"ms":[8.297914,8.8246119375,8.693,8.6426640625,8.7782681875],"med":8.693}
+{"round":1,"name":"classic tight","opts":{"tightBounds":true},"ms":[8.3025833125,8.054559875,8.1068359375,8.161546875,8.1305051875],"med":8.1305051875}
+{"round":1,"name":"full","opts":{"treeStyle":"natural","undergrowth":true,"undergrowthSpread":true},"ms":[8.8682890625,8.8718046875,8.278385375,8.920979125,8.912791625],"med":8.8718046875}
+{"round":1,"name":"full tight","opts":{"treeStyle":"natural","undergrowth":true,"undergrowthSpread":true,"tightBounds":true},"ms":[8.3905546875,8.3473958125,8.3916249375,8.3364114375,8.2995025625],"med":8.3473958125}

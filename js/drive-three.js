@@ -45,7 +45,9 @@ export function create(canvas, gl, onModelsReady) {
   const renderer = shared(canvas, gl);
   renderer.setClearColor(0x000000, 1); renderer.setRenderTarget(null); renderer.resetState();
   renderer.outputColorSpace = T.LinearSRGBColorSpace; renderer.toneMapping = T.NoToneMapping;
-  let failure = '', target, objectTarget, preTarget, beamRef, beamTexture, otherRef, otherTexture;
+  // traceBands: the depth copy between bands (R = depth, the object target's size)
+  const bandT = () => { const W = objectTarget.width, H = objectTarget.height; if (!bandTarget || bandTarget.width !== W || bandTarget.height !== H) { if (bandTarget) bandTarget.dispose(); bandTarget = new T.WebGLRenderTarget(W, H, { type: T.FloatType, depthBuffer: false, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); } return bandTarget; };
+  let failure = '', target, objectTarget, preTarget, bandTarget, beamRef, beamTexture, otherRef, otherTexture;
   // Test readback: a render target's depth texture as ray distance in metres (depth * 5000), RGBA Float32 (.x holds it).
   function readDepthMetres(rt) {
     const W = rt.width, H = rt.height;
@@ -427,8 +429,11 @@ export function create(canvas, gl, onModelsReady) {
     lampConeTimeObjects(gl, repeats) { return lampCone.timeObjects(gl, repeats); },
     // CD test hook: the scene (ground-pass) target's depth as ray distance in metres (depth * 5000), row 0 = bottom as the target; null before the first frame. { W, H, t: Float32Array(W*H) (.x of each rgba group)}
     sceneDepth() { if (!target) return null; const t = readDepthMetres(target); const W = target.width, H = target.height, o = new Float32Array(W * H); for (let i = 0; i < W * H; i++) o[i] = t[4 * i]; return { W, H, t: o }; },
+    // traceBands test hook (inert): the last band depth copy (R = depth, 1 = nothing) and how much of it holds a surface; null before any banded frame
+    bandStats() { if (!bandTarget) return null; const W = bandTarget.width, H = bandTarget.height, px = new Float32Array(W * H * 4); renderer.readRenderTargetPixels(bandTarget, 0, 0, W, H, px); let n = 0; for (let i = 0; i < px.length; i += 4) if (px[i] < 1) n++; return { W, H, covered: n / (W * H) }; },
     // tightBounds test hook (inert): screen area of the object rects in the last update, per kind: [sphere rect, final rect, count] (fractions of the screen, summed); null when off
     boundArea() { return objectView.prototype.boundArea; },
+    objectBands() { return objectView.prototype.bands; },
     // shadeOnce test hook (inert): the last pre-pass depth (R = t/5000, 1 = nothing) and how much of it holds a surface
     preDepthStats() { if (!preTarget) return null; const W = preTarget.width, H = preTarget.height, px = new Float32Array(W * H * 4); renderer.readRenderTargetPixels(preTarget, 0, 0, W, H, px); let n = 0, s = 0; for (let i = 0; i < px.length; i += 4) if (px[i] < 1) { n++; s += px[i]; } return { W, H, covered: n / (W * H), meanT: n ? s / n * 5000 : null }; },
     objectBuffers() {
@@ -496,7 +501,7 @@ export function create(canvas, gl, onModelsReady) {
       gl.blitFramebuffer(0, 0, p.w, p.h, 0, p.h, p.w, 0, gl.COLOR_BUFFER_BIT, gl.NEAREST);
       if (objectDestination) {
         if (!objectTarget || objectTarget.width !== p.w * ss || objectTarget.height !== p.h * ss) { if (objectTarget) objectTarget.dispose(); objectTarget = new T.WebGLRenderTarget(p.w * ss, p.h * ss, { type: T.FloatType, depthTexture: new T.DepthTexture(p.w * ss, p.h * ss, T.FloatType), depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); }
-        u.scatUV.value.set(1 / (p.w * ss), 1 / (p.h * ss)); u.haloUV.value.set(1 / (p.w * ss), 1 / (p.h * ss)); if (!objDone) objectView.update(p, world.objects, ss, world.A || p.A); objectView.scene.traverse(ob => { if (ob.material) shading(ob.material, extras, !!p.touge, tableOn); }); objectView.mask((globalThis.SL_PASS_TEST || {}).objLight === 'skip' ? 1 : false); if (p.shadeOnce && !p.touge) { if (!preTarget || preTarget.width !== p.w * ss || preTarget.height !== p.h * ss) { if (preTarget) preTarget.dispose(); preTarget = new T.WebGLRenderTarget(p.w * ss, p.h * ss, { type: T.FloatType, depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); } objectView.prepass(renderer, preTarget); }   /* shadeOnce (trees-road step 3): depth pre-pass, then each pixel shaded once */ renderer.setRenderTarget(objectTarget); renderer.setClearColor(0, 0); renderer.render(objectView.scene, objectView.camera);   // PT objLight 'skip' (benchmark test switch, inert unless set): objects stop after the hit (mask output, wrong picture) to time their lighting
+        u.scatUV.value.set(1 / (p.w * ss), 1 / (p.h * ss)); u.haloUV.value.set(1 / (p.w * ss), 1 / (p.h * ss)); if (!objDone) objectView.update(p, world.objects, ss, world.A || p.A); objectView.scene.traverse(ob => { if (ob.material) shading(ob.material, extras, !!p.touge, tableOn); }); objectView.mask((globalThis.SL_PASS_TEST || {}).objLight === 'skip' ? 1 : false); if (p.shadeOnce && !p.touge) { if (!preTarget || preTarget.width !== p.w * ss || preTarget.height !== p.h * ss) { if (preTarget) preTarget.dispose(); preTarget = new T.WebGLRenderTarget(p.w * ss, p.h * ss, { type: T.FloatType, depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); } objectView.prepass(renderer, preTarget); }   /* shadeOnce (trees-road step 3): depth pre-pass, then each pixel shaded once */ if (objectView.prototype.bands) objectView.drawBands(renderer, objectTarget, bandT()); else { renderer.setRenderTarget(objectTarget); renderer.setClearColor(0, 0); renderer.render(objectView.scene, objectView.camera); }   /* traceBands (trees-road step 3): nearest band first, later bands quit early behind it */   // PT objLight 'skip' (benchmark test switch, inert unless set): objects stop after the hit (mask output, wrong picture) to time their lighting
         const lcObj = lampCone.drawObjects(p, objectTarget);   // LAMP-CONE-OBJECTS: cone added to object pixels up to their distance; leaves the target bound for the blit
         beamCone.drawObjects(lcObj || objectTarget, objectTarget.depthTexture);   // CP: the same for the cone-pass lamps (its own target, left bound; no-op when none)
         if (failure) throw Error(failure);
@@ -522,16 +527,16 @@ export function create(canvas, gl, onModelsReady) {
       let steps=0,proxyPixels=0,hits=0,maxSteps=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i+2]===1){steps+=pixels[i];proxyPixels++;hits+=pixels[i+1];maxSteps=Math.max(maxSteps,pixels[i]);}
       objectView.mask(false);renderer.setRenderTarget(null);renderer.resetState();return {steps,proxyPixels,hits,maxSteps,stepsPerProxyPixel:proxyPixels?steps/proxyPixels:0,totalStepsPerHitIncludingMisses: hits?steps/hits:0};
     },
-    async timeObjects(repeats=8) {
+    async timeObjects(repeats=8,mask=false) {   // mask (trees-road 11-29, inert by default): 1 = objects stop after the hit (no lighting), to split trace from light time
       const ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');if(!ext)return {gpuMs:null,reason:'timer extension unavailable'};
       if(gl.getQuery(ext.TIME_ELAPSED_EXT,gl.CURRENT_QUERY))return {gpuMs:null,reason:'another timer is active'};
-      const query=gl.createQuery();renderer.resetState();objectView.mask(false);renderer.setRenderTarget(objectTarget);
-      gl.beginQuery(ext.TIME_ELAPSED_EXT,query);for(let i=0;i<repeats;i++)renderer.render(objectView.scene,objectView.camera);gl.endQuery(ext.TIME_ELAPSED_EXT);
-      renderer.setRenderTarget(null);renderer.resetState();gl.flush();
+      const query=gl.createQuery();renderer.resetState();objectView.mask(mask);renderer.setRenderTarget(objectTarget);
+      gl.beginQuery(ext.TIME_ELAPSED_EXT,query);for(let i=0;i<repeats;i++){if(objectView.prototype.bands)objectView.drawBands(renderer,objectTarget,bandT());else renderer.render(objectView.scene,objectView.camera);}gl.endQuery(ext.TIME_ELAPSED_EXT);
+      objectView.mask(false);renderer.setRenderTarget(null);renderer.resetState();gl.flush();
       for(let i=0;i<200;i++){await new Promise(r=>setTimeout(r,10));if(gl.getParameter(ext.GPU_DISJOINT_EXT)){gl.deleteQuery(query);return {gpuMs:null,reason:'disjoint GPU timer'};}
         if(gl.getQueryParameter(query,gl.QUERY_RESULT_AVAILABLE)){const gpuMs=gl.getQueryParameter(query,gl.QUERY_RESULT)/1e6/repeats;gl.deleteQuery(query);return {gpuMs,repeats};}}
       gl.deleteQuery(query);return {gpuMs:null,reason:'timer timeout'};
     },
-    dispose() { renderer.setRenderTarget(null); renderer.debug.onShaderError = null; objectView.dispose(); if (objectTarget) objectTarget.dispose(); if (preTarget) preTarget.dispose(); if (target) target.dispose(); if (atlasTexture) atlasTexture.dispose(); if (beamTexture) beamTexture.dispose(); if (otherTexture) otherTexture.dispose(); materialTexture.dispose(); markTexture.dispose(); mat.dispose(); mesh.geometry.dispose(); pass.dispose(); renderer.resetState(); },       // the renderer itself stays with the GL context (see shared)
+    dispose() { renderer.setRenderTarget(null); renderer.debug.onShaderError = null; objectView.dispose(); if (objectTarget) objectTarget.dispose(); if (preTarget) preTarget.dispose(); if (bandTarget) bandTarget.dispose(); if (target) target.dispose(); if (atlasTexture) atlasTexture.dispose(); if (beamTexture) beamTexture.dispose(); if (otherTexture) otherTexture.dispose(); materialTexture.dispose(); markTexture.dispose(); mat.dispose(); mesh.geometry.dispose(); pass.dispose(); renderer.resetState(); },       // the renderer itself stays with the GL context (see shared)
   };
 }

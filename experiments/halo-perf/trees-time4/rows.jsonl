@@ -1,0 +1,6 @@
+{"round":0,"name":"classic","opts":{},"ms":[9.04036975,8.9862421875,8.8673931875,8.8494765625,8.4683020625],"med":8.8673931875}
+{"round":0,"name":"full look","opts":{"treeStyle":"natural","undergrowth":true,"undergrowthSpread":true},"ms":[8.795859375,7.8653489375,8.8571561875,8.9643333125,8.8418124375],"med":8.8418124375}
+{"round":0,"name":"classic","opts":{},"ms":[8.957854125,8.871809875,8.956934875,8.95832025,8.6944453125],"med":8.956934875}
+{"round":0,"name":"allFirst+copies depth","opts":{"traceBands":3,"TB_TEST":{"allFirst":true}},"ms":[17.18883325,20.555867125,20.8747109375,20.803898375,21.0113280625],"med":20.803898375}
+{"round":0,"name":"allFirst+copies color","opts":{"traceBands":3,"TB_TEST":{"allFirst":true,"copyColor":true}},"ms":[22.5213515,21.4821328125,21.728242125,21.8322265,16.3798385],"med":21.728242125}
+{"round":0,"name":"b3 color copy","opts":{"traceBands":3,"TB_TEST":{"copyColor":true}},"ms":[28.0988515,35.2383958125,35.230153625,35.4574348125,35.0979765625],"med":35.230153625}

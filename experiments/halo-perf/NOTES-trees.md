@@ -1,5 +1,24 @@
 # Trees: what's drawn and what `density` does (trees-road session, 2026-11-28, exploring)
 
+## ▶▶▶ RESUME HERE (11-29 afternoon, trees-cuts). Read this block first.
+Worktree `.claude/worktrees/trees-cuts`, branch `trees-cuts`, off `origin/halo-perf` 799900b (= the merge c8f205a + 2 notes commits). Not pushed.
+Step 3 of 3 (object-pass cost). Both cuts built, opt-in, off byte-identical, full apparatus:
+- **tightBounds** (09b95e3): each instance's screen rect = its own box's corners, clipped to the sphere rect. TS-tight-bounds 4/4 (5 scenes
+  pixel-identical; 18k surface samples per kind inside the rect). OBSERVED (Mac 1600x900 forest, cull5): traced layers/px 10.31 -> 4.82
+  classic, 10.36 -> 6.00 full look; hits/px unchanged to the digit. Rect area forest 10.0 -> 4.3 screens, city 7.6 -> 2.2.
+  OBSERVED GPU (timeObjects, trees-time1/2): 8.8 -> 8.2 ms classic, 8.9 -> 8.3 full look (-7 %). Trace-only (mask 1): 3.7 -> 3.25 ms.
+  So of 8.8 ms object pass ~5 ms is lighting, ~3.7 tracing; misses were cheap. INFERRED: on phones the share may differ; untested.
+- **traceBands** 0/2/3/4: bands by (centre distance - radius), nearest first, depth copy between bands, a fragment that cannot beat the
+  copy quits before its trace (cards and lamp discs always trace: a sub-pixel tail lamp went dark in the city at 4 bands, fixed).
+  TS-trace-bands 3/3. OBSERVED GPU: **3 bands 8.9 -> 33.7 ms (4x slower)**. Decomposed (trees-time3/4): band order alone free (8.94);
+  each copy ~6 ms, same for a colour copy as a depth copy -> the cost is the render-pass break (target -> copy -> back), not the read;
+  early quit itself saves ~3.5 ms (noQuit 37.2 vs 33.7). INFERRED, untested: ANGLE-Metal syncs or splits the command buffer when a texture
+  drawn this frame is sampled; the GPU timer may then count idle gaps. Settle with an fps run, and on a phone.
+  `TB_TEST` (inert unless set) = benchmark switches noCopy / noQuit / allFirst / copyColor. Timer: `experiments/halo-perf/trees-time.js`
+  (`timeObjects(repeats, mask)`; MASK=1 = no lighting).
+- Ideas not built: get the depth without a pass break (MRT: write t into a second colour attachment of band 0, read it in later bands; or one
+  band split only, at the near trees); exact ellipse rects for crowns (iq's ellipsoid bbox) since crowns now hold most rect area (ell 2.59 of 4.27).
+
 ## ▶ STATUS / RESUME HERE (2026-11-28 evening; read this block first)
 
 Worktree `~/Projects/flux-sketchpad/.claude/worktrees/trees-road`, branch `trees-road` (pushed, last 9fec2ec), off `halo-perf` eed5ae7.

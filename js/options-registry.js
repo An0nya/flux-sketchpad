@@ -1783,6 +1783,16 @@
       note: 'trees-road step 3 (11-29): each object is traced only inside the screen rectangle of its own box (8 corners; a card or a plane its 4), clipped to the old bounding-sphere rectangle, instead of the sphere rectangle alone. In a dense forest about 8 of the 10 traced layers per pixel were rays that miss the object; a tighter rectangle cuts those. Same picture. sdf models and lamp discs keep the sphere; flat roads only (the mountain pass keeps the plain path). GPU-only.',
     },
     {
+      id: 'traceBands', kind: 'profile', type: 'enum', values: [0, 2, 3, 4],
+      default: 0, label: 'trace bands (front to back)',
+      control: '[data-anim="trace-bands"]', where: 'more', query: null,
+      group: 'performance', cost: 'per-frame-gpu',
+      owner: ['js/drive-three-objects.js', 'js/drive-three.js'],
+      requires: [need('gpuOn')],
+      tests: ['TS-trace-bands'],
+      note: 'trees-road step 3 (11-29): the object pass draws in N bands by distance (equal object counts, nearest first). Before each later band the depth so far is copied to a texture, and a fragment whose object cannot come in front of it (centre distance minus the shape size) quits before its trace: it would lose the depth test anyway. Same picture. Costs one full-screen depth copy per band after the first. Cards (their depth relief can come nearer) and lamp discs (a sub-pixel lamp is drawn as a footprint square that reaches past its radius) always trace. Flat roads only (the mountain pass keeps the plain path). GPU-only.',
+    },
+    {
       id: 'underCards', kind: 'profile', type: 'enum', values: [0, 90, 60, 45, 30, 20],
       default: 0, label: 'plant cards past (m)',
       control: '[data-anim="under-cards"]', where: 'more', query: null,

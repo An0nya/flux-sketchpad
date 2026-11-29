@@ -150,7 +150,7 @@ const FROZEN_OLD_DV_DEF = {
   detailedModels: false,
   treeNear: 128,   // trees-road 11-28: treeNear, new option; 128 = the shipped D.Models.TREE_COUNT, so OFF-equivalent
   treeStyle: 'classic',
-  treeWedges: false, treeSeeThrough: false, treeTranslucency: false, treeDist: 140, undergrowth: false, undergrowthSpread: false, shadeOnce: false, tightBounds: false, underCards: 0, groundGrass: false,   // trees-road 11-29: new, off   // trees-road 11-28: new option; classic = the shipped trees
+  treeWedges: false, treeSeeThrough: false, treeTranslucency: false, treeDist: 140, undergrowth: false, undergrowthSpread: false, shadeOnce: false, tightBounds: false, traceBands: 0, underCards: 0, groundGrass: false,   // trees-road 11-29: new, off   // trees-road 11-28: new option; classic = the shipped trees
   trafficRange: 250,   // OHQ/UI (10-29): default changed on purpose (owner: oncoming scatter medium + UI pass), defaultHistory entry, DEFAULTS_VERSION 4 (was 400).
   trafficLightRange: '250',   // OHQ/UI (10-29): default changed on purpose (owner: oncoming scatter medium + UI pass), defaultHistory entry, DEFAULTS_VERSION 4 (was '150').
   trafficNearest: '8',

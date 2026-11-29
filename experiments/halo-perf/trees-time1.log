@@ -1,0 +1,11 @@
+gpu-lock: acquired by halo-perf (trees-cuts time1)
+load: Loaded: tiles · t-junction · 11397 m. Paused. Beam reference loading: low builtin:sqm-samples.json:4 (loading). Not in the file (default): treeStyle, treeWedges, treeSeeThrough, treeTranslucency, treeDist, undergrowth +9.
+classic          0 [8.92,8.74,8.85,8.67,8.13]
+classic tight    0 [8.37,7.19,8.01,8.05,8.31]
+full             0 [8.99,8.8,8.72,9.59,8.94]
+full tight       0 [8.44,8.21,8.31,7,8.36]
+classic          1 [8.3,8.82,8.69,8.64,8.78]
+classic tight    1 [8.3,8.05,8.11,8.16,8.13]
+full             1 [8.87,8.87,8.28,8.92,8.91]
+full tight       1 [8.39,8.35,8.39,8.34,8.3]
+medians: {"classic":[8.74,8.69],"classic tight":[8.05,8.13],"full":[8.94,8.87],"full tight":[8.31,8.35]}

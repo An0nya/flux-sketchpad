@@ -160,6 +160,18 @@ export function boxRect(ob,eye,tanH,tanV,W,H){
     if(sx<x0)x0=sx;if(sx>x1)x1=sx;if(sy<y0)y0=sy;if(sy>y1)y1=sy;}
   return [x0-4/W,x1+4/W,y0-4/H,y1+4/H];
 }
+// trees-road step 3 (11-29), option traceBands: the object pass draws in N distance bands, nearest first. Before band b>0 the depth so far is
+// copied (bandDepth); a fragment whose object cannot reach in front of it (centre distance - length(shape.xyz), a lower bound of t for
+// every kind but cards, whose depth relief can come nearer, and lamp discs, whose sub-pixel footprint square reaches past r: 11-29, a
+// tail lamp went dark in the city at 4 bands) quits before its trace. It would fail the depth test anyway: same picture.
+const bandSources=new Map();
+export function bandFragment(base){
+  if(bandSources.has(base))return bandSources.get(base);
+  const swaps=[['uniform sampler2DArray materialMap;','uniform sampler2DArray materialMap;\nuniform sampler2D bandDepth;\nuniform int bandOn;'],
+    [' vec2 pixelScreen=gl_FragCoord.xy/(size*samples)*2.0-1.0;',' if(bandOn>0&&int(shape.w+0.5)!=5&&int(shape.w+0.5)!=3){float nb=length(eye-center)-length(shape.xyz);if(nb>0.0&&min(0.99999,nb/5000.0)>texelFetch(bandDepth,ivec2(gl_FragCoord.xy),0).r)discard;}\n vec2 pixelScreen=gl_FragCoord.xy/(size*samples)*2.0-1.0;']];
+  let src=base;for(const [a,b] of swaps){if(src.split(a).length!==2)throw Error('traceBands: object text changed near '+a.slice(0,40));src=src.replace(a,b);}
+  bandSources.set(base,src);return src;
+}
 const shadeOnceSources=new Map();
 export function shadeOnceFragment(base){
   if(shadeOnceSources.has(base))return shadeOnceSources.get(base);
@@ -304,7 +316,9 @@ function mapText(source) {
 export function objects(renderer, uniforms, onModelsReady) {
   const scene = new T.Scene(), camera = new T.Camera(), groups = new Map(), maps = new Map();
   const mapScene = new T.Scene(), omU = { omEye: { value: new T.Vector3() }, omEyeW: { value: new T.Vector3() }, omF: { value: new T.Vector3() }, omL: { value: new T.Vector3() }, omU: { value: new T.Vector3() }, omTan: { value: new T.Vector2(1, 1) }, omRes: { value: new T.Vector2(1, 1) }, omRow: { value: 0 } }; let ver = 0, lastHash = -1;   // SM1b
-  const models=modelMeshes(scene,uniforms,onModelsReady);let nodeTexture=null,nodeData=null,card=null,naturalCard=null,underCardTex=null;const naturalCards=new Map();const prototype={actors:0,nearTrees:0,farTrees:0,leafPrimitives:0,naturalPieces:0,underPieces:0,underCards:0,proxyPrimitives:0,proxyTriangles:0};
+  const models=modelMeshes(scene,uniforms,onModelsReady);let nodeTexture=null,nodeData=null,card=null,naturalCard=null,underCardTex=null;const naturalCards=new Map();let copyMesh=null;
+  // traceBands: band 0 keeps the bucket key as is (a key can be a material function); band b>0 gets a cached string that maps back
+  const bandKeys=new Map(),bandBase=new Map(),bandKey=(key,b)=>{if(!b)return key;let a=bandKeys.get(key);if(!a)bandKeys.set(key,a=[]);if(!a[b]){a[b]='\u0001band'+b+':'+bandBase.size;bandBase.set(a[b],[key,b]);}return a[b];};const copyScene=new T.Scene();const prototype={actors:0,nearTrees:0,farTrees:0,leafPrimitives:0,naturalPieces:0,underPieces:0,underCards:0,proxyPrimitives:0,proxyTriangles:0};
   const zero = new T.DataArrayTexture(new Uint8Array(6), 1, 1, 6); zero.format=T.RedFormat;zero.needsUpdate=true;
   const fields={aCenter:3,aShape:4,aPose:4,aBounds:4,aEmit:4,aPlane:4,aTie:4,aMat:3,aFlags:4};
   function materialMap(ob) {
@@ -324,20 +338,20 @@ export function objects(renderer, uniforms, onModelsReady) {
     cached={tex,extent:mapExtent,mode,signKind};maps.set(cacheKey,cached);return cached;
   }
   function drop(g){scene.remove(g.mesh);g.mesh.geometry.dispose();g.mesh.dispose();g.mesh.material.dispose();if(g.mapMesh){mapScene.remove(g.mapMesh);g.mapMesh.dispose();g.mapMesh.material.dispose();}}
-  function group(key, count, map, leafy, once) {
-    const base=key==='NT-tree'?naturalFragment():leafy?leafyFragment:objectFragment,frag=once?shadeOnceFragment(base):base;
-    let g=groups.get(key);if(g && g.capacity>=count && g.frag===frag)return g;
+  function group(key, count, map, leafy, once, banded, store=key) {
+    const base=key==='NT-tree'?naturalFragment():leafy?leafyFragment:objectFragment,f1=once?shadeOnceFragment(base):base,frag=banded?bandFragment(f1):f1;
+    let g=groups.get(store);if(g && g.capacity>=count && g.frag===frag)return g;
     if(g)drop(g);
     const capacity=Math.max(16,2**Math.ceil(Math.log2(count))),geometry=new T.PlaneGeometry(1,1),attrs={};
     for(const [name,n]of Object.entries(fields)){attrs[name]=new T.InstancedBufferAttribute(new Float32Array(n*capacity),n).setUsage(T.DynamicDrawUsage);geometry.setAttribute(name,attrs[name]);}
-    const local={...uniforms,materialMap:{value:map?map.tex:zero},mapExtent:{value:map?map.extent:new T.Vector3(1,0,1)},mapped:{value:map?map.mode:0},signKind:{value:map?map.signKind:0},maskMode:{value:0},samples:{value:1},detailed:{value:false},sdfNodes:{value:null},treeCard:{value:null},underCard:{value:null},treeFx:{value:new T.Vector3()},preDepth:{value:null}};
+    const local={...uniforms,materialMap:{value:map?map.tex:zero},mapExtent:{value:map?map.extent:new T.Vector3(1,0,1)},mapped:{value:map?map.mode:0},signKind:{value:map?map.signKind:0},maskMode:{value:0},samples:{value:1},detailed:{value:false},sdfNodes:{value:null},treeCard:{value:null},underCard:{value:null},treeFx:{value:new T.Vector3()},preDepth:{value:null},bandDepth:{value:null},bandOn:{value:0}};
     const material=new T.ShaderMaterial({uniforms:local,vertexShader:objectVertex,fragmentShader:frag,depthTest:true,depthWrite:true,depthFunc:T.LessDepth});
-    const mesh=new T.InstancedMesh(geometry,material,capacity);mesh.frustumCulled=false;scene.add(mesh);g={mesh,attrs,capacity,uniforms:local,leafy,frag,base,mapMesh:null};groups.set(key,g);return g;
+    const mesh=new T.InstancedMesh(geometry,material,capacity);mesh.frustumCulled=false;scene.add(mesh);g={mesh,attrs,capacity,uniforms:local,leafy,frag,base,mapMesh:null,band:0};groups.set(store,g);return g;
   }
   return {
     scene,camera,
     update(p,obs,ss,arc) {
-      prototype.actors=prototype.nearTrees=prototype.farTrees=prototype.leafPrimitives=prototype.naturalPieces=prototype.underPieces=prototype.underCards=0;
+      prototype.actors=prototype.nearTrees=prototype.farTrees=prototype.leafPrimitives=prototype.naturalPieces=prototype.underPieces=prototype.underCards=prototype.bands=0;
       // Pass: only the car swap runs (the pass world already built its deer and trees; leafy foliage stays off on the pass).
       if(p.touge && p.detailedModels){models.load();obs=models.adapt(obs,p);}
       if((p.detailedModels || p.leafyFoliage) && !p.touge){
@@ -388,16 +402,21 @@ export function objects(renderer, uniforms, onModelsReady) {
           if(bx){bounds=[Math.max(bx[0],sphere[0]),Math.min(bx[1],sphere[1]),Math.max(bx[2],sphere[2]),Math.min(bx[3],sphere[3])];if(bounds[0]>=bounds[1]||bounds[2]>=bounds[3]||bounds[0]>1||bounds[1]<-1||bounds[2]>1||bounds[3]<-1)bounds=[2,2,2,2];}
           const ak=prototype.boundArea[kb]||(prototype.boundArea[kb]=[0,0,0]);ak[0]+=area(sphere);ak[1]+=area(bounds);ak[2]++;}
         const leafy=!ob.natural&&!!(p.leafyFoliage&&!p.touge&&ob.k==='ell'&&ob.mat==='foliage'&&(ob.foliage||ob.detailPart==='analytic-tree'));
-        const source=typeof ob.mat==='function'?String(ob.mat):'',key=ob.natural?'NT-tree':leafy?'FO-leaves':source.includes('hivis-tape')?'vest':source.includes('face === 5')?'cabin':source?ob.mat:'constant';if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push({ob,index,bounds,leafy});count++;if(leafy)prototype.leafPrimitives++;if(ob.natural)prototype.naturalPieces++;if(ob.under)prototype.underPieces++;if(ob.underCard)prototype.underCards++;
+        const source=typeof ob.mat==='function'?String(ob.mat):'',key=ob.natural?'NT-tree':leafy?'FO-leaves':source.includes('hivis-tape')?'vest':source.includes('face === 5')?'cabin':source?ob.mat:'constant';if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push({ob,index,bounds,leafy,nb:d-R});count++;if(leafy)prototype.leafPrimitives++;if(ob.natural)prototype.naturalPieces++;if(ob.under)prototype.underPieces++;if(ob.underCard)prototype.underCards++;
       });
+      const bands=p.touge?0:Math.max(0,Math.min(8,+p.traceBands||0)|0);
+      if(bands>1){const all=[...buckets.values()].flat().map(it=>it.nb).sort((a,b)=>a-b),cut=[];for(let b=1;b<bands;b++)cut.push(all[Math.floor(all.length*b/bands)]);
+        const split=new Map();for(const [key,items]of buckets)for(const it of items){let b=0;while(b<cut.length&&it.nb>=cut[b])b++;const k=bandKey(key,b);if(!split.has(k))split.set(k,[]);split.get(k).push(it);}
+        buckets.clear();for(const [k,v]of split)buckets.set(k,v);}
+      prototype.bands=bands>1?bands:0;
       for(const g of groups.values())g.mesh.count=0;
-      for(const [key,items]of buckets){const g=group(key,items.length,materialMap(items[0].ob),items[0].leafy,!!p.shadeOnce&&!p.touge);g.mesh.count=items.length;g.mesh.renderOrder=items[0].index;g.uniforms.samples.value=ss;g.uniforms.detailed.value=!!p.detailedModels;g.uniforms.sdfNodes.value=nodeTexture;g.uniforms.treeCard.value=key==='NT-tree'?naturalCard||card:card;if(key==='NT-tree'){g.uniforms.underCard.value=underCardTex;}if(key==='NT-tree')g.uniforms.treeFx.value.set(p.treeWedges?1:0,p.treeSeeThrough?1:0,p.treeTranslucency?1:0);
+      for(const [store,items]of buckets){const [key,band]=bandBase.get(store)||[store,0],g=group(key,items.length,materialMap(items[0].ob),items[0].leafy,!!p.shadeOnce&&!p.touge,bands>1,store);g.band=band;g.mesh.count=items.length;g.mesh.renderOrder=items[0].index;g.uniforms.samples.value=ss;g.uniforms.detailed.value=!!p.detailedModels;g.uniforms.sdfNodes.value=nodeTexture;g.uniforms.treeCard.value=key==='NT-tree'?naturalCard||card:card;if(key==='NT-tree'){g.uniforms.underCard.value=underCardTex;}if(key==='NT-tree')g.uniforms.treeFx.value.set(p.treeWedges?1:0,p.treeSeeThrough?1:0,p.treeTranslucency?1:0);
         items.forEach(({ob,index,bounds},i)=>{const k=ob.k,kind=k==='cone'?8:k==='sdf'?4:k==='impostor'?5:k==='rect'?6:k==='ell'?0:k==='box'?1:k==='cyl'?(ob.axis?7:2):3,zc=k==='box'||k==='cyl'?(ob.z0+ob.z1)/2:ob.z;
           const values={aCenter:[ob.x,ob.y,zc],aShape:k==='cone'?[ob.ra,ob.rb,ob.hl,kind]:k==='sdf'?[ob.r,ob.r,ob.r,kind]:k==='impostor'||k==='rect'?[ob.rx,ob.rx,ob.rz,kind]:k==='ell'?[ob.rx,ob.ry,ob.rz,kind]:k==='box'?[ob.hx,ob.hy,(ob.z1-ob.z0)/2,kind]:[ob.r,ob.r,k==='cyl'?(ob.z1-ob.z0)/2:ob.r,kind],aPose:[k==='impostor'?(ob.birch?1:0):(ob.yaw||0),...(ob.axis||[ob.nx||0,ob.ny||0,ob.nz||0])],aBounds:bounds,aTie:ob.ntTie||(p.touge ? (ob.passSlope||[0,0,0,0]) : tieRanks.get(ob)||[0,0,0,0]),aPlane:ob.ntPlane||(k==='sdf'?[ob.sdfRow,ob.nodeCount,0,0]:k==='impostor'?[0,0,ob.cardIndex,0]:[ob.x-(ob.hx||0),ob.x+(ob.hx||0),ob.y-(ob.hy||0),ob.y+(ob.hy||0)]),aEmit:[...(ob.emit||[0,0,0]),ob.emit?(ob.emitPow||1):-1],aMat:[Math.max(0,D.MAT_KEYS.indexOf(ob.mat)),ob.gameHazard||0,index],aFlags:[ob.sub?1:0,ob.glow?1:0,...(ob.lod||[ob.eyeFalloff?-ob.eyeFalloff:ob.facadeStyle||0,0])]};
           for(const [name,v]of Object.entries(values))g.attrs[name].array.set(v,i*fields[name]);
         });for(const a of Object.values(g.attrs))a.needsUpdate=true;
       }
-      for(const [key,g] of groups) if(!g.mesh.count){drop(g);groups.delete(key);const map=maps.get(key);if(map){map.tex.dispose();maps.delete(key);}}
+      for(const [key,g] of groups) if(!g.mesh.count){drop(g);groups.delete(key);const base=(bandBase.get(key)||[key])[0],baseOf=(k)=>(bandBase.get(k)||[k])[0];if([...groups.keys()].some(k=>baseOf(k)===base))continue;const map=maps.get(base);if(map){map.tex.dispose();maps.delete(base);}}
       // SM1b: the casters' version moves only when the instance data (or the SDF nodes) changed, so a still frame keeps its maps (the map key holds this).
       let h = 2166136261; const mix = (arr, n) => { const u32 = new Uint32Array(arr.buffer, arr.byteOffset, n); for (let i = 0; i < n; i++) h = Math.imul(h ^ u32[i], 16777619); };
       for (const g of groups.values()) { h = Math.imul(h ^ g.mesh.count, 16777619); for (const [name, n] of Object.entries(fields)) mix(g.attrs[name].array, g.mesh.count * n); }
@@ -422,6 +441,23 @@ export function objects(renderer, uniforms, onModelsReady) {
       },
     },
     mask(on){models.mask(on);for(const g of groups.values())g.uniforms.maskMode.value=typeof on==='number'?on:on?1:0;},
+    // traceBands: draw the object scene into target band by band, nearest first; before band b>0 copy target's depth into bandT (bands
+    // read it to quit early). Mesh cars and other non-group children go with band 0. Clears target first (as the plain render's autoClear).
+    drawBands(renderer,target,bandT){
+      const tt=globalThis.TB_TEST||{},n=prototype.bands,mine=new Set([...groups.values()].map(g=>g.mesh)),others=scene.children.filter(ob=>ob.visible&&!mine.has(ob)),keep=renderer.autoClear;
+      if(!copyMesh){copyMesh=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:{src:{value:null}},vertexShader:'void main(){gl_Position=vec4(position.xy,0,1);}',fragmentShader:'uniform sampler2D src;void main(){gl_FragColor=vec4(texelFetch(src,ivec2(gl_FragCoord.xy),0).r,0,0,1);}',depthTest:false,depthWrite:false}));copyMesh.frustumCulled=false;copyScene.add(copyMesh);}
+      renderer.setRenderTarget(target);renderer.setClearColor(0,0);renderer.clear(true,true,true);renderer.autoClear=false;
+      try{
+        for(let b=0;b<n;b++){
+          if(b>0&&!tt.noCopy){copyMesh.material.uniforms.src.value=tt.copyColor?target.texture:target.depthTexture;renderer.setRenderTarget(bandT);renderer.render(copyScene,this.camera);renderer.setRenderTarget(target);}
+          for(const g of groups.values()){g.mesh.visible=tt.allFirst?b===0:g.band===b;const q=b>0&&!tt.noCopy&&!tt.noQuit;g.uniforms.bandOn.value=q?1:0;g.uniforms.bandDepth.value=q?bandT.texture:null;}   // TB_TEST (benchmark switch, inert unless set): noCopy, noQuit, allFirst
+          for(const ob of others)ob.visible=b===0;
+          renderer.render(scene,this.camera);
+        }
+      }finally{
+        renderer.autoClear=keep;for(const g of groups.values()){g.mesh.visible=true;g.uniforms.bandOn.value=0;g.uniforms.bandDepth.value=null;}for(const ob of others)ob.visible=true;
+      }
+    },
     // shadeOnce pass A: depth of the nearest object per pixel into pre (cleared to 1 = nothing); mesh cars hidden meanwhile. Then pass B reads it.
     prepass(renderer,pre){
       const keep=[],mine=new Set([...groups.values()].map(g=>g.mesh));
@@ -431,6 +467,6 @@ export function objects(renderer, uniforms, onModelsReady) {
       for(const g of groups.values()){g.uniforms.maskMode.value=0;g.uniforms.preDepth.value=pre.texture;}
       for(const ob of keep)ob.visible=true;
     },
-    dispose(){models.dispose();if(nodeTexture)nodeTexture.dispose();if(card)card.dispose();if(underCardTex)underCardTex.dispose();for(const c of naturalCards.values())c.dispose();naturalCards.clear();for(const g of groups.values())drop(g);for(const m of maps.values())m.tex.dispose();zero.dispose();groups.clear();maps.clear();},
+    dispose(){models.dispose();if(nodeTexture)nodeTexture.dispose();if(card)card.dispose();if(underCardTex)underCardTex.dispose();for(const c of naturalCards.values())c.dispose();if(copyMesh){copyMesh.geometry.dispose();copyMesh.material.dispose();copyMesh=null;}naturalCards.clear();for(const g of groups.values())drop(g);for(const m of maps.values())m.tex.dispose();zero.dispose();groups.clear();maps.clear();},
   };
 }

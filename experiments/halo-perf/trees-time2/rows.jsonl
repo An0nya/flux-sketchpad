@@ -1,0 +1,12 @@
+{"round":0,"name":"classic","opts":{},"ms":[8.94610675,8.8461640625,8.7732890625,8.840265625,8.45729425],"med":8.840265625}
+{"round":0,"name":"classic tight","opts":{"tightBounds":true},"ms":[8.309953125,7.745541625,8.17636975,8.217263,8.242710875],"med":8.217263}
+{"round":0,"name":"classic b3","opts":{"traceBands":3},"ms":[33.544497375,33.15195575,33.50728125,32.5591796875,33.7129400625],"med":33.50728125}
+{"round":0,"name":"classic tight b3","opts":{"tightBounds":true,"traceBands":3},"ms":[31.3054530625,30.4654530625,31.004028625,21.123638,30.0808958125],"med":30.4654530625}
+{"round":0,"name":"full","opts":{"treeStyle":"natural","undergrowth":true,"undergrowthSpread":true},"ms":[9.10204425,8.797416625,8.85932025,8.8835208125,8.8732056875],"med":8.8732056875}
+{"round":0,"name":"full tight b3","opts":{"treeStyle":"natural","undergrowth":true,"undergrowthSpread":true,"tightBounds":true,"traceBands":3},"ms":[32.54018225,31.7388801875,31.84474475,31.6925364375,31.7375599375],"med":31.7388801875}
+{"round":1,"name":"classic","opts":{},"ms":[9.0970624375,8.6663984375,7.909710875,8.8701015625,8.807729125],"med":8.807729125}
+{"round":1,"name":"classic tight","opts":{"tightBounds":true},"ms":[8.5185364375,8.082622375,8.1545520625,8.0880703125,8.1755703125],"med":8.1545520625}
+{"round":1,"name":"classic b3","opts":{"traceBands":3},"ms":[34.3628645625,33.3466354375,33.41855725,33.7694635,24.687921875],"med":33.41855725}
+{"round":1,"name":"classic tight b3","opts":{"tightBounds":true,"traceBands":3},"ms":[30.37411975,21.323309875,30.27880725,31.0017708125,31.29280725],"med":30.37411975}
+{"round":1,"name":"full","opts":{"treeStyle":"natural","undergrowth":true,"undergrowthSpread":true},"ms":[8.8649765,8.91375,8.8970494375,8.8901249375,8.9825546875],"med":8.8970494375}
+{"round":1,"name":"full tight b3","opts":{"treeStyle":"natural","undergrowth":true,"undergrowthSpread":true,"tightBounds":true,"traceBands":3},"ms":[32.5832161875,31.9357629375,31.845247375,22.9259035625,31.5470078125],"med":31.845247375}
