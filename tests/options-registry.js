@@ -175,6 +175,8 @@ const FROZEN_OLD_DV_DEF = {
   ribbonCache: false,   // claude (11-28 RC, halo-perf): new option, default off; registry position: at the END of the list
   haloFarStagger: 'off',   // claude (11-28 halo-temporal FS): far-lamp stagger, new option default off; registry position: at the END of the list
   haloFarFrom: 45,   // claude (11-28 FS): the stagger distance, default 45 m; registry position: at the END of the list
+  haloTaa: 'off',   // claude (11-29 halo-taa): halo TAA, new option default off; registry position: at the END of the list
+  haloTaaJitter: 'both',   // claude (11-29 halo-taa): what TAA jitters, default both; registry position: at the END of the list
 };
 
 // ---- 1. DV_DEF equality

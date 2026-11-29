@@ -180,8 +180,47 @@ vec3 haloCurveP3M2(int s, vec4 K0, vec4 K1, vec4 K2, vec4 K3, vec4 M0, vec4 M1, 
   return K1.rgb + u*(K2.rgb-K1.rgb);
 }
 #endif
+#ifdef HALO_TAA
+// TAA (option haloTaa 2 | 3 | 4): the lookup averages the last N tables, kept as N rows of one history atlas (bound as haloTex, so no new sampler).
+// Each table was built with its own sub-cell grid offset and bin-edge scale; a slot is read with its offset undone (p - haloTaaOff[k]) and at
+// depth d / haloTaaR[k] (r = that slot's edge scale over this frame's, so its bins line up with this frame's haloE); the first moment (alpha, metres)
+// is divided by r too. Off: HALO_TAA is not defined and this block and the loop below are not compiled (the shipped text).
+uniform int haloTaaN; uniform float haloTaaRows; uniform float haloTaaR[4], haloTaaSlot[4]; uniform vec2 haloTaaOff[4];
+vec3 haloBinT(int k, vec2 pc, vec2 f, vec2 tab, float sl) {
+  vec2 f2=f*f, f3=f2*f, w0=(1.0-f)*(1.0-f)*(1.0-f)/6.0, w1=(3.0*f3-6.0*f2+4.0)/6.0, w2=(-3.0*f3+3.0*f2+3.0*f+1.0)/6.0, w3=f3/6.0;
+  vec2 g0=w0+w1, g1=w2+w3, h0=pc-1.0+w1/g0, h1=pc+1.0+w3/g1;
+  h0=clamp(h0+0.5,vec2(0.5),tab-0.5); h1=clamp(h1+0.5,vec2(0.5),tab-0.5);   // clamped inside the tile AND inside the slot's row, so no slot bleeds into the next
+  float x0=(float(k)*tab.x+h0.x), x1=(float(k)*tab.x+h1.x), inv=1.0/(tab.x*float(haloNu)), y0=(sl*tab.y+h0.y)/(tab.y*haloTaaRows), y1=(sl*tab.y+h1.y)/(tab.y*haloTaaRows);
+  return g0.y*(g0.x*texture(haloTex,vec2(x0*inv,y0)).rgb+g1.x*texture(haloTex,vec2(x1*inv,y0)).rgb)
+       + g1.y*(g0.x*texture(haloTex,vec2(x0*inv,y1)).rgb+g1.x*texture(haloTex,vec2(x1*inv,y1)).rgb);
+}
+vec4 haloBin4T(int k, vec2 pc, vec2 f, vec2 tab, float sl, float r) {
+  vec2 f2=f*f, f3=f2*f, w0=(1.0-f)*(1.0-f)*(1.0-f)/6.0, w1=(3.0*f3-6.0*f2+4.0)/6.0, w2=(-3.0*f3+3.0*f2+3.0*f+1.0)/6.0, w3=f3/6.0;
+  vec2 g0=w0+w1, g1=w2+w3, h0=pc-1.0+w1/g0, h1=pc+1.0+w3/g1;
+  h0=clamp(h0+0.5,vec2(0.5),tab-0.5); h1=clamp(h1+0.5,vec2(0.5),tab-0.5);
+  float x0=(float(k)*tab.x+h0.x), x1=(float(k)*tab.x+h1.x), inv=1.0/(tab.x*float(haloNu)), y0=(sl*tab.y+h0.y)/(tab.y*haloTaaRows), y1=(sl*tab.y+h1.y)/(tab.y*haloTaaRows);
+  vec4 v = g0.y*(g0.x*texture(haloTex,vec2(x0*inv,y0)).rgba+g1.x*texture(haloTex,vec2(x1*inv,y0)).rgba)
+         + g1.y*(g0.x*texture(haloTex,vec2(x0*inv,y1)).rgba+g1.x*texture(haloTex,vec2(x1*inv,y1)).rgba);
+  return vec4(v.rgb, v.a/r);   // the first moment is in that slot's metres: into this frame's
+}
+#endif
 vec3 haloScatterScr(float d) {
   if(haloOn==0 || d<=0.5) return vec3(0.0);
+#ifdef HALO_TAA
+  if(haloTaaN>0) {
+    vec3 acc=vec3(0.0);
+    for(int k=0;k<4;k++) {
+      if(k>=haloTaaN) break;
+      vec2 q=gl_FragCoord.xy*haloUV*haloTab-0.5-haloTaaOff[k], qc=floor(q), qf=q-qc;
+      float r=haloTaaR[k], sl=haloTaaSlot[k], de=min(d/r,haloSMax);
+      int sk=haloSeg(de), j0=max(sk-1,0), j3=min(sk+2,haloNu-1);
+      if(haloMoment==1) acc+=haloCurveP3H(sk, haloBin4T(j0,qc,qf,haloTab,sl,r), haloBin4T(sk,qc,qf,haloTab,sl,r), haloBin4T(sk+1,qc,qf,haloTab,sl,r), haloBin4T(j3,qc,qf,haloTab,sl,r), de);
+      else if(haloMoment==2) acc+=haloCurveP3L2d(sk, haloBin4T(j0,qc,qf,haloTab,sl,r), haloBin4T(sk,qc,qf,haloTab,sl,r), haloBin4T(sk+1,qc,qf,haloTab,sl,r), haloBin4T(j3,qc,qf,haloTab,sl,r), de);
+      else acc+=haloCurve(sk, haloBinT(j0,qc,qf,haloTab,sl), haloBinT(sk,qc,qf,haloTab,sl), haloBinT(sk+1,qc,qf,haloTab,sl), haloBinT(j3,qc,qf,haloTab,sl), de);
+    }
+    return acc/float(haloTaaN);
+  }
+#endif
   vec2 p=gl_FragCoord.xy*haloUV*haloTab-0.5, pc=floor(p), f=p-pc;
   float dd=min(d,haloSMax);
   int s=haloSeg(dd), i0=max(s-1,0), i3=min(s+2,haloNu-1);

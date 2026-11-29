@@ -87,7 +87,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `road` | Road and route | 18 | 2 | 14 | 0 | 0 | 0 | 2 |
 | `surface` | Road surface | 13 | 0 | 10 | 0 | 0 | 1 | 2 |
 | `air` | Fog and air beam | 16 | 0 | 4 | 10 | 1 | 0 | 1 |
-| `halo` | Traffic halo | 37 | 0 | 4 | 0 | 33 | 0 | 0 |
+| `halo` | Traffic halo | 39 | 0 | 4 | 0 | 35 | 0 | 0 |
 | `street-lamps` | Street lamps | 6 | 0 | 6 | 0 | 0 | 0 | 0 |
 | `traffic` | Traffic | 17 | 0 | 14 | 0 | 0 | 1 | 2 |
 | `scenery` | Scenery and objects | 14 | 0 | 14 | 0 | 0 | 0 | 0 |
@@ -223,8 +223,10 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `haloQuality` | oncoming scatter quality | derived | More | (derived) | - |
 | `haloRangeRow` | oncoming range | derived | More | (derived) | - |
 | `haloConeEqui` | cone-clipped equiangular halo | profile | advanced halo | "off" | needs `air` [hidden], `haloOn` [none]; ignored when `crossingRefineOn` [none] |
-| `haloFarStagger` | far lamp stagger | profile | advanced halo | "off" | needs `gpu` [tooltip], `air` [hidden], `haloOn` [none]; ignored when `momentM2` [none] |
+| `haloFarStagger` | far lamp stagger | profile | advanced halo | "off" | needs `gpu` [tooltip], `air` [hidden], `haloOn` [none]; ignored when `momentM2` [none], `taaOnFar` [none] |
 | `haloFarFrom` | far lamp stagger from | profile | advanced halo | 45 | needs `gpu` [tooltip], `air` [hidden], `haloOn` [none], `farStaggerOn` [none] |
+| `haloTaa` | halo TAA | profile | advanced halo | "off" | needs `gpu` [tooltip], `air` [hidden], `haloOn` [none]; ignored when `momentM2` [none] |
+| `haloTaaJitter` | halo TAA jitter | profile | advanced halo | "both" | needs `gpu` [tooltip], `air` [hidden], `haloOn` [none], `taaOn` [none] |
 
 #### Street lamps (`street-lamps`)
 
