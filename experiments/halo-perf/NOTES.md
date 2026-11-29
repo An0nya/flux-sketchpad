@@ -790,3 +790,13 @@ Cells 2.8 -> 4: 6.4-6.5 % vs truth (4.4-4.6 % vs today). Refine 64 -> 32: +0.2 p
 **Design point (INFERRED):** the existing jitter moves the depth steps along each ray. Averaging it can stand in for fewer depth samples (bins, steps),
 but not for coarser cells: that needs the table grid itself shifted by a sub-cell offset each frame and accumulated in screen space (game-style TAA).
 Also: with CE on, any temporal jitter has to go into the equiangular sample positions, not the ladder.
+
+## CORRECTION to "TAA measurement, first try" (2026-11-28)
+
+I had the precedence backwards. drive-three-halo.js:828: `ceN = refineN ? 0 : (haloConeEqui on ? CE_STEPS : 0)`. The crossing refinement WINS: with
+refine 64 set, cone-clipped equiangular is ignored, and the jitter ("scatter sampling") and refinement are both live, as Anya sees them.
+So the first run was a valid test after all, and its result stands as a finding (OBSERVED, city, one still pose):
+averaging the existing step jitter over 1..16 frames changed the table by at most 0.1 pt. The error from fewer bins (8: 4.4 % vs truth) and coarser cells
+(4: 6.4 %) did not move with averaging at all. INFERRED: those errors are bias (the wrong shape, from interpolating coarse knots or cells), not noise, and
+TAA only removes noise. To buy back coarse cells or bins, the bias has to be turned into noise first, by moving the grid or knots each frame. That is what
+`taa2.js` tests (grid offsets for cells; fewer steps / refine with per-frame step jitter).
