@@ -34,6 +34,10 @@ NEXT: ground grass in the ground shader (verge material set at `drive-three.js` 
 the verge band; touge patches it by exact anchors -> run TOUGE tests). Pending: bench `trees-run4` (queued on the GPU lock, background),
 software look of density 6 + spread in scratchpad `spread-sw/` (not yet viewed), grass colour/bush size tune (proposed, unanswered).
 
+- OBSERVED bench `trees-run4/` (Mac 1600x900, forest save; spread/density 6 not in it): frame ms classic 29.72/30.27, undergrowth
+  30.25/30.24, natural 29.69, natural+under 29.65, +see+wedges 29.13; objects stage 17.69/14.87 vs 16.03/16.14 (classic drifts 2.8 ms);
+  traced layers/px 10.31 -> 11.38 with undergrowth (+230 instances). Undergrowth, see-through and wedges: no cost above drift on the Mac.
+
 **▶ STEP 2 (11-29 ~04:00 UTC): undergrowth built, committed bf0f590 (not pushed); Anya said build without a pseudocode check-in.**
 - Option `undergrowth` ("natural undergrowth", Scene > Objects after leaf translucency): GPU-only, per-frame, cache-exempt, default off.
   `D.Models.undergrowth(obs, eye)` (`drive-models.js`) runs in the GPU object pass right after the natural-tree swap:

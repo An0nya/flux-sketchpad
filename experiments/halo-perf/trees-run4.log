@@ -1,0 +1,13 @@
+gpu-lock: waiting, held by halo-temporal (halo-taa app build check, pid 45311, since 2026-11-29T04:08:04.252Z)
+gpu-lock: waiting, held by flux-hdr-spike (BEN+TL v9, pid 53741, since 2026-11-29T04:09:36.554Z)
+gpu-lock: waiting, held by flux-hdr-spike (bench 856x482, pid 53740, since 2026-11-29T04:10:15.584Z)
+gpu-lock: acquired by trees-road (trees-road under bench)
+load: Loaded: tiles · t-junction · 11397 m. Paused. Not in this build (dropped): glareModel, gmVeil, gmVeilLaw, gmTail, gmTailAlpha, gmTailBeta +13. Beam reference loading: low builtin:sqm-samples.json:4 (loading). Not in the file (default): treeStyle, treeWedges, treeSeeThrough, treeTranslucency, undergrowth, undergrowthSpread.
+canvas [ 1600, 900 ] objScene true multi 0
+classic                      real 29.72 objects 17.69 near/far 80/89 inst 1552 proxy L/px 10.311 hit L/px 1.762 hit cov 0.4429
+undergrowth                  real 30.25 objects 16.03 near/far 80/89 inst 1782 proxy L/px 11.38 hit L/px 1.74 hit cov 0.4301
+classic again                real 30.27 objects 14.87 near/far 80/89 inst 1552 proxy L/px 10.311 hit L/px 1.762 hit cov 0.4429
+undergrowth again            real 30.24 objects 16.14 near/far 80/89 inst 1782 proxy L/px 11.38 hit L/px 1.74 hit cov 0.4301
+natural trees                real 29.69 objects 15.03 near/far 80/89 inst 1385 proxy L/px 9.062 hit L/px 1.629 hit cov 0.4442
+natural + undergrowth        real 29.65 objects 15.11 near/far 80/89 inst 1615 proxy L/px 10.131 hit L/px 1.607 hit cov 0.4336
+natural + under + see + wedges real 29.13 objects 15.13 near/far 80/89 inst 1615 proxy L/px 10.131 hit L/px 1.571 hit cov 0.4282
