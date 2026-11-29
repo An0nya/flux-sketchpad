@@ -130,7 +130,7 @@
     polarAuto: { cond: { opt: 'haloPolar', eq: 'auto' }, why: 'only read when the lamp-centred table is on auto', effect: 'none',
       at: { file: 'js/drive-three-halo.js', fn: "pmode === 'auto'", line: 605 } },   // step5-preview (LW): was 335, the window block above moved it; P3-M2/glm5.2: the second-moment march block moved it from 478 to 605
     crossingRefineOn: { cond: { opt: 'haloCrossingRefine', gt: 0 }, why: 'the crossing-bin refinement replaces the lamp-window schedule in the same bin', effect: 'none',
-      at: { file: 'js/drive-three-halo.js', fn: 'const refineN = [32, 64, 128, 256, 512, 2048].includes', line: 737 } },
+      at: { file: 'js/drive-three-halo.js', fn: 'const refineN = [8, 16, 32, 64, 128, 256, 512, 2048].includes', line: 737 } },
     farStaggerOn: { cond: { opt: 'haloFarStagger', in: ['2', '3', '4', '6', '8', 't50', 't100', 't200'] }, why: 'only read when far-lamp stagger is on', effect: 'none',
       at: { file: 'js/drive-three-halo.js', fn: 'const farK = halo.moment !== 3', line: 818 } },
     momentM2: { cond: { opt: 'haloMoment', eq: 'moment2' }, why: 'the second-moment table runs its own march with no far-lamp history, so far-lamp stagger stays off', effect: 'none',
@@ -498,7 +498,7 @@
       note: 'step5-preview fix for the oncoming halo banding: the bin that catches a lamp\'s crossing also samples a lamp-centred window (s0 = the lamp\'s closest-approach depth on this cell\'s ray), K log steps over [max(lo, s0 - 24), s0 + 0.75] plus 3 stubs a side, instead of the six log steps that are ~7-8 m apart where the whole glow sits (step5-preview, drive-three-halo.js LW_*). off = the old schedule, byte for byte; no UI control yet (set it from a state file), GPU side only.',
     },
     {
-      id: 'haloCrossingRefine', kind: 'profile', type: 'enum', values: [0, 32, 64, 128, 256, 512, 2048],
+      id: 'haloCrossingRefine', kind: 'profile', type: 'enum', values: [0, 8, 16, 32, 64, 128, 256, 512, 2048],
       default: 0, label: 'crossing-bin refinement',
       control: '[data-dv="haloCrossingRefine"]', where: 'halo-advanced', query: null,
       group: 'halo', cost: 'table-rebuild',
