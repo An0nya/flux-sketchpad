@@ -27,6 +27,13 @@ Fallback Anya approved: cards (`treeNear 0`) look fine at night and save 11 of 1
 Not started: the road-surface half of HANDOFF-trees-road.md. Known side issue: glare flicker through trees (glare-model branch).
 Old phone goes back ~Mon 11-30: batch any phone asks.
 
+**▶▶ RESUME HERE (11-29, before compaction). Pushed a06fff9 (githack a06fff9). Anya: the other session merges a06fff9 into the overhaul;
+then, if usage is left, build BOTH object-trace cuts, my order: (1) tighter bounds (HANDOFF-object-shader candidate 3: proxies are
+screen rectangles; 41-50 % of traced fragments are misses with nothing in front, trees-cull4), measure with trees-cull-probe.js and
+trees-measure.js before/after; (2) front-to-back batching (distance bands, copy depth between bands, each fragment first compares its
+object's nearest bound with the copy: up to 44-53 % skippable). Each opt-in, off byte-identical, registry/FROZEN/EXEMPT/docs/gate/tests.
+Anya is testing shade-once (now working) on her phones; Mac shows no gain. Step 3 = these; heavy crowns only if they free room.
+
 **▶ 11-29 ~07:30 UTC: undergrowth cards built (option `underCards`, select "plant cards: past N m", 0 = off). Spread plants always cards,
 front row past N m (4 m dither fade); atlas D.Models.bakeUnderCards (3 bush / 2 fern / 2 tuft x 8 views, 64², own texture `underCard`,
 shader picks it on planes.w 7). Also fixed: natural tree cards faced the road-relative view angle, not world (off by the road yaw on bends).
