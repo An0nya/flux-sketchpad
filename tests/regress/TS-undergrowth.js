@@ -11,6 +11,7 @@
 //  6. undergrowthSpread: plants past the verge, never toward the road, inside a band that widens with distance (narrow beside the car),
 //     none outside the view; spread off = exactly the plain undergrowth; on the GPU it adds pieces and off restores the picture.
 //  7. groundGrass: shared ground text untouched, on changes the picture, off restores it (canvas screenshot hashes).
+//  8. the soak test (shortened): three phases sampled, settings put back, file kind flux-soak.
 //  5. the "natural undergrowth" button toggles the option and its pressed state follows.
 // Run: python3 tests/serve.py <port>, then PLAYWRIGHT=... node tests/regress/TS-undergrowth.js <port>
 const pw = require(process.env.PLAYWRIGHT || '/Users/anya/Projects/agent-qa/node_modules/playwright');
@@ -105,6 +106,12 @@ setTimeout(() => { console.log('[FAIL] watchdog: no result after 6 min (checks s
     const shot = async () => { await page.evaluate(() => RF.DriveAnim._.frame()); await sleep(300); const buf = await (await page.evaluateHandle(() => RF.DriveAnim._.V.canvas)).screenshot(); let h = 2166136261; for (const x of buf) h = Math.imul(h ^ x, 16777619) >>> 0; return h; };
     const gg0 = await shot(); await set({ groundGrass: true }); await sleep(1500); const gg1 = await shot(); await set({ groundGrass: false }); await sleep(1500); const gg2 = await shot();
     ok('7. ground grass: ground text untouched, on changes the picture, off restores it', gtext.clean && gtext.spliced && gg1 !== gg0 && gg2 === gg0, { gtext, gg0, gg1, gg2 });
+    // 8. the soak test (RF.DriveBench.soak, shortened): samples in all three phases, the options off during 'trees-road off', and your state back after
+    await set({ undergrowth: true, groundGrass: true });
+    const sk = await page.evaluate(async () => { const o = await RF.DriveBench.soak({ secs: 3, step: 1, offSecs: 2 }), V = RF.DriveAnim._.V;
+      return { err: o.error || null, kind: o.kind, phases: [...new Set(o.rows.map((r) => r.phase))].join(), n: o.rows.length, fps: o.rows.every((r) => r.frames > 0), summary: o.summary, back: { u: V.ui.dvOpts.undergrowth, g: V.ui.dvOpts.groundGrass }, name: RF.DriveBench.fileName(o).slice(0, 9) }; });
+    await set({ undergrowth: false, groundGrass: false, playing: false });
+    ok('8. soak test: three phases sampled, settings put back, saved as flux-soak', !sk.err && sk.kind === 'flux-soak' && sk.phases === 'as set,trees-road off,back on' && sk.n === 7 && sk.fps && sk.back.u === true && sk.back.g === true && sk.name === 'flux-soak', sk);
     const click = () => page.evaluate(async () => { const b = RF.UI.driveBar.querySelector('[data-anim="undergrowth"]'); b.click(); await new Promise((r) => setTimeout(r, 600)); return { on: RF.DriveAnim._.V.ui.dvOpts.undergrowth, pressed: b.getAttribute('aria-pressed') }; });
     const k1 = await click(), k2 = await click();
     ok('5. the "natural undergrowth" button toggles undergrowth and shows its state', k1.on === true && k1.pressed === 'true' && !k2.on && k2.pressed === 'false', { k1, k2 });

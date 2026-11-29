@@ -106,13 +106,60 @@
     }
     return out;
   }
+  // SOAK (trees-road 11-29, Anya's phone: ~40 fps for 30 s, then 10 fps). Unlike run(), it keeps YOUR settings (the ones that slow
+  // down) and plays: 1) `secs` s as you have it, a sample every `step` s; 2) `offSecs` s with the trees-road options off (natural trees,
+  // undergrowth, spread, ground grass): fast again = the load, still slow = heat or a leak; 3) `offSecs` s back on. Each sample: real
+  // frame ms (rAF deltas: mean, p95), JS heap (Chrome only), three.js geometries / textures, object counts, distance. Then
+  // your state is loaded back; "save benchmark" shares the file (kind flux-soak).
+  const SOAK_OFF = { treeStyle: 'classic', treeWedges: false, treeSeeThrough: false, treeTranslucency: false, undergrowth: false, undergrowthSpread: false, groundGrass: false };
+  async function soak(cfg = {}) {
+    const A = RF.DriveAnim && RF.DriveAnim._, V = A && A.V, ui = V && V.ui;
+    if (!V || !V.three) return { error: 'The soak test needs the GPU renderer running.' };
+    if (V.benchRun && V.benchRun.running) return { error: 'A benchmark is already running.' };
+    const c = Object.assign({ secs: 120, step: 5, offSecs: 20 }, cfg), set = (k, v) => V.setOwn(k, v);
+    const B = (V.benchRun = { running: true, step: 0, total: Math.ceil((c.secs + 2 * c.offSecs) / c.step), phase: 'starting', t0: performance.now() });
+    const say = (phase) => { B.phase = phase; if (A.perfLabel) A.perfLabel(); };
+    const mine = RF.DriveAnim.stateDump(ui), on = Object.fromEntries(Object.keys(SOAK_OFF).map((k) => [k, ui.dvOpts[k]]));
+    const out = { kind: 'flux-soak', version: BENCH_VERSION, started: new Date().toISOString(), url: location.href, cfg: c, options: { ...ui.dvOpts }, rows: [] };
+    let ft = [], last = performance.now(), live = true;
+    const tick = (t) => { if (!live) return; ft.push(t - last); last = t; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+    const sample = (phase) => {
+      const f = ft.splice(0).sort((a, b) => a - b), m = V.three.modelState ? V.three.modelState() : {};
+      const ms = mean(f), st = A.S(ui);
+      out.rows.push({ at: r2((performance.now() - B.t0) / 1000), phase, frames: f.length, ms: r2(ms), fps: ms ? r2(1000 / ms) : null, p95: r2(f[Math.floor(f.length * .95)]), worst: r2(f[f.length - 1]),
+        heapMB: performance.memory ? r2(performance.memory.usedJSHeapSize / 1e6) : null, geometries: m.memory ? m.memory.geometries : null, textures: m.memory ? m.memory.textures : null,
+        under: m.underPieces, natural: m.naturalPieces, near: m.nearTrees, far: m.farTrees, dist: st && st.dist !== undefined ? Math.round(st.dist) : null });
+      B.step++;
+    };
+    const span = async (phase, secs) => { for (let t = 0; t < secs; t += c.step) { say(phase + ' · ' + Math.round(t) + '/' + secs + ' s'); await sleep(c.step * 1000); sample(phase); } };
+    try {
+      if (!ui.dvOpts.playing) set('playing', true); await sleep(1000); ft = [];
+      await span('as set', c.secs);
+      for (const [k, v] of Object.entries(SOAK_OFF)) set(k, v); await sleep(1500); ft = [];
+      await span('trees-road off', c.offSecs);
+      for (const [k, v] of Object.entries(on)) set(k, v); await sleep(1500); ft = [];
+      await span('back on', c.offSecs);
+      const first = out.rows.slice(0, 3), asSet = out.rows.filter((r) => r.phase === 'as set'), lastAs = asSet.slice(-3), off = out.rows.filter((r) => r.phase === 'trees-road off');
+      const fps = (rows) => r2(mean(rows.map((r) => r.fps).filter((v) => v)));
+      out.summary = { firstFps: fps(first), lastFps: fps(lastAs), offFps: fps(off), backOnFps: fps(out.rows.filter((r) => r.phase === 'back on')) };
+      out.device = deviceInfo(V);
+    } catch (e) { out.error = String(e && e.message || e); }
+    finally {
+      live = false; out.finished = new Date().toISOString(); out.seconds = r2((performance.now() - B.t0) / 1000);
+      try { RF.DriveAnim.loadState(ui, mine, (u, k, v) => set(k, v)); } catch (e) { out.restoreError = String(e); }
+      B.running = false; const s = out.summary; B.phase = out.error ? 'failed: ' + out.error : 'soak done: fps ' + (s ? s.firstFps + ' -> ' + s.lastFps + ', off ' + s.offFps + ', on again ' + s.backOnFps : '?') + '; tap "save benchmark"';
+      RF.DriveBench.last = out; if (A.perfLabel) A.perfLabel();
+      const bs = ui.driveBar && ui.driveBar.querySelector('[data-anim="bench-save"]'); if (bs) bs.hidden = false;
+    }
+    return out;
+  }
   // what the browser will say about the device: the name the user typed (Safari hides the model), screen, cores, GPU string
   function deviceInfo(V) {
     let name = null; try { name = (localStorage.getItem('flux/benchDevice') || '').trim() || null; } catch (e) { /* no storage */ }
     let gpu = null; try { const gl = V.canvas.getContext('webgl2'), x = gl && gl.getExtension('WEBGL_debug_renderer_info'); gpu = x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl && gl.getParameter(gl.RENDERER); } catch (e) { /* not exposed */ }
     return { name, screen: typeof screen === 'object' ? [screen.width, screen.height] : null, dpr: window.devicePixelRatio || null, cores: navigator.hardwareConcurrency || null, memoryGB: navigator.deviceMemory || null, gpu };
   }
-  function fileName(o) { const n = o.device && o.device.name ? '-' + o.device.name.replace(/[^\w-]+/g, '_').slice(0, 24) : ''; return 'flux-bench' + n + '-' + String(o.started || '').replace(/[:.]/g, '-').slice(0, 19) + '.json'; }
+  function fileName(o) { const n = o.device && o.device.name ? '-' + o.device.name.replace(/[^\w-]+/g, '_').slice(0, 24) : ''; return (o.kind === 'flux-soak' ? 'flux-soak' : 'flux-bench') + n + '-' + String(o.started || '').replace(/[:.]/g, '-').slice(0, 19) + '.json'; }
   // share sheet where the browser can share files (iOS: AirDrop to the Mac), else a download. Needs a fresh tap.
   async function save(o = RF.DriveBench.last) {
     if (!o) return 'No benchmark yet.';
@@ -128,5 +175,5 @@
     const B = RF.DriveAnim && RF.DriveAnim._.V.benchRun; if (!B) return '';
     return 'Benchmark: ' + (B.running ? 'step ' + B.step + '/' + B.total + ' · ' + B.phase + ' (' + Math.round((performance.now() - B.t0) / 1000) + ' s)' : B.phase);
   }
-  RF.DriveBench = { BENCH_VERSION, PROFILE, SCENES, WET, deviceInfo, FULL, run, save, text, fileName, last: null };
+  RF.DriveBench = { BENCH_VERSION, PROFILE, SCENES, WET, SOAK_OFF, deviceInfo, FULL, run, soak, save, text, fileName, last: null };
 })();
