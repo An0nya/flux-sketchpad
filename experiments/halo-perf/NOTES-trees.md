@@ -27,6 +27,22 @@ Fallback Anya approved: cards (`treeNear 0`) look fine at night and save 11 of 1
 Not started: the road-surface half of HANDOFF-trees-road.md. Known side issue: glare flicker through trees (glare-model branch).
 Old phone goes back ~Mon 11-30: batch any phone asks.
 
+**▶ STEP 2 (11-29 ~04:00 UTC): undergrowth built, committed bf0f590 (not pushed); Anya said build without a pseudocode check-in.**
+- Option `undergrowth` ("natural undergrowth", Scene > Objects after leaf translucency): GPU-only, per-frame, cache-exempt, default off.
+  `D.Models.undergrowth(obs, eye)` (`drive-models.js`) runs in the GPU object pass right after the natural-tree swap:
+  kit.bush blob -> 2-4 leafy clusters (role 4, inside the blob's footprint); each vergeFoliage plant (two lobes, grouped by foliageId)
+  -> bush 45 % / fern + tuft 30 % / three tufts 25 %, plus two tufts along the verge within 60 m (offsets only away from the road;
+  road direction recovered from the lobe pair). Ids from sizes/foliageId, never position (world moves under the eye).
+- Shader (natural copy only): role 4 = bush leaves (kk = bush radius for crown shading, fixed 9 cm leaf cells); roles 5 fern / 6 grass =
+  one open funnel (kind 8, no caps), `underCut()` keeps 7 fronds with leaflet notches / 17 pointed blades of random height; through a
+  gap you see the funnel's far side. Tree sub-toggles (see-through, translucency) apply to bushes too.
+- Placement option (world-grid scatter) NOT built: waiting on Anya's "back to back curves" answer.
+- OBSERVED: TS-undergrowth 5/5 (off pins, recipe + edge clearance >= .3 m, shift-invariance, GPU swap restores, button); TS-tree-style 8/8.
+  Forest bench pose: 352 undergrowth pieces replace 174 verge lobes + bushes.
+- Not yet: look shots (`trees-look/under1`, KEY=undergrowth VALS='[false,true]'), bench cost.
+- INFERRED, unchecked: cluster/lean angles are in world axes; if the world rotates about the eye on bends, bush layouts and conifer
+  leans would turn slowly as you drive. Check with two frames on a bend.
+
 **▶ RESUME (11-29 ~03:00 UTC): step 1 DONE and pushed (fb0e7f5); next = step 2 undergrowth, plan first (pseudocode to Anya before building).**
 - Anya's verdict on step 1: "this is good". Phone (18 Pro Max): 100 fps / 11.2 ms with natural trees on (her screenshot, 11-29).
 - Options built (all GPU-only, per-frame, default off, buttons in Scene > Objects after "leafy foliage"): `treeStyle` classic|natural
