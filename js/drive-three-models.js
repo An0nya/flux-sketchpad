@@ -123,6 +123,11 @@ export function modelMeshes(scene,uniforms,onReady) {
     dispose(){disposed=true;const geometries=new Set(),textures=new Set();for(const g of groups.values()){scene.remove(g.mesh);geometries.add(g.mesh.geometry);textures.add(g.local.bodyMap.value);g.mesh.dispose();g.mesh.material.dispose();}for(const geometry of geometries)geometry.dispose();for(const tex of textures)if(tex)tex.dispose();groups.clear();},
   };
 }
+// trees-road (option treeStyle 'natural'): the natural trees' cards (D.Models.bakeNaturalCards), 128 x 256 per view, unfiltered. bakeTree below is the classic set, unchanged.
+export function bakeNaturalTrees() {
+  const w=128,h=256,data=D.Models.bakeNaturalCards(w,h);
+  const tex=new T.DataTexture(data,w,h*8*D.Models.NATURAL_ROWS,T.RGBAFormat,T.FloatType);tex.minFilter=tex.magFilter=T.NearestFilter;tex.needsUpdate=true;return tex;
+}
 export function bakeTree() {
   const w=64,h=128,views=8,variants=3,data=new Float32Array(w*h*views*variants*4);
   for(let v=0;v<variants;v++){

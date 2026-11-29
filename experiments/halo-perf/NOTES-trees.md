@@ -27,7 +27,24 @@ Fallback Anya approved: cards (`treeNear 0`) look fine at night and save 11 of 1
 Not started: the road-surface half of HANDOFF-trees-road.md. Known side issue: glare flicker through trees (glare-model branch).
 Old phone goes back ~Mon 11-30: batch any phone asks.
 
-Branch `trees-road` off `halo-perf` eed5ae7. Code reads only so far; nothing measured yet.
+**Step 1 progress (11-28 late, uncommitted until noted):** option `treeStyle` classic|natural built (GPU-only, per-frame).
+- Where: `D.Models.SPECIES` / `naturalTree` / `coneHit` / `bakeNaturalCards` (`drive-models.js`, after classic `tree()`);
+  `naturalFragment()` + bucket `NT-tree` + kind 8 cone (`drive-three-objects.js`); `bakeNaturalTrees` (`drive-three-models.js`);
+  CPU cone in `hitObj`/`boundOf` (`drive.js`, needed by the bake). Test `TS-tree-style` 6/6; gate map: drive-models.js and
+  drive-three(-objects|-models).js.
+- Plan changes Anya was told about: cards stay unfiltered (the alpha channel is also the material id; blending invents both),
+  at 128×256 instead of 64×128; card frame 9 × 12 m (classic 7.2 × 9 clipped the new crowns). Shade (leaf bend + inner
+  darkening) is baked into the card's id channel (id + 1 + 0.9·shade), so cards match near trees at the handover.
+- Added after the first look: conifer needle layers are open underneath (role 3: the shader skips the floor and takes the
+  inside, with holes everywhere) and each layer leans ≤4° and varies ±10 % in size; first version read as a pagoda.
+- OBSERVED: classic objectFragment, leafyFragment and the classic card atlas hash identical to eed5ae7 (same page code, both checkouts).
+- OBSERVED (Mac 1600×900, forest bench save, `trees-run3/`): frame 29.75/30.42 ms classic vs 29.28/29.37 natural; object stage
+  14.9/16.0 vs 14.0/14.3; lit layers/px 1.78 vs 1.64; traced layers/px 10.3 vs 9.1. Natural costs no more; "cheaper" is inside
+  classic's own drift (0.7 ms). The "all cards" rows in that run are void (the script's TREE_COUNT hack is overridden by treeNear).
+- Natural bake: ~0.5 s once on the Mac (node), the first time natural turns on. INFERRED: a few × on phones; worker if it stutters.
+- Screenshots: `trees-look/` (lit3 = latest). Known look issue: right under a verge conifer you see up into dark stacked layers.
+- Not done in step 1 yet: leaf translucency (backlight), a UI control, phone run.
+
 
 ## `density` never changed the forest's tree count (OBSERVED in code)
 

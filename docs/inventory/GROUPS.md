@@ -90,7 +90,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `halo` | Traffic halo | 35 | 0 | 4 | 0 | 31 | 0 | 0 |
 | `street-lamps` | Street lamps | 6 | 0 | 6 | 0 | 0 | 0 | 0 |
 | `traffic` | Traffic | 17 | 0 | 14 | 0 | 0 | 1 | 2 |
-| `scenery` | Scenery and objects | 15 | 0 | 15 | 0 | 0 | 0 | 0 |
+| `scenery` | Scenery and objects | 16 | 0 | 16 | 0 | 0 | 0 | 0 |
 | `own-lamp` | Our lamp | 7 | 0 | 6 | 0 | 0 | 1 | 0 |
 | `exposure` | Exposure and eye | 4 | 1 | 3 | 0 | 0 | 0 | 0 |
 | `performance` | Speed and quality | 9 | 0 | 8 | 0 | 0 | 0 | 1 |
@@ -275,6 +275,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `leafyFoliage` | leafy foliage | profile | More | false | ignored when `mountainPassScene` [none], `cityScene` [none] |
 | `detailedModels` | detailed models | profile | More | false | - |
 | `treeNear` | detailed trees (nearest) | profile | More | 128 | needs `gpuOn` [none] |
+| `treeStyle` | tree style | profile | More | "classic" | needs `gpuOn` [none] |
 | `deerBehaviour` | deer behaviour | extra | More | (unset) | - |
 
 #### Our lamp (`own-lamp`)

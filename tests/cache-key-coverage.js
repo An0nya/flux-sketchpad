@@ -82,6 +82,7 @@ const EXEMPT = {
   samples:         'Performance; ray count for solver',
   detailedModels:  'In V.p; read each frame by tileWorld',
   treeNear:        'GPU-only per-frame; in V.p, read each frame by the object pass update() (trees-road 11-28)',
+  treeStyle:       'GPU-only per-frame; in V.p, read each frame by the object pass update() (trees-road 11-28)',
   gpuRenderer:     'Renderer swap; handled by V.three',
   wet:             'Derived: wetnessOf(o) is in cache keys',
   trafficLightRange: 'Per-frame GPU; in V.p.look',

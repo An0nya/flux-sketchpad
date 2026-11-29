@@ -1,7 +1,7 @@
 /* Instanced proxy meshes: rasterization bounds the work, analytic hits retain the CPU primitives and subpixel lamps. */
 import * as T from '../vendor/three/three.module.min.js';
 import { sdf } from './drive-models-glsl.js';
-import { modelMeshes, bakeTree } from './drive-three-models.js';
+import { modelMeshes, bakeTree, bakeNaturalTrees } from './drive-three-models.js';
 import { ground } from './drive-three-shaders.js';
 import { passShader } from './drive-touge-three.js';
 const D = globalThis.RF.Drive;
@@ -134,6 +134,50 @@ export const leafyFragment = objectFragment.replace(
    if(tip>mix(2.0,mix(1.05,.65,edge),filterLeaf))discard;
   `);
 
+// trees-road (11-28), option treeStyle 'natural': the shader copy only the natural tree pieces compile (bucket 'NT-tree'); objectFragment and
+// leafyFragment above are untouched. Adds kind 8 (tapered cylinder, Inigo Quilez's capped cone; CPU twin D.Models.cone), the natural card atlas
+// (NATURAL_ROWS x 8 rows, shade baked into the id channel), and per piece: planes = [crown centre, role], ties = [foliage tint, k = h/9].
+// Role 1 broadleaf leaves / 3 needles: leaf holes only near the silhouette, normal bent 45% away from the crown centre, darker toward
+// the middle. Role 2 bark: stripes, darker under the crown. Every swap throws if the base text moved.
+let naturalSource=null;
+export function naturalFragment() {
+  if (naturalSource) return naturalSource;
+  const FOL = D.MAT_KEYS.indexOf('foliage'), rows = D.Models.NATURAL_ROWS * 8;
+  const swaps = [
+    ['void main() {\n if(lod.y', 'float treeAO=1.0;bool inner=false;\nvoid main() {\n if(lod.y'],
+    ['vec4 card=texture(treeCard,vec2(uv.x,(uv.y+planes.z)/24.0));if(card.w<.5)discard;modelId=floor(card.w+.5)-1.0;',
+     'vec4 card=texture(treeCard,vec2(uv.x,(uv.y+planes.z)/' + rows + '.0));if(card.w<.5)discard;modelId=floor(card.w)-1.0;treeAO=fract(card.w)/0.9;'],
+    ['} else if(kind==6) {', `} else if(kind==8) {
+   vec3 ax=pose.yzw,pa=-ax*shape.z,ba=2.0*ax*shape.z,oa=o-pa,ob=oa-ba;float ra=shape.x,rb=shape.y;
+   float m0=dot(ba,ba),m1=dot(oa,ba),m2=dot(ray,ba),m3=dot(ray,oa),m5=dot(oa,oa),m9=dot(ob,ba);bool capHit=false,open=planes.w==3.0;inner=false;
+   if(m1<0.0&&!open){vec3 w=oa*m2-ray*m1;if(dot(w,w)<ra*ra*m2*m2){t=-m1/m2;n=-ba*inversesqrt(m0);capHit=true;}}
+   else if(m9>0.0){float h=-m9/m2;vec3 w=ob+ray*h;if(dot(w,w)<rb*rb){t=h;n=ba*inversesqrt(m0);capHit=true;}}
+   if(!capHit){float rr=ra-rb,hy=m0+rr*rr,k2=m0*m0-m2*m2*hy,k1=m0*m0*m3-m1*m2*hy+m0*ra*(rr*m2),k0=m0*m0*m5-m1*m1*hy+m0*ra*(rr*m1*2.0-m0*ra),h=k1*k1-k2*k0;
+     if(h<0.0)discard;float tt=(-k1-sqrt(h))/k2,y=m1+tt*m2;
+     // Needle layers (role 3) have no floor: a ray up through the open base meets the layer's inside (the far root).
+     if(open&&(y<0.0||y>m0||tt<1e-4)){tt=(-k1+sqrt(h))/k2;y=m1+tt*m2;inner=true;}
+     if(y<0.0||y>m0||tt<1e-4)discard;t=tt;n=normalize(m0*(m0*(oa+tt*ray)+rr*ba*ra)-ba*hy*y);}
+ } else if(kind==6) {`],
+    ['if(dot(n,ray)>0.0)n=-n;', `if(dot(n,ray)>0.0)n=-n;
+ float role=kind==5?0.0:planes.w;
+ if(role>0.0){vec3 q=p-center,cr=p-planes.xyz;float kk=max(ties.w,.05);
+   if(role!=2.0){
+     vec3 lq=q*(role==3.0?7.0:5.0)/kk,axn=abs(n);vec2 leafUV=axn.z>max(axn.x,axn.y)?lq.xy:axn.x>axn.y?lq.yz:lq.xz;
+     vec2 cell=floor(leafUV),f=fract(leafUV)-.5;float hash=fract(dot(fract(vec3(cell.x,cell.y,cell.x)*.1031),vec3(17.1,31.7,13.3)));if(hash>.5)f=f.yx;
+     float footprint=max(length(dFdx(leafUV)),length(dFdy(leafUV))),tip=dot(f*vec2(1.25,2.0),f*vec2(1.25,2.0));
+     float edge=inner?1.0:1.0-abs(dot(n,ray)),filterLeaf=1.0-smoothstep(.35,1.0,footprint);
+     if(tip>mix(2.0,mix(3.0,.65,smoothstep(.45,.95,edge)),filterLeaf))discard;
+     vec3 rad=(role==3.0?vec3(2.0,2.0,4.5):vec3(2.7,2.7,2.0))*kk;
+     n=normalize(mix(n,normalize(cr),.45));treeAO=clamp(.3+.7*length(cr/rad),.3,1.0);
+   } else {float ang=atan(q.y,q.x);treeAO=(.8+.25*sin(ang*15.0+q.z/kk*1.7)*sin(ang*6.0-q.z/kk*.9))*(cr.z>-2.2*kk?.6:1.0);}
+ }`],
+    ['vec3 color=shade(p,n,v,id);', 'vec3 color=shade(p,n,v,id)*treeAO*(id==' + FOL + '?ties.rgb:vec3(1));'],
+  ];
+  let src = objectFragment;
+  for (const [a, b] of swaps) { if (src.split(a).length !== 2) throw Error('treeStyle: object text changed near ' + a.slice(0, 40)); src = src.replace(a, b); }
+  return naturalSource = src;
+}
+
 // SM1b (option trafficShadowObjects): the proxies cast into the traffic shadow maps. Same instances, a second mesh per group with a map program:
 // the vertex bounds each instance in the map's view (exact sphere tangents per axis), the fragment is the pass object text with the camera ray swapped for the map's
 // pixel ray, and it writes distance / 5000 and returns before any shading. Emissive and glow instances (lamp lenses) do not cast. Built and compiled only when drawn.
@@ -163,7 +207,7 @@ function mapText(source) {
 export function objects(renderer, uniforms, onModelsReady) {
   const scene = new T.Scene(), camera = new T.Camera(), groups = new Map(), maps = new Map();
   const mapScene = new T.Scene(), omU = { omEye: { value: new T.Vector3() }, omEyeW: { value: new T.Vector3() }, omF: { value: new T.Vector3() }, omL: { value: new T.Vector3() }, omU: { value: new T.Vector3() }, omTan: { value: new T.Vector2(1, 1) }, omRes: { value: new T.Vector2(1, 1) }, omRow: { value: 0 } }; let ver = 0, lastHash = -1;   // SM1b
-  const models=modelMeshes(scene,uniforms,onModelsReady);let nodeTexture=null,nodeData=null,card=null;const prototype={actors:0,nearTrees:0,farTrees:0,leafPrimitives:0,proxyPrimitives:0,proxyTriangles:0};
+  const models=modelMeshes(scene,uniforms,onModelsReady);let nodeTexture=null,nodeData=null,card=null,naturalCard=null;const prototype={actors:0,nearTrees:0,farTrees:0,leafPrimitives:0,naturalPieces:0,proxyPrimitives:0,proxyTriangles:0};
   const zero = new T.DataArrayTexture(new Uint8Array(6), 1, 1, 6); zero.format=T.RedFormat;zero.needsUpdate=true;
   const fields={aCenter:3,aShape:4,aPose:4,aBounds:4,aEmit:4,aPlane:4,aTie:4,aMat:3,aFlags:4};
   function materialMap(ob) {
@@ -184,24 +228,28 @@ export function objects(renderer, uniforms, onModelsReady) {
   }
   function drop(g){scene.remove(g.mesh);g.mesh.geometry.dispose();g.mesh.dispose();g.mesh.material.dispose();if(g.mapMesh){mapScene.remove(g.mapMesh);g.mapMesh.dispose();g.mapMesh.material.dispose();}}
   function group(key, count, map, leafy) {
+    const frag=key==='NT-tree'?naturalFragment():leafy?leafyFragment:objectFragment;
     let g=groups.get(key);if(g && g.capacity>=count)return g;
     if(g)drop(g);
     const capacity=Math.max(16,2**Math.ceil(Math.log2(count))),geometry=new T.PlaneGeometry(1,1),attrs={};
     for(const [name,n]of Object.entries(fields)){attrs[name]=new T.InstancedBufferAttribute(new Float32Array(n*capacity),n).setUsage(T.DynamicDrawUsage);geometry.setAttribute(name,attrs[name]);}
     const local={...uniforms,materialMap:{value:map?map.tex:zero},mapExtent:{value:map?map.extent:new T.Vector3(1,0,1)},mapped:{value:map?map.mode:0},signKind:{value:map?map.signKind:0},maskMode:{value:0},samples:{value:1},detailed:{value:false},sdfNodes:{value:null},treeCard:{value:null}};
-    const material=new T.ShaderMaterial({uniforms:local,vertexShader:objectVertex,fragmentShader:leafy?leafyFragment:objectFragment,depthTest:true,depthWrite:true,depthFunc:T.LessDepth});
-    const mesh=new T.InstancedMesh(geometry,material,capacity);mesh.frustumCulled=false;scene.add(mesh);g={mesh,attrs,capacity,uniforms:local,leafy,mapMesh:null};groups.set(key,g);return g;
+    const material=new T.ShaderMaterial({uniforms:local,vertexShader:objectVertex,fragmentShader:frag,depthTest:true,depthWrite:true,depthFunc:T.LessDepth});
+    const mesh=new T.InstancedMesh(geometry,material,capacity);mesh.frustumCulled=false;scene.add(mesh);g={mesh,attrs,capacity,uniforms:local,leafy,frag,mapMesh:null};groups.set(key,g);return g;
   }
   return {
     scene,camera,
     update(p,obs,ss) {
-      prototype.actors=prototype.nearTrees=prototype.farTrees=prototype.leafPrimitives=0;
+      prototype.actors=prototype.nearTrees=prototype.farTrees=prototype.leafPrimitives=prototype.naturalPieces=0;
       // Pass: only the car swap runs (the pass world already built its deer and trees; leafy foliage stays off on the pass).
       if(p.touge && p.detailedModels){models.load();obs=models.adapt(obs,p);}
       if((p.detailedModels || p.leafyFoliage) && !p.touge){
         if(p.detailedModels){models.load();obs=models.adapt(D.Models.actors(obs,true),p);}
         else obs=obs.flatMap(ob=>ob.detailPart==='tree'?(ob.detail?D.Models.tree(ob.detail):[]):[ob]);
         if(!card)card=bakeTree();
+        // treeStyle 'natural': each classic tree becomes a natural one at its root's spot (same id, height, birch).
+        const natural=p.treeStyle==='natural';
+        if(natural){if(!naturalCard)naturalCard=bakeNaturalTrees();obs=obs.flatMap(ob=>ob.detailPart!=='analytic-tree'?[ob]:ob.detail?D.Models.naturalTree({...ob.detail,x:ob.detail.x===undefined?ob.x:ob.detail.x,y:ob.detail.y===undefined?ob.y:ob.detail.y}):[]);}
         const roots=obs.filter(ob=>ob.detailPart==='analytic-tree'&&ob.detail),ranges=roots.map(ob=>Math.hypot(ob.x+2,ob.y-.37)).sort((a,b)=>a-b),cutoff=Math.min(D.Models.TREE_DISTANCE,ranges[p.treeNear===undefined?D.Models.TREE_COUNT:+p.treeNear]||Infinity),detailed=[];
         const fades=new Map(roots.map(ob=>[ob.treeId,Math.max(0,Math.min(1,(Math.hypot(ob.x+2,ob.y-.37)-(cutoff-8))/8))]));
         for(const ob of obs){
@@ -209,7 +257,7 @@ export function objects(renderer, uniforms, onModelsReady) {
             const fade=fades.get(ob.treeId);if(fade<1)detailed.push({...ob,lod:[fade,1]});
             if(ob.detail){const m=ob.detail,h=m.h||9;
               if(fade<1)prototype.nearTrees++;
-              if(fade>0){const angle=Math.atan2(.37-m.y,-2-m.x),view=((Math.round(angle*8/(2*Math.PI))%8)+8)%8,a=view*Math.PI/4;detailed.push({k:'impostor',x:m.x,y:m.y,z:h*.5,rx:h*.4,rz:h*.5,r:h*.75,nx:Math.cos(a),ny:Math.sin(a),nz:0,cardIndex:m.variant*8+view,birch:m.birch,lod:[fade,-1],mat:'foliage',bs:[m.x,m.y,h*.5,h*.75]});prototype.farTrees++;}
+              if(fade>0){const angle=Math.atan2(.37-m.y,-2-m.x),view=((Math.round(angle*8/(2*Math.PI))%8)+8)%8,a=view*Math.PI/4;if(m.cardRow!==undefined){const zc=h*D.Models.CARD_H/18,rx=h*D.Models.CARD_W/18;detailed.push({k:'impostor',natural:true,x:m.x,y:m.y,z:zc,rx,rz:zc,r:Math.hypot(rx,zc),nx:Math.cos(a),ny:Math.sin(a),nz:0,cardIndex:m.cardRow*8+view,birch:m.birch,lod:[fade,-1],mat:'foliage',ntTie:[...m.tint,h/9],bs:[m.x,m.y,zc,Math.hypot(rx,zc)]});prototype.farTrees++;}else{detailed.push({k:'impostor',x:m.x,y:m.y,z:h*.5,rx:h*.4,rz:h*.5,r:h*.75,nx:Math.cos(a),ny:Math.sin(a),nz:0,cardIndex:m.variant*8+view,birch:m.birch,lod:[fade,-1],mat:'foliage',bs:[m.x,m.y,h*.5,h*.75]});prototype.farTrees++;}}
             }continue;
           }
           if(ob.k==='sdf' && ob.cls!=='veg')prototype.actors++;detailed.push(ob);
@@ -237,13 +285,13 @@ export function objects(renderer, uniforms, onModelsReady) {
         if(dx+R<=.05)return;
         let bounds=[-1,1,-1,1];
         if(d>R*1.001 && dx>.05){const cx=-dy/dx/tanH,cy=dz/dx/tanV,rp=Math.tan(Math.asin(Math.min(1,R/d)))*1.15;bounds=[cx-rp/tanH-4/p.w,cx+rp/tanH+4/p.w,cy-rp/tanV-4/p.h,cy+rp/tanV+4/p.h];if(bounds[0]>1||bounds[1]<-1||bounds[2]>1||bounds[3]<-1)return;}
-        const leafy=!!(p.leafyFoliage&&!p.touge&&ob.k==='ell'&&ob.mat==='foliage'&&(ob.foliage||ob.detailPart==='analytic-tree'));
-        const source=typeof ob.mat==='function'?String(ob.mat):'',key=leafy?'FO-leaves':source.includes('hivis-tape')?'vest':source.includes('face === 5')?'cabin':source?ob.mat:'constant';if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push({ob,index,bounds,leafy});count++;if(leafy)prototype.leafPrimitives++;
+        const leafy=!ob.natural&&!!(p.leafyFoliage&&!p.touge&&ob.k==='ell'&&ob.mat==='foliage'&&(ob.foliage||ob.detailPart==='analytic-tree'));
+        const source=typeof ob.mat==='function'?String(ob.mat):'',key=ob.natural?'NT-tree':leafy?'FO-leaves':source.includes('hivis-tape')?'vest':source.includes('face === 5')?'cabin':source?ob.mat:'constant';if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push({ob,index,bounds,leafy});count++;if(leafy)prototype.leafPrimitives++;if(ob.natural)prototype.naturalPieces++;
       });
       for(const g of groups.values())g.mesh.count=0;
-      for(const [key,items]of buckets){const g=group(key,items.length,materialMap(items[0].ob),items[0].leafy);g.mesh.count=items.length;g.mesh.renderOrder=items[0].index;g.uniforms.samples.value=ss;g.uniforms.detailed.value=!!p.detailedModels;g.uniforms.sdfNodes.value=nodeTexture;g.uniforms.treeCard.value=card;
-        items.forEach(({ob,index,bounds},i)=>{const k=ob.k,kind=k==='sdf'?4:k==='impostor'?5:k==='rect'?6:k==='ell'?0:k==='box'?1:k==='cyl'?(ob.axis?7:2):3,zc=k==='box'||k==='cyl'?(ob.z0+ob.z1)/2:ob.z;
-          const values={aCenter:[ob.x,ob.y,zc],aShape:k==='sdf'?[ob.r,ob.r,ob.r,kind]:k==='impostor'||k==='rect'?[ob.rx,ob.rx,ob.rz,kind]:k==='ell'?[ob.rx,ob.ry,ob.rz,kind]:k==='box'?[ob.hx,ob.hy,(ob.z1-ob.z0)/2,kind]:[ob.r,ob.r,k==='cyl'?(ob.z1-ob.z0)/2:ob.r,kind],aPose:[k==='impostor'?(ob.birch?1:0):(ob.yaw||0),...(ob.axis||[ob.nx||0,ob.ny||0,ob.nz||0])],aBounds:bounds,aTie:p.touge ? (ob.passSlope||[0,0,0,0]) : tieRanks.get(ob)||[0,0,0,0],aPlane:k==='sdf'?[ob.sdfRow,ob.nodeCount,0,0]:k==='impostor'?[0,0,ob.cardIndex,0]:[ob.x-(ob.hx||0),ob.x+(ob.hx||0),ob.y-(ob.hy||0),ob.y+(ob.hy||0)],aEmit:[...(ob.emit||[0,0,0]),ob.emit?(ob.emitPow||1):-1],aMat:[Math.max(0,D.MAT_KEYS.indexOf(ob.mat)),ob.gameHazard||0,index],aFlags:[ob.sub?1:0,ob.glow?1:0,...(ob.lod||[ob.eyeFalloff?-ob.eyeFalloff:ob.facadeStyle||0,0])]};
+      for(const [key,items]of buckets){const g=group(key,items.length,materialMap(items[0].ob),items[0].leafy);g.mesh.count=items.length;g.mesh.renderOrder=items[0].index;g.uniforms.samples.value=ss;g.uniforms.detailed.value=!!p.detailedModels;g.uniforms.sdfNodes.value=nodeTexture;g.uniforms.treeCard.value=key==='NT-tree'?naturalCard:card;
+        items.forEach(({ob,index,bounds},i)=>{const k=ob.k,kind=k==='cone'?8:k==='sdf'?4:k==='impostor'?5:k==='rect'?6:k==='ell'?0:k==='box'?1:k==='cyl'?(ob.axis?7:2):3,zc=k==='box'||k==='cyl'?(ob.z0+ob.z1)/2:ob.z;
+          const values={aCenter:[ob.x,ob.y,zc],aShape:k==='cone'?[ob.ra,ob.rb,ob.hl,kind]:k==='sdf'?[ob.r,ob.r,ob.r,kind]:k==='impostor'||k==='rect'?[ob.rx,ob.rx,ob.rz,kind]:k==='ell'?[ob.rx,ob.ry,ob.rz,kind]:k==='box'?[ob.hx,ob.hy,(ob.z1-ob.z0)/2,kind]:[ob.r,ob.r,k==='cyl'?(ob.z1-ob.z0)/2:ob.r,kind],aPose:[k==='impostor'?(ob.birch?1:0):(ob.yaw||0),...(ob.axis||[ob.nx||0,ob.ny||0,ob.nz||0])],aBounds:bounds,aTie:ob.ntTie||(p.touge ? (ob.passSlope||[0,0,0,0]) : tieRanks.get(ob)||[0,0,0,0]),aPlane:ob.ntPlane||(k==='sdf'?[ob.sdfRow,ob.nodeCount,0,0]:k==='impostor'?[0,0,ob.cardIndex,0]:[ob.x-(ob.hx||0),ob.x+(ob.hx||0),ob.y-(ob.hy||0),ob.y+(ob.hy||0)]),aEmit:[...(ob.emit||[0,0,0]),ob.emit?(ob.emitPow||1):-1],aMat:[Math.max(0,D.MAT_KEYS.indexOf(ob.mat)),ob.gameHazard||0,index],aFlags:[ob.sub?1:0,ob.glow?1:0,...(ob.lod||[ob.eyeFalloff?-ob.eyeFalloff:ob.facadeStyle||0,0])]};
           for(const [name,v]of Object.entries(values))g.attrs[name].array.set(v,i*fields[name]);
         });for(const a of Object.values(g.attrs))a.needsUpdate=true;
       }
@@ -265,7 +313,7 @@ export function objects(renderer, uniforms, onModelsReady) {
         omU.omEye.value.fromArray(m.eye); omU.omEyeW.value.fromArray(m.eye).applyMatrix3(cfw.clone().transpose()); omU.omF.value.fromArray(m.f); omU.omL.value.fromArray(m.l); omU.omU.value.fromArray(m.u);
         omU.omTan.value.set(m.tanH, m.tanV); omU.omRes.value.set(W, H); omU.omRow.value = row;
         for (const g of groups.values()) {
-          if (!g.mapMesh) { const mat = new T.ShaderMaterial({ uniforms: { ...g.uniforms, ...omU, maskMode: { value: 0 } }, vertexShader: mapVertex, fragmentShader: mapText(g.leafy ? leafyFragment : objectFragment), depthTest: true, depthWrite: true, depthFunc: T.LessDepth, side: T.DoubleSide });
+          if (!g.mapMesh) { const mat = new T.ShaderMaterial({ uniforms: { ...g.uniforms, ...omU, maskMode: { value: 0 } }, vertexShader: mapVertex, fragmentShader: mapText(g.frag), depthTest: true, depthWrite: true, depthFunc: T.LessDepth, side: T.DoubleSide });
             g.mapMesh = new T.InstancedMesh(g.mesh.geometry, mat, g.capacity); g.mapMesh.frustumCulled = false; mapScene.add(g.mapMesh); }
           g.mapMesh.count = g.mesh.count;
         }

@@ -5,7 +5,7 @@
 const fs = require('fs'), path = require('path'), pw = require('/Users/anya/Projects/agent-qa/node_modules/playwright');
 const port = +(process.argv[2] || 8991), OUT = process.argv[3] || '.', CW = +(process.env.CW || 1600), CH = +(process.env.CH || 900);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const VARIANTS = [
+const VARIANTS = process.env.VARIANTS ? JSON.parse(process.env.VARIANTS) : [   // env VARIANTS = [[name, optionChanges, nearTreeCount|null], ...]
   ['baseline', {}, null],
   ['trees off', { veg: false }, null],
   ['near trees 64', {}, 64],

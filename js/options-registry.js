@@ -1612,6 +1612,16 @@
       note: 'trees-road (11-28): how many of the nearest trees (within 140 m) are drawn as detailed branch-and-blob trees when detailed models or leafy foliage is on; the rest are far tree cards. 128 = the shipped D.Models.TREE_COUNT. 0 = every tree a card (the benchmark step "all tree cards"). GPU-only: the CPU picture has no tree cards and ignores it. No control yet (benchmark and saved states only).',
     },
     {
+      id: 'treeStyle', kind: 'profile', type: 'enum', values: ['classic', 'natural'],
+      default: 'classic', label: 'tree style',
+      control: null, where: 'more', query: null,
+      group: 'scenery', cost: 'per-frame-gpu',
+      owner: ['js/drive-models.js', 'js/drive-three-objects.js', 'js/drive-three-models.js'],
+      requires: [need('gpuOn')],
+      tests: ['TS-tree-style'],
+      note: 'trees-road (11-28): natural = broadleaf (tapered trunk, 3 limbs, a dome of 9 leaf clusters) and conifer (6 needle layers) in a ~65/35 mix (D.Models.SPECIES), leaf holes only near the outline, crown-shaped lighting; own far cards. Applies where the tree cards do (detailed models or leafy foliage on, not the pass). GPU-only: the CPU picture keeps the classic trees. classic = the shipped trees, byte-identical.',
+    },
+    {
       id: 'trafficRange', kind: 'profile', type: 'enum', values: [160, 230, 250, 400, 600, 800],
       default: 250, label: 'traffic range',
       defaultHistory: [

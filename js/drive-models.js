@@ -54,6 +54,94 @@
     }
     return out;
   }
+  // trees-road (11-28), option treeStyle 'natural' (GPU only; the classic tree() above is untouched).
+  // One row per species. A new variety is one more row: its build, how many shape variants, its share of the mix and a foliage tint
+  // (multiplies the shaded foliage colour). Card rows follow the table order; the bake and the shader read NATURAL_ROWS.
+  // Shapes are in metres for a 9 m tree (k = h / 9 scales them), z up; ported from experiments/halo-perf/tree-cost-lab.html.
+  // Every piece carries ntPlane = [crown centre x, y, z, role] (role 1 broadleaf leaves, 2 bark, 3 needles) and ntTie = [tint r, g, b, k].
+  const SPECIES=[
+    {name:'broadleaf',variants:3,share:65,tint:[1,1,1],build:broadleafPieces},
+    {name:'conifer',variants:2,share:35,tint:[.7,.85,1.4],build:coniferPieces},
+  ];
+  SPECIES.reduce((row,s)=>{s.row=row;return row+s.variants;},0);
+  const NATURAL_ROWS=SPECIES.reduce((n,s)=>n+s.variants,0);
+  // Tapered cylinder with flat caps between a = centre - axis*hl and b = centre + axis*hl, radius ra at a and rb at b.
+  function cone(a,b,ra,rb,extra){const d=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],L=Math.hypot(...d);return {k:'cone',x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,z:(a[2]+b[2])/2,axis:d.map(v=>v/L),hl:L/2,ra,rb,cls:'veg',natural:true,...extra};}
+  function broadleafPieces(o,v,k,put){
+    const spread=[1,.82,1.12][v],lift=[1,1.08,.94][v],turn=v*.9,rnd=D.rng(7001+v),bark=o.birch?'trunk-birch':'bark',C=[0,0,6.2*lift];
+    put(cone([0,0,0],[0,0,.7],.4,.24,{mat:bark}),2,C);
+    put(cone([0,0,.6],[0,0,4.3],.24,.17,{mat:bark}),2,C);
+    for(let i=0;i<3;i++){const a=i*2.1+.4+turn;put(cone([0,0,4.1],[Math.cos(a)*1.5*spread,Math.sin(a)*1.5*spread,6.4*lift],.14,.06,{mat:bark}),2,C);}
+    for(let i=0;i<8;i++){const a=i*2.39996+turn,e=.55+.75*(i%3)/2,s=.85+.3*rnd();
+      put({k:'ell',x:Math.cos(a)*Math.sin(e)*2.2*spread,y:Math.sin(a)*Math.sin(e)*2.2*spread,z:C[2]+Math.cos(e)*1.5-.3,rx:1.45*s*spread,ry:1.45*s*spread,rz:s,mat:'foliage',cls:'veg',natural:true},1,C);}
+    put({k:'ell',x:.2,y:-.1,z:C[2]+1.7,rx:1.3,ry:1.3,rz:.95,mat:'foliage',cls:'veg',natural:true},1,C);
+  }
+  function coniferPieces(o,v,k,put){
+    const tall=[1,1.1][v],wide=[1,.85][v],C=[0,0,5.2*tall];
+    put(cone([0,0,0],[0,0,9.6*tall],.22,.04,{mat:o.birch?'trunk-birch':'bark'}),2,C);
+    // Layers overlap (2.5 m tall, 1.3 m apart), each tilted up to ~4 degrees and sized +-10 % so the stack doesn't read as a pagoda.
+    // They are open underneath (role 3: the shader skips the floor), so from below you look up into the branches.
+    const rnd=D.rng(7101+v);
+    for(let i=0;i<6;i++){const z=(1.5+i*1.3)*tall,a=rnd()*6.283,lean=.07*rnd(),top=z+2.5*tall;put(cone([0,0,z],[Math.cos(a)*lean*2.5,Math.sin(a)*lean*2.5,top],2.4*wide*(1-i/6.6)*(.9+.2*rnd()),.15,{mat:'foliage'}),3,C);}
+  }
+  // Which species and shape variant a tree id gets. Birches stay broadleaf.
+  function naturalKind(o){
+    const id=String(o.id||'tree'),roll=stableId(id+':species')%100;let acc=0,sp=SPECIES[0];
+    for(const s of SPECIES){acc+=s.share;if(roll<acc){sp=s;break;}}
+    if(o.birch)sp=SPECIES[0];
+    const v=stableId(id)%sp.variants;return {species:sp,variant:v,cardRow:sp.row+v};
+  }
+  // The pieces of one natural tree at o.x, o.y (height o.h). Same tagging as tree(): only the first piece carries detail (the LOD code
+  // in drive-three-objects.js finds trees by it), every piece carries treeId. Pass pick = {species, variant, cardRow} to build a given variant (the card bake does).
+  function naturalTree(o,pick){
+    const h=o.h||9,k=h/9,x=o.x||0,y=o.y||0,{species,variant,cardRow}=pick||naturalKind(o),out=[];
+    const put=(ob,role,C)=>{
+      if(ob.k==='cone'){ob.x=x+ob.x*k;ob.y=y+ob.y*k;ob.z*=k;ob.hl*=k;ob.ra*=k;ob.rb*=k;}
+      else{ob.x=x+ob.x*k;ob.y=y+ob.y*k;ob.z*=k;ob.rx*=k;ob.ry*=k;ob.rz*=k;}
+      ob.detailPart='analytic-tree';ob.treeId=o.id;ob.ntPlane=[x+C[0]*k,y+C[1]*k,C[2]*k,role];ob.ntTie=[...species.tint,k];
+      if(!out.length)ob.detail={...o,species:species.name,variant,cardRow,tint:species.tint};
+      out.push(ob);
+    };
+    species.build(o,variant,k,put);return out;
+  }
+  // The natural trees' far cards: NATURAL_ROWS shape variants x 8 views, w x h texels each, a frame 9 m wide and 12 m tall (the classic
+  // bake's 7.2 x 9 clips the wider dome and the taller spruce). Texel = [normal across, normal up, depth, material id + 1 + 0.9 * shade]:
+  // the near shader's leaf bend and inner darkening (shade) are baked in, so the card matches the near tree at the handover.
+  // Read unfiltered (nearest): the last channel is both the cut-out and the material number, a blended texel would invent both.
+  const CARD_W=9,CARD_H=12;
+  function bakeNaturalCards(w,h){
+    const views=8,data=new Float32Array(w*h*views*NATURAL_ROWS*4);
+    for(const sp of SPECIES)for(let v=0;v<sp.variants;v++){
+      const row=sp.row+v,tree=naturalTree({h:9,id:'card'},{species:sp,variant:v,cardRow:row});
+      for(let view=0;view<views;view++){
+        const angle=view*Math.PI*2/views,n=[Math.cos(angle),Math.sin(angle)],t=[-n[1],n[0]];
+        for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+          const yy=((x+.5)/w-.5)*CARD_W,zz=(y+.5)/h*CARD_H,ox=n[0]*12+t[0]*yy,oy=n[1]*12+t[1]*yy;let best=30,normal=null,hitOb=null;
+          for(const ob of tree){const d=D.hitObj(ob,ox,oy,zz,-n[0],-n[1],0,best,0);if(d<best){best=d;normal=D.hit().n.slice();hitOb=ob;}}
+          if(!normal)continue;
+          const P=[ox-n[0]*best,oy-n[1]*best,zz],C=hitOb.ntPlane,role=C[3],c=[P[0]-C[0],P[1]-C[1],P[2]-C[2]];let shade=1;
+          if(role===2)shade=c[2]>-2.2?.6:1;
+          else{const L=Math.hypot(...c)||1,rad=role===3?[2,2,4.5]:[2.7,2.7,2];normal=normal.map((q,i)=>q*.55+c[i]/L*.45);const M=Math.hypot(...normal)||1;normal=normal.map(q=>q/M);
+            shade=Math.max(.3,Math.min(1,.3+.7*Math.hypot(c[0]/rad[0],c[1]/rad[1],c[2]/rad[2])));}
+          data.set([normal[0]*t[0]+normal[1]*t[1],normal[2],-(12-best)/CARD_H,D.MAT_KEYS.indexOf(hitOb.mat)+1+.9*shade],4*(((row*views+view)*h+y)*w+x));
+        }
+      }
+    }
+    return data;
+  }
+  // CPU hit for a cone piece (Inigo Quilez's capped-cone formula; the GPU twin is kind 8 in drive-three-objects.js naturalFragment).
+  function coneHit(ob,ox,oy,oz,dx,dy,dz,tmax){
+    const A=ob.axis,h=ob.hl,ra=ob.ra,rb=ob.rb;
+    const bax=2*h*A[0],bay=2*h*A[1],baz=2*h*A[2],oax=ox-(ob.x-A[0]*h),oay=oy-(ob.y-A[1]*h),oaz=oz-(ob.z-A[2]*h),obx=oax-bax,oby=oay-bay,obz=oaz-baz;
+    const m0=bax*bax+bay*bay+baz*baz,m1=oax*bax+oay*bay+oaz*baz,m2=dx*bax+dy*bay+dz*baz,m3=dx*oax+dy*oay+dz*oaz,m5=oax*oax+oay*oay+oaz*oaz,m9=obx*bax+oby*bay+obz*baz,s=1/Math.sqrt(m0);
+    let t=Infinity,n=null;
+    if(m1<0){const wx=oax*m2-dx*m1,wy=oay*m2-dy*m1,wz=oaz*m2-dz*m1;if(wx*wx+wy*wy+wz*wz<ra*ra*m2*m2){t=-m1/m2;n=[-bax*s,-bay*s,-baz*s];}}
+    else if(m9>0){const q=-m9/m2,wx=obx+dx*q,wy=oby+dy*q,wz=obz+dz*q;if(wx*wx+wy*wy+wz*wz<rb*rb){t=q;n=[bax*s,bay*s,baz*s];}}
+    if(!n){const rr=ra-rb,hy=m0+rr*rr,k2=m0*m0-m2*m2*hy,k1=m0*m0*m3-m1*m2*hy+m0*ra*(rr*m2),k0=m0*m0*m5-m1*m1*hy+m0*ra*(rr*m1*2-m0*ra),disc=k1*k1-k2*k0;
+      if(disc<0)return {t:Infinity};const q=(-k1-Math.sqrt(disc))/k2,yy=m1+q*m2;if(yy<0||yy>m0)return {t:Infinity};
+      const nx=m0*(m0*(oax+q*dx)+rr*bax*ra)-bax*hy*yy,ny=m0*(m0*(oay+q*dy)+rr*bay*ra)-bay*hy*yy,nz=m0*(m0*(oaz+q*dz)+rr*baz*ra)-baz*hy*yy,L=Math.hypot(nx,ny,nz)||1;t=q;n=[nx/L,ny/L,nz/L];}
+    return t>1e-4&&t<tmax?{t,n}:{t:Infinity};
+  }
   function build(kind, o) {
     o=o||{};const nodes=[],eyes=[],yaw=(o.yaw||0)+(kind==='person'?Math.atan2((o.dir||[1,0])[1],(o.dir||[1,0])[0]):0),c=Math.cos(yaw),s=Math.sin(yaw),F=o.face||1;
     const yawPoint=p=>[c*p[0]-s*p[1],s*p[0]+c*p[1],p[2]];
@@ -170,5 +258,5 @@
   function meshMount(id,end,type,side){const v=MESH_MOUNTS[stableId(id)%MESH_NAMES.length];return v[end+':'+type+':'+side]||null;}
   // The pass car's rigid basis: X = heading (with the face flip F) projected on the road normal, Y = U x X, U = normal. Used by the GPU mesh (drive-three-models.js adapt, update) and the CPU lamps (drive-touge.js).
   function carBasis(m){const F=m.face===-1?-1:1,n=m.normal,t=[Math.cos(m.yaw)*F,Math.sin(m.yaw)*F,(m.grade||0)*F],k=t[0]*n[0]+t[1]*n[1]+t[2]*n[2],X=[t[0]-k*n[0],t[1]-k*n[1],t[2]-k*n[2]],L=Math.hypot(...X),x=X.map(v=>v/L),Y=[n[1]*x[2]-n[2]*x[1],n[2]*x[0]-n[0]*x[2],n[0]*x[1]-n[1]*x[0]];return{X:x,Y,U:n};}
-  D.Models={TREE_COUNT:128,carBasis,meshMount,MESH_MOUNTS,TREE_DISTANCE:140,deerEnabled,deerProfile,deerAttention,build,distance,trace,cylinder,actors,tree,stableId,locomotion,foot,pedestrian,PERSON_STRIDE,BLEND_T,LEG_SWING,GAITS,MAX_NODES,STEPS,EPS,BLEND,material:()=>material};
+  D.Models={SPECIES,NATURAL_ROWS,CARD_W,CARD_H,bakeNaturalCards,naturalTree,naturalKind,cone:coneHit,TREE_COUNT:128,carBasis,meshMount,MESH_MOUNTS,TREE_DISTANCE:140,deerEnabled,deerProfile,deerAttention,build,distance,trace,cylinder,actors,tree,stableId,locomotion,foot,pedestrian,PERSON_STRIDE,BLEND_T,LEG_SWING,GAITS,MAX_NODES,STEPS,EPS,BLEND,material:()=>material};
 })(typeof self!=='undefined'?self:globalThis);
