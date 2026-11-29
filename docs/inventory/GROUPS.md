@@ -93,7 +93,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `scenery` | Scenery and objects | 24 | 0 | 24 | 0 | 0 | 0 | 0 |
 | `own-lamp` | Our lamp | 7 | 0 | 6 | 0 | 0 | 1 | 0 |
 | `exposure` | Exposure and eye | 4 | 1 | 3 | 0 | 0 | 0 | 0 |
-| `performance` | Speed and quality | 9 | 0 | 8 | 0 | 0 | 0 | 1 |
+| `performance` | Speed and quality | 10 | 0 | 9 | 0 | 0 | 0 | 1 |
 | `diagnostics` | Panels and layout | 9 | 0 | 9 | 0 | 0 | 0 | 0 |
 | `internal` | Internal (no control) | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
 
@@ -315,6 +315,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `gpuRenderer` | GPU drive renderer | profile | More | true | - |
 | `dynamicResolution` | dynamic resolution | profile | More | false | - |
 | `frameTargetMs` | frame target (ms) | profile | no control | 33 | needs `dynResOn` [none] |
+| `shadeOnce` | shade once (depth pre-pass) | profile | More | false | needs `gpuOn` [none] |
 | `simCeiling` | resolution ceiling | profile | More | "high" | - |
 | `minFps` | minimum frame rate | profile | More | 30 | needs `dynResOn` [none] |
 | `samples` | supersampling | profile | More | "1" | - |

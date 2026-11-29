@@ -32,7 +32,7 @@ export function create(canvas, gl, onModelsReady) {
   const renderer = shared(canvas, gl);
   renderer.setClearColor(0x000000, 1); renderer.setRenderTarget(null); renderer.resetState();
   renderer.outputColorSpace = T.LinearSRGBColorSpace; renderer.toneMapping = T.NoToneMapping;
-  let failure = '', target, objectTarget, beamRef, beamTexture, otherRef, otherTexture;
+  let failure = '', target, objectTarget, preTarget, beamRef, beamTexture, otherRef, otherTexture;
   // Test readback: a render target's depth texture as ray distance in metres (depth * 5000), RGBA Float32 (.x holds it).
   function readDepthMetres(rt) {
     const W = rt.width, H = rt.height;
@@ -473,7 +473,7 @@ export function create(canvas, gl, onModelsReady) {
       gl.blitFramebuffer(0, 0, p.w, p.h, 0, p.h, p.w, 0, gl.COLOR_BUFFER_BIT, gl.NEAREST);
       if (objectDestination) {
         if (!objectTarget || objectTarget.width !== p.w * ss || objectTarget.height !== p.h * ss) { if (objectTarget) objectTarget.dispose(); objectTarget = new T.WebGLRenderTarget(p.w * ss, p.h * ss, { type: T.FloatType, depthTexture: new T.DepthTexture(p.w * ss, p.h * ss, T.FloatType), depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); }
-        u.scatUV.value.set(1 / (p.w * ss), 1 / (p.h * ss)); u.haloUV.value.set(1 / (p.w * ss), 1 / (p.h * ss)); if (!objDone) objectView.update(p, world.objects, ss, world.A || p.A); objectView.scene.traverse(ob => { if (ob.material) shading(ob.material, extras, !!p.touge, tableOn); }); objectView.mask((globalThis.SL_PASS_TEST || {}).objLight === 'skip' ? 1 : false); renderer.setRenderTarget(objectTarget); renderer.setClearColor(0, 0); renderer.render(objectView.scene, objectView.camera);   // PT objLight 'skip' (benchmark test switch, inert unless set): objects stop after the hit (mask output, wrong picture) to time their lighting
+        u.scatUV.value.set(1 / (p.w * ss), 1 / (p.h * ss)); u.haloUV.value.set(1 / (p.w * ss), 1 / (p.h * ss)); if (!objDone) objectView.update(p, world.objects, ss, world.A || p.A); objectView.scene.traverse(ob => { if (ob.material) shading(ob.material, extras, !!p.touge, tableOn); }); objectView.mask((globalThis.SL_PASS_TEST || {}).objLight === 'skip' ? 1 : false); if (p.shadeOnce && !p.touge) { if (!preTarget || preTarget.width !== p.w * ss || preTarget.height !== p.h * ss) { if (preTarget) preTarget.dispose(); preTarget = new T.WebGLRenderTarget(p.w * ss, p.h * ss, { type: T.FloatType, depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); } objectView.prepass(renderer, preTarget); }   /* shadeOnce (trees-road step 3): depth pre-pass, then each pixel shaded once */ renderer.setRenderTarget(objectTarget); renderer.setClearColor(0, 0); renderer.render(objectView.scene, objectView.camera);   // PT objLight 'skip' (benchmark test switch, inert unless set): objects stop after the hit (mask output, wrong picture) to time their lighting
         const lcObj = lampCone.drawObjects(p, objectTarget);   // LAMP-CONE-OBJECTS: cone added to object pixels up to their distance; leaves the target bound for the blit
         beamCone.drawObjects(lcObj || objectTarget, objectTarget.depthTexture);   // CP: the same for the cone-pass lamps (its own target, left bound; no-op when none)
         if (failure) throw Error(failure);
@@ -509,6 +509,6 @@ export function create(canvas, gl, onModelsReady) {
         if(gl.getQueryParameter(query,gl.QUERY_RESULT_AVAILABLE)){const gpuMs=gl.getQueryParameter(query,gl.QUERY_RESULT)/1e6/repeats;gl.deleteQuery(query);return {gpuMs,repeats};}}
       gl.deleteQuery(query);return {gpuMs:null,reason:'timer timeout'};
     },
-    dispose() { renderer.setRenderTarget(null); renderer.debug.onShaderError = null; objectView.dispose(); if (objectTarget) objectTarget.dispose(); if (target) target.dispose(); if (atlasTexture) atlasTexture.dispose(); if (beamTexture) beamTexture.dispose(); if (otherTexture) otherTexture.dispose(); materialTexture.dispose(); markTexture.dispose(); mat.dispose(); mesh.geometry.dispose(); pass.dispose(); renderer.resetState(); },       // the renderer itself stays with the GL context (see shared)
+    dispose() { renderer.setRenderTarget(null); renderer.debug.onShaderError = null; objectView.dispose(); if (objectTarget) objectTarget.dispose(); if (preTarget) preTarget.dispose(); if (target) target.dispose(); if (atlasTexture) atlasTexture.dispose(); if (beamTexture) beamTexture.dispose(); if (otherTexture) otherTexture.dispose(); materialTexture.dispose(); markTexture.dispose(); mat.dispose(); mesh.geometry.dispose(); pass.dispose(); renderer.resetState(); },       // the renderer itself stays with the GL context (see shared)
   };
 }

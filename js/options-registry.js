@@ -1682,6 +1682,16 @@
       note: 'trees-road (11-29): natural undergrowth only: each verge plant also scatters 3 plants (bush 40 %, fern 35 %, tuft 25 %) past the verge, inside a band that widens with distance from the car (1.5 m beside it, 10 m from ~28 m on), smaller near the band edge so it does not pop; plants outside the view are not built. GPU-only.',
     },
     {
+      id: 'shadeOnce', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'shade once (depth pre-pass)',
+      control: '[data-anim="shade-once"]', where: 'more', query: null,
+      group: 'performance', cost: 'per-frame-gpu',
+      owner: ['js/drive-three-objects.js', 'js/drive-three.js'],
+      requires: [need('gpuOn')],
+      tests: ['TS-shade-once'],
+      note: 'trees-road step 3 (11-29), a measurement spike: the object pass first traces every object for depth only (no lighting) into its own target, then draws as usual but a fragment behind the nearest object quits before its lighting, so each covered pixel is lit once instead of once per overlapping object (about 10 layers per pixel in a dense forest). Traces twice, lights once. Same picture. Flat roads only (the mountain pass keeps the plain path); mesh cars stay out of the pre-pass. GPU-only.',
+    },
+    {
       id: 'underCards', kind: 'profile', type: 'enum', values: [0, 90, 60, 45, 30, 20],
       default: 0, label: 'plant cards past (m)',
       control: '[data-anim="under-cards"]', where: 'more', query: null,
