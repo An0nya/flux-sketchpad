@@ -177,6 +177,7 @@ const FROZEN_OLD_DV_DEF = {
   haloFarFrom: 45,   // claude (11-28 FS): the stagger distance, default 45 m; registry position: at the END of the list
   haloTaa: 'off',   // claude (11-29 halo-taa): halo TAA, new option default off; registry position: at the END of the list
   haloTaaJitter: 'both',   // claude (11-29 halo-taa): what TAA jitters, default both; registry position: at the END of the list
+  haloFarFine: 'off',   // claude (11-29 halo-taa FF): far bins at twice the table resolution, default off; registry position: at the END of the list
 };
 
 // ---- 1. DV_DEF equality

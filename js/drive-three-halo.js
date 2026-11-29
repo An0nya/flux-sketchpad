@@ -175,6 +175,37 @@ ${body}
     }`;
   return main.slice(0, a) + repl + main.slice(tailAt + '\n    }'.length);
 };
+// FF (option haloFarFine 1 | 2): the last F bins are tiles at twice the resolution (half the divisor), packed after the coarse tiles in the same texture
+// (width nc * tw + F * fw, height fh; coarse tiles use rows 0..th-1). The running total of a fine tile starts from the coarse bins read bilinearly at the
+// fine cell's centre (offJ: TAA's grid offset, in each table's own cells). The blur keeps to each tile's own size and does not blur across the two sizes.
+const TCUMF = `uniform sampler2D src; uniform vec2 cTab, fTab, offJ; uniform int nc;
+void main() {
+  ivec2 px = ivec2(gl_FragCoord.xy), sz = textureSize(src, 0); int Wc = int(cTab.x), Wf = int(fTab.x), xf = nc * Wc; vec3 acc = vec3(0.0); float accM = 0.0;
+  if (px.x < xf) {
+    if (px.y >= int(cTab.y)) { gl_FragColor = vec4(0.0); return; }
+    int tile = px.x / Wc, cx = px.x - tile * Wc;
+    for (int k = 0; k < ${HALO_MAX}; k++) { if (k > tile) break; vec4 t = texelFetch(src, ivec2(k * Wc + cx, px.y), 0); acc += t.rgb; accM += t.a; }
+  } else {
+    int t2 = (px.x - xf) / Wf, cx = px.x - xf - t2 * Wf;
+    vec2 q = clamp(((vec2(float(cx), float(px.y)) + 0.5 + offJ) / fTab) * cTab - offJ, vec2(0.5), cTab - 0.5);   // the fine cell's centre in coarse texel space (coarse centres sit at c + 0.5 + offJ)
+    for (int k = 0; k < ${HALO_MAX}; k++) { if (k >= nc) break; vec4 t = texture(src, vec2(float(k) * cTab.x + q.x, q.y) / vec2(sz)); acc += t.rgb; accM += t.a; }
+    for (int k = 0; k < ${HALO_MAX}; k++) { if (k > t2) break; vec4 t = texelFetch(src, ivec2(xf + k * Wf + cx, px.y), 0); acc += t.rgb; accM += t.a; }
+  }
+  gl_FragColor = vec4(acc, accM);
+}
+`;
+const TBLURF = `uniform sampler2D src; uniform vec2 cTab, fTab; uniform int nc, nb, bR, bV;
+void main() {
+  ivec2 px = ivec2(gl_FragCoord.xy); int Wc = int(cTab.x), xf = nc * Wc; bool fine = px.x >= xf;
+  int W = fine ? int(fTab.x) : Wc, H = fine ? int(fTab.y) : int(cTab.y), x0 = fine ? xf : 0, tile = (px.x - x0) / W, cx = px.x - x0 - tile * W, nt = fine ? nb - nc : nc;
+  if (px.y >= H) { gl_FragColor = vec4(0.0); return; }
+  vec3 acc = vec3(0.0); float ws = 0.0, accM = 0.0;
+  for (int o = -3; o <= 3; o++) { if (o < -bR || o > bR) continue; float w = float(bR + 1 - abs(o));
+    if (bV == 2 && (tile + o < 0 || tile + o >= nt)) continue;
+    ivec2 q = bV == 2 ? ivec2(x0 + (tile + o) * W + cx, px.y) : bV == 1 ? ivec2(px.x, clamp(px.y + o, 0, H - 1)) : ivec2(x0 + tile * W + clamp(cx + o, 0, W - 1), px.y); vec4 t = texelFetch(src, q, 0); acc += w * t.rgb; accM += w * t.a; ws += w; }
+  gl_FragColor = vec4(acc / ws, accM / ws);
+}
+`;
 const TMAIN = `float hgP(float g, float c) { return (1.0 - g * g) / (4.0 * 3.14159265 * pow(1.0 + g * g - 2.0 * g * c, 1.5)); }
 void main() {
   ivec2 px = ivec2(gl_FragCoord.xy); int W = int(haloTab.x), tile = px.x / W, cx = px.x - tile * W;
@@ -240,8 +271,9 @@ const crossText = (main, n, nb = false, widthStep = 0) => {
   return main.slice(0, a) + refined + main.slice(b + '\n    }'.length);
 };
 // HDX6: the polar pass is the same bin integrand, but each texel is a polar sample about the nearest lamp's projection (pixels), not a screen cell.
+const SCREEN_HEAD = "  ivec2 px = ivec2(gl_FragCoord.xy); int W = int(haloTab.x), tile = px.x / W, cx = px.x - tile * W;\n  vec2 uv = (vec2(float(cx), float(px.y)) + 0.5) / haloTab, screen = uv * 2.0 - 1.0;\n";   // the screen table's cell from the texel (polar and FF replace it)
 const polarOf = (main) => hrep(main,
-  "  ivec2 px = ivec2(gl_FragCoord.xy); int W = int(haloTab.x), tile = px.x / W, cx = px.x - tile * W;\n  vec2 uv = (vec2(float(cx), float(px.y)) + 0.5) / haloTab, screen = uv * 2.0 - 1.0;\n",
+  SCREEN_HEAD,
   "  ivec2 px = ivec2(gl_FragCoord.xy); int W = int(haloPolarN.x), tile = px.x / W, cx = px.x - tile * W;\n" +
   "  float ang = (float(cx) + 0.5) / haloPolarN.x * 6.28318530718, rho = exp(haloPolarRange.x + (float(px.y) + 0.5) * haloPolarRange.y);\n" +
   "  vec2 screen = (haloPolarC + rho * vec2(cos(ang), sin(ang))) / size * 2.0 - 1.0;\n");
@@ -381,9 +413,13 @@ export function withWetBounceHalo(main) {
   return hrep(hrep(main, MAIN, 'uniform float wetU, kSurf;\n' + MAIN), TAIL, MIRROR + TAIL);   // frenchie 11-03 fix: MIRROR is a balanced if-block and TAIL is appended verbatim (net -3 closes, like the shipped tail), so the wb table shader cannot go unbalanced (qwen M4 detector: wb=true had one unclosed brace, driver COMPILE ERROR 0:132; brace sweep now 0/36,864)
 }
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };   // TAA: the radical inverse of i in base b (0..1)
-export function haloTableSource(atlas, polar = false, occ = false, variant = '', jit = false, sm = false, lw = 0, refine = 0, nb = false, moment = 0, widthStep = 0, wb = false, ce = 0, taa = false) {
+export function haloTableSource(atlas, polar = false, occ = false, variant = '', jit = false, sm = false, lw = 0, refine = 0, nb = false, moment = 0, widthStep = 0, wb = false, ce = 0, taa = false, fine = false) {
   let main = occ && !sm ? (polar ? TMAIN_POLAR_OCC : TMAIN_OCC) : (polar ? TMAIN_POLAR : TMAIN);
-  const taaG = !!taa && !polar; if (taaG) main = hrep(main, '+ 0.5) / haloTab, screen = uv', '+ 0.5 + haloOffJ) / haloTab, screen = uv');   // TAA (haloTaa, grid jitter): each cell is sampled at its centre + this frame's sub-cell offset; the lookup undoes it per history slot. Polar tables never take it
+  const taaG = !!taa && !polar, ffG = !!fine && !polar;
+  if (ffG) main = hrep(main, SCREEN_HEAD, '  ivec2 px = ivec2(gl_FragCoord.xy); int Wc = int(haloTab.x), xf = haloNc * Wc, W, tile, cx; vec2 tb;\n'   // FF: coarse tiles, then the fine tiles (their own size), in one texture
+    + '  if (px.x < xf) { W = Wc; tile = px.x / W; cx = px.x - tile * W; tb = haloTab; } else { W = int(haloTabF.x); tile = (px.x - xf) / W; cx = px.x - xf - tile * W; tile += haloNc; tb = haloTabF; }\n'
+    + '  if (px.y >= int(tb.y)) discard;\n  vec2 uv = (vec2(float(cx), float(px.y)) + 0.5' + (taaG ? ' + haloOffJ' : '') + ') / tb, screen = uv * 2.0 - 1.0;\n');
+  else if (taaG) main = hrep(main, '+ 0.5) / haloTab, screen = uv', '+ 0.5 + haloOffJ) / haloTab, screen = uv');   // TAA (haloTaa, grid jitter): each cell is sampled at its centre + this frame's sub-cell offset; the lookup undoes it per history slot. Polar tables never take it
   if (wb) main = globalThis.HALO_WB_PLANE ? withBouncePlaneHalo(withWetBounceHalo(main)) : withWetBounceHalo(main);   // wetBounce: mirrored lamps in the table march; momentText/moment2Text fold the mirror into accM/accM2 too (review 0142865: every table carries the mirror, no moment2 skip); crest Ladder A plane variant when HALO_WB_PLANE
   if (sm) main = smText(main, occ);   // the shadow-map hook goes in BEFORE crossText copies the march body (and renames s -> rs in the copy); after it, the refined copy read an undeclared s (11-02: refine + shadow map failed to compile and hung the page)
   if (ce > 0) {   // CE (option haloConeEqui, B6): the cone-clipped equiangular schedule replaces the ladder; the crossing refinement, the lamp window, the width ladder and the jitter all anchor on the ladder text, so they are off while it is on (forced at build)
@@ -393,7 +429,7 @@ export function haloTableSource(atlas, polar = false, occ = false, variant = '',
   const body = variant === 'band' ? bandText(raw) : variant === 'split' ? splitText(raw) : raw;
   const withLw = lw > 0 && !refine ? lwText(body, occ, sm) : body;
   const withMoment = moment === 3 ? moment2Text(withLw) : moment ? momentText(withLw) : withLw;   // P3: the surgery runs on the moment variant (composes with refine now); off is the shipped text byte-for-byte. M2 (moment=3): the second-moment march (accM2 instead of accM)
-  return THEAD + (taaG ? 'uniform vec2 haloOffJ;\n' : '') + (ce > 0 ? `uniform vec4 hPl[${CE_PLANES}]; uniform int hNPl;\n` : '') + (useWidth ? 'uniform float haloWidthStep;\n' : '') + (variant ? BAND_DECL : '') + (occ ? OCC_DECL : '') + (sm ? SM_DECL + 'uniform int smM;\n' : '') + (atlas ? ATLAS_HEAD + OTHER_ATLAS : 'int tbeam = 0;\n' + OTHER_LEGACY) + (jit ? jitText(withMoment, jit) : withMoment);
+  return THEAD + (taaG ? 'uniform vec2 haloOffJ;\n' : '') + (ffG ? 'uniform int haloNc; uniform vec2 haloTabF;\n' : '') + (ce > 0 ? `uniform vec4 hPl[${CE_PLANES}]; uniform int hNPl;\n` : '') + (useWidth ? 'uniform float haloWidthStep;\n' : '') + (variant ? BAND_DECL : '') + (occ ? OCC_DECL : '') + (sm ? SM_DECL + 'uniform int smM;\n' : '') + (atlas ? ATLAS_HEAD + OTHER_ATLAS : 'int tbeam = 0;\n' + OTHER_LEGACY) + (jit ? jitText(withMoment, jit) : withMoment);
 }
 const HAL_CONV = (c) => (c === 'B' ? 1 : c === 'S' ? 2 : 0);
 const half = (T.DataUtils && T.DataUtils.fromHalfFloat) || ((h) => { const e = (h >> 10) & 31, m = h & 1023, sg = h & 0x8000 ? -1 : 1; return e === 0 ? sg * Math.pow(2, -14) * (m / 1024) : e === 31 ? (m ? NaN : sg * Infinity) : sg * Math.pow(2, e - 15) * (1 + m / 1024); });
@@ -506,8 +542,8 @@ export function toCarFrame(traffic, m, A, wp) {
 }
 export function haloPass(renderer, u) {
   const scene = new T.Scene(), camera = new T.Camera(), geo = new T.PlaneGeometry(2, 2);
-  const mk = (atlas, polar = false, occ = false, variant = '', jit = false, sm = false, lw = 0, refine = 0, nb = false, moment = 0, widthStep = 0, wb = false, ce = 0, taa = false) => new T.ShaderMaterial({   // CE (haloConeEqui): ce forwarded to haloTableSource — without it the CE schedule never reached the shader (claude review 11-08)
-    uniforms: Object.assign(sm ? { smTex: u.smTex, smE: u.smE, smF: u.smF, smL: u.smL, smU: u.smU, smP: u.smP, smRes: u.smRes, smM: { value: -1 } } : {}, widthStep > 0 ? { haloWidthStep: { value: widthStep } } : {}, wb ? { wetU: { value: 0 } } : {}), vertexShader: TVERT, fragmentShader: haloTableSource(atlas, polar, occ, variant, jit, sm, lw, refine, nb, moment, widthStep, wb, ce, taa),
+  const mk = (atlas, polar = false, occ = false, variant = '', jit = false, sm = false, lw = 0, refine = 0, nb = false, moment = 0, widthStep = 0, wb = false, ce = 0, taa = false, fine = false) => new T.ShaderMaterial({   // CE (haloConeEqui): ce forwarded to haloTableSource — without it the CE schedule never reached the shader (claude review 11-08)
+    uniforms: Object.assign(sm ? { smTex: u.smTex, smE: u.smE, smF: u.smF, smL: u.smL, smU: u.smU, smP: u.smP, smRes: u.smRes, smM: { value: -1 } } : {}, widthStep > 0 ? { haloWidthStep: { value: widthStep } } : {}, wb ? { wetU: { value: 0 } } : {}), vertexShader: TVERT, fragmentShader: haloTableSource(atlas, polar, occ, variant, jit, sm, lw, refine, nb, moment, widthStep, wb, ce, taa, fine),
     blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.OneFactor, blendDst: T.OneFactor, blendSrcAlpha: moment ? T.OneFactor : T.ZeroFactor, blendDstAlpha: T.OneFactor,   // P3/glm5.2: alpha accumulates additively (the first moment) only on the moment variant; off keeps the shipped discard
     depthTest: false, depthWrite: false,
   });
@@ -524,9 +560,9 @@ export function haloPass(renderer, u) {
   const pruneMats = (map) => { while (map.size > MAT_CAP) { const it = map.keys().next(); if (it.done) break; const m = map.get(it.value); map.delete(it.value); if (m && m.dispose) m.dispose(); } };
   const varMats = new Map(); const varMat = (atlas, polar, occ, variant, refine = 0) => { const k = (atlas ? 1 : 0) + (polar ? 2 : 0) + (occ ? 4 : 0) + variant + ':' + refine; if (!varMats.has(k)) { varMats.set(k, mk(atlas, polar, occ, variant, false, false, 0, refine)); pruneMats(varMats); } return varMats.get(k); };   // SP: band / split variants, compiled on first use
   const occMats = new Map(); const occMat = (atlas, polar, refine = 0) => { const k = (atlas ? 1 : 0) + (polar ? 2 : 0) + ':' + refine; if (!occMats.has(k)) { occMats.set(k, mk(atlas, polar, true, '', false, false, 0, refine)); pruneMats(occMats); } return occMats.get(k); };   // E2: crest-occlusion variants, compiled on first use (option off never builds them)
-  const jitMats = new Map(); const pick = (atlas, polar, occ, variant, jit, sm = false, lw = 0, refine = 0, nb = false, moment = 0, widthStep = 0, wb = false, ce = 0, taa = false) => {   // IL: jit off = exactly the materials the code picked before; on = its own variants, compiled on first use (SM: likewise); LW likewise; P3 (moment) likewise; WIDTH likewise; CE (haloConeEqui) likewise
-    if (!wb && !jit && !sm && !lw && !refine && !moment && !widthStep && !ce && !taa) return variant ? varMat(atlas, polar, occ, variant) : occ ? occMat(atlas, polar) : (polar ? matsP : mats)[atlas ? 1 : 0];
-    const k = [atlas, polar, occ, variant, jit, sm, lw, refine, nb, moment, widthStep, wb, ce, globalThis.HALO_WB_PLANE ? 1 : 0].join() + (taa ? ',taa' : ''); if (!jitMats.has(k)) { jitMats.set(k, mk(atlas, polar, occ, variant, jit, sm, lw, refine, nb, moment, widthStep, wb, ce, taa)); pruneMats(jitMats); } return jitMats.get(k);
+  const jitMats = new Map(); const pick = (atlas, polar, occ, variant, jit, sm = false, lw = 0, refine = 0, nb = false, moment = 0, widthStep = 0, wb = false, ce = 0, taa = false, fine = false) => {   // IL: jit off = exactly the materials the code picked before; on = its own variants, compiled on first use (SM: likewise); LW likewise; P3 (moment) likewise; WIDTH likewise; CE (haloConeEqui) likewise
+    if (!wb && !jit && !sm && !lw && !refine && !moment && !widthStep && !ce && !taa && !fine) return variant ? varMat(atlas, polar, occ, variant) : occ ? occMat(atlas, polar) : (polar ? matsP : mats)[atlas ? 1 : 0];
+    const k = [atlas, polar, occ, variant, jit, sm, lw, refine, nb, moment, widthStep, wb, ce, globalThis.HALO_WB_PLANE ? 1 : 0].join() + (taa ? ',taa' : '') + (fine ? ',ff' : ''); if (!jitMats.has(k)) { jitMats.set(k, mk(atlas, polar, occ, variant, jit, sm, lw, refine, nb, moment, widthStep, wb, ce, taa, fine)); pruneMats(jitMats); } return jitMats.get(k);
   };
   let blurMat = null; const blurTmp = new Map();   // IL: the bin blur pass and its scratch targets (one per source target), built on first use
   const blurBins = (srcRt, W, r, rd = 0) => {   // rows, columns (r), then depth (rd); ping-pong with a scratch target, srcRt holds the result
@@ -571,13 +607,17 @@ export function haloPass(renderer, u) {
     hNPlU.value = Math.min(CE_PLANES, n);
   };
   const setPlane = (L) => { const n = L.nrm, m = L.lampM; hNrm[0].set(n ? n[0] : 0, n ? n[1] : 0, n ? n[2] : 0, n ? 1 : 0); hLampM[0].set(m ? m[0] : 0, m ? m[1] : 0, m ? m[2] : 0, m ? 1 : 0); };   // frenchie (crest Ladder A): the lamp's car-frame road plane (w = 1 when present; 0 = shader falls back to z-hat)
-  const ensure = (p, n, divOv) => {
+  let lay = null;   // FF: the far-fine layout this frame ({ F, nc, tw, th, fw, fh, W, H }), null when off
+  const ensure = (p, n, divOv, F = 0) => {
     let [tw, th] = haloTableSize(p.w, p.h, n, divOv);
     // HDX7: the table is HALO_N tiles side by side, so one tile may be at most maxTextureSize / HALO_N cells wide (at 1920 px and divisor 1.4 it is not, at 24 bins).
-    const cap = Math.floor(renderer.capabilities.maxTextureSize / HALO_N); tabClamp = tw > cap ? { asked: tw, used: cap } : null; if (tw > cap) tw = cap;
-    const key = tw + 'x' + th + 'x' + HALO_N;
+    // FF: F fine tiles count twice (they are twice as wide)
+    const cap = Math.floor(renderer.capabilities.maxTextureSize / (HALO_N + F)); tabClamp = tw > cap ? { asked: tw, used: cap } : null; if (tw > cap) tw = cap;
+    const fw = 2 * tw, fh = 2 * th, nc = HALO_N - F, TW = F ? nc * tw + F * fw : tw * HALO_N, TH = F ? fh : th;
+    lay = F ? { F, nc, tw, th, fw, fh, W: TW, H: TH } : null;
+    const key = tw + 'x' + th + 'x' + HALO_N + (F ? 'f' + F : '');
     const opt = { type: T.HalfFloatType, format: T.RGBAFormat, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false };
-    if (!rts.has(key)) { if (rts.size > 3) { for (const r of rts.values()) { r.bin.dispose(); r.cum.dispose(); if (r.m2bin) r.m2bin.dispose(); if (r.m2cum) r.m2cum.dispose(); } rts.clear(); } rts.set(key, { bin: new T.WebGLRenderTarget(tw * HALO_N, th, opt), cum: new T.WebGLRenderTarget(tw * HALO_N, th, opt) }); }
+    if (!rts.has(key)) { if (rts.size > 3) { for (const r of rts.values()) { r.bin.dispose(); r.cum.dispose(); if (r.m2bin) r.m2bin.dispose(); if (r.m2cum) r.m2cum.dispose(); } rts.clear(); } rts.set(key, { bin: new T.WebGLRenderTarget(TW, TH, opt), cum: new T.WebGLRenderTarget(TW, TH, opt) }); }
     const e = rts.get(key); rt = e.bin; cumRt = e.cum; tab = [tw, th]; tabV.set(tw, th);
   };
   // SC: the non-zero extent of a lamp's beam (drive-three-halo-cull.js beamExtent), read from the texture the shader reads, so it is the shader's own data. Cached per texel array
@@ -613,6 +653,30 @@ export function haloPass(renderer, u) {
     return { bin: prts[si].bin, cum: polarArr, layer: si };
   };
   // PREFIX pass: src (bin texels, tiles of width W) -> dst (running totals). Full-target quad, no blending.
+  let cumMatF = null, blurMatF = null;
+  const prefixL = (src, dst, off) => {   // FF: the running totals over the mixed layout
+    if (!cumMatF) cumMatF = new T.ShaderMaterial({ uniforms: { src: { value: null }, cTab: { value: new T.Vector2() }, fTab: { value: new T.Vector2() }, offJ: { value: new T.Vector2() }, nc: { value: 0 } }, vertexShader: TVERT, fragmentShader: TCUMF, blending: T.NoBlending, depthTest: false, depthWrite: false });
+    const U = cumMatF.uniforms; U.src.value = src; U.cTab.value.set(lay.tw, lay.th); U.fTab.value.set(lay.fw, lay.fh); U.offJ.value.set(off[0], off[1]); U.nc.value = lay.nc;
+    renderer.setRenderTarget(dst); mesh.material = cumMatF; renderer.render(scene, camera);
+  };
+  const blurBinsL = (srcRt, r, rd = 0) => {   // FF: the blur over the mixed layout (each tile at its own size; depth taps stay within one size)
+    if (!blurMatF) blurMatF = new T.ShaderMaterial({ uniforms: { src: { value: null }, cTab: { value: new T.Vector2() }, fTab: { value: new T.Vector2() }, nc: { value: 0 }, nb: { value: 0 }, bR: { value: 1 }, bV: { value: 0 } }, vertexShader: TVERT, fragmentShader: TBLURF, blending: T.NoBlending, depthTest: false, depthWrite: false });
+    let tmp = blurTmp.get(srcRt); if (!tmp || tmp.width !== srcRt.width || tmp.height !== srcRt.height) { if (tmp) tmp.dispose(); tmp = new T.WebGLRenderTarget(srcRt.width, srcRt.height, { type: T.HalfFloatType, format: T.RGBAFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: false }); blurTmp.set(srcRt, tmp); }
+    const U = blurMatF.uniforms, passes = (r ? [[0, r], [1, r]] : []).concat(rd ? [[2, rd]] : []); if (passes.length % 2) passes.push([0, 0]);
+    U.cTab.value.set(lay.tw, lay.th); U.fTab.value.set(lay.fw, lay.fh); U.nc.value = lay.nc; U.nb.value = HALO_N; mesh.material = blurMatF; let a = srcRt, b = tmp;
+    for (const [v, rr] of passes) { U.src.value = a.texture; U.bV.value = v; U.bR.value = rr; renderer.setRenderTarget(b); renderer.render(scene, camera); [a, b] = [b, a]; }
+  };
+  // FF: slices k0..k1 over the mixed layout; rect = coarse cells [cx0, cx1, cy0, cy1] (null = whole tile), scaled to the fine cells for the fine tiles
+  const drawBoundL = (m, k0, k1, rect) => {
+    const L = lay; let n = 0;
+    for (let k = k0; k <= k1; k++) {
+      const f = k >= L.nc, nW = f ? L.fw : L.tw, nH = f ? L.fh : L.th, sx = f ? L.fw / L.tw : 1, sy = f ? L.fh / L.th : 1, base = f ? L.nc * L.tw + (k - L.nc) * L.fw : k * L.tw;
+      const r = rect ? [Math.floor(rect[0] * sx), Math.min(nW, Math.ceil((rect[1] + 1) * sx)), Math.floor(rect[2] * sy), Math.min(nH, Math.ceil((rect[3] + 1) * sy))] : [0, nW, 0, nH];
+      if (r[0] >= r[1] || r[2] >= r[3]) continue;
+      cpos.set([(base + r[0]) / L.W * 2 - 1, r[2] / L.H * 2 - 1, 0, (base + r[1]) / L.W * 2 - 1, r[2] / L.H * 2 - 1, 0, (base + r[1]) / L.W * 2 - 1, r[3] / L.H * 2 - 1, 0, (base + r[0]) / L.W * 2 - 1, r[3] / L.H * 2 - 1, 0], 12 * n); n++;
+    }
+    if (!n) return; cgeo.attributes.position.needsUpdate = true; cgeo.setDrawRange(0, 6 * n); cmesh.material = m; renderer.render(cscene, camera);
+  };
   const prefix = (src, dst, W, layer = 0) => { cumMat.uniforms.src.value = src; cumMat.uniforms.cumW.value = W; cumMat.uniforms.cumN.value = HALO_N; renderer.setRenderTarget(dst, layer); mesh.material = cumMat; renderer.render(scene, camera); };
   // FS (option haloFarStagger 2 | 3, haloFarFrom): staggered (round-robin) updates for far lamps, the cached-shadow-map pattern. Near lamps are drawn into rt every frame
   // as before. Far cars are split into K sticky groups; each group has its own table, redrawn on its turn (frame f mod K), and the K tables are added into rt before the
@@ -752,7 +816,7 @@ export function haloPass(renderer, u) {
     // Build the table for this frame and point the lookup at it. Call before the ground pass. Off: haloOn 0, nothing drawn.
     build(p, world, occ = null, sm = null) {
       farSt.seq++;   // FS: a build count, so a build that returns early breaks the far-lamp history
-      u.haloTaaN.value = 0; halo.taa = null;   // TAA: a build that returns early leaves the single-table lookup (and the history gap resets it next time)
+      u.haloTaaN.value = 0; halo.taa = null; halo.fine = null;   // TAA: a build that returns early leaves the single-table lookup (and the history gap resets it next time)
       halo.cone = null; halo.sm = null; halo.smCars = null;   // CP, SM
       halo.drawn = 0; halo.lamps = []; halo.passes = 0; u.haloOn.value = 0; halo.sources = null; halo.cull = null; halo.cross = 0;
       u.haloPolarOn.value = 0; u.haloPolarOn2.value = 0; u.haloBandOn.value = 0; halo.msPolar = 0; halo.polar = null; halo.polars = []; halo.occ = false; halo.jit = false; halo.blur = 0; halo.dblur = 0;   // HDX6, HDX7; E2: crest occlusion used this frame
@@ -820,7 +884,8 @@ export function haloPass(renderer, u) {
       if (!used.length) return 0;
       // HDX7 polar plan. SL_HALO_POLAR (test hook) = one polar table for the nearest lamp, as HDX6. look.haloPolar: off, perlamp (a table per lamp of
       // the nearest car, one or two), merged (one table centred between the car's two lamps, both lamps drawn into it).
-      const taaPolarOff = look.haloMoment !== 'moment2' && ['2', '3', '4'].includes(String(look.haloTaa));   // TAA (Anya 11-29): polar tables are single-frame and flicker against the jittered screen table, so polar is ignored while TAA is on
+      const ffN = look.haloMoment !== 'moment2' && ['1', '2'].includes(String(look.haloFarFine)) ? Math.min(+look.haloFarFine, HALO_N - 1) : 0;   // FF (haloFarFine 1 | 2): the last 1 or 2 bins at twice the resolution; moment2 ignores it (its second table keeps the one layout)
+      const taaPolarOff = (look.haloMoment !== 'moment2' && ['2', '3', '4'].includes(String(look.haloTaa))) || ffN > 0;   // FF: the polar band variant assumes the one layout, so polar is off with it too   // TAA (Anya 11-29): polar tables are single-frame and flicker against the jittered screen table, so polar is ignored while TAA is on
       const pmode = taaPolarOff ? 'off' : globalThis.SL_HALO_POLAR && (!look.haloPolar || look.haloPolar === 'off') ? 'perlamp' : (look.haloPolar || 'off');
       const plamps = look.haloPolarLamps === 1 ? 1 : 2;
       // SP: haloPolar 'auto' = the merged table (below) while the nearest lamp is more than AUTO_FAR_M from the eye, faded out between AUTO_FAR_M and AUTO_NEAR_M (share = smoothstep(8, 12, d)), none
@@ -867,7 +932,7 @@ export function haloPass(renderer, u) {
       const ar = /^([\d.]+)-([\d.]+)$/.exec(String(look.haloAutoRange || '4-8')) || ['', '4', '8'];
       if (nRule <= HALO_FEW) autoFew = true; else if (nRule >= HALO_FEW + 2) autoFew = false;
       const divAuto = +look.haloDiv > 0 ? +look.haloDiv : (autoFew ? +ar[1] : +ar[2]); halo.div = divAuto;
-      ensure(p, used.length, divAuto);
+      ensure(p, used.length, divAuto, ffN); halo.fine = lay ? { n: lay.F, tab: [lay.tw, lay.th], fine: [lay.fw, lay.fh], size: [lay.W, lay.H] } : null;
       const timing = !!globalThis.SL_HALO_TIMING; if (timing) { renderer.getContext().finish(); } const t0 = timing ? performance.now() : 0;   // test hook: wall time of the table pass, synchronised by a 1-pixel readback
       const nearSub = [1, 2, 4].includes(+look.haloNearSub) ? +look.haloNearSub : HALO_SUB;   // AT: sub-passes for lamps within HALO_NEAR (4 = as before)
       const useOcc = !!(occ && p.touge); halo.occ = useOcc; const refineN = [8, 16, 32, 64, 128, 256, 512, 2048].includes(+look.haloCrossingRefine) ? +look.haloCrossingRefine : 0;   // P1c: the crossing bin's extra steps (0 = the shipped six; 32..2048 = the refined ladder's cell count); CE (haloConeEqui) replaces the ladder, so the effective value is ceN ? 0 : refineN
@@ -929,8 +994,8 @@ export function haloPass(renderer, u) {
       let taaTex = null;   // TAA: the history atlas, when on
       const cellsOf = (b, nW, nH, rect) => b.empty ? 0 : (b.k1 - b.k0 + 1) * (rect ? (rect[1] - rect[0] + 1) * (rect[3] - rect[2] + 1) : nW * nH);
       try {
-        renderer.autoClear = false; const mainMoment = halo.moment === 3 ? 1 : halo.moment; const m = pick(atlas, false, useOcc, '', jit, useSm, lwK, refineEff, nbN, mainMoment, widthStep, !!halo.wb, ceN, taaGrid);   // P3-M2: when moment2 is on, the main table still carries accM (moment=1); the second-moment table (moment=3) is built below
-        const bandPlan = plan[0] && plan[0].band ? plan[0] : null, splitM = bandPlan ? pick(atlas, false, useOcc, 'split', jit, useSm, lwK, refineEff, nbN, mainMoment, widthStep, !!halo.wb, ceN, taaGrid) : null;   // SP: in auto, the table's lamps are also drawn in the screen table with the complementary share
+        renderer.autoClear = false; const mainMoment = halo.moment === 3 ? 1 : halo.moment; const m = pick(atlas, false, useOcc, '', jit, useSm, lwK, refineEff, nbN, mainMoment, widthStep, !!halo.wb, ceN, taaGrid, !!lay);   // P3-M2: when moment2 is on, the main table still carries accM (moment=1); the second-moment table (moment=3) is built below
+        const bandPlan = plan[0] && plan[0].band ? plan[0] : null, splitM = bandPlan ? pick(atlas, false, useOcc, 'split', jit, useSm, lwK, refineEff, nbN, mainMoment, widthStep, !!halo.wb, ceN, taaGrid, !!lay) : null;   // SP: in auto, the table's lamps are also drawn in the screen table with the complementary share
         renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); if (!farK) renderer.clear(); mesh.material = m;   // FS: with the stagger on, farDraw clears rt after drawing the far tables (rt bound once)
         // The nearest HALO_REFINE lamps within HALO_NEAR metres are drawn in HALO_SUB sub-passes (24 steps per bin); the rest in one (6).
         const drawScreenLamp = (q, i) => {   // FS: one lamp's screen-table draws into the bound target (the shipped loop body, unchanged; FS calls it per group)
@@ -955,15 +1020,16 @@ export function haloPass(renderer, u) {
             });
             occU(mm); if (useSm) mm.uniforms.smM.value = smOf(q);   // SM: this lamp's car map
             if (taaGrid) mm.uniforms.haloOffJ = { value: new T.Vector2(taaJ.ox, taaJ.oy) };   // TAA: this frame's grid offset (screen table only)
-            if (bd) drawBound(mm, bd.k0, bd.k1, bd.rect, tab[0], tab[1]); else renderer.render(scene, camera);
+            if (lay) { mm.uniforms.haloNc = { value: lay.nc }; mm.uniforms.haloTabF = { value: new T.Vector2(lay.fw, lay.fh) }; drawBoundL(mm, bd ? bd.k0 : 0, bd ? bd.k1 : HALO_N - 1, bd ? bd.rect : null); }   // FF: every slice at its own size
+            else if (bd) drawBound(mm, bd.k0, bd.k1, bd.rect, tab[0], tab[1]); else renderer.render(scene, camera);
             halo.passes++;
           }
         };
         if (farK) farDraw(used, drawScreenLamp, { m, bandPlan, polarSet, cone, eye, sig, tanH, p, jitAmt, lwK, useSm, useOcc, moment: halo.moment, look });   // FS: near lamps fresh, far lamps by round-robin group, summed into rt
         else used.forEach(drawScreenLamp);
-        if (blurR || blurD) blurBins(rt, tab[0], blurR, blurD);   // IL
-        prefix(rt.texture, cumRt, tab[0]);   // PREFIX: the screen table's running totals
-        if (taaJ) taaTex = taaStore(taaN, taaJ, [tab[0], tab[1], taaN, HALO_N, HALO_RANGE, taaJ.mode, blurR, blurD, refineEff, nbN, divAuto, sig, tanH, p.w, p.h, eye.join(), halo.moment, jit, jitAmt, lwK, widthStep, ceN, useOcc, useSm, atlas, cullMode, halo.wb, nearSub].join('|'), used, eye);   // TAA: into the history (the key: what every lamp's table depends on)
+        if (blurR || blurD) { if (lay) blurBinsL(rt, blurR, blurD); else blurBins(rt, tab[0], blurR, blurD); }   // IL (FF: the mixed-layout blur)
+        if (lay) prefixL(rt.texture, cumRt, taaGrid ? [taaJ.ox, taaJ.oy] : [0, 0]); else prefix(rt.texture, cumRt, tab[0]);   // PREFIX: the screen table's running totals (FF: the mixed layout)
+        if (taaJ) taaTex = taaStore(taaN, taaJ, [tab[0], tab[1], taaN, HALO_N, HALO_RANGE, taaJ.mode, blurR, blurD, refineEff, nbN, divAuto, sig, tanH, p.w, p.h, eye.join(), halo.moment, jit, jitAmt, lwK, widthStep, ceN, useOcc, useSm, atlas, cullMode, halo.wb, nearSub, lay ? lay.F : 0].join('|'), used, eye);   // TAA: into the history (the key: what every lamp's table depends on)
         // P3-M2/glm5.2: the second-moment march (Σw·s²). Same lamps, same culling, same sub-passes as the main march, but a different material
         // (moment2Text) and render target (rt2). Doubles the march cost, but only when haloMoment is 'moment2' (default off). The polar tables
         // stay on the shipped edge knots (no second moment), so this is the screen table only.
@@ -1022,6 +1088,8 @@ export function haloPass(renderer, u) {
         if (halo.gst) halo.gst.lap('halo polar');
       } finally { renderer.autoClear = ac; renderer.setClearColor(cc, ca); renderer.setRenderTarget(null); if (tq) { const g = renderer.getContext(); g.endQuery(tqx.TIME_ELAPSED_EXT); halo.tqPending.push(tq); } }
       if (timing) { renderer.readRenderTargetPixels(cumRt, 0, 0, 1, 1, new Uint16Array(4)); halo.ms = performance.now() - t0; }
+      u.haloNF.value = lay ? lay.F : 0; if (u.haloTabF.value) u.haloTabF.value.set(lay ? lay.fw : 1, lay ? lay.fh : 1);   // FF: the lookup's layout (0 = one size)
+      if (lay && !taaTex) { u.haloTaaN.value = 1; u.haloTaaRows.value = 1; u.haloTaaSlot.value[0] = 0; u.haloTaaR.value[0] = 1; u.haloTaaOff.value[0].set(0, 0); }   // FF without TAA: the multi-table lookup with one slot (cumRt itself)
       u.haloTex.value = taaTex || cumRt.texture; u.haloM2Tex.value = cumRt2 ? cumRt2.texture : null; u.haloTab.value.set(tab[0], tab[1]); u.haloOn.value = globalThis.HALO_TABLE_ONLY ? 0 : 1;   // P3-M2/glm5.2: bind the second-moment table when moment2 is on
       if (plan[0]) { const pk = plan[0].pk; u.haloPolarOn.value = 1; u.haloPolarTex.value = ensurePolar(0, pol.nT, pol.nR).cum.texture; u.haloPolarF.value.set(pk.C[0] / p.w, pk.C[1] / p.h); u.haloPolarSz.value.set(p.w, p.h); u.haloPolarRange.value.set(Math.log(HALO_POL_MIN_PX), pk.dL); u.haloPolarN.value.set(pol.nT, pol.nR); if (plan[0].band) { const b = plan[0].band; u.haloBandOn.value = 1; u.haloBand.value.set(b.ac, b.hw, b.fade, b.wd); } }
       if (plan[1]) { const pk = plan[1].pk; u.haloPolarOn2.value = 1; u.haloPolarTex.value = ensurePolar(1, pol.nT, pol.nR).cum.texture; u.haloPolarF2.value.set(pk.C[0] / p.w, pk.C[1] / p.h); u.haloPolarRange2.value.set(Math.log(HALO_POL_MIN_PX), pk.dL); }
