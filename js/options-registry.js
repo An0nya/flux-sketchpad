@@ -1662,6 +1662,16 @@
       note: 'trees-road (11-29): bushes (kit.bush) become 2-4 leafy clusters drawn like the natural trees; with leafy foliage the verge plants become a mix of bushes (45 %), a fern and a grass tuft (30 %) or three tufts (25 %), plus two tufts per plant within 60 m (D.Models.undergrowth). Ferns and tufts are one open funnel each, fronds and blades cut out in the shader. Built per frame in the GPU object pass from the existing plants, so the scene and its random stream do not change. The tree sub-toggles (see-through, translucency) apply to bushes too. Independent of tree style. GPU-only: the CPU picture keeps the blobs.',
     },
     {
+      id: 'undergrowthSpread', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'undergrowth spread',
+      control: '[data-anim="undergrowth-spread"]', where: 'more', query: null,
+      group: 'scenery', cost: 'per-frame-gpu',
+      owner: ['js/drive-models.js', 'js/drive-three-objects.js'],
+      requires: [need('gpuOn')],
+      tests: ['TS-undergrowth'],
+      note: 'trees-road (11-29): natural undergrowth only: each verge plant also scatters 3 plants (bush 40 %, fern 35 %, tuft 25 %) past the verge, inside a band that widens with distance from the car (1.5 m beside it, 10 m from ~28 m on), smaller near the band edge so it does not pop; plants outside the view are not built. GPU-only.',
+    },
+    {
       id: 'trafficRange', kind: 'profile', type: 'enum', values: [160, 230, 250, 400, 600, 800],
       default: 250, label: 'traffic range',
       defaultHistory: [

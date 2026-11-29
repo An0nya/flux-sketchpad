@@ -8,6 +8,8 @@
 //  3. recipe is stable under a shift of the world (ids never come from position): shifted input -> the same pieces, shifted.
 //  4. forest, leafy + detailed models: on puts undergrowth pieces in the natural bucket (ellipsoids and kind 8 funnels), keeps the tree
 //     counts, removes the leafy verge lobes and changes the picture; off gives the first picture back. Also with natural trees.
+//  6. undergrowthSpread: plants past the verge, never toward the road, inside a band that widens with distance (narrow beside the car),
+//     none outside the view; spread off = exactly the plain undergrowth; on the GPU it adds pieces and off restores the picture.
 //  5. the "natural undergrowth" button toggles the option and its pressed state follows.
 // Run: python3 tests/serve.py <port>, then PLAYWRIGHT=... node tests/regress/TS-undergrowth.js <port>
 const pw = require(process.env.PLAYWRIGHT || '/Users/anya/Projects/agent-qa/node_modules/playwright');
@@ -58,6 +60,14 @@ setTimeout(() => { console.log('[FAIL] watchdog: no result after 6 min (checks s
     });
     ok('3. the same pieces after shifting the world (ids from sizes, not position)', shift.same && shift.n > 10, shift);
 
+    const spr = await page.evaluate(() => {
+      const D = RF.Drive, M = D.Models, Lw = 3.5, lobes = D.vergeFoliage({ seed: 7, density: 3, Lw }, { leafyFoliage: true }), eye = [-2, 0.37], tanH = Math.tan(45 * Math.PI / 180);
+      const plain = M.undergrowth(lobes, eye), off = M.undergrowth(lobes, eye, null, { spread: false, tanH }), on = M.undergrowth(lobes, eye, null, { spread: true, tanH });
+      const sig = (l) => l.map((p) => [p.k, p.x.toFixed(4), p.y.toFixed(4), p.z.toFixed(4)].join()).join('|'), sp = on.filter((p) => p.spread);
+      const beyond = (p) => p.y > 0 ? p.y - 1.5 * Lw : -Lw / 2 - p.y, near = sp.filter((p) => p.x - eye[0] < 8), far = sp.filter((p) => p.x - eye[0] > 40);
+      return { same: sig(plain) === sig(off), n: sp.length, minBeyond: +Math.min(...sp.map(beyond)).toFixed(3), nearMax: +Math.max(0, ...near.map(beyond)).toFixed(2), farMax: +Math.max(...far.map(beyond)).toFixed(2),
+        outOfView: sp.filter((p) => Math.abs(p.y - eye[1]) > (p.x - eye[0]) * tanH * 1.2 + 3).length, behind: sp.filter((p) => p.x - eye[0] < -2.5).length };
+    });
     const set = (o) => page.evaluate((o) => { const V = RF.DriveAnim._.V; for (const [k, v] of Object.entries(o)) V.setOwn(k, v); }, o);
     await set({ gpuRenderer: true, playing: false });
     await page.waitForFunction(() => RF.DriveAnim.stats().renderer === 'three', null, { timeout: 120000 });
@@ -85,6 +95,10 @@ setTimeout(() => { console.log('[FAIL] watchdog: no result after 6 min (checks s
       s0.under === 0 && s1.under > 50 && s1.near === s0.near && s1.far === s0.far && s1.leaf < s0.leaf && s1.sum !== s0.sum && s2.sum === s0.sum
       && g1.found && g1.kinds[0] > 0 && g1.kinds[8] > 0 && n1.under > 50 && n1.sum !== n0.sum && n2.sum === n0.sum, { s0, s1, s2, g1, n0, n1, n2 });
 
+    await set({ undergrowth: true }); await sleep(1200); const u0 = await state(); await set({ undergrowthSpread: true }); await sleep(1200); const u1 = await state();
+    await set({ undergrowthSpread: false }); await sleep(1000); const u2 = await state(); await set({ undergrowth: false }); await sleep(800);
+    ok('6. spread: past the verge only, band narrow beside the car and wide ahead, nothing out of view; off = plain undergrowth; GPU adds pieces, off restores',
+      spr.same && spr.n > 100 && spr.minBeyond > 0.3 && spr.nearMax < 5.6 && spr.farMax > 8 && spr.outOfView === 0 && spr.behind === 0 && u1.under > u0.under && u1.sum !== u0.sum && u2.sum === u0.sum, { spr, u0, u1, u2 });
     const click = () => page.evaluate(async () => { const b = RF.UI.driveBar.querySelector('[data-anim="undergrowth"]'); b.click(); await new Promise((r) => setTimeout(r, 600)); return { on: RF.DriveAnim._.V.ui.dvOpts.undergrowth, pressed: b.getAttribute('aria-pressed') }; });
     const k1 = await click(), k2 = await click();
     ok('5. the "natural undergrowth" button toggles undergrowth and shows its state', k1.on === true && k1.pressed === 'true' && !k2.on && k2.pressed === 'false', { k1, k2 });

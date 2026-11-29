@@ -306,7 +306,7 @@ export function objects(renderer, uniforms, onModelsReady) {
         const natural=p.treeStyle==='natural';
         if(natural){const fx={wedges:!!p.treeWedges,see:!!p.treeSeeThrough},fk=+fx.wedges+2*fx.see;if(!naturalCards.has(fk))naturalCards.set(fk,bakeNaturalTrees(fx));naturalCard=naturalCards.get(fk);obs=obs.flatMap(ob=>ob.detailPart!=='analytic-tree'?[ob]:ob.detail?((x,y)=>D.Models.naturalTree({...ob.detail,x,y},undefined,D.Models.roadYaw(arc,x,y)))(ob.detail.x===undefined?ob.x:ob.detail.x,ob.detail.y===undefined?ob.y:ob.detail.y):[]);}
         // undergrowth: bushes become mini natural crowns, verge plants a bush / fern / grass mix (D.Models.undergrowth); never tree roots
-        if(p.undergrowth)obs=D.Models.undergrowth(obs,p.eye,arc);
+        if(p.undergrowth)obs=D.Models.undergrowth(obs,p.eye,arc,{spread:!!p.undergrowthSpread,tanH:Math.tan((p.hfov||90)*Math.PI/360)});
         const roots=obs.filter(ob=>ob.detailPart==='analytic-tree'&&ob.detail),ranges=roots.map(ob=>Math.hypot(ob.x+2,ob.y-.37)).sort((a,b)=>a-b),cutoff=Math.min(D.Models.TREE_DISTANCE,ranges[p.treeNear===undefined?D.Models.TREE_COUNT:+p.treeNear]||Infinity),detailed=[];
         const fades=new Map(roots.map(ob=>[ob.treeId,Math.max(0,Math.min(1,(Math.hypot(ob.x+2,ob.y-.37)-(cutoff-8))/8))]));
         for(const ob of obs){

@@ -111,7 +111,7 @@
   // ntPlane[3] role: 4 bush leaves (ntTie[3] = bush radius, for crown-relative shading), 5 fern, 6 grass tuft (ntTie[3] = a seed in 0..1).
   // A fern or a grass tuft is one open funnel (kind 8 cone, narrow at the ground); the shader cuts its fronds or blades out by angle and height.
   // Ids come from each plant's own sizes or foliageId, never from its position (the world moves under a fixed eye every frame).
-  const UNDER_TINT={bush:[.92,1.05,.85],fern:[.75,1.12,.62],grass:[1.1,1.06,.55]},UNDER_NEAR=60;
+  const UNDER_TINT={bush:[.92,1.05,.85],fern:[.75,1.12,.62],grass:[1.1,1.06,.55]},UNDER_NEAR=60,SPREAD_N=3,SPREAD_MAX=10;
   const roadYaw=(A,x,y)=>{if(!A||!A.frame)return 0;const f=A.frame(x,y);return f&&f.t?Math.atan2(f.t[1],f.t[0]):0;};
   const isBush=ob=>ob.k==='ell'&&ob.mat==='foliage'&&ob.cls==='veg'&&!ob.detailPart&&!ob.foliage&&!ob.natural;
   // 2-4 flattened clusters inside the footprint radius r of the blob they replace (so verge clearance holds), height H.
@@ -130,8 +130,11 @@
   // obs -> obs with every bush (kit.bush) a mini crown and every verge plant (vergeFoliage's two lobes) a bush (45 %), a fern and a tuft
   // (30 %) or three tufts (25 %); plants within UNDER_NEAR m of the eye get two more tufts along the verge, offset away from the road only.
   // A (optional): this frame's road arc; a bush's layout is turned to the road direction at it (A.frame), like natural trees.
-  function undergrowth(obs,eye,A){
-    const plants=new Map(),out=[],e=eye||[-2,.37];
+  // opt.spread (option undergrowthSpread): each verge plant also scatters SPREAD_N plants past the verge, inside a band that widens with
+  // distance from the eye (1.5 m beside the car, SPREAD_MAX m from ~28 m on: a cone, like the view); a plant near the band's edge is drawn
+  // smaller so the edge doesn't pop as the car moves. Plants outside the view (opt.tanH = tan of half the horizontal fov) aren't built.
+  function undergrowth(obs,eye,A,opt){
+    const plants=new Map(),out=[],e=eye||[-2,.37],spread=!!(opt&&opt.spread),tanH=opt&&opt.tanH||1;
     for(const ob of obs){
       if(ob.foliage&&ob.foliageId&&ob.k==='ell'){const lobe=ob.foliageId.endsWith(':-1')?'a':'b',key=ob.foliageId.replace(/:-?1$/,'');if(!plants.has(key))plants.set(key,{});plants.get(key)[lobe]=ob;continue;}
       if(isBush(ob)){out.push(...bushPieces(ob.x,ob.y,ob.rx,ob.z+ob.rz,'b:'+ob.rx.toFixed(4)+':'+ob.rz.toFixed(4),roadYaw(A,ob.x,ob.y)));continue;}
@@ -148,6 +151,14 @@
       else if(roll<75)out.push(fernPiece(x,y,rad,id,yw),tuft(rad*.7,rad*.4,0));
       else out.push(tuft(-rad*.5,.05,0),tuft(0,rad*.3,1),tuft(rad*.5,.1,2));
       if(Math.hypot(x-e[0],y-e[1])<UNDER_NEAR)out.push(tuft(-(1.3+R()),.5*R(),3),tuft(1.3+R(),.5*R(),4));
+      if(spread)for(let j=0;j<SPREAD_N;j++){
+        const Q=D.rng(stableId(id+':spread'+j)),al=(Q()-.5)*5,off=rad+.4+(SPREAD_MAX-.4)*Math.pow(Q(),.8),kind=Q(),size=Q(),[px,py]=at(al,off);
+        const dx=px-e[0],dy=py-e[1],w=Math.min(SPREAD_MAX,1.5+.3*Math.max(0,dx)),grow=Math.max(0,Math.min(1,w-off+rad));
+        if(grow<=.05||dx<-2||Math.abs(dy)>dx*tanH*1.2+2)continue;
+        const sid=id+':s'+j,k=.4+.6*grow;
+        const ps=kind<.4?bushPieces(px,py,(.3+.5*size)*k,(.4+.7*size)*k,sid,yw):[kind<.75?fernPiece(px,py,(.3+.3*size)*k+.06,sid,yw):grassPiece(px,py,(.12+.12*size)*k,sid,yw)];
+        for(const pc of ps){pc.underId=id;pc.spread=true;out.push(pc);}
+      }
     }
     return out;
   }

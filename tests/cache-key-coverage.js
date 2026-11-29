@@ -86,6 +86,7 @@ const EXEMPT = {
   treeWedges:      'GPU-only per-frame; in V.p, read each frame by the object pass update() (trees-road 11-29)',
   treeSeeThrough:  'GPU-only per-frame; in V.p, read each frame by the object pass update() (trees-road 11-29)',
   treeTranslucency: 'GPU-only per-frame; in V.p, read each frame by the object pass update() (trees-road 11-29)',
+  undergrowthSpread: 'GPU-only per-frame; in V.p, read each frame by D.Models.undergrowth in the object pass (trees-road 11-29)',
   undergrowth: 'GPU-only per-frame; in V.p, the object pass update() rebuilds bushes and verge plants from the scene each frame (trees-road 11-29)',
   gpuRenderer:     'Renderer swap; handled by V.three',
   wet:             'Derived: wetnessOf(o) is in cache keys',
