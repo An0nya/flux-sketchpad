@@ -904,3 +904,9 @@ Same harness and metric as taa3 (final image, error vs cells 1.4 / 32 bins / r25
 - OBSERVED: some cases come out worse than off: straight 16/r32 N4 22.9 vs 14.5; straight 16/r8 N3 25.8; mountain 16/r8 N2 22.5.
 - INFERRED: which Halton frames sit in the window differs from taa3 (the app's index runs on through the settle frames). With 2-4 samples of a lottery, an unlucky set can lose to the one fixed draw that off happens to get. A still pose only shows one window; on the road the window rolls every frame, so it is the average over windows that counts. Not measured.
 - Table ms is unchanged: the history copy is cheap. The lookup's N x reads are NOT in these ms, and their cost is unmeasured (phones especially).
+
+## Anya's look verdict on TAA (11-29, new phone, 5c36b4d, mountain pass, paused pose)
+- "TAA is amazing": at 6 bins, cells 1/2.8, refine 8, TAA 4 the glow looks close to the 32 bins / 1/1.4 / r64 reference, with no noticeable ghosting. With TAA off the same settings show hard banded slabs.
+- Performance not judged: the phone was warm and frame rate varied with traffic density.
+- Her next ask (idea, not built): a mixed-resolution table, with the furthest 1-2 bins (the ones nearest the source lamps, where 1/4 blobs up) at 1/2 and the rest at 1/4, as a low setting. Auto today drops the whole table.
+- Screenshot 4 had cone-equiangular on together with refine 16: CE is ignored there (refine wins), so that shot is just refine 16.
