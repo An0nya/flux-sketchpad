@@ -27,6 +27,10 @@ Fallback Anya approved: cards (`treeNear 0`) look fine at night and save 11 of 1
 Not started: the road-surface half of HANDOFF-trees-road.md. Known side issue: glare flicker through trees (glare-model branch).
 Old phone goes back ~Mon 11-30: batch any phone asks.
 
+**▶ 11-29 ~05:30 UTC: ground grass 42be470 pushed (githack 42be470). OBSERVED look (`trees-look/grass-noon-night.png`, software GL):
+noon = a flat lime band, too bright and too uniform, ragged edge visible; night = barely visible under the headlamps. Proposed tune
+(waiting on Anya's phone look): darker, less saturated grassTint, stronger clump contrast. Density 6 / spread / grass not benched.
+
 **▶ LATEST (11-29 ~04:40 UTC, usage limit hit): committed, NOT pushed: bf099e7 density max 6 (verge plants only; wild/pass capped at 3;
 scene digest + foliage + density tests pass), 095a25b option `undergrowthSpread` (3 plants per verge plant past the verge, band 1.5 m
 beside the car -> 10 m from ~28 m ahead, by forward distance; TS-undergrowth 6/6). Anya chose cone option (a) and asked for ground grass.
