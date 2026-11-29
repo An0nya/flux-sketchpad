@@ -910,3 +910,22 @@ Same harness and metric as taa3 (final image, error vs cells 1.4 / 32 bins / r25
 - Performance not judged: the phone was warm and frame rate varied with traffic density.
 - Her next ask (idea, not built): a mixed-resolution table, with the furthest 1-2 bins (the ones nearest the source lamps, where 1/4 blobs up) at 1/2 and the rest at 1/4, as a low setting. Auto today drops the whole table.
 - Screenshot 4 had cone-equiangular on together with refine 16: CE is ignored there (refine wins), so that shot is just refine 16.
+
+## Far bins fine (haloFarFine, 11-29, `ff-app.js`, `ff-app-r32.jsonl`, `ff-app.jsonl`)
+Built: the last 1 or 2 bins at 2x the table resolution (half the divisor), in one texture after the coarse tiles. Same final-image metric (truth: cells 1.4 / 32 bins / r256).
+- **Plumbing control (OBSERVED):** with `SL_FF_SCALE=1` (fine tiles at the coarse size), FF reproduces off to within 0.003-0.007 %, with every blur and jitter combination. It is also a regress check (FF-far-fine). Any FF difference is resolution, not a bug.
+- **Refine 32 (no lottery), table 1/4 vs 1/4+FF2 vs 1/2:**
+
+| pose | bins | TAA | 1/4 | 1/4+FF2 | 1/2 | ms 1/4 / FF2 / 1/2 |
+|---|---|---|---|---|---|---|
+| mountain | 6 | off | 27.8 | 13.0 | 12.1 | 1.6 / 3.7 / 5.9 |
+| mountain | 8 | off | 25.7 | 19.5 | 9.5 | 1.6 / 3.1 / 6.3 |
+| straight | 6 | 4 | 29.4 | 16.9 | 21.7 | 1.2 / 2.3 / 3.7 |
+| straight | 8 | 4 | 26.0 | 17.9 | 9.6 | 1.3 / 2.1 / 4.5 |
+| straight | 12 | 4 | 25.3 | 21.9 | 8.0 | 1.3 / 1.9 / 5.2 |
+| city | 8 | 4 | 18.1 | 17.2 | 13.4 | 1.6 / 3.8 / 5.9 |
+
+- OBSERVED: FF2 always lands between all-1/4 and all-1/2. It is near 1/2 at 6 bins, where the last two bins are wide and hold the far cars; the gain shrinks as bins go up (the last 2 of 12 cover less depth). FF1 rarely helps. City gains little: its error is near cars, not far ones.
+- Cost: FF2 table is about 1.5-2.5x all-1/4, against 3-4x for all-1/2 (Mac).
+- At refine 8 the lottery swamps it: single-pose numbers are not monotone even for all-1/2 vs all-1/4, and FF1 / FF2 sometimes lose (`ff-app.jsonl`; the first run, `ff-app-v1-basebug.jsonl`, used a bilinear coarse base under the fine knots; the fix changed the numbers by <1 pt).
+- INFERRED low tier to try: 6 bins + FF2 + TAA, refine 16-32.

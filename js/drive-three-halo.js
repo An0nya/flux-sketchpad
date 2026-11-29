@@ -612,9 +612,10 @@ export function haloPass(renderer, u) {
     // HDX7: the table is HALO_N tiles side by side, so one tile may be at most maxTextureSize / HALO_N cells wide (at 1920 px and divisor 1.4 it is not, at 24 bins).
     // FF: F fine tiles count twice (they are twice as wide)
     const cap = Math.floor(renderer.capabilities.maxTextureSize / (HALO_N + F)); tabClamp = tw > cap ? { asked: tw, used: cap } : null; if (tw > cap) tw = cap;
-    const fw = 2 * tw, fh = 2 * th, nc = HALO_N - F, TW = F ? nc * tw + F * fw : tw * HALO_N, TH = F ? fh : th;
+    const ffS = globalThis.SL_FF_SCALE || 2, fw = ffS * tw, fh = ffS * th, nc = HALO_N - F,   // SL_FF_SCALE: test control (1 = fine tiles at the coarse size: FF must then equal off)
+ TW = F ? nc * tw + F * fw : tw * HALO_N, TH = F ? fh : th;
     lay = F ? { F, nc, tw, th, fw, fh, W: TW, H: TH } : null;
-    const key = tw + 'x' + th + 'x' + HALO_N + (F ? 'f' + F : '');
+    const key = tw + 'x' + th + 'x' + HALO_N + (F ? 'f' + F + 'x' + ffS : '');   // the fine size too (the SL_FF_SCALE control changes it mid-run)
     const opt = { type: T.HalfFloatType, format: T.RGBAFormat, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false };
     if (!rts.has(key)) { if (rts.size > 3) { for (const r of rts.values()) { r.bin.dispose(); r.cum.dispose(); if (r.m2bin) r.m2bin.dispose(); if (r.m2cum) r.m2cum.dispose(); } rts.clear(); } rts.set(key, { bin: new T.WebGLRenderTarget(TW, TH, opt), cum: new T.WebGLRenderTarget(TW, TH, opt) }); }
     const e = rts.get(key); rt = e.bin; cumRt = e.cum; tab = [tw, th]; tabV.set(tw, th);

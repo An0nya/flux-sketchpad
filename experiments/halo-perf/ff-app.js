@@ -4,7 +4,7 @@
 // python3 tests/serve.py <port>, then: node experiments/halo-perf/ff-app.js <port> <out.jsonl>   (take the GPU lock first)
 const fs = require('fs'), path = require('path'), pw = require('/Users/anya/Projects/agent-qa/node_modules/playwright');
 const port = +process.argv[2], OUT = process.argv[3], CW = 856, CH = 482;
-const CFGS = [[6, 8], [8, 8], [12, 8]], TABS = [['1/4', 4, 'off'], ['1/2', 2, 'off'], ['1/4+FF1', 4, '1'], ['1/4+FF2', 4, '2']], TAAS = ['off', '4'];
+const CFGS = process.env.DUMP ? [[12, 8]] : process.env.R32 ? [[6, 32], [8, 32], [12, 32]] : [[6, 8], [8, 8], [12, 8]], TABS = [['1/4', 4, 'off'], ['1/2', 2, 'off'], ['1/4+FF1', 4, '1'], ['1/4+FF2', 4, '2']], TAAS = process.env.DUMP ? ['4'] : ['off', '4'];
 const DUMP = process.env.DUMP ? process.env.DUMP.split(',').map((x) => x.split('x').map(Number)) : null, ONLY = process.env.POSE || '';   // DUMP=12x8,12x32 -> PNGs for those (bins x refine)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const out = (row) => fs.appendFileSync(OUT, JSON.stringify(row) + '\n');
@@ -73,6 +73,7 @@ async function dump(page, name, L, T, n) {
           const row = { kind: 'cfg', pose: pose.name, bins, refine: cr, taa, err: {}, ms: {}, fine: {} };
           for (const [name, div, ff] of TABS) {
             const r = await shot(pose, { haloDiv: div, haloBins: bins, haloCrossingRefine: cr, haloTaa: taa, haloFarFine: ff }, taa === 'off' ? 0 : 6);
+            if (DUMP) await dump(page, `ff-${pose.name}-b${bins}-taa${taa}-${name.replace(/[^\w]/g, '')}`, lum(r.b64), T, r.n);
             row.err[name] = err(lum(r.b64), T, O).rel; row.ms[name] = r.ms; row.fine[name] = r.info.fine;
           }
           out(row);
