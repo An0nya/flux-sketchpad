@@ -828,3 +828,19 @@ Files: `flux-bench-{newphone,oldphone}-v9-2026-11-29.json`. Settings fingerprint
 - **Old phone was steady by scene ends** (forest -1 %, city +14 %, mountain +3 %), but the city drift is inside the scene: steps run in order and city slowed as it went, so the late steps (bins, cells, CE) read worse than the early ones (stagger). v8's city savings for bins 8 (-20 %) / cells 4 (-25 %) now read +1 % / -6 % against the mean. INFERRED: city lever costs on the old phone are not settled by either run; drift within a scene is as big as the effects. Fix: interleave (A B A B: a baseline right before each step, or measure after each switch back) instead of start/end only.
 - Old phone mountain (stable): bins 12 -3 %, bins 8 -11 %, cells 4 -13 %, CE off (refine 32) +1 %, CE off refine 0 -5 % — matches v8 (-10 / -13 %) within a couple of points.
 - **Load (OBSERVED, both phones, not a clean state):** Drive open -> first CPU frame ~0.45 s -> "three renderer created" at +2.4 s (new) / +3.1 s (old) -> first GPU frame done right after (2 programs, 22 / 41 ms compiling). So in this state the wait before the GPU picture is not shader compiling. INFERRED: it is the dynamic `import('./drive-three.js')` on open (drive-anim.js ~3222), which pulls ~15 ES modules (three.module.min 339 KB + three.core.min 381 KB + ~370 KB own) from githack as a discovered-one-by-one waterfall. Not yet measured: per-file Resource Timing would confirm it. Established fixes: start the import at page load / idle when the GPU renderer is on, and/or `<link rel="modulepreload">` for the graph. The 4.8 s of compiling in v4c happened in a different saved state; the later compiles (after the air hold) are not in the first-GPU-frame number.
+
+## The drive-open freeze (11-29 ~01:00 local) — the slow load, found
+
+Anya (v9 run): with the ?bench settings saved, opening Drive froze the old phone for ~1 min; she cleared the drive settings to get in (so the
+run's URL lost ?bench). My Mac harness froze identically from 04:10 UTC on (16e47aa too), and a normal browser tab froze too (OBSERVED).
+`experiments/halo-perf/bench-freeze-profile.js` (GL-call log + CDP profile, takes the lock):
+- OBSERVED: page init builds the 2D drive pipeline's 5 small programs (146-char vertex, 319-1030-char fragment) in ~5 ms, uploads the ground
+  (texSubImage2D 640x360 float x2), then makes no more GL calls and stops answering for 40 s+; CDP Profiler.stop does not return either.
+- My first read ("stuck in getProgramParameter") was wrong: that was only the last call my logger tracked; the GL log shows calls after it.
+- INFERRED (structure in drive-anim.js gpuRenderer(), ~3222): while `import('./drive-three.js')` is pending, the drive draws with the CPU
+  renderer. With the bench profile (forest, 16 halo lamps, haze, shadows, res 640, samples 1, mt on) one CPU frame takes minutes; it blocks
+  the main thread, so the import cannot even finish. The phone timelines fit: first drive frame is CPU (~390 ms in Anya's lighter state),
+  then the 3D renderer arrives 2.4-3.1 s after open.
+- Not proven: which CPU stage is slow (the profiler could not stop while frozen).
+Proposed fix (not built): while the GPU renderer is on and its module is loading, do not draw CPU frames (show a loading status); start the
+module download at page load (modulepreload / early import) so it is usually ready before Drive opens.
