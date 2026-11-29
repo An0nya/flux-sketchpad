@@ -1040,14 +1040,14 @@
       tests: ['node:barbicane-seed'],
     },
     {
-      id: 'density', kind: 'profile', type: 'number', values: { min: 0.5, max: 3, step: 0.5 },
+      id: 'density', kind: 'profile', type: 'number', values: { min: 0.5, max: 6, step: 0.5 },
       default: 1.5, label: 'scenery density',
       control: '[data-anim="density"]', where: 'more', query: null,
       group: 'road', cost: 'scene-regenerate',
       owner: ['js/drive-anim.js'],
       requires: [need('densityUsed')],
       tests: ['node:barbicane-density'],
-      note: 'The pass still uses it for tree spacing even when the control is disabled.',
+      note: 'The pass still uses it for tree spacing even when the control is disabled. trees-road (11-29): range raised to 6; above 3 only the leafy verge plants get denser (the pass and random road scenery stay capped at 3), so 0.5-3 is unchanged.',
     },
     {
       id: 'trafficDensity', kind: 'profile', type: 'number', values: { min: 0, max: 3, step: 0.5 },
