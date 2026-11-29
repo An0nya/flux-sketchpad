@@ -13,7 +13,7 @@ const pw = require(process.env.PLAYWRIGHT || '/Users/anya/Projects/agent-qa/node
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const port = +(process.argv[2] || 8806);
 const scene = fs.readFileSync(path.join(__dirname, '../fixtures/MG2-default-lamp.json'), 'utf8');
-const straight = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/TAA-straight-2033m.json'), 'utf8'));
+const straight = JSON.parse(fs.readFileSync(path.join(__dirname, '../../experiments/halo-perf/state-straight-2033m.json'), 'utf8'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const checks = [], ok = (name, pass, detail) => { checks.push(!!pass); console.log((pass ? '[PASS] ' : '[FAIL] ') + name + (detail !== undefined ? ' ' + JSON.stringify(detail) : '')); };
 const sha = (b64) => crypto.createHash('sha256').update(Buffer.from(b64, 'base64')).digest('hex').slice(0, 16);
