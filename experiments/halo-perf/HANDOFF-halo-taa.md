@@ -1,3 +1,19 @@
+# UPDATE 2026-11-29 (later): v1 BUILT, committed 5fc1a96 (local, not pushed). Read this block first.
+- **Built:** everything in "Design v1" below, with these corrections found in the code:
+  - **Far stagger is ignored while TAA is on.** The handoff said FS keeps working; wrong. The FS key holds `edgesV` (a per-frame scale resets FS every frame), and far tables would be drawn at other grid offsets. Registry cond `taaOnFar`; `farK` gated on `!taaN`.
+  - **History slots are stacked vertically** (atlas W x N*H), not N x wider: `ensure()` already caps tile width at maxTextureSize / HALO_N.
+  - `haloE` holds THIS frame's scaled edges (edgesV is scaled in place, so polar stays consistent). The lookup gets per-slot `r_k = s_k / s_cur`: `dd = min(d / r_k, haloSMax)`, alpha /= r_k. `u.haloSMax = R * s_cur`.
+  - Grid offset is a table-text variant (`haloTableSource(..., taa)`, 14th arg; pick key `,taa`) so OFF table text stays byte-identical. Polar never takes it. Band `split` variant's band-share position ignores the offset (minor, haloPolar auto only).
+  - Cull (bench uses `scatterCull fast`): screen cull uses the scaled edges, rect padded 1 cell when grid jitter is on.
+  - Test hook `SL_TAA_NOJIT` (no jitter: TAA average must equal off). `haloState().taa` = { n, valid, slot, mode, sc, off, reset, slots, stat }.
+- **Files:** drive-three-halo.js (taaStore/taaFree/halton, build), drive-three-shaders.js (2 `#ifdef HALO_TAA` blocks), drive-three.js (define at the 3 HALO_M2 sites + uniforms + haloState), registry (taaOn, taaOnFar, 2 entries at END), spec-ui, drive-anim projection, cache-keys, docs regen, tests/options-registry frozen, tests/frenchie-halo-cone-equi.js (3 source pins loosened for the new param), gate.js.
+- **Tests:** node `tests/halo-taa.js` 19/19 (off lookup = shipped haloScatterScr by sha; stripped shaders file == pre-TAA HEAD, checked by hand). Also passing: options-registry, halo-look-projection, halo-cache-keys, cabin-miata, sampler-budget, halo-crossing-refine, frenchie-halo-cone-equi, halo-moment(-clamp), frenchie-wet-bounce, halo-refine-neighbour, shader-balance-guard, cache-key-coverage.
+- **NOT YET RUN (GPU):**
+  1. `experiments/halo-perf/taa-app.js 8937 experiments/halo-perf/taa-app.jsonl` (under the GPU lock; was queued behind flux-hdr-spike's bench, log in scratchpad `taa-app.log`). THE evidence: straight 12/r8 should land near taa3 (off 64 %, N2 ~33, N3 ~42, N4 ~37); nojit control vs off should be ~0. If not, the build differs from the experiment: find out why before pushing.
+  2. `tests/regress/TAA-halo.js 8937` (a-g; (g) needs TAA4 < 0.8 x off on the straight; tune only from evidence).
+  3. BJ2-halo-table-pin and FS-far-stagger for the off path (`node tests/gate.js --only ...`).
+- **Then:** push (ask Anya), raw.githack link, tell her: far stagger off with TAA; near-car smear (no reprojection); look at the lottery flicker at 12 bins / r8 with TAA 2-3; blur off + TAA; lookup does N x the reads (cost unmeasured on phones).
+
 # Handoff: halo TAA (app build), 2026-11-29
 
 **Status:** design agreed, Anya said build it ("doesn't have to be perfect"). Nothing of the app build is written yet.
