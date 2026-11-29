@@ -27,6 +27,32 @@ Fallback Anya approved: cards (`treeNear 0`) look fine at night and save 11 of 1
 Not started: the road-surface half of HANDOFF-trees-road.md. Known side issue: glare flicker through trees (glare-model branch).
 Old phone goes back ~Mon 11-30: batch any phone asks.
 
+**▶ RESUME (11-29 ~03:00 UTC): step 1 DONE and pushed (fb0e7f5); next = step 2 undergrowth, plan first (pseudocode to Anya before building).**
+- Anya's verdict on step 1: "this is good". Phone (18 Pro Max): 100 fps / 11.2 ms with natural trees on (her screenshot, 11-29).
+- Options built (all GPU-only, per-frame, default off, buttons in Scene > Objects after "leafy foliage"): `treeStyle` classic|natural
+  ("natural trees"), `treeWedges`, `treeSeeThrough`, `treeTranslucency` (sub-toggles, natural only). Plus ambient value 10000
+  ("noon 10 klx (testing)"; use exposure mode auto, adapt starts blown out).
+- Look fixes after Anya's phone review: ported the demo's per-leaf shading + normal jitter (first port missed them: "smooth from
+  outside"); no leaf holes on downward faces / conifer insides ("mesh from below"); staggered rounded leaf cells (squares read as
+  tiles at noon); see-through opens a third as often on downward faces.
+- Shader: everything lives in `naturalFragment()` (`drive-three-objects.js`), uniform `treeFx` = [wedges, see, translucency].
+  GLSL twins of `wedgeGap`/`seeOpen` are in `drive-models.js` (same constants) so the baked cards match; cards baked per
+  wedges/see combination (`naturalCards` map). Translucency = text patches inside shade()'s two light loops (natural copy only).
+- Not measured: cost of wedges/see-through (they reveal surfaces behind gaps). Bench before calling them cheap.
+- Open look items: see-through holes from below read slightly ring-like; translucency not yet seen working (no lamp behind
+  trees in my shots); conifers could still use droop/variety.
+- Anya's placement question (11-29, answered, not built): trees are placed along the road (`drive-scenes.js` l.257, two rows,
+  nothing behind them; seeded so they already "remember"). Proposed: hashed world-grid scatter (cells keyed by world
+  coordinates, hash decides tree/species/height, generated only inside the view cone, distance check against ALL nearby road
+  sections so back-to-back curves don't put trees on the road). Own option, design pass with step 2. Her sentence "so if we go
+  through back to back curves" was cut off: ask what she wants to avoid.
+- Tests: TS-tree-style 8/8 (classic pinned to eed5ae7 hashes, recipes, CPU cone, bake edges, swap, cards, button, sub-toggles).
+  Gate map: drive-models.js and drive-three(-objects|-models).js -> TS-tree-style. Known pre-existing failures: cache-key gpuStages,
+  catch-ignore drive-bench, t3-ui-jsdom, node:all.
+- Tools: `trees-look.js <port> <out> "dist:t,..."` (env EXTRA = options from load, SESSION = after) shoots classic vs natural;
+  `trees-measure.js` (env VARIANTS). Server: `python3 tests/serve.py 8992` from the worktree. Comparison sheets via
+  `~/.venvs/gguf-tools/bin/python3` (has Pillow).
+
 **Step 1 progress (11-28 late, uncommitted until noted):** option `treeStyle` classic|natural built (GPU-only, per-frame).
 - Where: `D.Models.SPECIES` / `naturalTree` / `coneHit` / `bakeNaturalCards` (`drive-models.js`, after classic `tree()`);
   `naturalFragment()` + bucket `NT-tree` + kind 8 cone (`drive-three-objects.js`); `bakeNaturalTrees` (`drive-three-models.js`);
