@@ -861,3 +861,22 @@ Files: `flux-bench-{newphone,oldphone}-gw-2026-11-29.json`. Anya: "the drive mod
 - New phone again dropped mid-city (22.6 -> 54.4 ms) and stayed there; its mountain (33.3 -> 31.0, steady throttled state): bins 12 -11 %, bins 8 -19 %, cells 4 -24 %, CE off (refine 32) -7 %, CE off refine 0 -14 %, far stagger 6 -34 %.
 - Old phone (city +12 % drift inside the scene, deltas vs the mean): bins 12 -11 %, bins 8 -15 %, cells 4 -20 %, CE off (r32) -5 %, CE off r0 -14 %. Mountain (stable): bins 8 -13 %, cells 4 -17 %: third run agreeing (v8 -10 / -13, v9 -11 / -13).
 - INFERRED for the targets: the old phone's 20 fps and the new phone's numbers have to be read as **sustained** (warm) numbers; the first scene of a cold run is burst speed. Bench v10 should warm-soak before measuring, or report a burst and a sustained figure.
+
+## Resume point (11-29 ~02:50 local, before compaction) — the merge
+
+Anya: TAA is done and ready to merge; merging is the priority (usage runs out before ~18:00 11-29). Also wants "the HDR starbursts" in.
+Standing permission: commit and push whatever is needed. Branch `halo-perf` at 96312fc (all pushed). GPU lock: tools/gpu-lock.js.
+
+Merge into halo-perf, in this order (smallest overlap with halo-perf first is the TAA one, which already holds halo-perf up to 4a89ef0):
+1. **halo-taa** @ 79af341 (worktree flux-sketchpad/.claude/worktrees/halo-temporal, branch halo-taa; NOT the stale `halo-temporal` branch at 606d001). 20 commits ahead; halo-perf is 9 ahead of it (bench v7-v9, GW load fix, notes). Read its handoff commit "halo-taa: handoff: FF built" first.
+2. **trees-road** @ e17652d (Anya: stable commit; the session is still working, merge that commit, not the moving tip). Base eed5ae7, 29 commits ahead.
+3. **HDR starbursts** = most likely `glare-model` @ ae10855 (5 commits ahead; 5b7e50f "Glare model (hdr-spike port): perceptual eye glare in the WebGL final pass, opt-in"; handoff ae10855). UNCONFIRMED that this is what Anya means by starbursts: ask her first. Known open item from before: glare flicker on that branch.
+Expected conflicts: js/drive-anim.js (GW sync() change vs TAA), js/drive-bench.js (v9 vs TAA steps), js/options-registry.js + tests/options-registry.js (options appended at the END: keep all, in merge order), docs/inventory/OPTIONS.md (regenerate: node docs/inventory/scripts/gen-options-docs.js), NOTES.md (keep both).
+After each merge: node tests (npm run -s test:node; jsdom suite cannot run, known), audits (catch-ignore-audit, cache-key-coverage), and under the GPU lock with PLAYWRIGHT=/Users/anya/Projects/agent-qa/node_modules/playwright: TL-first-open, LC-lazy-cpu, UX2-drive-ux, BEN-benchmark, GR-gpu-robust, CPU-FALLBACK-PAUSE, RB-drive-robustness, plus each branch's own new regress tests. F2-drive-anim fails the same checks before and after GW (stale).
+Then push and give Anya a phone link (new tab, ?bench).
+
+Not nailed down (carried):
+- Bench v10 (Anya: "more interesting than the cpu renderer"): warm-soak ~60 s before measuring (sustained numbers), interleaved baselines (A B A B), a "clean reload" button (old phone keeps losing ?bench). Per-file download timings dropped: load fixed.
+- Phase 2/3 CPU renderer (decided 11-29, memory feedback_flux_cpu_renderer): never animates; no WebGL2 or GPU off = one CPU still, Drive/Game disabled; auto exposure -> adapt; ~38 tests touch the CPU path (18 set gpuRenderer false): retire CPU-animation tests, repin reference tests to GPU images within a margin. Own branch, after the merges.
+- Mac bench-run hang: fixed by GW (the freeze was CPU frames); watchdog + heartbeat now in tools/bench-run.js.
+- Older list: see "Resume point (11-28 late)" above (wet bounce 2 s first toggle, crashes with many settings, ribbon cache default, unexplained items, backlog).
