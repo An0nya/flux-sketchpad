@@ -527,6 +527,10 @@ export function create(canvas, gl, onModelsReady) {
       let steps=0,proxyPixels=0,hits=0,maxSteps=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i+2]===1){steps+=pixels[i];proxyPixels++;hits+=pixels[i+1];maxSteps=Math.max(maxSteps,pixels[i]);}
       objectView.mask(false);renderer.setRenderTarget(null);renderer.resetState();return {steps,proxyPixels,hits,maxSteps,stepsPerProxyPixel:proxyPixels?steps/proxyPixels:0,totalStepsPerHitIncludingMisses: hits?steps/hits:0};
     },
+    // trees-road 11-29 test hook (inert): wall-clock ms per object-pass render, the GPU forced to finish by a 1-pixel read (checks timeObjects across pass breaks)
+    wallObjects(repeats=16) { renderer.resetState(); objectView.mask(false); const px = new Float32Array(4); renderer.setRenderTarget(objectTarget); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, px); const t0 = performance.now();
+      for (let i = 0; i < repeats; i++) { if (objectView.prototype.bands) objectView.drawBands(renderer, objectTarget, bandT()); else { renderer.setRenderTarget(objectTarget); renderer.render(objectView.scene, objectView.camera); } }
+      renderer.setRenderTarget(objectTarget); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, px); const ms = (performance.now() - t0) / repeats; renderer.setRenderTarget(null); renderer.resetState(); return { ms, repeats }; },
     async timeObjects(repeats=8,mask=false) {   // mask (trees-road 11-29, inert by default): 1 = objects stop after the hit (no lighting), to split trace from light time
       const ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');if(!ext)return {gpuMs:null,reason:'timer extension unavailable'};
       if(gl.getQuery(ext.TIME_ELAPSED_EXT,gl.CURRENT_QUERY))return {gpuMs:null,reason:'another timer is active'};

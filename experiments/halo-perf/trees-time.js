@@ -36,7 +36,7 @@ const VARIANTS = process.env.VARIANTS ? JSON.parse(process.env.VARIANTS) : [
     for (let r = 0; r < ROUNDS; r++) for (const [name, opts] of VARIANTS) {
       await page.evaluate((t) => { globalThis.TB_TEST = t; }, opts.TB_TEST || null); await set({ ...ALL, ...opts }); await sleep(2500);
       const ms = [];
-      for (let k = 0; k < 5; k++) { const t = await page.evaluate(async (MASK) => { RF.DriveAnim._.frame(); return RF.DriveAnim._.V.three.timeObjects(16, MASK); }, +(process.env.MASK || 0) || false); ms.push(t.gpuMs); }
+      for (let k = 0; k < 5; k++) { const t = await page.evaluate(async (MASK) => { RF.DriveAnim._.frame(); return MASK === "wall" ? { gpuMs: RF.DriveAnim._.V.three.wallObjects(16).ms } : RF.DriveAnim._.V.three.timeObjects(16, MASK); }, process.env.MASK === "wall" ? "wall" : (+(process.env.MASK || 0) || false)); ms.push(t.gpuMs); }
       const row = { round: r, name, opts, ms, med: ms.slice().sort((a, b) => a - b)[2] }; (res[name] = res[name] || []).push(row.med);
       log.write(JSON.stringify(row) + '\n'); console.log(name.padEnd(16), r, JSON.stringify(ms.map((x) => x == null ? x : +x.toFixed(2))));
     }

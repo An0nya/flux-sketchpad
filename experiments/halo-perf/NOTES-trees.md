@@ -10,14 +10,24 @@ Step 3 of 3 (object-pass cost). Both cuts built, opt-in, off byte-identical, ful
   So of 8.8 ms object pass ~5 ms is lighting, ~3.7 tracing; misses were cheap. INFERRED: on phones the share may differ; untested.
 - **traceBands** 0/2/3/4: bands by (centre distance - radius), nearest first, depth copy between bands, a fragment that cannot beat the
   copy quits before its trace (cards and lamp discs always trace: a sub-pixel tail lamp went dark in the city at 4 bands, fixed).
-  TS-trace-bands 3/3. OBSERVED GPU: **3 bands 8.9 -> 33.7 ms (4x slower)**. Decomposed (trees-time3/4): band order alone free (8.94);
-  each copy ~6 ms, same for a colour copy as a depth copy -> the cost is the render-pass break (target -> copy -> back), not the read;
-  early quit itself saves ~3.5 ms (noQuit 37.2 vs 33.7). INFERRED, untested: ANGLE-Metal syncs or splits the command buffer when a texture
-  drawn this frame is sampled; the GPU timer may then count idle gaps. Settle with an fps run, and on a phone.
+  TS-trace-bands 3/3. **RETRACTED (wall clock, below): the GPU timer reading 3 bands 8.9 -> 33.7 ms (4x slower) was the timer counting
+  idle gaps across the pass breaks, guess (b) confirmed.** The timer numbers that follow are kept only as the record of what misled. Decomposed (trees-time3/4): band order alone free (8.94);
+  copies with empty bands after them (allFirst, 2 copies) +12 ms; 1 copy with real draws after it (2 bands) +14 ms; a colour copy costs the
+  same as a depth copy -> it is not the depth read, and draws after resuming the float object target get slower too. Early quit itself
+  saves ~3.5 ms (noQuit 37.2 vs 33.7). Two untested guesses: (a) resuming the float target after a pass break is the cost; (b) the GPU
+  timer counts idle gaps across the break. NOT "sampling a texture drawn this frame": shade-once pass B does that with no cliff.
+  **Wall clock (wallObjects: 16 renders, GPU finished by a 1-px read; trees-wall1, OBSERVED, 2 rounds):** classic 7.39/7.35 ms, tight
+  6.76/6.74 (-8.5 %), b3 7.51/7.51, b3 noCopy 7.88/8.04, b3 noQuit 8.48/8.36. So: copies ~0.5-1 ms, early quit ~0.9 ms, 3 bands about
+  break-even on the Mac. Wall clock includes three.js CPU per render() call (b3 = 3 calls + 2 copies), so the GPU share is smaller still.
+  timeObjects is fine for single-pass variants (tight bounds agreed: -7 % vs -8.5 %), wrong across pass breaks.
   `TB_TEST` (inert unless set) = benchmark switches noCopy / noQuit / allFirst / copyColor. Timer: `experiments/halo-perf/trees-time.js`
   (`timeObjects(repeats, mask)`; MASK=1 = no lighting).
-- Ideas not built: get the depth without a pass break (MRT: write t into a second colour attachment of band 0, read it in later bands; or one
-  band split only, at the near trees); exact ellipse rects for crowns (iq's ellipsoid bbox) since crowns now hold most rect area (ell 2.59 of 4.27).
+- **Combined, wall clock (trees-wall2, 2 rounds):** classic 7.42/7.61, tight 7.01/6.69, tight b2 6.76/6.75, tight b3 6.81/6.79; full
+  7.54/7.45, full tight 7.11/7.12, full tight b3 6.96/6.96 ms. Both cuts together ~8-10 % on the Mac. Phones untested.
+- Gate (--touched vs 799900b): 212 tests, 13 not clean; the same 11 page tests fail identically on 799900b (gate-base run), the other
+  2 are node suites skipped for a missing jsdom. No regression from this branch.
+- Ideas not built: one band split only (fewest breaks); NOT MRT (reading an attachment of the bound framebuffer is the same feedback loop
+  that dropped shade-once's first pre-pass; escaping it needs a framebuffer switch, i.e. the pass break again); exact ellipse rects for crowns (iq's ellipsoid bbox) since crowns now hold most rect area (ell 2.59 of 4.27).
 
 ## ▶ STATUS / RESUME HERE (2026-11-28 evening; read this block first)
 
