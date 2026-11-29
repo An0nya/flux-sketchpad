@@ -7,9 +7,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // watchdog (claude 11-28): a hung page once held the GPU lock for 33 min with no output. Past WATCHDOG_MIN (default 12) the process exits,
 // which releases the lock (gpu-lock.js releases on exit), printing the last progress line and page console messages it saw.
 const WATCHDOG_MIN = +(process.env.WATCHDOG_MIN || 12), seen = [];
-setTimeout(() => { console.log('bench-run WATCHDOG: no result after ' + WATCHDOG_MIN + ' min; last page messages:\n  ' + seen.slice(-15).join('\n  ')); process.exit(3); }, WATCHDOG_MIN * 60000).unref();
+const watchdog = () => setTimeout(() => { console.log('bench-run WATCHDOG: no result after ' + WATCHDOG_MIN + ' min; last page messages:\n  ' + seen.slice(-15).join('\n  ')); process.exit(3); }, WATCHDOG_MIN * 60000).unref();   // started once the lock is held: waiting in the queue is not a hang
 (async () => {
-  await require('./gpu-lock').acquire('bench ' + CW + 'x' + CH);   // one GPU job at a time on this Mac (tools/gpu-lock.js)
+  await require('./gpu-lock').acquire('bench ' + CW + 'x' + CH); watchdog();   // one GPU job at a time on this Mac (tools/gpu-lock.js)
   const b = await pw.chromium.launch({ headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
   try {
     const page = await (await b.newContext({ viewport: { width: 1400, height: 950 } })).newPage(), errs = [];
