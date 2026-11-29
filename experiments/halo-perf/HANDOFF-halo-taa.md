@@ -1,3 +1,5 @@
+# UPDATE 2026-11-29 (latest): polar off with TAA (Anya); far bins fine (haloFarFine off|1|2) BUILT and tested (FF-far-fine 29/29, scale-1 control exact). Results: NOTES "Far bins fine". Anya's TAA verdict: "amazing", low settings rescued, no noticeable ghosting (NOTES).
+
 # UPDATE 2026-11-29 (later): v1 BUILT, committed 5fc1a96 (local, not pushed). Read this block first.
 - **Built:** everything in "Design v1" below, with these corrections found in the code:
   - **Far stagger is ignored while TAA is on.** The handoff said FS keeps working; wrong. The FS key holds `edgesV` (a per-frame scale resets FS every frame), and far tables would be drawn at other grid offsets. Registry cond `taaOnFar`; `farK` gated on `!taaN`.
