@@ -2232,6 +2232,16 @@
       tests: ['FF-far-fine', 'node:halo-taa'],
       note: 'halo-taa (FF, Anya 11-29: a low setting): the last 1 or 2 depth bins (the ones nearest the oncoming lamps, whose glow is small on screen and blobs up in coarse cells) are built at twice the table resolution (half the divisor), the rest at the table resolution. One texture: the fine tiles are packed after the coarse ones; the running total of a fine tile starts from the coarse bins read at its cell. The polar tables are off while it is on. Composes with TAA and far stagger. Off: the one-size table, unchanged. GPU only.',
     },
+    {
+      id: 'lampConeRes', kind: 'profile', type: 'enum', values: ['legacy', 'half', 'quarter', 'eighth'],
+      default: 'legacy', label: 'cone res',
+      control: '[data-dv="lampConeRes"]', where: 'more', query: null,
+      group: 'street-lamps', cost: 'per-frame-gpu',
+      owner: ['js/spec-ui.js', 'js/drive-three-lampcone.js', 'js/drive-three.js'],
+      requires: [need('coneOn')],
+      tests: ['LCR-lamp-cone-res'],
+      note: "LCR (11-29): 'legacy' = the two full-screen cone passes (every pixel x 8 lamps x 8 steps, the object pass at the object target's size). half / quarter / eighth (per axis) = one mesh per street lamp (up to 24) drawn into a low-res glow image after the objects, then added to the ground and object layers with depth-aware upsampling. Signal cones stay on the legacy draw.",
+    },
   ];
 
   // ---- functions (pure)

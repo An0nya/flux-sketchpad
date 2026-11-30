@@ -413,6 +413,7 @@ export function create(canvas, gl, onModelsReady) {
   return {
     version: T.REVISION,
     lampConeState() { return lampCone.state(); },
+    lampConeLowStat() { return lampCone.lowStat(); },   // LCR test hook: low-res cone draws, lamps, glow image size
     // BRIEF J test hooks (read-only): haloTableBytes('bin'|'cum') = the halo table as read back (w, h, type, base64 of the raw texels); shadowStats() = shadow pass counters.
     haloTableBytes(which) { const t = which === 'cum' ? halo.cumTable : halo.table; if (!t) return null; const n = t.width * t.height * 4, f = t.texture.type === T.FloatType, buf = f ? new Float32Array(n) : new Uint16Array(n); renderer.readRenderTargetPixels(t, 0, 0, t.width, t.height, buf); const b = new Uint8Array(buf.buffer); let str = ''; for (let i = 0; i < b.length; i++) str += String.fromCharCode(b[i]); return { w: t.width, h: t.height, type: f ? 'float' : 'half', b64: btoa(str) }; },
     shadowStats() { return pass.shadowStats(); }, passOverdraw() { return pass.overdraw(renderer); }, passRibbon() { const g = pass.geometry.attributes; return g.position ? { p: Array.from(g.position.array), n: Array.from(g.normal.array), uv: Array.from(g.routeUV.array) } : null; },   // RC test hook
@@ -489,18 +490,21 @@ export function create(canvas, gl, onModelsReady) {
       set('passDepth', target.depthTexture);
       if (failure) throw Error(failure);
       // CPU textures use row zero = top; three's target uses row zero = bottom.
-      const source = gl.getParameter(gl.FRAMEBUFFER_BINDING);
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, source); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, destination);
-      gl.blitFramebuffer(0, 0, p.w, p.h, 0, p.h, p.w, 0, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      const blitGround = () => { const source = gl.getParameter(gl.FRAMEBUFFER_BINDING); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, source); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, destination); gl.blitFramebuffer(0, 0, p.w, p.h, 0, p.h, p.w, 0, gl.COLOR_BUFFER_BIT, gl.NEAREST); };
+      // LCR (option lampConeRes, low-res cone): the glow needs the objects' depth, so the ground layer is copied out after the objects are drawn; legacy copies it here, as before
+      const lcLow = lampCone.lowMode(p), lcFr = p.touge ? { eye: u.eye.value, carFromWorld: u.carFromWorld.value, worldFromCar: u.worldFromCar.value } : null;
+      if (!lcLow) blitGround();
       if (objectDestination) {
         if (!objectTarget || objectTarget.width !== p.w * ss || objectTarget.height !== p.h * ss) { if (objectTarget) objectTarget.dispose(); objectTarget = new T.WebGLRenderTarget(p.w * ss, p.h * ss, { type: T.FloatType, depthTexture: new T.DepthTexture(p.w * ss, p.h * ss, T.FloatType), depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); }
         u.scatUV.value.set(1 / (p.w * ss), 1 / (p.h * ss)); u.haloUV.value.set(1 / (p.w * ss), 1 / (p.h * ss)); if (!objDone) objectView.update(p, world.objects, ss, world.A || p.A); objectView.scene.traverse(ob => { if (ob.material) shading(ob.material, extras, !!p.touge, tableOn); }); objectView.mask((globalThis.SL_PASS_TEST || {}).objLight === 'skip' ? 1 : false); if (p.shadeOnce && !p.touge) { if (!preTarget || preTarget.width !== p.w * ss || preTarget.height !== p.h * ss) { if (preTarget) preTarget.dispose(); preTarget = new T.WebGLRenderTarget(p.w * ss, p.h * ss, { type: T.FloatType, depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); } objectView.prepass(renderer, preTarget); }   /* shadeOnce (trees-road step 3): depth pre-pass, then each pixel shaded once */ renderer.setRenderTarget(objectTarget); renderer.setClearColor(0, 0); renderer.render(objectView.scene, objectView.camera);   // PT objLight 'skip' (benchmark test switch, inert unless set): objects stop after the hit (mask output, wrong picture) to time their lighting
-        const lcObj = lampCone.drawObjects(p, objectTarget);   // LAMP-CONE-OBJECTS: cone added to object pixels up to their distance; leaves the target bound for the blit
+        const lcObj = lcLow ? lampCone.drawLow(p, world, target, objectTarget, lcFr) : lampCone.drawObjects(p, objectTarget);   // LAMP-CONE-OBJECTS: cone added to object pixels up to their distance; leaves the target bound for the blit
         beamCone.drawObjects(lcObj || objectTarget, objectTarget.depthTexture);   // CP: the same for the cone-pass lamps (its own target, left bound; no-op when none)
         if (failure) throw Error(failure);
         const src = gl.getParameter(gl.FRAMEBUFFER_BINDING); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, src); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, objectDestination);
         gl.blitFramebuffer(0, 0, p.w * ss, p.h * ss, 0, p.h, p.w, 0, gl.COLOR_BUFFER_BIT, ss > 1 ? gl.LINEAR : gl.NEAREST);
       }
+      else if (lcLow) lampCone.drawLow(p, world, target, null, lcFr);
+      if (lcLow) { renderer.resetState(); renderer.setRenderTarget(target); blitGround(); }
       if (probe) probe.lap('objects');
       renderer.setRenderTarget(null); renderer.resetState();
     },

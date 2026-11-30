@@ -144,11 +144,175 @@ const FRAG_OBJ_PARTS = [
 ];
 const FRAG_OBJ = (() => { let f = FRAG_BASE; for (const [a, b] of FRAG_OBJ_PARTS) { if (f.split(a).length !== 2) throw Error('FRAG_OBJ: pattern not unique: ' + a.slice(0, 40)); f = f.replace(a, b); } return f; })();
 
+// LCR (option lampConeRes, 11-29): the cone at low resolution, one mesh per lamp. 'legacy' = the two full-screen passes above, unchanged.
+// Otherwise, after the objects are drawn: (1) a low-res depth image (metres: the nearer of the object and the ground or ribbon), (2) one
+// instanced draw of a cylinder per lamp (lamp head down to the road, radius LCR_RCUT_H x head height) into a low-res glow image, additive;
+// a pixel runs only the lamps whose cylinder it sees, and marches only the stretch of its ray inside that cylinder; (3) the glow added to
+// the ground layer and the object layer at full size, each full-size pixel weighting its 4 low-res neighbours by how close their depth is
+// to its own (depth-aware upsampling), so the glow of the air behind a trunk does not bleed onto the trunk.
+// Back faces only (BackSide): a pixel sees the cylinder once whether the eye is outside it or under the lamp inside it.
+// LCR_RCUT_H: past 4 head heights the light is below ~1 % of the nadir value (1/r^2 x the table at ~76 deg); TUNING, measured by LCR-lamp-cone-res.
+export const LCR_RES = { half: 0.5, quarter: 0.25, eighth: 0.125 }, LCR_MAX = 24, LCR_RCUT_H = 4;
+const CONE_FN = FRAG_BASE.slice(FRAG_BASE.indexOf('uniform vec4 coneTab4[120];'), FRAG_BASE.indexOf('void main() {'));
+const LCR_VERT = `
+uniform vec2 size; uniform float tanH; uniform vec3 eyeP; uniform mat3 carR;
+attribute vec3 iLamp; attribute vec2 iSt; attribute vec3 iTint; attribute float iFloor; attribute float iRad;
+varying vec3 vLamp; varying vec2 vSt; varying vec3 vTint; varying float vFloor; varying float vRad;
+void main() {
+  vec3 P = vec3(iLamp.xy + position.xy * iRad, mix(iFloor, iLamp.z, position.z));
+  vec3 d = carR * (P - eyeP);   // car frame: x ahead, y left, z up; the same projection as the ray in the fragment shader
+  gl_Position = vec4(-d.y / tanH, d.z * (size.x / size.y) / tanH, d.x - 0.05, d.x);   // near plane at 2.5 cm (z >= -w)
+  vLamp = iLamp; vSt = iSt; vTint = iTint; vFloor = iFloor; vRad = iRad;
+}`;
+const LCR_FRAG = `
+uniform vec2 size; uniform float tanH; uniform vec3 eyeP; uniform mat3 coneR;
+uniform float sigma, rMin, gHG, gain, reach; uniform sampler2D uLowDepth;
+${CONE_FN}
+varying vec3 vLamp; varying vec2 vSt; varying vec3 vTint; varying float vFloor; varying float vRad;
+void main() {
+  vec2 pix = gl_FragCoord.xy / size * 2.0 - 1.0;
+  vec3 ray = coneR * normalize(vec3(1.0, -pix.x * tanH, pix.y * tanH * size.y / size.x));
+  float tLim = texelFetch(uLowDepth, ivec2(gl_FragCoord.xy), 0).r;
+  vec3 L = vLamp;
+  float sa = 0.5, sb = min(min(${LAMP_CONE_SMAX.toFixed(1)}, reach > 0.0 ? reach : ${LAMP_CONE_SMAX.toFixed(1)}), tLim);
+  if (abs(ray.z) < 1e-6) { if (eyeP.z < vFloor || eyeP.z > L.z) discard; }
+  else { float s0 = (vFloor - eyeP.z) / ray.z, s1 = (L.z - eyeP.z) / ray.z; sa = max(sa, min(s0, s1)); sb = min(sb, max(s0, s1)); }
+  vec2 dxy = eyeP.xy - L.xy; float a = dot(ray.xy, ray.xy), b = dot(dxy, ray.xy), c = dot(dxy, dxy) - vRad * vRad;   // the cylinder's side: |horizontal offset| <= vRad
+  if (a < 1e-10) { if (c > 0.0) discard; }
+  else { float disc = b * b - a * c; if (disc <= 0.0) discard; float q = sqrt(disc); sa = max(sa, (-b - q) / a); sb = min(sb, (-b + q) / a); }
+  if (sb <= sa) discard;
+  vec3 D = L - eyeP; float t0 = dot(D, ray); float h = max(sqrt(max(dot(D, D) - t0 * t0, 0.0)), rMin);
+  float ta = atan((sa - t0) / h), tb = atan((sb - t0) / h), dth = (tb - ta) / ${LAMP_CONE_STEPS.toFixed(1)};
+  vec3 acc = vec3(0.0);
+  for (int k = 0; k < ${LAMP_CONE_STEPS}; k++) {
+    float th = ta + (float(k) + 0.5) * dth;
+    float s = t0 + h * tan(th);
+    vec3 v = eyeP + s * ray - L; float r2 = dot(v, v), r = sqrt(r2);
+    if (r <= 0.0 || v.z >= 0.0) continue;
+    float I = coneI(v, vSt);
+    if (I <= 0.0) continue;
+    float cs = dot(v / r, -ray);
+    float p = (1.0 - gHG * gHG) / (4.0 * 3.14159265 * pow(1.0 + gHG * gHG - 2.0 * gHG * cs, 1.5));
+    acc += vec3(sigma * p * I * exp(-sigma * (r + s)) * dth / h);
+  }
+  gl_FragColor = vec4(acc * vTint * gain, 1.0);
+}`;
+// (1) the low-res depth: metres to the nearer of the object (alpha >= 0.5) and the ground (flat frame: the road plane z = 0, analytic; pass frame: the ribbon depth copy)
+const LCR_SCENE_T = `
+float sceneT(vec2 uv, vec2 sz) {
+  if (sceneMode == 1) return texelFetch(uScnD, ivec2(uv * scnSize), 0).r * ${OBJ_DEPTH_RANGE.toFixed(1)};
+  vec2 pix = uv * 2.0 - 1.0; vec3 ray = normalize(vec3(1.0, -pix.x * tanH, pix.y * tanH * sz.y / sz.x));
+  return ray.z < -1e-6 ? min(${OBJ_DEPTH_RANGE.toFixed(1)}, eyeZ / -ray.z) : ${OBJ_DEPTH_RANGE.toFixed(1)};
+}`;
+const LCR_DS = `
+uniform vec2 size, objSize, scnSize; uniform float tanH, eyeZ; uniform int hasObj, sceneMode; uniform sampler2D uObjC, uObjD, uScnD;
+${LCR_SCENE_T}
+void main() {
+  vec2 uv = gl_FragCoord.xy / size; float t = sceneT(uv, size);
+  if (hasObj == 1) { ivec2 q = ivec2(uv * objSize); if (texelFetch(uObjC, q, 0).a >= 0.5) t = min(t, texelFetch(uObjD, q, 0).r * ${OBJ_DEPTH_RANGE.toFixed(1)}); }
+  gl_FragColor = vec4(t, 0.0, 0.0, 1.0);
+}`;
+// (3) depth-aware upsampling: bilinear weights x exp(-(relative depth gap / 5 %)^2); if every neighbour is rejected, the one nearest in depth
+const LCR_UP = `
+uniform sampler2D uLowC, uLowD; uniform vec2 lowSize;
+vec3 upCone(vec2 uv, float t) {
+  vec2 f = uv * lowSize - 0.5, i0 = floor(f), w = f - i0;
+  vec3 sum = vec3(0.0), bestC = vec3(0.0); float ws = 0.0, best = 1e30;
+  for (int j = 0; j < 4; j++) {
+    ivec2 o = ivec2(j - 2 * (j / 2), j / 2), q = clamp(ivec2(i0) + o, ivec2(0), ivec2(lowSize) - 1);
+    float dz = texelFetch(uLowD, q, 0).r; vec3 c = texelFetch(uLowC, q, 0).rgb;
+    float wb = (o.x == 1 ? w.x : 1.0 - w.x) * (o.y == 1 ? w.y : 1.0 - w.y), rel = abs(dz - t) / max(t, 0.5), wd = wb * exp(-rel * rel * 400.0);
+    sum += c * wd; ws += wd; if (rel < best) { best = rel; bestC = c; }
+  }
+  return ws > 1e-4 ? sum / ws : bestC;
+}`;
+const LCR_GROUND = `
+uniform vec2 size, scnSize; uniform float tanH, eyeZ; uniform int sceneMode; uniform sampler2D uScnD;
+${LCR_SCENE_T}
+${LCR_UP}
+void main() { vec2 uv = gl_FragCoord.xy / size; gl_FragColor = vec4(upCone(uv, sceneT(uv, size)), 1.0); }`;
+const LCR_OBJ = `
+uniform vec2 size; uniform sampler2D uObj, uDepth;
+${LCR_UP}
+void main() {
+  vec4 base = texelFetch(uObj, ivec2(gl_FragCoord.xy), 0);
+  if (base.a < 0.5) { gl_FragColor = base; return; }
+  float t = texelFetch(uDepth, ivec2(gl_FragCoord.xy), 0).r * ${OBJ_DEPTH_RANGE.toFixed(1)};
+  gl_FragColor = vec4(base.rgb + upCone(gl_FragCoord.xy / size, t), base.a);
+}`;
+
 export function createLampCone(renderer) {
   let mat = null, mesh = null, scene = null, camera = null, last = { on: 0, count: 0, sigma: 0, lamps: [] };
   let objMat = null, objScene = null, objTarget = null, objOn = true, lastSrc = null;
   let depthMat = null, depthScene = null, depthRT = null, lastDepthTarget = null, depthMode = 'auto';   // CD: the depth-limited ground pass and the copy of the scene depth it reads
   const tabCache = new Map();
+  const lcr = { list: [], tint: [1, 1, 1], scale: 1, mats: null, lowC: null, lowD: null, objOut: null, geo: null, ident: new T.Matrix3(), stat: { draws: 0, lamps: 0, w: 0, h: 0 } };
+  const lcrOn = (p) => p.lampCone === 'on' && LCR_RES[p.lampConeRes] > 0;
+  function lcrSetup() {
+    const quad = (frag, uniforms, blending) => { const m = new T.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: frag, depthTest: false, depthWrite: false, transparent: blending !== T.NoBlending, blending }); const s = new T.Scene(); const q = new T.Mesh(new T.PlaneGeometry(2, 2), m); q.frustumCulled = false; s.add(q); return { m, s }; };
+    const V2 = () => ({ value: new T.Vector2(1, 1) }), N = () => ({ value: null }), F = (v = 0) => ({ value: v });
+    const ds = quad(LCR_DS, { size: V2(), objSize: V2(), scnSize: V2(), tanH: F(), eyeZ: F(), hasObj: F(0), sceneMode: F(0), uObjC: N(), uObjD: N(), uScnD: N() }, T.NoBlending);
+    const up = { uLowC: N(), uLowD: N(), lowSize: V2() };
+    const gr = quad(LCR_GROUND, Object.assign({ size: V2(), scnSize: V2(), tanH: F(), eyeZ: F(), sceneMode: F(0), uScnD: N() }, up), T.AdditiveBlending);
+    const ob = quad(LCR_OBJ, Object.assign({ size: V2(), uObj: N(), uDepth: N() }, up), T.NoBlending);
+    // the lamp meshes: a 16-sided cylinder, radius 1, z 0 (road) .. 1 (lamp head); per-lamp attributes scale and place it
+    const cyl = new T.CylinderGeometry(1, 1, 1, 16, 1, false); cyl.rotateX(Math.PI / 2); cyl.translate(0, 0, 0.5);
+    const geo = new T.InstancedBufferGeometry(); geo.index = cyl.index; geo.setAttribute('position', cyl.getAttribute('position'));
+    const ia = (n) => new T.InstancedBufferAttribute(new Float32Array(LCR_MAX * n), n);
+    geo.setAttribute('iLamp', ia(3)); geo.setAttribute('iSt', ia(2)); geo.setAttribute('iTint', ia(3)); geo.setAttribute('iFloor', ia(1)); geo.setAttribute('iRad', ia(1));
+    const cm = new T.ShaderMaterial({
+      uniforms: { size: V2(), tanH: F(), eyeP: { value: new T.Vector3() }, carR: { value: new T.Matrix3() }, coneR: { value: new T.Matrix3() }, sigma: F(), rMin: F(0.3), gHG: F(LAMP_CONE_G), gain: F(1), reach: F(0), uLowDepth: N(), coneTab4: { value: new Float32Array(TAB_LEN) } },
+      vertexShader: LCR_VERT, fragmentShader: LCR_FRAG, side: T.BackSide, depthTest: false, depthWrite: false, transparent: true, blending: T.AdditiveBlending,
+    });
+    const cs = new T.Scene(), cmesh = new T.Mesh(geo, cm); cmesh.frustumCulled = false; cs.add(cmesh);
+    lcr.geo = geo; lcr.mats = { ds, gr, ob, cm, cs };
+  }
+  // LCR: the whole low-res cone for one frame; called by drive-three.js after the objects are drawn (objT null = no object layer this frame).
+  // Adds the glow into `target` (the ground layer) and returns the object layer with the glow added (a new target), or null.
+  function drawLow(p, world, target, objT, fr) {
+    if (!lcrOn(p) || !last.on || !(last.sigma > 0) || !lcr.list.length) return null;
+    if (!lcr.mats) lcrSetup();
+    const { ds, gr, ob, cm, cs } = lcr.mats, f = LCR_RES[p.lampConeRes], lw = Math.max(1, Math.round(p.w * f)), lh = Math.max(1, Math.round(p.h * f));
+    const mk = (rt, w, h, type) => { if (rt && rt.width === w && rt.height === h) return rt; if (rt) rt.dispose(); return new T.WebGLRenderTarget(w, h, { type, depthBuffer: false, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); };
+    lcr.lowC = mk(lcr.lowC, lw, lh, T.HalfFloatType); lcr.lowD = mk(lcr.lowD, lw, lh, T.FloatType);
+    const ac = renderer.autoClear; renderer.autoClear = false;
+    const pass = !!fr && !!target.depthTexture; if (pass) copyDepth(target);   // the ribbon depth, copied (the ground composite draws into target, so it cannot read target's own depth)
+    const eye = fr ? [fr.eye.x, fr.eye.y, fr.eye.z] : (p.eye || [-2, 0.37, 1.2]), tanH = mat.uniforms.tanH.value;
+    const scn = (U) => { U.sceneMode.value = pass ? 1 : 0; U.uScnD.value = pass ? depthRT.depthTexture : null; U.scnSize.value.set(p.w, p.h); U.tanH.value = tanH; U.eyeZ.value = eye[2]; };
+    // (1) depth
+    const DU = ds.m.uniforms; DU.size.value.set(lw, lh); scn(DU); DU.hasObj.value = objT ? 1 : 0;
+    if (objT) { DU.uObjC.value = objT.texture; DU.uObjD.value = objT.depthTexture; DU.objSize.value.set(objT.width, objT.height); }
+    renderer.setRenderTarget(lcr.lowD); renderer.render(ds.s, camera);
+    // (2) the lamp meshes
+    const n = lcr.list.length, A = (k) => lcr.geo.getAttribute(k).array;
+    lcr.list.forEach(({ L, floor }, i) => {
+      A('iLamp').set([L.x, L.y, L.z], i * 3); A('iSt').set([L.street[0], L.street[1]], i * 2);
+      A('iTint').set([lcr.tint[0] * lcr.scale, lcr.tint[1] * lcr.scale, lcr.tint[2] * lcr.scale], i * 3);
+      A('iFloor')[i] = floor; A('iRad')[i] = LCR_RCUT_H * Math.max(1, L.z - floor);
+    });
+    for (const k of ['iLamp', 'iSt', 'iTint', 'iFloor', 'iRad']) lcr.geo.getAttribute(k).needsUpdate = true;
+    lcr.geo.instanceCount = n;
+    const CU = cm.uniforms, MU = mat.uniforms;
+    CU.size.value.set(lw, lh); CU.tanH.value = tanH; CU.eyeP.value.set(eye[0], eye[1], eye[2]);
+    CU.carR.value.copy(fr ? fr.carFromWorld : lcr.ident); CU.coneR.value.copy(fr ? fr.worldFromCar : lcr.ident);
+    CU.sigma.value = last.sigma; CU.rMin.value = MU.rMin.value; CU.gHG.value = MU.gHG.value; CU.gain.value = MU.gain.value; CU.reach.value = MU.reach.value;
+    CU.coneTab4.value = tableFor(p.lampClass || 'III', kindOfLamp(p.lampKind)); CU.uLowDepth.value = lcr.lowD.texture;
+    const cc = renderer.getClearColor(new T.Color()), ca = renderer.getClearAlpha();
+    renderer.setRenderTarget(lcr.lowC); renderer.setClearColor(0, 0); renderer.clear(true, false, false); renderer.render(cs, camera); renderer.setClearColor(cc, ca);
+    // (3) the glow into both layers
+    for (const U of [gr.m.uniforms, ob.m.uniforms]) { U.uLowC.value = lcr.lowC.texture; U.uLowD.value = lcr.lowD.texture; U.lowSize.value.set(lw, lh); }
+    const GU = gr.m.uniforms; GU.size.value.set(p.w, p.h); scn(GU);
+    renderer.setRenderTarget(target); renderer.render(gr.s, camera);
+    let out = null;
+    if (objT) {
+      lcr.objOut = mk(lcr.objOut, objT.width, objT.height, T.FloatType);
+      const OU = ob.m.uniforms; OU.size.value.set(objT.width, objT.height); OU.uObj.value = objT.texture; OU.uDepth.value = objT.depthTexture;
+      renderer.setRenderTarget(lcr.objOut); renderer.render(ob.s, camera); out = lcr.objOut; last.objects = true;
+    }
+    renderer.autoClear = ac;
+    lcr.stat = { draws: lcr.stat.draws + 1, lamps: n, w: lw, h: lh };
+    return out;
+  }
   function setup() {
     const ones = (n, mk) => Array.from({ length: n }, mk);
     mat = new T.ShaderMaterial({
@@ -236,6 +400,7 @@ export function createLampCone(renderer) {
     }
     cand.sort((a, b) => a.r - b.r);
     const near = cand.slice(0, LAMP_CONE_MAX);
+    lcr.list = cand.slice(0, LCR_MAX).map(({ L }) => ({ L, floor: fr ? L.z - PASS_HEAD_Z : 0 })); lcr.tint = tint; lcr.scale = lampLm / 1000;   // LCR: up to LCR_MAX lamps (one mesh each)
     const U = mat.uniforms;
     U.size.value.set(p.w, p.h); U.tanH.value = Math.tan(p.hfov * Math.PI / 360);
     U.eyeP.value.set(eye[0], eye[1], eye[2]); U.sigma.value = sigma;
@@ -276,7 +441,8 @@ export function createLampCone(renderer) {
       const ac = renderer.autoClear; renderer.autoClear = false;
       const limited = !!target.depthTexture && (depthMode === 'on' || (depthMode === 'auto' && !!fr));
       last.depthLimited = limited; lastDepthTarget = limited ? target : null;
-      if (limited) { copyDepth(target); renderer.setRenderTarget(target); renderer.render(depthScene, camera); }
+      if (lcrOn(p)) renderer.setRenderTarget(target);   // LCR: the street lamps are drawn later, at low res (drawLow); only the signal draw below stays here
+      else if (limited) { copyDepth(target); renderer.setRenderTarget(target); renderer.render(depthScene, camera); }
       else { renderer.setRenderTarget(target); renderer.render(scene, camera); }
       // frenchie (signalConesOn): second draw for the lit signal heads — same shader, the signal table + per-lamp face normal/tint/scale. OFF: last.signals is empty, no GL change.
       if (last.signals && last.signals.length) {
@@ -320,7 +486,7 @@ export function createLampCone(renderer) {
     // LAMP-CONE-OBJECTS: after the objects are drawn into the object target (drive-three.js render), add the cone to object pixels up to each
     // object's own distance. Leaves the bound target as it was for off / no-lamp frames (no GL change), so the off frame stays byte-identical.
     drawObjects(p, src) {
-      if (p.lampCone !== 'on' || !last.on || !(last.sigma > 0) || !last.count || !objMat) return;
+      if (p.lampCone !== 'on' || !last.on || !(last.sigma > 0) || !last.count || !objMat || lcrOn(p)) return;   // LCR: the low-res path does the objects itself
       if (!objOn) return;   // test switch (drive-three.js hook lampConeObjects): off = the pre-fix frame. Production never sets it; default on.
       const W = src.width, H = src.height;
       if (!objTarget || objTarget.width !== W || objTarget.height !== H) {
@@ -354,6 +520,7 @@ export function createLampCone(renderer) {
       gl.deleteQuery(query); return { gpuMs: null, reason: 'timer timeout' };
     },
     state() { return last; },
+    lowMode: lcrOn, drawLow, lowStat() { return lcr.stat; },   // LCR (option lampConeRes)
     _uniformsForTest() {
       if (!mat) return null;
       return {

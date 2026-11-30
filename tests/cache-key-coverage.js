@@ -47,6 +47,7 @@ const EXEMPT = {
   wetVeil:         'GPU-only recompile; in V.p',
   lampCone:        'GPU-only per-frame; in V.p',
   lampConeGain:    'GPU-only free; in V.p',
+  lampConeRes:     'GPU-only per-frame; in V.p',
   lampClass:       'GPU-only free; in V.p',
   lampRoad:        'GPU-only per-frame; in V.p',
   scatterCycleFade:'GPU-only recompile; in V.p.look',

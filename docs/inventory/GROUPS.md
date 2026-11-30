@@ -88,7 +88,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `surface` | Road surface | 13 | 0 | 10 | 0 | 0 | 1 | 2 |
 | `air` | Fog and air beam | 16 | 0 | 4 | 10 | 1 | 0 | 1 |
 | `halo` | Traffic halo | 40 | 0 | 4 | 0 | 36 | 0 | 0 |
-| `street-lamps` | Street lamps | 6 | 0 | 6 | 0 | 0 | 0 | 0 |
+| `street-lamps` | Street lamps | 7 | 0 | 7 | 0 | 0 | 0 | 0 |
 | `traffic` | Traffic | 17 | 0 | 14 | 0 | 0 | 1 | 2 |
 | `scenery` | Scenery and objects | 24 | 0 | 24 | 0 | 0 | 0 | 0 |
 | `own-lamp` | Our lamp | 7 | 0 | 6 | 0 | 0 | 1 | 0 |
@@ -239,6 +239,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `lampRoad` | road lamp light | profile | More | "off" | needs `lampsPresent` [none] |
 | `streetLamps` | street lamps | profile | More | "sodium" | needs `tilesOrPass` [disabled] |
 | `trafficLighting` | traffic lighting | profile | More | "off" | - |
+| `lampConeRes` | cone res | profile | More | "legacy" | needs `coneOn` [hidden] |
 
 #### Traffic (`traffic`)
 

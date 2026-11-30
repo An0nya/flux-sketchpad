@@ -14,7 +14,7 @@
     ['lighting', 'oncoming', 'Oncoming lamps', [dv('onMode'), '[data-dv-aim]', an('traffic-shuffle'), an('traffic-beam-list'), an('traffic-light-range'), an('traffic-nearest')]],
     ['lighting', 'ours', 'Air beam', [dv('airLevel'), '.drive-air-adv']],
     ['lighting', 'ours', 'Our beams', [an('own-low'), an('own-high'), '[data-dl=beam-label]', an('beam-name'), an('save-grid'), an('save-design'), an('import-beam'), an('export-beams'), an('beam-file'), an('beam-status'), an('beam-manager')]],
-    ['lighting', 'lamps', 'Street lamps', [an('street-lamps'), dv('lampClass'), dv('lampRoad'), dv('lampCone'), dv('lampConeGain'), dv('trafficLighting')]],
+    ['lighting', 'lamps', 'Street lamps', [an('street-lamps'), dv('lampClass'), dv('lampRoad'), dv('lampCone'), dv('lampConeGain'), dv('lampConeRes'), dv('trafficLighting')]],
     // frenchie: trafficLighting preset select sits with the lamp controls
     ['lighting', 'lamps', 'Ambient', [an('ambient')]],
     ['lighting', 'glare', 'Glare model', ['.drive-gm']],   // hdr-spike port (11-27): the select and every knob, built from RF.Options.GLARE_PARAMS

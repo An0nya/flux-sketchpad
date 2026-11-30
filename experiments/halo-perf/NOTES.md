@@ -1036,3 +1036,17 @@ while driving and the keys are fine. Car motion is what the jump tests already h
 Real finds from the same review pass: GPU-stage probe stalls every 8th frame (debug only), and the lamp cones
 (8 lamps x 8 steps every pixel, twice, object pass at 2x res) = 90-120 -> 30-40 fps on the 18 Pro Max (Anya, phone).
 Next: cone meshes (back faces), low-res target + depth-aware composite, then APSF multiple-scatter glow (Narasimhan & Nayar 2003).
+
+## LCR: low-res lamp cone (option lampConeRes, 11-29 evening)
+Built: one 16-sided cylinder mesh per street lamp (up to 24; radius 4 x head height, lamp head down to the road), drawn back faces only
+into a low-res glow image after the objects; each pixel marches only its own lamp, only inside the cylinder, stopped at a low-res depth
+(nearer of object and ground). Then added to the ground layer and the object layer with depth-aware upsampling (5 % depth gap = weight e^-1).
+Values: legacy (default, the old two full-screen passes, byte-identical) / half / quarter / eighth (per axis). Signal cones stay legacy.
+OBSERVED (LCR test, Mac GPU, urban tile, vis 200, 3 lamps): brightening vs legacy 0.998 / 1.000 / 0.996 (half/quarter/eighth), never darker;
+per-pixel diff p99 2/255, max 68-82/255 at lamp heads and pole/tree edges (63 px over 20/255 at quarter).
+NOT a speed result: Mac real-frame mean legacy 9.6 ms vs quarter 10.8 ms (p95 11.8 vs 17.3), noisy, 3 lamps, and the Mac is not cone-bound.
+The phone is the test that matters. Pass-frame pose in the test had no visible lamps: the pass path ran but is visually unchecked.
+Decisions (Anya, 11-29): quarter res; weather rework next (types haze 5 km/0.7, light mist 2 km/0.8, mist 1 km/0.8, fog 300 m/0.9,
+dense fog 100 m/0.9, rain 2-5 km/0.95; snow later), one forward-scatter value feeding own beam, halos and cones; then surface-bounce floor;
+then APSF glow (street lamps and signals first, oncoming later). Own-beam target (Anya's driving): faint below medium mist, often only on
+high beam, visible only 10-30 m ahead. Found in passing: signal cones add nothing on flat frames (slab floor = lamp height, zero-thickness), but still cost a full-screen pass.

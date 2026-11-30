@@ -181,6 +181,8 @@ const FROZEN_OLD_DV_DEF = {
   haloTaa: 'off',   // claude (11-29 halo-taa): halo TAA, new option default off; registry position: at the END of the list
   haloTaaJitter: 'both',   // claude (11-29 halo-taa): what TAA jitters, default both; registry position: at the END of the list
   haloFarFine: 'off',   // claude (11-29 halo-taa FF): far bins at twice the table resolution, default off; registry position: at the END of the list
+
+  lampConeRes: 'legacy',   // claude (11-29 LCR): low-res lamp cone, new option default legacy (the old full-screen passes); registry position: at the END of the list
 };
 
 // ---- 1. DV_DEF equality
