@@ -1376,14 +1376,14 @@ void main() {
   o = vec4(s / norm * uScale, 1.0);
 }`;
   const FS_FINAL = `#version 300 es
-precision highp float; uniform sampler2D uHdr, uGlare; uniform vec2 uSize; uniform float uK, uFlip, uGl, uVeil, uTanH, uTanV; uniform int uNS; uniform vec4 uSources[32]; uniform vec3 uSrcRGB[32]; out vec4 o;
+precision highp float; uniform sampler2D uHdr, uGlare; uniform vec2 uSize; uniform float uK, uFlip, uGl, uVeil, uTanH, uTanV; uniform int uNS; uniform vec4 uSources[32]; uniform vec3 uSrcRGB[32]; uniform float uSrcSize[32]; out vec4 o;
 vec3 aces(vec3 x) { x = max(x, 0.0); return min((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 1.0); }
 vec3 srgb(vec3 c) { return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 void main() {
   vec2 uv = gl_FragCoord.xy / uSize; uv.y = 1.0 - uv.y; if (uFlip > 0.5) uv.x = 1.0 - uv.x;
   vec3 dir = normalize(vec3(1.0, -(2.0 * uv.x - 1.0) * uTanH, (1.0 - 2.0 * uv.y) * uTanV));
   vec3 veil = vec3(0.0);
-  if (uVeil > 0.0) for (int i = 0; i < 32; i++) { if (i >= uNS) break; float theta = max(1.0, degrees(acos(clamp(dot(dir, uSources[i].xyz), -1.0, 1.0)))); veil += 10.0 * uSources[i].w / (theta * theta) * uSrcRGB[i]; }
+  if (uVeil > 0.0) for (int i = 0; i < 32; i++) { if (i >= uNS) break; float theta = max(max(1.0, degrees(acos(clamp(dot(dir, uSources[i].xyz), -1.0, 1.0)))), degrees(uSrcSize[i]));   /* VEILSTREAK: an extended source (a stretch of wet streak) has no core: the veil is flat inside its size (0 = a point, as before) */ veil += 10.0 * uSources[i].w / (theta * theta) * uSrcRGB[i]; }
   vec3 lin = (texture(uHdr, uv).rgb + uVeil * veil) * uK + (uGl > 0.0 ? texture(uGlare, uv).rgb : vec3(0.0));
   o = vec4(srgb(aces(lin)), 1.0);
 }`;
@@ -1394,7 +1394,7 @@ void main() {
   // lamp pixels stay the core), and a fixed-size starburst read from the spoke table (running sums: an arc of at least one canvas pixel is
   // averaged, so thin spokes do not alias). Uniforms: 5 vec4 + 3 floats more than FS_FINAL; 1 sampler more (3 in all).
   const FS_FINAL_GM = `#version 300 es
-precision highp float; uniform sampler2D uHdr, uGlare, uSpk; uniform vec2 uSize; uniform float uK, uFlip, uGl, uTanH, uTanV, uPxSim, uPxCv; uniform int uNS; uniform vec4 uSources[32]; uniform vec3 uSrcRGB[32];
+precision highp float; uniform sampler2D uHdr, uGlare, uSpk; uniform vec2 uSize; uniform float uK, uFlip, uGl, uTanH, uTanV, uPxSim, uPxCv; uniform int uNS; uniform vec4 uSources[32]; uniform vec3 uSrcRGB[32]; uniform float uSrcSize[32];
 uniform vec4 uGm0, uGm1, uGm2, uGm3, uGm4; uniform float uHdrOut, uPeak, uKnee; out vec4 o;
 // uGm0: veil mode (0 off, 1 physical, 2 perceptual), veil strength x SDR boost, perceptual cap, angle floor (deg)
 // uGm1: law (0 S-H, 1 CIE 146), age factor, pigment p, tail on    uGm2: alpha (rad), beta, tail scale (gain x SDR boost), starburst on
@@ -1417,10 +1417,10 @@ void main() {
   vec3 veil = vec3(0.0), sct = vec3(0.0);
   for (int i = 0; i < 32; i++) {
     if (i >= uNS) break;
-    vec3 s = uSources[i].xyz, rgb = uSrcRGB[i]; float E = uSources[i].w, th = acos(clamp(dot(dir, s), -1.0, 1.0)), thD = degrees(th);
+    vec3 s = uSources[i].xyz, rgb = uSrcRGB[i]; float E = uSources[i].w, th = max(acos(clamp(dot(dir, s), -1.0, 1.0)), uSrcSize[i]), thD = degrees(th);   // VEILSTREAK: inside an extended source's size the veil and tail are flat (0 = a point, as before)
     if (uGm0.x > 0.5) { float t = max(uGm0.w, thD); float psi = uGm1.x > 0.5 ? 10.0 / (t * t * t) + (5.0 / (t * t) + 0.1 * uGm1.z / t) * uGm1.y + 2.5e-3 * uGm1.z : 10.0 / (t * t); veil += psi * E * rgb; }
     if (uGm1.w > 0.5) { float a2 = uGm2.x * uGm2.x, b = uGm2.y; sct += E * (b - 1.0) / 3.14159265 * pow(a2, b - 1.0) * pow(a2 + th * th, -b) * smoothstep(0.5 * uPxSim, 1.5 * uPxSim, th) * uGm2.z * rgb; }
-    if (uGm2.w > 0.5 && thD < uGm3.x && thD > 1e-5) {
+    if (uGm2.w > 0.5 && thD < uGm3.x && thD > 1e-5 && uSrcSize[i] <= 0.0) {   // VEILSTREAK: no spikes from a stretch of wet streak
       vec3 e1 = normalize(cross(s, vec3(0.0, 0.0, 1.0))), e2 = cross(e1, s);
       float phi = atan(dot(dir, e2), dot(dir, e1)) + uGm3.w, nb = uGm4.x, f = fract(phi / 6.2831853) * nb;
       float arcH = 0.5 * max(1.0, uPxCv * 2.0 / max(th, 1e-6) / 6.2831853 * nb);
@@ -1606,7 +1606,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
             uGm2: [g.gmTailAlpha * D2R_, g.gmTailBeta, boost * g.gmTailGain, gm.spike ? 1 : 0], uGm3: [g.gmSpikeLen, g.gmSpikeGain, g.gmSpikeTaper, g.gmSpikeRot * D2R_], uGm4: [D.GM_BINS, R.spkTotal, 0, 0], uHdrOut: hdr ? 1 : 0, uPeak: hdr ? hdr.peak : 1, uKnee: hdr ? hdr.knee : 1 });
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, T.spk.t); gl.uniform1i(FP.u.uSpk, 2);
         } else use(P.fin, { uSize: [R.cw, R.ch], uK: f.k, uFlip: f.flip ? 1 : 0, uGl: f.glare > 0 ? 1 : 0, uVeil: f.veil || 0, uTanH: tanH, uTanV: tanV });
-        const sources = f.sources || [], sa = new Float32Array(128); const sc = new Float32Array(96); sources.slice(0, 32).forEach((q, i) => { sa.set(q.slice(0, 4), i * 4); sc.set([q[4] === undefined ? 1 : q[4], q[5] === undefined ? 1 : q[5], q[6] === undefined ? 1 : q[6]], i * 3); }); gl.uniform1i(FP.u.uNS, Math.min(32, sources.length)); gl.uniform4fv(FP.u['uSources[0]'], sa); gl.uniform3fv(FP.u['uSrcRGB[0]'], sc);   // BRIEF-U: per-source rgb (veil = E * rgb)
+        const sources = f.sources || [], sa = new Float32Array(128); const sc = new Float32Array(96); sources.slice(0, 32).forEach((q, i) => { sa.set(q.slice(0, 4), i * 4); sc.set([q[4] === undefined ? 1 : q[4], q[5] === undefined ? 1 : q[5], q[6] === undefined ? 1 : q[6]], i * 3); }); gl.uniform1i(FP.u.uNS, Math.min(32, sources.length)); gl.uniform4fv(FP.u['uSources[0]'], sa); gl.uniform3fv(FP.u['uSrcRGB[0]'], sc); if (FP.u['uSrcSize[0]']) { const sz = new Float32Array(32); sources.slice(0, 32).forEach((q, i) => { sz[i] = q[7] > 0 ? q[7] : 0; }); gl.uniform1fv(FP.u['uSrcSize[0]'], sz); }   // VEILSTREAK: q[7] = angular size (rad) of an extended source, 0 = a point   // BRIEF-U: per-source rgb (veil = E * rgb)
         bindTex(0, 'hdr', FP.u.uHdr); bindTex(1, 'acc', FP.u.uGlare); gl.drawArrays(gl.TRIANGLES, 0, 3);
         if (gm && f.hdr) {   // hand the linear display frame to the WebGPU presenter (same task as the draw: the canvas buffer is only valid now)
           const hd = f.hdr, sink = hd.sink, E_ = R.hdrEnc(); sink.size(R.cw, R.ch);
@@ -1962,7 +1962,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     return D.glareSources(trafficObjects(p.src, trafficCars(p.src, dist, t), p.A, p), eyeOf(p), occ, glareOpts(info().o, occW));
   }
   // GLARE (Brief U): one path, every source. opts carry the street lamps (world.lights) and their class/kind; the lights' rgb is the lamp kind's tint. world = the frame's tile/pass world.
-  function glareOpts(o, world) { return { lights: (world && world.lights) || [], lampClass: o.lampClass, lampKind: o.streetLamps, wetVeil: !!o.wetVeil, wetness: D.wetnessOf(o), wetSheen: !!o.wetSheen, A: world && world.A, wetBouncePlane: o.wetBouncePlane === true, dryStreaks: o.dryStreaks === true, roadSurfaces: o.roadSurfaces === true, roadSurface: o.roadSurface }; }   // roadSurfaces/roadSurface: the veil mirrors take the same dry floor (dryStreakFloorOf) as the road they reflect off   // wetVeil (4-N): glareSources mirrors the lamps in the road when on; frenchie (dryStreaks): dry floor for the veil
+  function glareOpts(o, world) { return { lights: (world && world.lights) || [], lampClass: o.lampClass, lampKind: o.streetLamps, wetVeil: !!o.wetVeil, wetness: D.wetnessOf(o), wetSheen: !!o.wetSheen, A: world && world.A, wetBouncePlane: o.wetBouncePlane === true, dryStreaks: o.dryStreaks === true, roadSurfaces: o.roadSurfaces === true, roadSurface: o.roadSurface, wetModel: o.wetModel, wetGain: o.wetGain, wetAlong: o.wetAlong, wetAcross: o.wetAcross, wetTail: o.wetTail, wetVeilStreak: o.wetVeilStreak === true, streakOcclusion: o.streakOcclusion === true }; }   // VEILSTREAK: the streak settings reach the glare   // roadSurfaces/roadSurface: the veil mirrors take the same dry floor (dryStreakFloorOf) as the road they reflect off   // wetVeil (4-N): glareSources mirrors the lamps in the road when on; frenchie (dryStreaks): dry floor for the veil
   // HDR output (hdrOut): what draw() hands the frame to, or null. The presenter is made on first use (async: the first frames stay SDR).
   // Only with a glare model on and glare on; anything else hides the HDR canvas and shows the WebGL one as before.
   function hdrSink(o) {

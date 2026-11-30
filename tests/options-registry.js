@@ -194,6 +194,7 @@ const FROZEN_OLD_DV_DEF = {
   wetTail: 'ggx',   // claude (11-30 WETTUNE): the shipped GGX tail
   streakLampPattern: false,   // claude (11-30 STREAKPAT): default off; registry position: at the END
   streakOcclusion: false,   // claude (11-30 STREAKOCC): default off; registry position: at the END
+  wetVeilStreak: false,   // claude (11-30 VEILSTREAK): default off; registry position: at the END
 };
 
 // ---- 1. DV_DEF equality

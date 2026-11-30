@@ -1198,3 +1198,16 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
   over the frame: the table is above 1 in some directions). Blocked streaks: one roadside post reflection dropped, nothing brightened. Small effects in this view.
 - Harness lesson: with scatter on, the own-beam air table fills its cache over several seconds AFTER the frame looks settled (two equal screenshots). The first STRK run
   compared a pre-cache frame with a post-cache one and "failed" 4 checks. Tests that compare frames turn scatter off or wait for the cache.
+
+## VEILSTREAK (11-30): option wetVeilStreak, default off (needs wetVeil)
+- D.streakGlare: per source, a 48 x 15 grid of eye rays over the road (depression angle from the source's foot to 1 m ahead; across, the row's streak width
+  3 x b x (sin view + sin light elevation)), the shading's streak law, summed into 6 glare points with q[7] = angular size (half the band height).
+- OBSERVED (tests/veil-streak.js): the glare total equals the CPU frame's drawn streak integrated over the frame: 0.990 shipped, 0.979 length 0.06, 1.000 + Beckmann.
+  First version (fixed +-4b width, 11 across) over-counted by 18-42 %: the across samples straddled a streak far narrower than the grid near the horizon.
+  Smooth film (0.03 / 0.02): total 0.96 of the old single mirror point, centred 12.31 deg vs the image at 12.95. Shipped roughness: brightest glare 5.6 deg (pole side).
+- Glare shaders (drive-anim.js, both the simple veil and the glare-model pass) take uSrcSize[32]: the veil and tail are flat inside a source's size, and sized
+  sources get no spikes. CPU veilAt the same. Size 0 (every other source) = the old maths, byte-identical (VSTR: default = HEAD).
+- OBSERVED (VSTR picture): the SHIPPED wetVeil mirror point draws as a stray bright dot on the road (with the glare model's core + spikes) - likely what Anya
+  saw as "glare miscalculated". With wetVeilStreak on the dot is gone and the wet glare spreads along the streaks. The shipped wetVeil path is unchanged (option off).
+- Harness: VSTR uses expMode fixed: Anya's state is adapt, which re-settled by <=2 levels after a veil change and broke "off again == off".
+- My slip: a `//` comment appended to the one-line veilAt function commented out its tail; drive.js failed to load (caught by the GPU run, fixed with /* */).

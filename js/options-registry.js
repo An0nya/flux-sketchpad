@@ -95,6 +95,8 @@
       at: { file: SPEC, fn: 'Manual mode only', line: 601 } },
     wetOn: { cond: { opt: 'wetness', gt: 0, legacy: 'wet' }, why: 'needs a damp or wet road', effect: 'disabled',
       at: { file: SPEC, fn: 'wetnessOf(o) > 0', line: 1061 } },
+    wetVeilOn: { cond: { opt: 'wetVeil', eq: true }, why: 'needs wet-road reflections in the glare veil on', effect: 'disabled',
+      at: { file: SPEC, fn: "wetVeilStreak: 'wet glare follows streak'", line: 1162 } },
     wetSheenOn: { cond: { opt: 'wetSheen', eq: true }, why: 'needs wet sheen on', effect: 'disabled',
       at: { file: SPEC, fn: 'o.wetSheen)', line: 1061 } },
     gpu: { cond: { ctx: 'renderer', eq: 'gpu' }, why: 'GPU drive view only; the CPU renderer ignores it', effect: 'tooltip',
@@ -2355,6 +2357,16 @@
       requires: [need('wetOn'), need('wetSheenOn')],
       tests: ['node:streak-occlusion', 'STRK-streak-pattern'],
       note: 'STREAKOCC (11-30): a reflection source (street lamp, car lamp, sign) whose light path to its ideal road mirror point is blocked by an object (tree, building, car) streaks nothing: one ray per source (D.streakBlocked), so the whole streak goes. Hits within 1.5 m of the source are ignored. CPU and GPU. Flat road plane; approximate on the pass ribbon (step 6).',
+    },
+    {
+      id: 'wetVeilStreak', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'wet glare follows the streak',
+      control: '[data-dv="wetVeilStreak"]', where: 'more', query: null,
+      group: 'surface', cost: 'per-frame-gpu',
+      owner: ['js/drive.js', 'js/drive-anim.js', 'js/drive-touge.js', 'js/spec-ui.js'],
+      requires: [need('wetOn'), need('wetSheenOn'), need('wetVeilOn')],
+      tests: ['node:veil-streak', 'VSTR-veil-streak'],
+      note: 'VEILSTREAK (11-30, Anya: the wet glare is miscalculated and brighter streaks do not widen): with wet-road reflections in the glare veil on, each source\'s wet glare comes from the streak as drawn (D.streakGlare: a 32 x 11 grid of eye rays over the road, the shading\'s streak law with the tuned roughness, tail and gain, summed into 6 glare points) instead of one point at the ideal mirror image. Honours blocked streaks. Flat road plane; no fog on the reflected path (as the old mirror point). Off = the single mirror point.',
     },
   ];
 

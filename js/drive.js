@@ -909,12 +909,43 @@ const surfTexCPU = (s, off, mat) => {
     const m = Math.max(+c[0] || 0, +c[1] || 0, +c[2] || 0);
     return m > 0 ? [Math.max(0, +c[0] || 0) / m, Math.max(0, +c[1] || 0) / m, Math.max(0, +c[2] || 0) / m] : [1, 1, 1];
   }
+  // VEILSTREAK (option wetVeilStreak, 11-30, Anya: the wet glare sits in the wrong place and does not widen with brighter streaks): the wet-road glare
+  // of one source, from the streak as drawn instead of one point at the ideal mirror image. A grid of eye rays (48 along the depression angle, from just
+  // above the source's foot to 1 m ahead; 15 across, over the row's streak width: 3 x the across roughness x (sin view + sin light elevation)) meets z = 0; each
+  // road point's streak radiance uses the shading's law (cd x wetGGX/wetLobe x wetness x gain, tuned roughness and tail; no fog, flat cd as the
+  // shading without the lamp table). Radiance x solid angle x the cosine to the viewing axis = illuminance at the eye, summed into 6 glare points
+  // (bands of depression angle) at their illuminance-weighted directions. Flat road plane (the pass ribbon is approximate, plan step 6).
+  function streakGlare(x, y, z, cd, rgb, eye, opts, w, out) {
+    const ez = eye[2], hx = x - eye[0], hy = y - eye[1], d = Math.hypot(hx, hy);
+    if (!(d > 0) || !(z > 0) || !(ez > 0) || !(w > 0)) return;
+    const ux = hx / d, uy = hy / d, ggx = opts.wetModel === 'ggx', wt = ggx ? wetTuneOf(opts) : null, b = wt ? wt.b : WET_GGX.acrossAlpha;
+    const fn = !ggx ? wetLobe : wt ? (a1, a2, a3, a4, a5, a6) => wetGGX(a1, a2, a3, a4, a5, a6, wt.a, wt.b, wt.beck) : wetGGX;
+    const NA = +opts.veilNA || 48, NB = +opts.veilNB || 15, BANDS = 6, d0 = Math.atan2(ez, d) * 0.98, d1 = Math.atan2(ez, 1), dd = (d1 - d0) / NA;
+    if (!(d1 > d0)) return;
+    const acc = Array.from({ length: BANDS }, () => [0, 0, 0, 0]);
+    for (let i = 0; i < NA; i++) {
+      const dl = d0 + (i + 0.5) * dd, cl = Math.cos(dl), sl = Math.sin(dl), t = ez / sl, band = acc[Math.min(BANDS - 1, Math.floor(i * BANDS / NA))];
+      // the streak's half-width here: a normal tilted b across turns the reflected ray sideways by about 2b x (sin of the view's + the light's elevation), so 3 x that
+      const tl = Math.max(1e-3, d - t * cl), W = Math.max(0.05 * D2R, 3 * b * (sl + z / Math.hypot(tl, z))), dp = 2 * W / NB;
+      for (let j = 0; j < NB; j++) {
+        const ph = -W + (j + 0.5) * dp, c = Math.cos(ph), s = Math.sin(ph), rx = (ux * c - uy * s) * cl, ry = (uy * c + ux * s) * cl, rz = -sl;
+        if (!(rx > 0)) continue;
+        const px = eye[0] + t * rx, py = eye[1] + t * ry, E = cd * fn(x - px, y - py, z, -rx, -ry, -rz) * w * cl * dd * dp * rx;
+        if (E > 0) { band[0] += E; band[1] += E * rx; band[2] += E * ry; band[3] += E * rz; }
+      }
+    }
+    // q[7] = the point's angular size: half its band's height (the glare shaders keep the veil flat inside it and draw no spikes: a stretch of streak has no core)
+    const size = Math.max(D2R, 0.5 * (d1 - d0) / BANDS);
+    for (const a of acc) if (a[0] > 0) { const n = Math.hypot(a[1], a[2], a[3]); out.push([a[1] / n, a[2] / n, a[3] / n, a[0], ...rgb, size]); }
+  }
   function glareSources(objects, eye, occluders, opts) {
     eye = eye || [-2, 0.37, 1.2]; const out = [], occ = occluders || objects;
     // le-chonk (backlog 4-N, option wetVeil): also emit each lamp mirrored in the road plane (z -> -z), weighted by wetness x Fresnel at grazing,
     // so the glare veil gains the wet-road streak below the horizon. Mirrors are not occlusion-tested (v1: the streak can peek past a crest).
     const wetVeil = !!(opts && opts.wetVeil && Math.max(+opts.wetness || 0, opts.dryStreaks ? dryStreakFloorOf(opts) : 0) > 0 && opts.wetSheen);   // frenchie (dryStreaks): dry floor
+    const veilStreak = wetVeil && opts.wetVeilStreak === true, wetVS = veilStreak ? Math.max(+opts.wetness || 0, opts.dryStreaks ? dryStreakFloorOf(opts) : 0) * wetGainOf(opts) : 0;   // VEILSTREAK
     const mirrorOf = (x, y, z, cd, rgb) => {
+      if (veilStreak) { if (opts.streakOcclusion === true && streakBlocked({ x, y, z }, eye, occ)) return; streakGlare(x, y, z, cd, rgb, eye, opts, wetVS, out); return; }   // VEILSTREAK (+ STREAKOCC)
       let mx = x - eye[0], my = y - eye[1], mz = -z - eye[2];
       if (opts.wetBouncePlane && opts.A) {   // frenchie (crest Ladder A): mirror in the source's local road plane, not z=0
         const f = opts.A.frame(x, y), sf = opts.A.surface(f.s, f.off), g = +sf.grade || 0, b = +sf.bank || 0, il = 1 / Math.hypot(g, b, 1), n = [-g * il, -b * il, il], d = z * n[2], L = [x - 2 * d * n[0], y - 2 * d * n[1], z - 2 * d * n[2]];
@@ -948,7 +979,7 @@ const surfTexCPU = (s, off, mat) => {
     return out.sort((a, b) => b[3] - a[3]).slice(0, 32);
   }
   function veilAt(dir, sources) {
-    let L = 0; for (const q of sources || []) { const theta = Math.max(1, Math.acos(Math.max(-1, Math.min(1, dir[0] * q[0] + dir[1] * q[1] + dir[2] * q[2]))) / D2R); L += 10 * q[3] / (theta * theta); } return L;
+    let L = 0; for (const q of sources || []) { const theta = Math.max(1, Math.acos(Math.max(-1, Math.min(1, dir[0] * q[0] + dir[1] * q[1] + dir[2] * q[2]))) / D2R, (q[7] || 0) / D2R); /* VEILSTREAK: q[7] = an extended source's size */ L += 10 * q[3] / (theta * theta); } return L;
   }
   // Brief U (D): is the lamp cone on for these options? lampCone is 'auto' (the default; also an unset value), 'off' or 'on'. 'auto' = on whenever street lamps are on and the air
   // has a visibility; an explicit 'off' or 'on' is the user's choice and wins. The one place that decides it (drive-anim.js V.p, spec-ui.js); the cone itself still draws nothing in clear air.
@@ -1460,5 +1491,5 @@ const surfTexCPU = (s, off, mat) => {
     return { px, k: ex.k, white: ex.white, key: ex.key };
   }
 
-  RF.Drive = { WEATHER, weatherOf, visOf, phaseOf, veilPsi, veilModelAt, spokeTable, spokeKey, GM_BINS, glareModelGPU, reducedMotion, SHEEN_IDS, OWN_STREAK_IDS, wetBounceW, surfSOf, surfKOf, dryStreakFloorOf, inScatter, scatterTableBins, scatRangeOf, haloRangeOf, SCAT_RANGE, glareEmitter, sourceRGB, veilRGBAt, lampConeOn, lampEyeCd, lightVisible, haloLevelOf, haloLevelBundle, HALO_LEVELS_B, HALO_DEFAULTS, HALO_RANGE_KEYS, wetnessOf, sigmaOf, wetnessLevels, cornerAt,ownBeamAt, occluded, dipState, AUTO, eyeFor, autoHighSense, autoHighStep,TRAFFIC_CARS, TRAFFIC_RANGE, SURFACE_SOURCES, trafficBeam, trafficSources, trafficAt, trafficPickOf, trafficPickIndexOf, trafficAtlasPool, dipFraction, dipTables, weightedPick, trafficBeamFields, unitTint, beamAt, surfaceSources, Headlamp, GLARE, GLARE_BANDS, GLARE_WEIGHT, glareSigma, glareLevel, capGlare, glareStrength, brightCap, glareSources, veilAt, inScatter, trafficHalo, haloN, HALO, scatterPhase, scatterJitter, SCAT, scatterTableBins, tableBinSteps, parseBinCounts, binCountsFor, qualityCounts, airLevelBundle, airLevelOf, scatterTableAt, TABLE,veilStrength, reflectionSources, wetLobe, wetGGX, WET_GGX, wetTuneOf, wetGainOf, streakBlocked, MAT_DEF, MAT_KEYS, materials, lutFrom, lutAt, withHigh, hvFast, hv: () => [HV0, HV1], covLat, covLon, laneMarkings, boundOf, hitObj, hit: () => ({ n: [NX, NY, NZ], u: HU, face: HF, scale: HSCALE }), render, probe, lumaOf, exposureOf, adaptStep, ADAPT_DOWN_S, ADAPT_UP_S, ADAPT_SEEK_S, tonemap, L_REF };
+  RF.Drive = { WEATHER, weatherOf, visOf, phaseOf, veilPsi, veilModelAt, spokeTable, spokeKey, GM_BINS, glareModelGPU, reducedMotion, SHEEN_IDS, OWN_STREAK_IDS, wetBounceW, surfSOf, surfKOf, dryStreakFloorOf, inScatter, scatterTableBins, scatRangeOf, haloRangeOf, SCAT_RANGE, glareEmitter, sourceRGB, veilRGBAt, lampConeOn, lampEyeCd, lightVisible, haloLevelOf, haloLevelBundle, HALO_LEVELS_B, HALO_DEFAULTS, HALO_RANGE_KEYS, wetnessOf, sigmaOf, wetnessLevels, cornerAt,ownBeamAt, occluded, dipState, AUTO, eyeFor, autoHighSense, autoHighStep,TRAFFIC_CARS, TRAFFIC_RANGE, SURFACE_SOURCES, trafficBeam, trafficSources, trafficAt, trafficPickOf, trafficPickIndexOf, trafficAtlasPool, dipFraction, dipTables, weightedPick, trafficBeamFields, unitTint, beamAt, surfaceSources, Headlamp, GLARE, GLARE_BANDS, GLARE_WEIGHT, glareSigma, glareLevel, capGlare, glareStrength, brightCap, glareSources, veilAt, inScatter, trafficHalo, haloN, HALO, scatterPhase, scatterJitter, SCAT, scatterTableBins, tableBinSteps, parseBinCounts, binCountsFor, qualityCounts, airLevelBundle, airLevelOf, scatterTableAt, TABLE,veilStrength, reflectionSources, wetLobe, wetGGX, WET_GGX, wetTuneOf, wetGainOf, streakBlocked, streakGlare, MAT_DEF, MAT_KEYS, materials, lutFrom, lutAt, withHigh, hvFast, hv: () => [HV0, HV1], covLat, covLon, laneMarkings, boundOf, hitObj, hit: () => ({ n: [NX, NY, NZ], u: HU, face: HF, scale: HSCALE }), render, probe, lumaOf, exposureOf, adaptStep, ADAPT_DOWN_S, ADAPT_UP_S, ADAPT_SEEK_S, tonemap, L_REF };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
