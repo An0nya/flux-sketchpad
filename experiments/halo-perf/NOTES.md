@@ -1055,3 +1055,7 @@ is still that legacy full-screen pass, so with signalConesOn the cost remains.
 LCR checks (11-29): LCR 9/9 incl. a lit pass pose (d 980, 3 heads: ratio 1.018, never darker, max 147/255 at a few edge pixels).
 GST, TOUGE-AIR, TOUGE-AIR-RIBBON pass. PRE-EXISTING (same failures and same hash aeb3f881 on 4e2ec23, before LCR): CD-lampcone-depth and
 E2-pass-lamp-cone flat-frame pin 88770bcd (pin drift from earlier merges), LCM1 object check (canvas 918x516 vs object target 1836x1032: samples 2).
+NEXT (resume here, 11-29 late): Anya phone-tests cone res legacy vs quarter (forest + lamps + haze, gpuStages off, total fps); if quarter wins,
+flip the default (defaultHistory entry + frozen copy in tests/options-registry.js + defaults version bump). Then step 2: weather-type rework
+(table above), step 3: surface-bounce floor, step 4: APSF glow (paper: Narasimhan & Nayar CVPR 2003, series valid for T > 1).
+Still queued from before: TS-* shader-hash pins, bench v11, CPU renderer phases 2-3.
