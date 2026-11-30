@@ -17,7 +17,12 @@ uniform vec4 part[64], partShape[64], light[64], reflection[64];   // route-part
 uniform vec3 lightRGB[64], reflectionRGB[64];
 // LAMP-DIST: road lamp light = point light x the shared distribution (js/lamp-dist.js, 19 x 25 grid, row-major gi*25+pj, cd per klm), relative to 1000/(2 pi).
 // v = lamp -> point; gamma from straight down; phi from the lamp's street side lightStreet[i]. Off (lampRoadOn 0): the factor is 1.0, the same arithmetic as before.
-uniform int lampRoadOn; uniform vec4 lampDistTab4[120]; uniform vec2 lightStreet[64];   // the 475-value table packed 4 per vec4 (one float uniform per slot would exceed MAX_FRAGMENT_UNIFORM_VECTORS)
+uniform int lampRoadOn; uniform vec4 lampDistTab4[120]; uniform vec2 lightStreet[64];
+#ifdef SIGLIGHT
+// SIGLIGHT (option signalLight, 11-30): lit signal heads as lights. sigL = position + peak cd, sigN = face normal, beam exp(-th^2 / 2 sigma^2), sigma 15 deg
+// (the same beam the signal cone and the APSF assume). Not defined (option off, or no lit signal) = the shipped text.
+uniform vec4 sigL[8]; uniform vec3 sigN[8], sigRGB[8]; uniform int nSig;
+#endif   // the 475-value table packed 4 per vec4 (one float uniform per slot would exceed MAX_FRAGMENT_UNIFORM_VECTORS)
 float lampTabAt(int k) { int q=k/4; vec4 v=lampDistTab4[q]; int c=k-4*q; return c==0?v.x:(c==1?v.y:(c==2?v.z:v.w)); }
 float lampRoadF(vec3 v, vec2 st) {
   float rr=length(v); float g=degrees(acos(clamp(-v.z/rr,-1.0,1.0)));
@@ -313,6 +318,9 @@ vec3 shade(vec3 p,vec3 n,vec3 v,int id) {
   vec4 gloss=texelFetch(materials,ivec2(id,2),0); vec3 r=rho*ambient*(0.5+0.5*n.z)/PI;
   float NoV=dot(n,v);
   for(int i=0;i<64;i++) { if(i>=nLight) break; vec3 d=light[i].xyz-p; float r2=dot(d,d); float fl=lampRoadOn==1 ? lampRoadF(-d,lightStreet[i]) : 1.0; if(d.z>0.0 && r2>=0.01) r+=rho*lightRGB[i]*light[i].w*fl*max(0.0,dot(d,n))/(PI*r2*sqrt(r2))*fogT(sqrt(r2)); }
+#ifdef SIGLIGHT
+  for(int i=0;i<8;i++) { if(i>=nSig) break; vec3 d=sigL[i].xyz-p; float r2=dot(d,d); if(r2<0.01) continue; float rr=sqrt(r2), th=acos(clamp(dot(-d/rr,sigN[i]),-1.0,1.0)); r+=rho*sigRGB[i]*sigL[i].w*exp(-th*th*7.295)*max(0.0,dot(d,n))/(PI*r2*rr)*fogT(rr); }   // 7.295 = 1 / (2 x (15 deg in rad)^2). The wet-road streak already exists: lit signal discs are in the reflection list via surfaceSources
+#endif
   // wet sheen: 0 asphalt, 4 concrete, 5 white paint, 6 yellow paint (the order of MAT_DEF in drive.js; SB2 adds the paint ids, drive.js SHEEN_IDS)
   if(sheen>0.0 && (id==0||id==4||id==5||id==6)) for(int i=0;i<64;i++) { if(i>=nReflection) break; r+=wetness*reflection[i].w*(wetModel>0.5 ? wetGGX(reflection[i].xyz-p,v,n) : wetLobe(reflection[i].xyz-p,v))*fogT(length(reflection[i].xyz-p))*reflectionRGB[i]; }
   for(int i=0;i<2;i++) { if(i>=nLamp) break; vec3 d=p-lamp[i]; float r2=dot(d,d), rr=sqrt(r2), NoL=-dot(d,n)/rr; if(NoL<=0.0) continue;

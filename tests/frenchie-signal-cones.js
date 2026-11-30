@@ -40,7 +40,7 @@ ok('glare: one source with the option on or off (no double-count, measured via R
 const anim = fs.readFileSync(path.join(ROOT, 'js/drive-anim.js'), 'utf8');
 // call-site placement is frame code, not askable from Node; the flag reaching the tile cfg is the executed
 // check below, and the no-double-count is measured above.
-ok('[KEEP: text — call-site placement is frame code; flag-reaches-tile-cfg is the executed check below] drive-anim passes the flag only to K.signal call sites', (anim.match(/K\.signal\([^\n]*signalConesOn/g) || []).length === 2 && !/glareSources[\s\S]{0,200}signalConesOn/.test(anim));
+ok('[KEEP: text — call-site placement is frame code; flag-reaches-tile-cfg is the executed check below] drive-anim passes the flag only to K.signal call sites', (anim.match(/K\.signal\([^\n]*signalConesOn/g) || []).length === 3   /* claude 11-30 XSIG: + the cross-street head (crossSignals) */ && !/glareSources[\s\S]{0,200}signalConesOn/.test(anim));
 const { sceneKeyHas } = require('./scene-key.js');
 ok('skey/animScene carries the option (scene rebuilds on toggle)', sceneKeyHas(anim, ROOT, 'signalConesOn'));
 // the flags literal is built inside the drive frame (af06 measured); the tiles cfg carrying it is executed below.

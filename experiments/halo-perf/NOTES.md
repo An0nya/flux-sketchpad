@@ -1154,3 +1154,21 @@ APSF-CARS readout (pass 40R, fog 300 m): the replayed oncoming car was at 67 m (
   m 0.92. Glow small: +4 levels max in fog, +7 in dense fog (mean 11.2 -> 13.2). By the model this is right: under T ~1 little light is scattered
   twice, and the twice-scattered light is spread over tens of degrees. The "lit fog volume round the car" Anya means is the beam's SINGLE
   scatter (the traffic halo table), which falls off as e^-sigma d toward us; that is the place to look next, not APSF.
+
+11-30 (later) Anya: signals should light their surroundings; add cross-street signals; a fixed-track benchmark. Render-tech ideas went to
+  HANDOFF-render-tech.md for a separate session.
+XSIG (option crossSignals, default off): one head per side road at each junction, facing down it, opposite cycle (green while ours is red,
+  amber its last 3 s). Node test tests/cross-signals.js: intersection 2 heads, T 1, normals at 90 deg to ours, colours by phase all as designed.
+  OBSERVED at the t-junction (40 m back, fog): the side-on head shows as a faint red glow off to the right by the sign.
+SIGLIGHT (option signalLight, default off): the nearest 8 lit heads within 200 m light ground and objects in the shared shade() (behind the
+  SIGLIGHT define), 600 cd, Gaussian sigma 15 deg. The wet-road streak was ALREADY there (surfaceSources puts a lit signal disc in the
+  reflection list, ~190 cd at the eye, with surfaceSheen on); a second entry I added double counted it and was removed.
+  OBSERVED + INFERRED: at 41 m dry, almost nothing shows (600 cd at 41 m = ~0.36 lux on the road, ~0.008 cd/m^2 vs display white 5): right by
+  the numbers; the visible effect is close up and on wet roads.
+  BUG I MADE AND CAUGHT: a wet-sheen line inside the SIGLIGHT loop repeated the material-gate text that withMaterialIds rewrites (it demands
+  exactly one copy), so the GPU renderer refused to start ("sheen/streak id gates changed") even with the option off. Removed it (the streak
+  turned out to exist already, above). frenchie-signal-cones' call-site count 2 -> 3 (the cross head).
+TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })): real-frame runs drove by the wall clock (OBSERVED in
+  drive-anim pump/tick), so devices at different frame rates drew different frames. Now a fixed 1/30 s per frame from the reset start pose and
+  traffic, a capped step count (a device that overshoots the frame count holds still), 50 km/h, 30 warm + 90 timed frames; each row records a
+  track hash (end pose + traffic state). Plain run() unchanged.

@@ -1035,6 +1035,8 @@
       btn('preceding', 'Traffic ahead in our lane, with tail lamps, plates and red reflectors', () => setDV(ui, 'preceding', !dvOpts(ui).preceding));
       btn('trafficMarkers', 'Side marker lamps on traffic cars: small amber front / red rear corner lights in the glare veil (not in the halo table). Off: cars unchanged.', () => setDV(ui, 'trafficMarkers', !dvOpts(ui).trafficMarkers));
       btn('signalConesOn', 'Signal cones: give each traffic-signal head a side-profile visor so heads read from the side (geometry; the lit lamp already glares). Off (default) = shipped heads.', () => { const o = dvOpts(ui); setDV(ui, 'signalConesOn', !o.signalConesOn); });
+      btn('crossSignals', 'Cross signals: a signal head for each side road at junctions, facing down that road, on the opposite cycle to ours (green while ours is red). Seen side-on from our lane; in mist its cone glows across the side road. Off (default) = no extra heads.', () => { const o = dvOpts(ui); setDV(ui, 'crossSignals', !o.crossSignals); });
+      btn('signalLight', 'Signal light: lit signal heads light the road, posts and trees around them (the nearest 8 within 200 m, 600 cd on axis, 15 degree beam). GPU renderer, flat and tile scenes. Off (default) = signals light nothing.', () => { const o = dvOpts(ui); setDV(ui, 'signalLight', !o.signalLight); });
       // NE5: the air beam steps, method, res, blur, cache, cycle, near fade, near sampling and the slice text sit in a collapsed group
       // inside More. It remembers open or closed, as More does.
       const adv = el('details', { class: 'drive-air-adv', 'data-dv-group': 'air-advanced' }, el('summary', { 'aria-controls': 'drive-air-adv-body' }, 'advanced air beam'));
@@ -1150,7 +1152,7 @@
       else if (k === 'evp') b.textContent = '+';
       else if (k === 'ev') { b.textContent = 'EV ' + (o.ev >= 0 ? '+' : '−') + Math.abs(o.ev).toFixed(1) + (tm ? ' · white ' + fmtL(tm.white) + ' cd/m²' : ''); b.setAttribute('aria-pressed', 'false'); }
       else if (k === 'glare') { const lvl = RF.Drive.glareLevel(RF.Drive.capGlare(o.glare)), capped = lvl !== RF.Drive.glareLevel(o.glare); b.textContent = 'glare ' + lvl + (capped ? ' (capped: reduced motion)' : ''); b.setAttribute('aria-pressed', String(RF.Drive.glareStrength(RF.Drive.capGlare(o.glare)) > 0)); }
-      else { b.textContent = { people: 'people', animals: 'deer', signs: 'signs', oncoming: 'oncoming', preceding: 'preceding', trafficMarkers: 'markers', signalConesOn: 'signal cones' }[k] || k; b.setAttribute('aria-pressed', String(!!o[k])); }
+      else { b.textContent = { people: 'people', animals: 'deer', signs: 'signs', oncoming: 'oncoming', preceding: 'preceding', trafficMarkers: 'markers', signalConesOn: 'signal cones', crossSignals: 'cross signals', signalLight: 'signal light' }[k] || k; b.setAttribute('aria-pressed', String(!!o[k])); }
     }
     const rd = roadModel(ui);
     if (rd) {

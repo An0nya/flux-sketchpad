@@ -2276,6 +2276,26 @@
       tests: ['TOWN-lights', 'node:town'],
       note: "TOWN (11-30, Anya: the cliff is a void): ~1000 fixed town and farm lights 4-16 km out in the valley below the pass, in absolute route coordinates (RF.Touge.absPose), 2x2 px points behind the ribbon; brightness cd / d^2 x the air's extinction (clear air floored at 40 km). ASSUMPTIONS in the js/drive-three-town.js header. No sky glow yet.",
     },
+    {
+      id: 'crossSignals', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'cross signals',
+      control: '[data-dv="crossSignals"]', where: 'more', query: null,
+      group: 'traffic', cost: 'scene-regenerate',
+      owner: ['js/drive-anim.js', 'js/spec-ui.js', 'js/drive-layout.js'],
+      requires: [],
+      tests: ['XSIG-cross-signals', 'node:cross-signals'],
+      note: "XSIG (11-30, Anya: the side-facing signals are missing): a head per side road at each junction, facing down that road, on the opposite cycle (green while ours is red, amber its last 3 s). Right side road: on our signal pole, 2 m lower; left: its own pole. Joins the glare, the signal cones and signalLight like any lit head. Off (default) = no extra heads.",
+    },
+    {
+      id: 'signalLight', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'signal light',
+      control: '[data-dv="signalLight"]', where: 'more', query: null,
+      group: 'traffic', cost: 'per-frame-gpu',
+      owner: ['js/drive-three.js', 'js/drive-three-shaders.js', 'js/spec-ui.js'],
+      requires: [],
+      tests: ['XSIG-cross-signals'],
+      note: "SIGLIGHT (11-30, Anya: signals should light their surroundings): the nearest 8 lit signal heads within 200 m light the ground and objects (shared shade()): 600 cd on axis (SIG_PEAK_CD), Gaussian beam sigma 15 deg about the face normal, the same as the signal cone and APSF. Behind the SIGLIGHT define, set only while on and a signal is lit (the shipped shader text otherwise). GPU only; flat and tile scenes (no signals on the pass).",
+    },
   ];
 
   // ---- functions (pure)

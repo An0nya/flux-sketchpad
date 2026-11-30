@@ -8,7 +8,12 @@
 // "save benchmark" button shares or downloads them (sharing needs a fresh tap: iOS drops the permission during an 85 s run).
 (function () {
   const RF = (window.RF = window.RF || {});
-  const BENCH_VERSION = 10, DIR = 'samples/bench/';
+  const BENCH_VERSION = 11, DIR = 'samples/bench/';
+  // v11 (11-30): timedemo mode (run({ timedemo: true }), the Timedemo button). Anya: shuffled traffic and phone throttling make timings jumpy.
+  // The real-frame runs drove by the wall clock, so a 30 fps device and a 60 fps one simulated different traffic and drew different frames.
+  // Timedemo: every frame advances the drive by TIMEDEMO.fixedDt (the Quake "timedemo" idea), from the reset start pose and traffic, at
+  // TIMEDEMO.speed, so the frame sequence is the same on every device and run; caches and TAA see the same history. Each row's track =
+  // a hash of the end pose + traffic state: equal hashes = the same frames. Plain run() is unchanged (v10 rows still compare).
   // v10 (11-29, merge): + the trees-road v4 forest steps (all tree cards, object lighting skipped) and the soak test; treeNear 128 pinned in the profile.
   // v9 (11-28, halo-perf): baselines you can trust and a startup record. (1) A warm-up: the first scene is loaded and played once, unrecorded, before
   // the run (the old phone's first baseline ran 30-50 % slow: forest 113.5 -> 77.0 ms at the end, v8). (2) Each scene ends with 'baseline end';
@@ -87,6 +92,7 @@
   // OH (claude 11-28): a short fingerprint of the full option set (FNV-1a over the keys in sorted order), so a row that ran with a different setting shows.
   const optHash = (o) => { const t = JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]])); let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(16).padStart(8, '0'); };
 
+  const TIMEDEMO = { fixedDt: 1 / 30, speed: 50, real: 90, realWarm: 30 };   // TD: 120 frames = 4 s of drive, ~56 m at 50 km/h
   const FULL = { real: 48, realWarm: 12, stages: 40, stageWarm: 8, settleLoad: 6000, settleToggle: 4000, settleBack: 4000 }   // v7: caps, not sleeps (SW);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
@@ -109,23 +115,24 @@
     const A = RF.DriveAnim && RF.DriveAnim._, V = A && A.V, ui = V && V.ui;
     if (!V || !V.three || !V.three.setProbe) return { error: 'Benchmark needs the GPU renderer running.' };
     if (V.benchRun && V.benchRun.running) return { error: 'A benchmark is already running.' };
-    const c = Object.assign({}, FULL, cfg), scenes = c.scenes || SCENES, set = (k, v) => V.setOwn(k, v);
+    const c = Object.assign({}, FULL, cfg.timedemo ? { real: TIMEDEMO.real, realWarm: TIMEDEMO.realWarm, fixedDt: TIMEDEMO.fixedDt } : {}, cfg), scenes = c.scenes || SCENES, set = (k, v) => V.setOwn(k, v);
     const total = scenes.reduce((n, s) => n + 1 + s.variants.length + (c.endBaseline === false ? 0 : 1), 0) + (c.drift === false ? 0 : 1);
     const B = (V.benchRun = { running: true, step: 0, total, phase: 'starting', t0: performance.now() });
     const say = (phase) => { B.phase = phase; if (A.perfLabel) A.perfLabel(); };
-    const mine = RF.DriveAnim.stateDump(ui), C0 = globalThis.SL_COMPILE, out = { kind: 'flux-bench', version: BENCH_VERSION, started: new Date().toISOString(), url: location.href, profile: PROFILE, cfg: { real: c.real, stages: c.stages }, rows: [], shots: {}, effective: {}, view: { expanded: !!(ui.dvAnim && ui.dvAnim.popout) },
+    const mine = RF.DriveAnim.stateDump(ui), C0 = globalThis.SL_COMPILE, out = { kind: 'flux-bench', version: BENCH_VERSION, mode: c.timedemo ? 'timedemo' : 'real-time', timedemo: c.timedemo ? TIMEDEMO : null, started: new Date().toISOString(), url: location.href, profile: PROFILE, cfg: { real: c.real, stages: c.stages }, rows: [], shots: {}, effective: {}, view: { expanded: !!(ui.dvAnim && ui.dvAnim.popout) },
       startup: C0 ? { clean: CLEAN, programs: C0.programs, compileMs: r2(C0.ms), parallel: C0.parallel, biggest: C0.log.slice().sort((a, b) => b.ms - a.ms).slice(0, 5).map((q) => r2(q.ms)) } : null };
     if (out.startup) { const nav = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null; out.startup.open = RF.DriveAnim.timelineFirst ? RF.DriveAnim.timelineFirst() : null; out.startup.firstFrames = RF.DriveAnim.firstFrames ? RF.DriveAnim.firstFrames() : null; out.startup.page = nav ? { domContentLoaded: r2(nav.domContentLoadedEventEnd), load: r2(nav.loadEventEnd) } : null; }
     const load = async (sc) => {
-      const d = await fetchSave(sc.file); d.options = Object.assign({}, d.options, PROFILE);
+      const d = await fetchSave(sc.file); d.options = Object.assign({}, d.options, PROFILE, c.timedemo ? { speed: TIMEDEMO.speed } : {});
       let msg; const sw = await watch(() => { msg = RF.DriveAnim.loadState(ui, d, (u, k, v) => set(k, v)); }, c.settleLoad); if (!/^Loaded/.test(msg)) throw new Error(sc.name + ': ' + msg);
       return { msg, sw };
     };
     const timed = async (sc, name, ch, stages) => {
       B.step++; say(sc.name + ' · ' + name);
-      const ring = await A.timeFrame(stages ? c.stages + c.stageWarm : 0, stages ? c.stageWarm : 0, { real: c.real, realWarm: c.realWarm });
+      const ring = await A.timeFrame(stages ? c.stages + c.stageWarm : 0, stages ? c.stageWarm : 0, { real: c.real, realWarm: c.realWarm, fixedDt: c.fixedDt || 0 });
       const T = V.timeRun || {}, real = T.real ? { n: T.real.n, ms: r2(T.real.ms), p95: r2(T.real.p95), min: r2(T.real.min), max: r2(T.real.max) } : null;
       const st = stageMeans(ring), row = { scene: sc.name, variant: name, ch, optHash: optHash(RF.DriveAnim.stateDump(ui).options), real, stages: st, probe: st ? r2(mean(ring.map((q) => q.total))) : null, at: r2((performance.now() - B.t0) / 1000) };
+      if (c.fixedDt && T.track) row.track = T.track;   // TD
       out.rows.push(row);
       if (V.glFailed) throw new Error('the GPU renderer failed at ' + sc.name + ' · ' + name + ' (the drive fell back to the CPU picture; reload the page)');
       return row;
@@ -233,5 +240,5 @@
     const B = RF.DriveAnim && RF.DriveAnim._.V.benchRun; if (!B) return '';
     return 'Benchmark: ' + (B.running ? 'step ' + B.step + '/' + B.total + ' · ' + B.phase + ' (' + Math.round((performance.now() - B.t0) / 1000) + ' s)' : B.phase);
   }
-  RF.DriveBench = { clean: () => CLEAN, optHash: (o) => optHash(o), BENCH_VERSION, PROFILE, SCENES, WET, SOAK_OFF, deviceInfo, FULL, run, soak, save, text, fileName, last: null };
+  RF.DriveBench = { clean: () => CLEAN, optHash: (o) => optHash(o), BENCH_VERSION, PROFILE, TIMEDEMO, SCENES, WET, SOAK_OFF, deviceInfo, FULL, run, soak, save, text, fileName, last: null };
 })();

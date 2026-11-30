@@ -50,6 +50,7 @@ const EXEMPT = {
   lampConeRes:     'GPU-only per-frame; in V.p',
   apsfGlow:        'GPU-only per-frame; in V.p',
   distantLights:   'GPU-only per-frame; in V.p.look',
+  signalLight:     'GPU-only per-frame; in V.p.look',
   lampClass:       'GPU-only free; in V.p',
   lampRoad:        'GPU-only per-frame; in V.p',
   scatterCycleFade:'GPU-only recompile; in V.p.look',
