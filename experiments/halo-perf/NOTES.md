@@ -1059,3 +1059,5 @@ NEXT (resume here, 11-29 late): Anya phone-tests cone res legacy vs quarter (for
 flip the default (defaultHistory entry + frozen copy in tests/options-registry.js + defaults version bump). Then step 2: weather-type rework
 (table above), step 3: surface-bounce floor, step 4: APSF glow (paper: Narasimhan & Nayar CVPR 2003, series valid for T > 1).
 Still queued from before: TS-* shader-hash pins, bench v11, CPU renderer phases 2-3.
+
+11-29 (after compact) signal cones, read from code (drive-three-lampcone.js ~109 and ~468; not run): on flat frames the signal's height band is set to run from the lamp's height to the lamp's height, so every ray is rejected and the signal cone adds nothing, while still costing a full-screen pass. On mountain-pass frames the band runs from the road up to the lamp, so only the lower half of the beam can show. Signal heads (drive-scenes.js signal()) only face the oncoming lane; no cross-street heads exist. Anya's phone A/B: quarter is usable; eighth (about 80x45 px at sim 640x360) breaks up into visible blocks; her timings are too jumpy to call a speed winner yet.
