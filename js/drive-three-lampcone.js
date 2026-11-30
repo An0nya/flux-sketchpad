@@ -79,7 +79,13 @@ export function signalConeLamps(objects, on) {
 export const CONE_W_G = 70, CONE_W_P = 4;
 // Object depth: drive-three-objects.js and drive-three-models.js write gl_FragDepth = min(0.99999, t / 5000), t = ray distance (metres).
 export const OBJ_DEPTH_RANGE = 5000;
-export const PASS_HEAD_Z = 6.9;   // drive-touge.js: the lamp-head ellipsoid's z before lift()
+export const PASS_HEAD_Z = 6.9;
+// SIGFIX (11-29): signal cones. Before: on a flat frame the signal's height band ran from its head to its head (zero thick: nothing drew),
+// and its intensity was 0.3 cd on axis (signal table peak 0.026 x mx / 1000). Now the band runs from the road to SIG_CEIL_UP above the head
+// (a signal shines sideways, so its beam sits on both sides of the head), the table is mirrored above the head, and the on-axis peak is SIG_PEAK_CD.
+// Signals draw with their own shader variant (FRAG_SIG), so the street lamp shader text, and its frame, stay byte-identical.
+export const SIG_CEIL_UP = 10;   // metres; the beam's 15 deg half angle reaches 10 m up about 37 m out
+export const SIG_PEAK_CD = 600;   // ASSUMPTION: LED 300 mm signal heads are a few hundred cd on axis (ITE minimum ~400 cd red); one value for all colours   // drive-touge.js: the lamp-head ellipsoid's z before lift()
 const TAB_LEN = 480;   // 475 values (19 gamma x 25 phi) packed 4 per vec4: 120 uniform vectors, the same packing as the road table (drive-three-shaders.js:20)
 
 const VERT = 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -132,6 +138,14 @@ const FRAG_PARTS = [
   ['void main() {', 'uniform sampler2D uSceneDepth;\nvoid main() {\n  float tScene = texelFetch(uSceneDepth, ivec2(gl_FragCoord.xy), 0).r * ' + OBJ_DEPTH_RANGE.toFixed(1) + ';'],
   ['sb = min(' + LAMP_CONE_SMAX.toFixed(1) + ', reach > 0.0 ? reach : ' + LAMP_CONE_SMAX.toFixed(1) + ');', 'sb = min(min(' + LAMP_CONE_SMAX.toFixed(1) + ', reach > 0.0 ? reach : ' + LAMP_CONE_SMAX.toFixed(1) + '), tScene);'],
 ];
+// SIGFIX: the signal variant: band top cCeil (not the head), table mirrored above the head.
+const FRAG_SIG_PARTS = [
+  [`uniform mat3 coneR; uniform float cFloor[${LAMP_CONE_MAX}];`, `uniform mat3 coneR; uniform float cFloor[${LAMP_CONE_MAX}], cCeil[${LAMP_CONE_MAX}];`],
+  ['if (eyeP.z < cFloor[i] || eyeP.z > L.z) continue; }', 'if (eyeP.z < cFloor[i] || eyeP.z > cCeil[i]) continue; }'],
+  ['s1 = (L.z - eyeP.z) / ray.z;', 's1 = (cCeil[i] - eyeP.z) / ray.z;'],
+  ['float g = degrees(acos(clamp(-v.z / rr, -1.0, 1.0)));', 'float g = degrees(acos(clamp(-v.z / rr, -1.0, 1.0))); g = min(g, 180.0 - g);'],
+];
+const FRAG_SIG = (() => { let f = FRAG_BASE; for (const [a, b] of FRAG_SIG_PARTS) { if (f.split(a).length !== 2) throw Error('FRAG_SIG: pattern not unique: ' + a.slice(0, 40)); f = f.replace(a, b); } return f; })();
 const FRAG_DEPTH = (() => { let f = FRAG_BASE; for (const [a, b] of FRAG_PARTS) { if (f.split(a).length !== 2) throw Error('FRAG: pattern not unique: ' + a.slice(0, 40)); f = f.replace(a, b); } return f; })();
 
 // LAMP-CONE-OBJECTS: the object-pass variant. Reads the object target's colour (uObj) and depth (uDepth, t/5000) and adds the cone integral
@@ -242,6 +256,7 @@ void main() {
 }`;
 
 export function createLampCone(renderer) {
+  let sigScene = null;   // SIGFIX: the signal draw (FRAG_SIG), uniforms shared with mat
   let mat = null, mesh = null, scene = null, camera = null, last = { on: 0, count: 0, sigma: 0, lamps: [] };
   let objMat = null, objScene = null, objTarget = null, objOn = true, lastSrc = null;
   let depthMat = null, depthScene = null, depthRT = null, lastDepthTarget = null, depthMode = 'auto';   // CD: the depth-limited ground pass and the copy of the scene depth it reads
@@ -328,6 +343,8 @@ export function createLampCone(renderer) {
     });
     mesh = new T.Mesh(new T.PlaneGeometry(2, 2), mat); mesh.frustumCulled = false;
     scene = new T.Scene(); scene.add(mesh); camera = new T.Camera();
+    const sigMat = new T.ShaderMaterial({ uniforms: Object.assign({}, mat.uniforms, { cCeil: { value: new Float32Array(LAMP_CONE_MAX) } }), vertexShader: VERT, fragmentShader: FRAG_SIG, depthTest: false, depthWrite: false, transparent: true, blending: T.AdditiveBlending });
+    const sigMesh = new T.Mesh(new T.PlaneGeometry(2, 2), sigMat); sigMesh.frustumCulled = false; sigScene = new T.Scene(); sigScene.add(sigMesh);
     // CD: the depth-limited ground pass: the same blend as `mat`, reading uSceneDepth (a copy of the scene target's depth, see draw()).
     depthMat = new T.ShaderMaterial({
       uniforms: Object.assign({}, mat.uniforms, { uSceneDepth: { value: null } }),
@@ -349,6 +366,7 @@ export function createLampCone(renderer) {
     for (let q = 0; q < TAB_LEN / 4; q++) v.push(new T.Vector4(f[q * 4], f[q * 4 + 1], f[q * 4 + 2], f[q * 4 + 3]));
     sigTab4Cache = v; return v;
   }
+  let sigPeakCache = 0; const sigTabPeak = () => sigPeakCache || (sigPeakCache = Math.max(...signalDist()));
   function sigLampByPos(world, x, y, z) { return lampsOf(world.objects).find((L) => L.kind === 'signal' && Math.abs(L.x - x) < 1e-6 && Math.abs(L.y - y) < 1e-6 && Math.abs(L.z - z) < 1e-6); }
 
   function tableFor(cls, kind) {
@@ -464,11 +482,12 @@ export function createLampCone(renderer) {
           const em = L && L.emit ? L.emit : [1, 1, 1];
           const mx = Math.max(em[0], em[1], em[2]) || 1;
           U2.cTint.value[i].set(em[0] / mx, em[1] / mx, em[2] / mx);
-          U2.cScale.value[i] = mx / 1000;                      // cd per 1000 lm convention; emit cols are luminance-like (qwen P1-b units caveat)
-          U2.cFloor.value[i] = fr ? z - PASS_HEAD_Z : z;        // the slab top = the lamp's own height
+          U2.cScale.value[i] = SIG_PEAK_CD / sigTabPeak();     // SIGFIX: was mx / 1000 (0.3 cd on axis with the table's 0.026 peak); emit gives the colour only (tint above)
+          U2.cFloor.value[i] = fr ? z - PASS_HEAD_Z : 0;        // SIGFIX: the road (was z: a zero-thick band on flat frames)
+          sigScene.children[0].material.uniforms.cCeil.value[i] = z + SIG_CEIL_UP;
         });
         U2.nLamp.value = last.signals.length;
-        renderer.render(scene, camera);
+        renderer.render(sigScene, camera);   // SIGFIX: the signal variant
         U2.nLamp.value = savedSignals.nLamp;
         for (let i = 0; i < LAMP_CONE_MAX; i++) {
           U2.cLamp.value[i].copy(savedSignals.cLamp[i]);

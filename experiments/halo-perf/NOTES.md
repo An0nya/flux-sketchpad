@@ -1068,3 +1068,13 @@ Still queued from before: TS-* shader-hash pins, bench v11, CPU renderer phases 
 So on the M4 the cones cost under about 0.4 ms in this scene, within noise; even street lamps off saves under 0.5 ms. The Mac cannot reproduce the phone's 90->30 fps drop. THEORY (untested): the phone cost is not plain fill rate (the M4 is only about 5x faster, which would put the phone at a few ms, not the 20+ ms seen); candidates are how iOS Safari compiles the 8-lamp x 8-step unrolled loop (register pressure), or per-frame CPU work tied to lamps. Settling it needs phone stage numbers (gpuStages on, same pose, off / legacy / quarter).
 
 11-29 reference photo (Anya, phone with variable aperture, parking lot, clear night, through the windscreen): LED lamp heads light the tree canopy under them brightly from above (the expensive case in the sim: many leaves lit by several lamps), but no cone is visible in the air at all. Clear air should show no lamp cones; keep that as the floor for the weather rework. Also in frame: the camera's aperture-blade starbursts (crisp, not the eye's), a long windscreen streak at right angles to the wiper arcs, and lens ghost dots across the frame centre from the lamp.
+
+11-29 SIGFIX (signal cones), OBSERVED on the Mac with Anya's t-junction state, 40 m back so the signals are 41 and 50 m ahead, street lamps off:
+  two bugs, not one. (1) the height band on flat frames was head to head (zero thick), so nothing drew. (2) even with the band fixed, the signal
+  came out at 0.3 cd on axis (signal table peak 0.026 x emit/1000 = 12); a gain-200 render showed a faint 8/255 glow, which is how this was found.
+  Fix: band from the road to 10 m above the head, table mirrored above the head, on-axis peak 600 cd (ASSUMPTION, ITE minimum ~400 cd red).
+  Signals draw with their own shader variant (FRAG_SIG). Editing the shared shader moved one street-lamp pixel by 1/255 (the GPU compiles changed
+  text slightly differently), so the street shader text is now untouched: CD flat frame back to aeb3f881 (same as before), LCR passes,
+  frenchie-signal-cones / lampcone-signal-restore / barbicane pass. Result: a green glow around the lit head in 200 m fog, up to 118/255 brighter, trees in front block it.
+  Not fixed: the signal draw ignores depth (it is drawn into the ground layer, so objects cover it but it doesn't stop at a wall behind the signal);
+  signals stay on the legacy full-screen pass in low-res cone mode. Seen in passing: her own-beam air scatter (scatter 16, table, high beam) draws as a hard white V-shaped wedge.
