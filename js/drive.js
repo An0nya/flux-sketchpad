@@ -112,7 +112,29 @@ const surfTexCPU = (s, off, mat) => {
   if (mat === 'asphalt-old') { const n2 = h(Math.floor(s * 0.31) * 91.7 + Math.floor(off * 0.31) * 41.3); f *= 1 - 0.4 * Math.max(0, Math.min(1, (n2 - 0.72) / 0.18)); }   // old-asphalt cracks
   return f;
 };
-  function sigmaOf(look) { const v = look && +look.visibility; return v > 0 && v < Infinity ? 3.912 / v : 0; }
+  // WX (option weather, 11-29): a weather type sets the air's extinction and its scattering phase together, replacing the bare
+  // visibility list for every scatter path that reads sigmaOf / phaseOf (fog, own air beam, lamp cones; the oncoming halo keeps the legacy
+  // phase until the APSF glow lands, so its forward peak is not counted twice). 'legacy' (default) = today: look.visibility and SCAT.
+  // vis: metres (Koschmieder sigma = 3.912 / vis). g: forward lobe (Henyey-Greenstein). S: lidar ratio (sr) = extinction / backscatter;
+  // the weak back lobe's weight is solved so the phase at 180 deg is 1 / S. ASSUMPTION (typical lidar values, to verify): water droplets
+  // (fog, cloud) ~18 sr, continental haze ~50 sr; mist and rain sit between. Snow later.
+  const WX_GBACK = -0.6;
+  const WEATHER = {
+    haze: { vis: 5000, g: 0.7, S: 50, label: 'haze' },
+    'light-mist': { vis: 2000, g: 0.8, S: 30, label: 'light mist' },
+    mist: { vis: 1000, g: 0.8, S: 25, label: 'mist' },
+    fog: { vis: 300, g: 0.9, S: 18, label: 'fog' },
+    'dense-fog': { vis: 100, g: 0.9, S: 18, label: 'dense fog' },
+    rain: { vis: 3000, g: 0.95, S: 20, label: 'rain' },
+  };
+  for (const w of Object.values(WEATHER)) {
+    const hb = (g) => (1 - g * g) / (4 * Math.PI * Math.pow(1 + g, 3));   // HG at 180 deg: 1 + g^2 + 2g = (1 + g)^2
+    const fb = hb(w.g), bb = hb(WX_GBACK), wb = Math.min(0.5, Math.max(0, (1 / w.S - fb) / (bb - fb)));
+    w.phase = { gFwd: w.g, gBack: WX_GBACK, wFwd: 1 - wb };
+  }
+  function weatherOf(look) { const k = look && look.weather; return k && k !== 'legacy' && WEATHER[k] ? WEATHER[k] : null; }
+  function visOf(look) { const w = weatherOf(look); return w ? w.vis : look ? +look.visibility : NaN; }
+  function sigmaOf(look) { const v = visOf(look); return v > 0 && v < Infinity ? 3.912 / v : 0; }
   // road-surfaces (Anya item 4, ROAD-SURFACES.md): per-surface smoothness s (spec §2); undefined s = today's implicit asphalt
   const SURF_S = { fresh: 0.35, old: 0.22, concrete: 0.30, 'tar-snake': 0.50 };
   function surfSOf(look) { return look && look.roadSurfaces === true && look.roadSurface ? SURF_S[look.roadSurface] : undefined; }
@@ -926,7 +948,7 @@ const surfTexCPU = (s, off, mat) => {
     if (!o) return false;
     if (o.lampCone === 'on') return true;
     if (o.lampCone === 'off') return false;
-    const v = +o.visibility;
+    const v = visOf(o);   // WX: the weather type's visibility when one is set
     return !!o.streetLamps && o.streetLamps !== 'off' && v > 0 && v < Infinity;
   }
   // Per-channel veil: the same sum as veilAt, each source weighted by its rgb (q[4..6]; a source without them is white). veilAt stays the scalar (E only): adaptation and the readouts use it.
@@ -948,7 +970,9 @@ const surfTexCPU = (s, off, mat) => {
   // OHR (10-29): the oncoming scatter's own range (look.haloRange, m), split from our own air beam's scatterRange. 0 or absent = follow scatRangeOf (the old shared range).
   function haloRangeOf(look) { const r = +(look && look.haloRange); return r > 0 ? Math.min(SCAT_RANGE.max, Math.max(SCAT_RANGE.min, r)) : scatRangeOf(look); }
   const hgPhase = (g, c) => (1 - g * g) / (4 * Math.PI * Math.pow(1 + g * g - 2 * g * c, 1.5));
-  function scatterPhase(c) { return SCAT.wFwd * hgPhase(SCAT.gFwd, c) + (1 - SCAT.wFwd) * hgPhase(SCAT.gBack, c); }
+  function scatterPhase(c, ph = SCAT) { return ph.wFwd * hgPhase(ph.gFwd, c) + (1 - ph.wFwd) * hgPhase(ph.gBack, c); }
+  // WX: the own beam's phase (and the lamp cone's): the weather type's, else the legacy SCAT mix
+  function phaseOf(look) { const w = weatherOf(look); return w ? w.phase : SCAT; }
   // frenchie (wetBounce, 4-O): grazing-Fresnel weight of a road-mirrored own lamp at a march point, same law as the wetVeil mirrorOf
   // (drive.js ~:856): Schlick with cos = |dz|/r, times wetness. dz/r -> 1 (head-on) gives 0.02*wet, grazing (dz=0) gives wet.
   function wetBounceW(dz, r, wet, look) { const c = Math.min(1, Math.abs(dz) / r); return (0.02 + 0.98 * Math.pow(1 - c, 5)) * wet * wet * surfKOf(look); }   // B3 c(W)=W^2 x k(s) (road-surfaces): k=1 when roadSurfaces OFF/stock
@@ -962,7 +986,7 @@ const surfTexCPU = (s, off, mat) => {
     o._wbPlanes = { A: o.A, lamps: o.lamps, v }; return v;
   }
   function inScatter(o, dir, sEnd, jit, steps) {
-    const out = [0, 0, 0], sig = sigmaOf(o.look || {}), N = steps | 0, s1 = Math.min(sEnd, scatRangeOf(o.look)), wbp = wbPlanesOf(o);   // frenchie (crest Ladder A)
+    const out = [0, 0, 0], sig = sigmaOf(o.look || {}), N = steps | 0, s1 = Math.min(sEnd, scatRangeOf(o.look)), wbp = wbPlanesOf(o), ph = phaseOf(o.look);   // WX: ph   // frenchie (crest Ladder A)
     if (!(sig > 0) || !(N > 0) || !(s1 > 0)) return out;
     const eye = o.eye, lamps = o.lamps || [], lc = o.lampRGB || [1, 1, 1], dx = dir[0], dy = dir[1], dz = dir[2];
     const s0 = Math.min(1, s1 / 4), q = Math.pow(s1 / s0, 1 / N);
@@ -975,7 +999,7 @@ const surfTexCPU = (s, off, mat) => {
         const r = Math.sqrt(r2), I = ownBeamAt(o, qx, qy, qz, L[1]);
         if (!(I > 0)) continue;
         const cos = -(qx * dx + qy * dy + qz * dz) / r, E = I / Math.max(r2, SCAT.rMin * SCAT.rMin);   // point-lamp 1/r² is capped inside rMin (a ray through the lamp itself would diverge)
-        const v = sig * scatterPhase(cos) * E * Math.exp(-sig * r) * Tv * ds;
+        const v = sig * scatterPhase(cos, ph) * E * Math.exp(-sig * r) * Tv * ds;
         if (!Number.isFinite(v)) continue;
         out[0] += v * lc[0]; out[1] += v * lc[1]; out[2] += v * lc[2];
       }
@@ -988,7 +1012,7 @@ const surfTexCPU = (s, off, mat) => {
         const r = Math.sqrt(r2), n = wbp ? wbp[i].n : null, bz = n ? qx * n[0] + qy * n[1] + qz * n[2] : qz, w = wetBounceW(bz, r, wb, o.look), b = n ? [qx - 2 * bz * n[0], qy - 2 * bz * n[1], qz - 2 * bz * n[2]] : [qx, qy, -qz], I = ownBeamAt(o, b[0], b[1], b[2], L[1]);
         if (!(I > 0) || !(w > 0)) continue;
         const cos = -(qx * dx + qy * dy + qz * dz) / r, E = I * w / Math.max(r2, SCAT.rMin * SCAT.rMin);
-        const v = sig * scatterPhase(cos) * E * Math.exp(-sig * r) * Tv * ds;
+        const v = sig * scatterPhase(cos, ph) * E * Math.exp(-sig * r) * Tv * ds;
         if (!Number.isFinite(v)) continue;
         out[0] += v * lc[0]; out[1] += v * lc[1]; out[2] += v * lc[2];
       }
@@ -1218,7 +1242,7 @@ const surfTexCPU = (s, off, mat) => {
   // The counts the table pass uses (CPU twin and GPU). Precedence: valid debug text > quality preset > near sampling / global steps.
   function binCountsFor(steps, bias, s, quality) { return parseBinCounts(s) || qualityCounts(quality) || tableBinSteps(steps, bias); }
   function scatterTableBins(o, dir, jit, steps) {
-    const lk = o.look || {}, sig = sigmaOf(lk), counts = binCountsFor(steps, lk.scatterNearBias, lk.scatterBinCounts, lk.scatterQuality), bins = new Float64Array(TABLE.K), S = scatRangeOf(lk);
+    const lk = o.look || {}, ph = phaseOf(lk), sig = sigmaOf(lk), counts = binCountsFor(steps, lk.scatterNearBias, lk.scatterBinCounts, lk.scatterQuality), bins = new Float64Array(TABLE.K), S = scatRangeOf(lk);
     if (!(sig > 0)) return bins;
     const fr = nearFadeRangeOf(o.look || {});
     const eye = o.eye, lamps = o.lamps || [], dx = dir[0], dy = dir[1], dz = dir[2];
@@ -1230,7 +1254,7 @@ const surfTexCPU = (s, off, mat) => {
         const r = Math.sqrt(r2), I = ownBeamAt(o, qx, qy, qz, L[1]);
         if (!(I > 0)) continue;
         const cos = -(qx * dx + qy * dy + qz * dz) / r, E = I / Math.max(r2, SCAT.rMin * SCAT.rMin);
-        f += sig * scatterPhase(cos) * E * Math.exp(-sig * r) * Math.exp(-sig * s) * (fr ? nearFadeW(s, fr[0], fr[1]) : 1);
+        f += sig * scatterPhase(cos, ph) * E * Math.exp(-sig * r) * Math.exp(-sig * s) * (fr ? nearFadeW(s, fr[0], fr[1]) : 1);
       }
       // frenchie (wetBounce): road-plane mirrors of the own lamps, same per-point Fresnel weight as inScatter above
       const wb = lk.wetBounce ? wetnessOf(lk) : 0;
@@ -1240,7 +1264,7 @@ const surfTexCPU = (s, off, mat) => {
         const r = Math.sqrt(r2), w = wetBounceW(qz, r, wb, lk), I = ownBeamAt(o, qx, qy, -qz, L[1]);
         if (!(I > 0) || !(w > 0)) continue;
         const cos = -(qx * dx + qy * dy + qz * dz) / r, E = I * w / Math.max(r2, SCAT.rMin * SCAT.rMin);
-        const v = sig * scatterPhase(cos) * E * Math.exp(-sig * r) * Math.exp(-sig * s) * (fr ? nearFadeW(s, fr[0], fr[1]) : 1);
+        const v = sig * scatterPhase(cos, ph) * E * Math.exp(-sig * r) * Math.exp(-sig * s) * (fr ? nearFadeW(s, fr[0], fr[1]) : 1);
         if (Number.isFinite(v)) f += v;
       }
       return Number.isFinite(f) ? f : 0;
@@ -1418,5 +1442,5 @@ const surfTexCPU = (s, off, mat) => {
     return { px, k: ex.k, white: ex.white, key: ex.key };
   }
 
-  RF.Drive = { veilPsi, veilModelAt, spokeTable, spokeKey, GM_BINS, glareModelGPU, reducedMotion, SHEEN_IDS, OWN_STREAK_IDS, wetBounceW, surfSOf, surfKOf, dryStreakFloorOf, inScatter, scatterTableBins, scatRangeOf, haloRangeOf, SCAT_RANGE, glareEmitter, sourceRGB, veilRGBAt, lampConeOn, lampEyeCd, lightVisible, haloLevelOf, haloLevelBundle, HALO_LEVELS_B, HALO_DEFAULTS, HALO_RANGE_KEYS, wetnessOf, sigmaOf, wetnessLevels, cornerAt,ownBeamAt, occluded, dipState, AUTO, eyeFor, autoHighSense, autoHighStep,TRAFFIC_CARS, TRAFFIC_RANGE, SURFACE_SOURCES, trafficBeam, trafficSources, trafficAt, trafficPickOf, trafficPickIndexOf, trafficAtlasPool, dipFraction, dipTables, weightedPick, trafficBeamFields, unitTint, beamAt, surfaceSources, Headlamp, GLARE, GLARE_BANDS, GLARE_WEIGHT, glareSigma, glareLevel, capGlare, glareStrength, brightCap, glareSources, veilAt, inScatter, trafficHalo, haloN, HALO, scatterPhase, scatterJitter, SCAT, scatterTableBins, tableBinSteps, parseBinCounts, binCountsFor, qualityCounts, airLevelBundle, airLevelOf, scatterTableAt, TABLE,veilStrength, reflectionSources, wetLobe, wetGGX, WET_GGX, MAT_DEF, MAT_KEYS, materials, lutFrom, lutAt, withHigh, hvFast, hv: () => [HV0, HV1], covLat, covLon, laneMarkings, boundOf, hitObj, hit: () => ({ n: [NX, NY, NZ], u: HU, face: HF, scale: HSCALE }), render, probe, lumaOf, exposureOf, adaptStep, ADAPT_DOWN_S, ADAPT_UP_S, ADAPT_SEEK_S, tonemap, L_REF };
+  RF.Drive = { WEATHER, weatherOf, visOf, phaseOf, veilPsi, veilModelAt, spokeTable, spokeKey, GM_BINS, glareModelGPU, reducedMotion, SHEEN_IDS, OWN_STREAK_IDS, wetBounceW, surfSOf, surfKOf, dryStreakFloorOf, inScatter, scatterTableBins, scatRangeOf, haloRangeOf, SCAT_RANGE, glareEmitter, sourceRGB, veilRGBAt, lampConeOn, lampEyeCd, lightVisible, haloLevelOf, haloLevelBundle, HALO_LEVELS_B, HALO_DEFAULTS, HALO_RANGE_KEYS, wetnessOf, sigmaOf, wetnessLevels, cornerAt,ownBeamAt, occluded, dipState, AUTO, eyeFor, autoHighSense, autoHighStep,TRAFFIC_CARS, TRAFFIC_RANGE, SURFACE_SOURCES, trafficBeam, trafficSources, trafficAt, trafficPickOf, trafficPickIndexOf, trafficAtlasPool, dipFraction, dipTables, weightedPick, trafficBeamFields, unitTint, beamAt, surfaceSources, Headlamp, GLARE, GLARE_BANDS, GLARE_WEIGHT, glareSigma, glareLevel, capGlare, glareStrength, brightCap, glareSources, veilAt, inScatter, trafficHalo, haloN, HALO, scatterPhase, scatterJitter, SCAT, scatterTableBins, tableBinSteps, parseBinCounts, binCountsFor, qualityCounts, airLevelBundle, airLevelOf, scatterTableAt, TABLE,veilStrength, reflectionSources, wetLobe, wetGGX, WET_GGX, MAT_DEF, MAT_KEYS, materials, lutFrom, lutAt, withHigh, hvFast, hv: () => [HV0, HV1], covLat, covLon, laneMarkings, boundOf, hitObj, hit: () => ({ n: [NX, NY, NZ], u: HU, face: HF, scale: HSCALE }), render, probe, lumaOf, exposureOf, adaptStep, ADAPT_DOWN_S, ADAPT_UP_S, ADAPT_SEEK_S, tonemap, L_REF };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

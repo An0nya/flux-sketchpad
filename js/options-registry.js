@@ -57,8 +57,8 @@
   // (renderer: 'gpu' | 'cpu', preset: 'us' | 'ece'), or { any: [...] } / { all: [...] }. Missing eq/ne/gt/in means "truthy".
   // effect = what the UI does today when the rule is not met: hidden | disabled | tooltip | none (silent no-op).
   const RULES = {
-    air: { cond: { opt: 'visibility', ne: null }, why: 'needs air: visibility must not be clear', effect: 'hidden',
-      at: { file: SPEC, fn: 'visIndex(o.visibility) === 0', line: 1070 } },
+    air: { cond: { any: [{ opt: 'visibility', ne: null }, { opt: 'weather', ne: 'legacy' }] }, why: 'needs air: a visibility or a weather type (not clear)', effect: 'hidden',   // WX: either sets the air
+      at: { file: SPEC, fn: 'clearAir(o)', line: 1070 } },
     tableMode: { cond: { opt: 'scatterMode', eq: 'table' }, why: 'table mode only (air beam method = table)', effect: 'disabled',
       at: { file: SPEC, fn: "o.scatterMode !== 'table'", line: 1038 } },
     tableModeHidden: { cond: { opt: 'scatterMode', eq: 'table' }, why: 'table mode only (air beam method = table)', effect: 'hidden',
@@ -77,6 +77,8 @@
       at: { file: ANIM, fn: 'o.gpuStages && o.debugTimings && V.three', line: 1997 } },
     haloOn: { cond: { opt: 'trafficHalo', gt: 0 }, why: 'there is no halo to modify while traffic halo is off', effect: 'none',
       at: { file: DRIVE, fn: 'function haloN', line: 973 } },
+    coneLow: { cond: { opt: 'lampConeRes', in: ['half', 'quarter', 'eighth'] }, why: 'the APSF glow draws in the low-res cone pass: set cone res to half, quarter or eighth', effect: 'hidden',
+      at: { file: SPEC, fn: "k === 'apsfGlow'", line: 1092 } },
     coneOn: { cond: { any: [{ opt: 'lampCone', eq: 'on' }, { all: [{ opt: 'lampCone', ne: 'off' }, { opt: 'streetLamps', ne: 'off' }, { opt: 'visibility', ne: null }] }] }, why: 'the cone gain only scales the lamp cone (lampCone on, or auto with street lamps on and a visibility set)', effect: 'hidden',
       at: { file: SPEC, fn: 'RF.Drive.lampConeOn(o)', line: 1071 } },
     powerlinesOn: { cond: { opt: 'powerlines', eq: 'on' }, why: 'the wire reflectance only changes the power wires (powerlines on; the open-road wild chunk and the pass build them only then)', effect: 'hidden',
@@ -2241,6 +2243,26 @@
       requires: [need('coneOn')],
       tests: ['LCR-lamp-cone-res'],
       note: "LCR (11-29): 'legacy' = the two full-screen cone passes (every pixel x 8 lamps x 8 steps, the object pass at the object target's size). half / quarter / eighth (per axis) = one mesh per street lamp (up to 24) drawn into a low-res glow image after the objects, then added to the ground and object layers with depth-aware upsampling. Signal cones stay on the legacy draw.",
+    },
+    {
+      id: 'weather', kind: 'profile', type: 'enum', values: ['legacy', 'haze', 'light-mist', 'mist', 'fog', 'dense-fog', 'rain'],
+      default: 'legacy', label: 'weather',
+      control: '[data-dv="weather"]', where: 'more', query: null,
+      group: 'air', cost: 'per-frame-gpu',
+      owner: ['js/drive.js', 'js/spec-ui.js', 'js/drive-three.js', 'js/drive-three-lampcone.js'],
+      requires: [],
+      tests: ['WX-weather', 'node:weather'],
+      note: "WX (11-29): a weather type sets visibility and the scattering phase together (drive.js WEATHER: vis, forward g, lidar ratio S -> weak back lobe). Read by the fog, our air beam and the lamp cones; the oncoming halo keeps the legacy phase until the APSF glow lands. 'legacy' = look.visibility + the old SCAT mix / cone HG 0.6, byte-identical. When set, it overrides the air visibility setting (hidden). Snow later.",
+    },
+    {
+      id: 'apsfGlow', kind: 'profile', type: 'enum', values: ['off', '0.5', '1', '2'],
+      default: 'off', label: 'APSF glow',
+      control: '[data-dv="apsfGlow"]', where: 'more', query: null,
+      group: 'street-lamps', cost: 'per-frame-gpu',
+      owner: ['js/apsf.js', 'js/drive-three-lampcone.js', 'js/spec-ui.js'],
+      requires: [need('coneOn'), need('coneLow')],
+      tests: ['APSF-glow'],
+      note: "APSF (11-29): the multiple-scatter glow of street lamps and lit signals (Narasimhan & Nayar CVPR 2003, js/apsf.js), drawn in the low-res cone pass. Values are its strength. ASSUMPTIONS (js/apsf.js header): net-flux normalisation, the twice-or-more scattered share 1 - e^-T (1 + T), isotropic sources (lumens / 4 pi). Only where T = sigma R > ~1 (fog and mist; haze only beyond ~1.3 km). Oncoming headlamps later.",
     },
   ];
 

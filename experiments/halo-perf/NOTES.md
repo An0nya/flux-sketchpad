@@ -1078,3 +1078,48 @@ So on the M4 the cones cost under about 0.4 ms in this scene, within noise; even
   frenchie-signal-cones / lampcone-signal-restore / barbicane pass. Result: a green glow around the lit head in 200 m fog, up to 118/255 brighter, trees in front block it.
   Not fixed: the signal draw ignores depth (it is drawn into the ground layer, so objects cover it but it doesn't stop at a wall behind the signal);
   signals stay on the legacy full-screen pass in low-res cone mode. Seen in passing: her own-beam air scatter (scatter 16, table, high beam) draws as a hard white V-shaped wedge.
+
+11-29 WX (option weather, default legacy). A weather type sets visibility and the scatter phase together (drive.js WEATHER):
+  type        vis     forward g   lidar ratio S   back-lobe weight (g -0.6)   phase at 0 / 20 / 90 / 180 deg
+  haze        5 km    0.7         50 sr           0.015                       1.48 / 0.55 / 0.023 / 0.020
+  light mist  2 km    0.8         30 sr           0.036                       3.45 / 0.55 / 0.014 / 0.033
+  mist        1 km    0.8         25 sr           0.044                       3.42 / 0.54 / 0.015 / 0.040
+  fog         300 m   0.9         18 sr           0.067                       14.1 / 0.35 / 0.008 / 0.056
+  dense fog   100 m   0.9         18 sr           0.067                       14.1 / 0.35 / 0.008 / 0.056
+  rain        3 km    0.95        20 sr           0.062                       58.2 / 0.18 / 0.005 / 0.050
+  legacy SCAT (0.7 x g0.7 + 0.3 x g-0.4):                                     1.06 / 0.40 / 0.032 / 0.099
+  The lidar ratio S (extinction / backscatter) pins the phase at 180 deg (= 1/S), which is what our own beam is seen at. ASSUMPTION, from
+  memory of typical lidar values, to verify: water droplets ~18 sr, continental haze ~50 sr; mist and rain values are my interpolation.
+  INFERRED: legacy backscatter (0.099) is 2-5x the lidar-based values (0.02-0.056), and Anya's saved states run scatterGain 0.25, which lands
+  legacy at ~0.025: she had already tuned the own beam into the physical range by eye.
+  Reaches: fog/extinction, own air beam (CPU + GPU, direct + table), lamp cones (two-lobe phase behind #ifdef WX, so the legacy shader text is
+  unchanged), signal cones. The oncoming halo keeps the legacy phase on purpose until the APSF glow lands (its forward peak would be counted twice).
+  Tests: tests/weather.js (node, all pass: phase integrates to 1, 180-deg value = 1/S, legacy untouched), tests/regress/WX-weather.js (GPU, all pass:
+  unset == legacy bytes, every type changes the frame, mist after fog == mist after legacy (no stale cache), legacy again == first legacy, UI hides
+  the visibility select while a type is set). LCR passes. Mean brightness top/bottom half: legacy-200 66/30, haze 12/15, light mist 21/16, mist 32/18,
+  fog 43/17, dense fog 53/17, rain 9/13. Gains (scatterGain, haloGain, lampConeGain) untouched: retune by eye with Anya.
+  WX follow-ups (same day): the air rule in the registry now reads "a visibility OR a weather type" (cond any). BUG I MADE AND CAUGHT: two
+  `// WX:` comments landed mid-line in long one-line statements (drive-three.js uniform line, lampcone build line) and commented out the
+  rest of each line: the own air beam's range/ambient/wetness/sheen uniforms and the lamp cone gain were never set. WX-weather passed anyway;
+  SD/SF caught it (beam frame == beam-off frame). Fixed (/* */), and WX now also checks cone gain 2 brightens and the air beam adds light.
+  After the fix SC, SD, SF, FG fail exactly as on the pre-change copy (old baseline pins: SC/FG clear c9392f6a, SD direct 2a0e811b) and pass otherwise.
+  The own-beam table builds over a few frames, so a "stable" frame can be caught before it lands: the WX byte checks now run with the air beam off.
+
+11-29 APSF (option apsfGlow: off / 0.5 / 1 / 2, default off; js/apsf.js, drawn in the low-res cone pass).
+  Paper re-read (pdftotext of the CVPR03 PDF): eq. (5)-(6) as coded; "does not converge for T <= 1"; "fog produces narrower glows than haze";
+  wide glows need < 10 terms, narrow (T near 1) many. Coded with 400 terms; node test: net outward flux of every row matches the closed form
+  (4 pi / 3)(g1 + g2) to 4 decimals, wider with T, narrower with q, no negative values.
+  The glow is BROAD at T > 1: share of the glow within 20 deg of the lamp is ~15 % at T 1.2 (q 0.9), ~6 % at T 4. The sharp core round a lamp
+  is the direct light, the eye glare and the single-scatter cone, not this.
+  ASSUMPTIONS (ours, the paper gives I0 only as an integration constant): row scale = net outward flux 1, times the twice-or-more scattered share
+  1 - e^-T (1 + T) of I0 / R^2 (the cone already draws once-scattered light: 0.26 at T 1, 0.59 at T 2, 0.91 at T 4, fades below 1, no pop);
+  sources isotropic, I0 = lumens / 4 pi (sodium 9000 lm ~716 cd; a 600 cd signal with a 15 deg beam ~21 cd, so signal glows are ~35x weaker);
+  occlusion smoothstep(0.5 R, R, depth). q: the weather type's g, else 0.75 / 0.8 / 0.9 by legacy visibility (paper fig. 5).
+  Needs the lamp cone on and cone res half / quarter / eighth (the control hides otherwise, rule coneLow). Up to 16 sources (street + lit signals),
+  one full-screen low-res pass (the glow spans tens of degrees, so per-lamp sprites would cover the screen anyway). Oncoming headlamps later.
+  APSF results (Mac, urban tile, weather fog 300 m, quarter cone res, exposure fixed): all asserted checks pass (unset == off bytes; glow draws,
+  3 sources; never darkens; 2x > 1x; off again == first off; haze adds under 10 % of fog's). Mean frame brightness 30.2 -> 36.0 (1x) -> 40.9 (2x).
+  Auto exposure DATA came out identical to fixed (30.2 -> 36.0): I don't think adapt actually ran on the paused test page, so the
+  "glow pulls exposure down" question is NOT answered. Legacy untouched: CD flat aeb3f881, LCR pass, SD/SF/SC/FG match the pre-change copy.
+  Seen while testing: the own air beam (table mode) in legacy 200 m air with high beam draws as a hard, noisy white V wedge on the road
+  (screens in scratch); that is likely the "own beam looks wrong" Anya mentioned. Not touched yet.

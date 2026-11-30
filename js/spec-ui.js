@@ -853,6 +853,7 @@
   }
   // FG: air visibility in metres, cycled clear, haze, mist, fog, dense. null = clear (off); the renderer reads 3.912 / V as extinction.
   const VIS_LEVELS = [null, 3000, 1000, 200, 60], VIS_NAMES = ['clear', 'haze', 'mist', 'fog', 'dense'];
+  const clearAir = (o) => !(RF.Drive.visOf(o) > 0);   // WX: clear when neither a weather type nor a visibility is set
   const visIndex = (v) => { const j = VIS_LEVELS.indexOf(v == null || !(+v > 0) ? null : +v); return j < 0 ? 0 : j; };
   const visLabel = (v) => VIS_NAMES[visIndex(v)];
   // SC3: visible beam in fog, in-scatter steps off, low, mid, high (0, 4, 8, 16). Shown only in air (visibility not clear).
@@ -906,7 +907,7 @@
   function setAirLevel(ui, name) {
     const patch = name === 'off' ? { scatter: 0 } : RF.Drive.airLevelBundle(name);
     if (!patch) return;
-    if (name !== 'off' && visIndex(dvOpts(ui).visibility) === 0) patch.visibility = VIS_LEVELS[1];   // a level in clear air would show no beam: start from the light haze (3 km); 'off' never touches the haze
+    if (name !== 'off' && clearAir(dvOpts(ui))) patch.visibility = VIS_LEVELS[1];   // a level in clear air would show no beam: start from the light haze (3 km); 'off' never touches the haze
     Object.assign(dvOpts(ui), patch); if (ui.dvBase) Object.assign(ui.dvBase, patch);
     persistDV(ui);
     ui.redrawSpec();
@@ -956,6 +957,8 @@
       dvSelect('scatter', 'Air beam steps', 'Visible beam in fog (single scatter off our own lamps): off, low, mid or high. Direct: 4, 8 or 16 steps per pixel. Table: 16, 32 or 64 table steps. Only shown in air. Costs frame time.', [['0', 'air beam: off'], ['1', 'air beam: low'], ['2', 'air beam: mid'], ['3', 'air beam: high']], (s) => { const v = +s.value; setDV(ui, 'scatter', scatLevels(dvOpts(ui))[v]); });
       dvSelect('lampCone', 'Lamp cone (mist)', 'Lit cone of mist under each street lamp, from single scattering (Henyey-Greenstein g 0.6, assumption) through the same air as the fog. Needs visibility set (mist). Auto (default) = on whenever street lamps are on and visibility is set; off and on are your choice. This is the only way street lamps light the haze. GPU drive view only. Adds light, so it costs frame time.', [['auto', 'lamp cone: auto'], ['off', 'lamp cone: off'], ['on', 'lamp cone: on']], (s) => setDV(ui, 'lampCone', s.value));
       dvSelect('lampConeGain', 'Cone gain', 'Brightness of the lamp cone only (x0.25 to x2). Scales the scattered light; the haze density (visibility) is unchanged. Shown only with the lamp cone on and visibility set.', [['0.25', 'cone gain: x0.25'], ['0.5', 'cone gain: x0.5'], ['1', 'cone gain: x1'], ['1.5', 'cone gain: x1.5'], ['2', 'cone gain: x2']], (s) => setDV(ui, 'lampConeGain', +s.value));
+      dvSelect('weather', 'Weather', 'Weather type: sets the visibility and how the air scatters light (mostly forward in fog and rain, more evenly in haze) for the fog, our air beam and the lamp cones. Legacy: the air visibility setting and the old scatter mix.', [['legacy', 'weather: legacy'], ['haze', 'weather: haze (5 km)'], ['light-mist', 'weather: light mist (2 km)'], ['mist', 'weather: mist (1 km)'], ['fog', 'weather: fog (300 m)'], ['dense-fog', 'weather: dense fog (100 m)'], ['rain', 'weather: rain (3 km)']], (s) => setDV(ui, 'weather', s.value));
+      dvSelect('apsfGlow', 'APSF glow', 'The soft glow light makes around street lamps and signals after scattering more than once (Narasimhan & Nayar 2003). Shows in mist and fog, from lamps far enough away that the air between is optically thick. Needs the lamp cone on and cone res half, quarter or eighth.', [['off', 'APSF glow: off'], ['0.5', 'APSF glow: 0.5x'], ['1', 'APSF glow: on'], ['2', 'APSF glow: 2x']], (s) => setDV(ui, 'apsfGlow', s.value));
       dvSelect('lampConeRes', 'Cone resolution', 'How the lamp cone is drawn. Legacy: full screen, every pixel checks every lamp. Half / quarter / eighth: one mesh per lamp into a smaller glow image, blended back by depth (faster). Shown only with the lamp cone on and visibility set.', [['legacy', 'cone res: legacy'], ['half', 'cone res: half'], ['quarter', 'cone res: quarter'], ['eighth', 'cone res: eighth']], (s) => setDV(ui, 'lampConeRes', s.value));
       dvSelect('lampClass', 'Lamp class', 'Street-lamp light distribution (lateral spread), the shared table in js/lamp-dist.js: II narrow, III wide (default), IV wider, V symmetric round. Sodium and LED keep their own cutoff edge (the Street lamps setting). Affects the lamp halos and the road lighting option.', [['II', 'lamp class: II (narrow)'], ['III', 'lamp class: III (wide)'], ['IV', 'lamp class: IV (wider)'], ['V', 'lamp class: V (round)']], (s) => setDV(ui, 'lampClass', s.value));
       dvSelect('lampRoad', 'Road lamp light', 'Light on the road under street lamps: off = a plain point source (today), table = the lamp class distribution (pools thrown toward the street side). CPU and GPU drive view.', [['off', 'road lamp light: off'], ['table', 'road lamp light: table']], (s) => setDV(ui, 'lampRoad', s.value));
@@ -1082,60 +1085,62 @@
       else if (k === 'roadSurface') { b.value = ['stock', 'fresh', 'old', 'concrete', 'tar-snake'].includes(o.roadSurface) ? o.roadSurface : 'stock'; b.disabled = !o.roadSurfaces; }   // frenchie (wetBounce): needs a wet road to do anything
       else if (k === 'driveScrub') { b.textContent = 'time scrubber'; b.setAttribute('aria-pressed', String(!!o.driveScrub)); }
       else if (k === 'shape') { b.textContent = rv.shape === 'straight' ? 'straight' : rv.shape.replace(/([RL])$/, ' $1'); b.setAttribute('aria-pressed', String(rv.shape !== 'straight')); }
-      else if (k === 'visibility') { b.value = visLabel(o.visibility); }
+      else if (k === 'visibility') { b.value = visLabel(o.visibility); b.hidden = !!RF.Drive.weatherOf(o); }   // WX: a weather type sets the visibility
+      else if (k === 'weather') { b.value = RF.Drive.weatherOf(o) ? o.weather : 'legacy'; }
       else if (k === 'airLevel') { b.value = RF.Drive.airLevelOf(o); }
-      else if (k === 'scatter') { const L = scatLevels(o), j = Math.max(0, L.indexOf(+o.scatter || 0)); [...b.options].forEach((op, i) => { op.textContent = 'air beam: ' + SCAT_NAMES[i] + (o.scatterMode === 'table' && i > 0 ? ' (' + L[i] + ')' : ''); }); b.value = String(j); b.hidden = visIndex(o.visibility) === 0; }
-      else if (k === 'lampConeRes') { b.value = ['half', 'quarter', 'eighth'].includes(o.lampConeRes) ? o.lampConeRes : 'legacy'; b.hidden = visIndex(o.visibility) === 0 || !RF.Drive.lampConeOn(o); }
-      else if (k === 'lampConeGain') { b.value = ['0.25', '0.5', '1.5', '2'].includes(String(o.lampConeGain)) ? String(o.lampConeGain) : '1'; b.hidden = visIndex(o.visibility) === 0 || !RF.Drive.lampConeOn(o); }
-      else if (k === 'lampCone') { b.value = o.lampCone === 'on' || o.lampCone === 'off' ? o.lampCone : 'auto'; b.hidden = visIndex(o.visibility) === 0; }
+      else if (k === 'scatter') { const L = scatLevels(o), j = Math.max(0, L.indexOf(+o.scatter || 0)); [...b.options].forEach((op, i) => { op.textContent = 'air beam: ' + SCAT_NAMES[i] + (o.scatterMode === 'table' && i > 0 ? ' (' + L[i] + ')' : ''); }); b.value = String(j); b.hidden = clearAir(o); }
+      else if (k === 'apsfGlow') { b.value = ['0.5', '1', '2'].includes(String(o.apsfGlow)) ? String(o.apsfGlow) : 'off'; b.hidden = clearAir(o) || !RF.Drive.lampConeOn(o) || !['half', 'quarter', 'eighth'].includes(o.lampConeRes); }
+      else if (k === 'lampConeRes') { b.value = ['half', 'quarter', 'eighth'].includes(o.lampConeRes) ? o.lampConeRes : 'legacy'; b.hidden = clearAir(o) || !RF.Drive.lampConeOn(o); }
+      else if (k === 'lampConeGain') { b.value = ['0.25', '0.5', '1.5', '2'].includes(String(o.lampConeGain)) ? String(o.lampConeGain) : '1'; b.hidden = clearAir(o) || !RF.Drive.lampConeOn(o); }
+      else if (k === 'lampCone') { b.value = o.lampCone === 'on' || o.lampCone === 'off' ? o.lampCone : 'auto'; b.hidden = clearAir(o); }
       else if (k === 'lampClass') { b.value = ['II', 'III', 'IV', 'V'].includes(o.lampClass) ? o.lampClass : 'III'; }
       else if (k === 'trafficLighting') { b.value = RF.Options.trafficLightingOf(o); }   // frenchie: preset select re-syncs to the matching preset or off
       else if (k === 'lampRoad') { b.value = o.lampRoad === 'table' ? 'table' : 'off'; }
-      else if (k === 'trafficHalo') { b.textContent = 'oncoming headlamp scatter'; b.setAttribute('aria-pressed', String(scatOn(o))); b.disabled = !o.trafficBeams; b.hidden = visIndex(o.visibility) === 0; }
-      else if (k === 'haloCars') { b.value = ['1', '2', '4', '8'].includes(String(o.haloCars)) ? String(o.haloCars) : '8'; b.hidden = visIndex(o.visibility) === 0; b.disabled = !(scatOn(o) && o.trafficBeams); }
-      else if (k === 'haloQuality') { b.value = RF.Drive.haloLevelOf(o); b.hidden = visIndex(o.visibility) === 0; b.disabled = !(scatOn(o) && o.trafficBeams); }
+      else if (k === 'trafficHalo') { b.textContent = 'oncoming headlamp scatter'; b.setAttribute('aria-pressed', String(scatOn(o))); b.disabled = !o.trafficBeams; b.hidden = clearAir(o); }
+      else if (k === 'haloCars') { b.value = ['1', '2', '4', '8'].includes(String(o.haloCars)) ? String(o.haloCars) : '8'; b.hidden = clearAir(o); b.disabled = !(scatOn(o) && o.trafficBeams); }
+      else if (k === 'haloQuality') { b.value = RF.Drive.haloLevelOf(o); b.hidden = clearAir(o); b.disabled = !(scatOn(o) && o.trafficBeams); }
       else if (k === 'haloRangeRow') { b.value = haloRangeRowOf(o); b.disabled = !(scatOn(o) && o.trafficBeams); }
-      else if (k === 'haloRange') { b.value = ['120', '160', '250', '400'].includes(String(o.haloRange)) ? String(o.haloRange) : '0'; b.hidden = visIndex(o.visibility) === 0; }
-      else if (k === 'haloBins') { b.value = String(['4', '6', '8', '12', '16', '24', '32'].includes(String(o.haloBins)) ? o.haloBins : 24); b.hidden = visIndex(o.visibility) === 0; }
-      else if (k === 'haloDiv') { b.value = ['2', '4', '2.8', '1.8', '1.4'].includes(String(o.haloDiv)) ? String(o.haloDiv) : '0'; b.hidden = visIndex(o.visibility) === 0; }
-      else if (k === 'haloPolar') { b.value = ['off', 'merged', 'perlamp'].includes(o.haloPolar) ? o.haloPolar : 'auto'; b.hidden = visIndex(o.visibility) === 0; }
-      else if (k === 'haloPolarBand') { b.value = ['64x16', '64x64', '128x64', '256x48', '256x64', '512x16', '512x64'].includes(o.haloPolarBand) ? o.haloPolarBand : '128x32'; b.hidden = visIndex(o.visibility) === 0 || (o.haloPolar || 'auto') !== 'auto'; }
-      else if (k === 'haloPolarLamps') { b.value = String(o.haloPolarLamps === 1 ? 1 : 2); b.hidden = visIndex(o.visibility) === 0; }
-      else if (k === 'haloJitter') { b.value = ['interleaved', 'jittered'].includes(o.haloJitter) ? o.haloJitter : 'off'; b.hidden = visIndex(o.visibility) === 0; }
-      else if (k === 'haloBlur') { b.value = ['off', 'light', 'medium', 'heavy'].includes(o.haloBlur) ? o.haloBlur : 'auto'; b.hidden = visIndex(o.visibility) === 0; }
-      else if (k === 'haloDepthBlur') { b.value = ['light', 'heavy'].includes(o.haloDepthBlur) ? o.haloDepthBlur : 'off'; b.hidden = visIndex(o.visibility) === 0; }
-      else if (k === 'haloAutoRange') { b.value = ['2-4', '2-8', '1.4-2'].includes(o.haloAutoRange) ? o.haloAutoRange : '4-8'; b.hidden = visIndex(o.visibility) === 0 || +o.haloDiv > 0; }
-      else if (k === 'haloNearSub') { b.value = ['1', '2'].includes(String(o.haloNearSub)) ? String(o.haloNearSub) : '4'; b.hidden = visIndex(o.visibility) === 0; }
-      else if (k === 'haloLampWin') { b.value = ['off', '8', '12', '16', '24', '32'].includes(String(o.haloLampWin)) ? String(o.haloLampWin) : 'off'; b.hidden = visIndex(o.visibility) === 0; b.disabled = !!o.haloCrossingRefine; }
-      else if (k === 'haloFarStagger') { b.value = ['2', '3', '4', '6', '8', 't50', 't100', 't200'].includes(String(o.haloFarStagger)) ? String(o.haloFarStagger) : 'off'; b.hidden = visIndex(o.visibility) === 0; }
-      else if (k === 'haloTaa') { b.value = ['2', '3', '4'].includes(String(o.haloTaa)) ? String(o.haloTaa) : 'off'; b.hidden = visIndex(o.visibility) === 0; }
-      else if (k === 'haloFarFine') { b.value = ['1', '2'].includes(String(o.haloFarFine)) ? String(o.haloFarFine) : 'off'; b.hidden = visIndex(o.visibility) === 0; }
-      else if (k === 'haloTaaJitter') { b.value = ['edges', 'grid'].includes(o.haloTaaJitter) ? o.haloTaaJitter : 'both'; b.hidden = visIndex(o.visibility) === 0; b.disabled = !['2', '3', '4'].includes(String(o.haloTaa)); }
-      else if (k === 'haloConeEqui') { b.value = o.haloConeEqui === 'on' ? 'on' : 'off'; b.hidden = visIndex(o.visibility) === 0; }
-      else if (k === 'haloCrossingRefine') { b.value = ['8', '16', '32', '64', '128', '256', '512', '2048'].includes(String(o.haloCrossingRefine)) ? String(o.haloCrossingRefine) : '0'; b.hidden = visIndex(o.visibility) === 0; }
-      else if (k === 'haloRefineNeighbour') { b.value = o.haloRefineNeighbour === 'on' ? 'on' : 'off'; b.hidden = visIndex(o.visibility) === 0; b.disabled = !+o.haloCrossingRefine; }
-      else if (k === 'haloMoment') { b.value = ['off', 'on', 'blend', 'moment2'].includes(String(o.haloMoment)) ? String(o.haloMoment) : 'off'; b.hidden = visIndex(o.visibility) === 0; }
-      else if (k === 'haloConePass') { b.value = ['1', '2'].includes(String(o.haloConePass)) ? String(o.haloConePass) : 'off'; b.hidden = visIndex(o.visibility) === 0; }
-      else if (k === 'trafficShadows') { b.value = ['1', '2', '3', 'all'].includes(String(o.trafficShadows)) ? String(o.trafficShadows) : 'off'; b.hidden = visIndex(o.visibility) === 0 || !o.mountainPass; }
-      else if (k === 'shadowRes') { b.value = ['512x256', '512x512', '512x1024', '1024x1024', '2048x1024'].includes(o.shadowRes) ? o.shadowRes : '1024x512'; b.hidden = visIndex(o.visibility) === 0 || !o.mountainPass || !['1', '2', '3', 'all'].includes(String(o.trafficShadows)); }
+      else if (k === 'haloRange') { b.value = ['120', '160', '250', '400'].includes(String(o.haloRange)) ? String(o.haloRange) : '0'; b.hidden = clearAir(o); }
+      else if (k === 'haloBins') { b.value = String(['4', '6', '8', '12', '16', '24', '32'].includes(String(o.haloBins)) ? o.haloBins : 24); b.hidden = clearAir(o); }
+      else if (k === 'haloDiv') { b.value = ['2', '4', '2.8', '1.8', '1.4'].includes(String(o.haloDiv)) ? String(o.haloDiv) : '0'; b.hidden = clearAir(o); }
+      else if (k === 'haloPolar') { b.value = ['off', 'merged', 'perlamp'].includes(o.haloPolar) ? o.haloPolar : 'auto'; b.hidden = clearAir(o); }
+      else if (k === 'haloPolarBand') { b.value = ['64x16', '64x64', '128x64', '256x48', '256x64', '512x16', '512x64'].includes(o.haloPolarBand) ? o.haloPolarBand : '128x32'; b.hidden = clearAir(o) || (o.haloPolar || 'auto') !== 'auto'; }
+      else if (k === 'haloPolarLamps') { b.value = String(o.haloPolarLamps === 1 ? 1 : 2); b.hidden = clearAir(o); }
+      else if (k === 'haloJitter') { b.value = ['interleaved', 'jittered'].includes(o.haloJitter) ? o.haloJitter : 'off'; b.hidden = clearAir(o); }
+      else if (k === 'haloBlur') { b.value = ['off', 'light', 'medium', 'heavy'].includes(o.haloBlur) ? o.haloBlur : 'auto'; b.hidden = clearAir(o); }
+      else if (k === 'haloDepthBlur') { b.value = ['light', 'heavy'].includes(o.haloDepthBlur) ? o.haloDepthBlur : 'off'; b.hidden = clearAir(o); }
+      else if (k === 'haloAutoRange') { b.value = ['2-4', '2-8', '1.4-2'].includes(o.haloAutoRange) ? o.haloAutoRange : '4-8'; b.hidden = clearAir(o) || +o.haloDiv > 0; }
+      else if (k === 'haloNearSub') { b.value = ['1', '2'].includes(String(o.haloNearSub)) ? String(o.haloNearSub) : '4'; b.hidden = clearAir(o); }
+      else if (k === 'haloLampWin') { b.value = ['off', '8', '12', '16', '24', '32'].includes(String(o.haloLampWin)) ? String(o.haloLampWin) : 'off'; b.hidden = clearAir(o); b.disabled = !!o.haloCrossingRefine; }
+      else if (k === 'haloFarStagger') { b.value = ['2', '3', '4', '6', '8', 't50', 't100', 't200'].includes(String(o.haloFarStagger)) ? String(o.haloFarStagger) : 'off'; b.hidden = clearAir(o); }
+      else if (k === 'haloTaa') { b.value = ['2', '3', '4'].includes(String(o.haloTaa)) ? String(o.haloTaa) : 'off'; b.hidden = clearAir(o); }
+      else if (k === 'haloFarFine') { b.value = ['1', '2'].includes(String(o.haloFarFine)) ? String(o.haloFarFine) : 'off'; b.hidden = clearAir(o); }
+      else if (k === 'haloTaaJitter') { b.value = ['edges', 'grid'].includes(o.haloTaaJitter) ? o.haloTaaJitter : 'both'; b.hidden = clearAir(o); b.disabled = !['2', '3', '4'].includes(String(o.haloTaa)); }
+      else if (k === 'haloConeEqui') { b.value = o.haloConeEqui === 'on' ? 'on' : 'off'; b.hidden = clearAir(o); }
+      else if (k === 'haloCrossingRefine') { b.value = ['8', '16', '32', '64', '128', '256', '512', '2048'].includes(String(o.haloCrossingRefine)) ? String(o.haloCrossingRefine) : '0'; b.hidden = clearAir(o); }
+      else if (k === 'haloRefineNeighbour') { b.value = o.haloRefineNeighbour === 'on' ? 'on' : 'off'; b.hidden = clearAir(o); b.disabled = !+o.haloCrossingRefine; }
+      else if (k === 'haloMoment') { b.value = ['off', 'on', 'blend', 'moment2'].includes(String(o.haloMoment)) ? String(o.haloMoment) : 'off'; b.hidden = clearAir(o); }
+      else if (k === 'haloConePass') { b.value = ['1', '2'].includes(String(o.haloConePass)) ? String(o.haloConePass) : 'off'; b.hidden = clearAir(o); }
+      else if (k === 'trafficShadows') { b.value = ['1', '2', '3', 'all'].includes(String(o.trafficShadows)) ? String(o.trafficShadows) : 'off'; b.hidden = clearAir(o) || !o.mountainPass; }
+      else if (k === 'shadowRes') { b.value = ['512x256', '512x512', '512x1024', '1024x1024', '2048x1024'].includes(o.shadowRes) ? o.shadowRes : '1024x512'; b.hidden = clearAir(o) || !o.mountainPass || !['1', '2', '3', 'all'].includes(String(o.trafficShadows)); }
       else if (k === 'trafficShadowSoft') { b.value = ['off', '3x3'].includes(o.trafficShadowSoft) ? o.trafficShadowSoft : '2x2'; b.hidden = !o.mountainPass || !['1', '2', '3', 'all'].includes(String(o.trafficShadows)) || o.trafficShadowRoad === 'off'; }
       else if (k === 'trafficShadowObjects') { b.value = o.trafficShadowObjects === 'off' ? 'off' : 'on'; b.hidden = !o.mountainPass || !['1', '2', '3', 'all'].includes(String(o.trafficShadows)); }
       else if (k === 'trafficShadowRoad') { b.value = o.trafficShadowRoad === 'off' ? 'off' : 'on'; b.hidden = !o.mountainPass || !['1', '2', '3', 'all'].includes(String(o.trafficShadows)); }
       else if (k === 'trafficSubTick') { b.value = o.trafficSubTick === 'on' ? 'on' : 'off'; b.hidden = false; }
-      else if (k === 'haloWidthStep') { b.value = ['1', '0.5', '0.25'].includes(String(o.haloWidthStep)) ? String(o.haloWidthStep) : 'off'; b.hidden = visIndex(o.visibility) === 0; }
-      else if (k === 'crestOcclusion') { b.value = o.crestOcclusion === 'on' ? 'on' : 'off'; b.hidden = visIndex(o.visibility) === 0 || !o.mountainPass; }
-      else if (k === 'scatterCull') { b.value = ['off', 'fast'].includes(o.scatterCull) ? o.scatterCull : 'exact'; b.hidden = visIndex(o.visibility) === 0; }
-      else if (k === 'haloGain') { b.value = ['0.25', '0.5', '2', '4'].includes(String(o.haloGain)) ? String(o.haloGain) : '1'; b.hidden = visIndex(o.visibility) === 0; }
-      else if (k === 'scatterMode') { b.textContent = 'air beam mode: ' + (o.scatterMode === 'table' ? 'table' : 'direct'); b.hidden = visIndex(o.visibility) === 0; b.setAttribute('aria-pressed', String(o.scatterMode === 'table')); }
-      else if (k === 'scatterRes') { b.value = ['full', 'quarter'].includes(ov('scatterRes')) ? ov('scatterRes') : 'half'; b.hidden = visIndex(o.visibility) === 0; b.disabled = o.scatterMode !== 'table'; }
-      else if (k === 'scatterQuality') { b.value = ['baseline', 'low', 'medium', 'high', 'max'].includes(o.scatterQuality) ? o.scatterQuality : 'steps'; b.hidden = visIndex(o.visibility) === 0 || o.scatterMode !== 'table'; }
-      else if (k === 'scatterBlur') { b.value = o.scatterBlur === 'mid' || o.scatterBlur === 'strong' ? o.scatterBlur : 'off'; b.hidden = visIndex(o.visibility) === 0; b.disabled = o.scatterMode !== 'table'; }
-      else if (k === 'scatterCache') { b.textContent = 'beam cache: ' + (o.scatterCache === 'on' ? 'on' : 'off'); b.hidden = visIndex(o.visibility) === 0; b.disabled = o.scatterMode !== 'table'; }
-      else if (k === 'scatterNearFadeRange') { b.value = fadeName(o); b.hidden = visIndex(o.visibility) === 0; b.disabled = o.scatterMode !== 'table'; }
-      else if (k === 'scatterNearBias') { b.value = +o.scatterNearBias > 0 ? '1' : '0'; b.hidden = visIndex(o.visibility) === 0 || o.scatterMode !== 'table'; }
+      else if (k === 'haloWidthStep') { b.value = ['1', '0.5', '0.25'].includes(String(o.haloWidthStep)) ? String(o.haloWidthStep) : 'off'; b.hidden = clearAir(o); }
+      else if (k === 'crestOcclusion') { b.value = o.crestOcclusion === 'on' ? 'on' : 'off'; b.hidden = clearAir(o) || !o.mountainPass; }
+      else if (k === 'scatterCull') { b.value = ['off', 'fast'].includes(o.scatterCull) ? o.scatterCull : 'exact'; b.hidden = clearAir(o); }
+      else if (k === 'haloGain') { b.value = ['0.25', '0.5', '2', '4'].includes(String(o.haloGain)) ? String(o.haloGain) : '1'; b.hidden = clearAir(o); }
+      else if (k === 'scatterMode') { b.textContent = 'air beam mode: ' + (o.scatterMode === 'table' ? 'table' : 'direct'); b.hidden = clearAir(o); b.setAttribute('aria-pressed', String(o.scatterMode === 'table')); }
+      else if (k === 'scatterRes') { b.value = ['full', 'quarter'].includes(ov('scatterRes')) ? ov('scatterRes') : 'half'; b.hidden = clearAir(o); b.disabled = o.scatterMode !== 'table'; }
+      else if (k === 'scatterQuality') { b.value = ['baseline', 'low', 'medium', 'high', 'max'].includes(o.scatterQuality) ? o.scatterQuality : 'steps'; b.hidden = clearAir(o) || o.scatterMode !== 'table'; }
+      else if (k === 'scatterBlur') { b.value = o.scatterBlur === 'mid' || o.scatterBlur === 'strong' ? o.scatterBlur : 'off'; b.hidden = clearAir(o); b.disabled = o.scatterMode !== 'table'; }
+      else if (k === 'scatterCache') { b.textContent = 'beam cache: ' + (o.scatterCache === 'on' ? 'on' : 'off'); b.hidden = clearAir(o); b.disabled = o.scatterMode !== 'table'; }
+      else if (k === 'scatterNearFadeRange') { b.value = fadeName(o); b.hidden = clearAir(o); b.disabled = o.scatterMode !== 'table'; }
+      else if (k === 'scatterNearBias') { b.value = +o.scatterNearBias > 0 ? '1' : '0'; b.hidden = clearAir(o) || o.scatterMode !== 'table'; }
       else if (k === 'scatterBinCounts') { if (document.activeElement !== b) b.value = o.scatterBinCounts || ''; b.hidden = o.scatterMode !== 'table'; b.spans.forEach((s) => { s.hidden = b.hidden; }); b.binShow(); }
-      else if (k === 'scatterCycle') { b.textContent = 'beam cycle: ' + (ov('scatterCycle') === 8 ? '8' : 'off'); b.hidden = visIndex(o.visibility) === 0; b.disabled = o.scatterMode !== 'table' || o.scatterCache !== 'on'; }
-      else if (k === 'scatterCycleFade') { b.textContent = 'cycle blend: ' + (o.scatterCycleFade === 'on' ? 'on' : 'off'); b.setAttribute('aria-pressed', String(o.scatterCycleFade === 'on')); b.hidden = visIndex(o.visibility) === 0 || ov('scatterCycle') !== 8; b.disabled = o.scatterMode !== 'table' || o.scatterCache !== 'on'; }
+      else if (k === 'scatterCycle') { b.textContent = 'beam cycle: ' + (ov('scatterCycle') === 8 ? '8' : 'off'); b.hidden = clearAir(o); b.disabled = o.scatterMode !== 'table' || o.scatterCache !== 'on'; }
+      else if (k === 'scatterCycleFade') { b.textContent = 'cycle blend: ' + (o.scatterCycleFade === 'on' ? 'on' : 'off'); b.setAttribute('aria-pressed', String(o.scatterCycleFade === 'on')); b.hidden = clearAir(o) || ov('scatterCycle') !== 8; b.disabled = o.scatterMode !== 'table' || o.scatterCache !== 'on'; }
       else if (k === 'wetness') { const slider = !!o.cabinWetnessSlider; b.hidden = slider; if (!slider) { b.textContent = 'road: ' + wetLabel(RF.Drive.wetnessOf(o)); b.setAttribute('aria-pressed', String(RF.Drive.wetnessOf(o) > 0)); } }
       else if (k === 'wetnessSlider') { b.hidden = !o.cabinWetnessSlider; if (!b.hidden && document.activeElement !== b) b.value = String(RF.Drive.wetnessOf(o)); }   // ayrton 11-04: the slider mirrors wetness; not focused = sync from option (authoritative on its own input event per nemo's display-lag note)
       else if (k === 'expMode') { b.textContent = o.expMode; b.setAttribute('aria-pressed', String(o.expMode === 'fixed')); }

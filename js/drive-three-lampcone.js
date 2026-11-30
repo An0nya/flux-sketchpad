@@ -24,6 +24,7 @@
    Units: the target is cd/m^2-scale (headlamp emit I/(pi r^2) in drive-scenes.js is cd/m^2; inference, not checked against a photometric measurement). Tuning values are the owner's to judge by eye. */
 import * as T from '../vendor/three/three.module.min.js';
 import { LAMP_DIST, kindOfLamp, GAMMA, signalDist } from './lamp-dist.js';
+import { apsfTable, apsfWeight, apsfQ, APSF_NU, APSF_NV, APSF_TH_MAX } from './apsf.js';
 // The street-lamp list, lumens and tints (moved here from the removed lamp-halo sprite, Brief U; the cone is their only reader).
 // sodium lamp flux 9000 lm: verified (Philips SON-T 100 W datasheet). LED lamp 55 W at 75 lm/W = 4125 lm (LA County equivalency row, verified).
 // tints: sodium 2000 K, LED 4000 K via RF.CCT.cctToRGB (chromaticity only, normalised to luminance 1).
@@ -92,6 +93,9 @@ const VERT = 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const FRAG_BASE = `
 uniform vec2 size; uniform float tanH; uniform int nLamp; uniform vec3 eyeP;
 uniform float sigma, rMin, gHG, gain, reach;
+#ifdef WX
+uniform float gB, wB;
+#endif
 uniform mat3 coneR; uniform float cFloor[${LAMP_CONE_MAX}];   // E2 part 2: coneR = world-from-car (identity on a flat frame), cFloor = the road height under each lamp (0 on a flat frame)
 uniform vec3 cLamp[${LAMP_CONE_MAX}]; uniform vec2 cSt[${LAMP_CONE_MAX}]; uniform vec3 cTint[${LAMP_CONE_MAX}]; uniform float cScale[${LAMP_CONE_MAX}];
 uniform vec4 coneTab4[120];
@@ -128,6 +132,9 @@ void main() {
       if (I <= 0.0) continue;
       float cs = dot(v / r, -ray);   // scattering angle: 1 = light travelling straight at the eye
       float p = (1.0 - gHG * gHG) / (4.0 * 3.14159265 * pow(1.0 + gHG * gHG - 2.0 * gHG * cs, 1.5));
+#ifdef WX
+    p = (1.0 - wB) * p + wB * (1.0 - gB * gB) / (4.0 * 3.14159265 * pow(1.0 + gB * gB - 2.0 * gB * cs, 1.5));   // WX: the weak back lobe
+#endif
       acc += sigma * p * I * exp(-sigma * (r + s)) * dth / h * cTint[i];
     }
   }
@@ -181,6 +188,9 @@ void main() {
 const LCR_FRAG = `
 uniform vec2 size; uniform float tanH; uniform vec3 eyeP; uniform mat3 coneR;
 uniform float sigma, rMin, gHG, gain, reach; uniform sampler2D uLowDepth;
+#ifdef WX
+uniform float gB, wB;
+#endif
 ${CONE_FN}
 varying vec3 vLamp; varying vec2 vSt; varying vec3 vTint; varying float vFloor; varying float vRad;
 void main() {
@@ -207,6 +217,9 @@ void main() {
     if (I <= 0.0) continue;
     float cs = dot(v / r, -ray);
     float p = (1.0 - gHG * gHG) / (4.0 * 3.14159265 * pow(1.0 + gHG * gHG - 2.0 * gHG * cs, 1.5));
+#ifdef WX
+    p = (1.0 - wB) * p + wB * (1.0 - gB * gB) / (4.0 * 3.14159265 * pow(1.0 + gB * gB - 2.0 * gB * cs, 1.5));   // WX: the weak back lobe
+#endif
     acc += vec3(sigma * p * I * exp(-sigma * (r + s)) * dth / h);
   }
   gl_FragColor = vec4(acc * vTint * gain, 1.0);
@@ -240,6 +253,36 @@ vec3 upCone(vec2 uv, float t) {
   }
   return ws > 1e-4 ? sum / ws : bestC;
 }`;
+// APSF (option apsfGlow, 11-29): the multiple-scatter glow of each street lamp and lit signal (js/apsf.js), drawn into the low-res cone
+// image before its depth-aware composite, so it shares the upsample and the two layer composites. One full-screen low-res pass over up to
+// APSF_MAX sources (the glow is broad: at T > 1 it spans tens of degrees, so a per-lamp sprite would cover most of the screen anyway).
+// Occlusion: a pixel whose nearest surface is nearer than the lamp gets less glow, smoothstep(0.5 R, R, depth) (APPROXIMATION: the glow is
+// formed along the whole path; this only stops it showing on things clearly in front of the lamp).
+export const APSF_MAX = 16, APSF_STRENGTH = { '0.5': 0.5, '1': 1, '2': 2 };
+export const SIG_I0 = SIG_PEAK_CD * 2 * Math.PI * Math.pow(15 * Math.PI / 180, 2) / (4 * Math.PI);   // APSF: a signal's isotropic equivalent (flux of a 15 deg Gaussian beam / 4 pi) ~ 20.6 cd
+const APSF_FRAG = `
+uniform vec2 size; uniform float tanH; uniform vec3 eyeP; uniform mat3 coneR;
+uniform sampler2D uLowDepth, uTab; uniform int nA; uniform vec4 aL[${APSF_MAX}]; uniform vec3 aC[${APSF_MAX}]; uniform float lnT0, lnT1;
+float tabAt(float u, float v) {
+  vec2 q = vec2(clamp(u, 0.0, ${(APSF_NU - 1).toFixed(1)} - 0.001), clamp(v, 0.0, ${(APSF_NV - 1).toFixed(1)} - 0.001)); ivec2 i = ivec2(floor(q)); vec2 f = q - vec2(i);
+  float a = texelFetch(uTab, i, 0).r, b = texelFetch(uTab, i + ivec2(1, 0), 0).r, c = texelFetch(uTab, i + ivec2(0, 1), 0).r, d = texelFetch(uTab, i + ivec2(1, 1), 0).r;
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+void main() {
+  vec2 pix = gl_FragCoord.xy / size * 2.0 - 1.0;
+  vec3 ray = coneR * normalize(vec3(1.0, -pix.x * tanH, pix.y * tanH * size.y / size.x));
+  float tLim = texelFetch(uLowDepth, ivec2(gl_FragCoord.xy), 0).r;
+  vec3 acc = vec3(0.0);
+  for (int i = 0; i < ${APSF_MAX}; i++) {
+    if (i >= nA) break;
+    vec3 D = aL[i].xyz - eyeP; float R = length(D);
+    float th = acos(clamp(dot(ray, D / R), -1.0, 1.0)); if (th > ${APSF_TH_MAX.toFixed(6)}) continue;
+    float occ = smoothstep(0.5 * R, R, tLim); if (occ <= 0.0) continue;
+    float u = th / ${APSF_TH_MAX.toFixed(6)} * ${(APSF_NU - 1).toFixed(1)}, v = (clamp(log(aL[i].w), lnT0, lnT1) - lnT0) / (lnT1 - lnT0) * ${(APSF_NV - 1).toFixed(1)};
+    acc += aC[i] * tabAt(u, v) * occ;
+  }
+  gl_FragColor = vec4(acc, 1.0);
+}`;
 const LCR_GROUND = `
 uniform vec2 size, scnSize; uniform float tanH, eyeZ; uniform int sceneMode; uniform sampler2D uScnD;
 ${LCR_SCENE_T}
@@ -256,6 +299,9 @@ void main() {
 }`;
 
 export function createLampCone(renderer) {
+  // WX: switch the back-lobe code on in every cone material (a recompile only when it flips)
+  let wxOn = false;
+  function wxDefine(on) { wxOn = on; for (const m of [mat, depthMat, objMat, sigScene && sigScene.children[0].material, lcr.mats && lcr.mats.cm]) { if (!m) continue; const has = !!(m.defines && 'WX' in m.defines); if (has === on) continue; m.defines = Object.assign({}, m.defines); if (on) m.defines.WX = ''; else delete m.defines.WX; m.needsUpdate = true; } }
   let sigScene = null;   // SIGFIX: the signal draw (FRAG_SIG), uniforms shared with mat
   let mat = null, mesh = null, scene = null, camera = null, last = { on: 0, count: 0, sigma: 0, lamps: [] };
   let objMat = null, objScene = null, objTarget = null, objOn = true, lastSrc = null;
@@ -276,18 +322,22 @@ export function createLampCone(renderer) {
     const ia = (n) => new T.InstancedBufferAttribute(new Float32Array(LCR_MAX * n), n);
     geo.setAttribute('iLamp', ia(3)); geo.setAttribute('iSt', ia(2)); geo.setAttribute('iTint', ia(3)); geo.setAttribute('iFloor', ia(1)); geo.setAttribute('iRad', ia(1));
     const cm = new T.ShaderMaterial({
-      uniforms: { size: V2(), tanH: F(), eyeP: { value: new T.Vector3() }, carR: { value: new T.Matrix3() }, coneR: { value: new T.Matrix3() }, sigma: F(), rMin: F(0.3), gHG: F(LAMP_CONE_G), gain: F(1), reach: F(0), uLowDepth: N(), coneTab4: { value: new Float32Array(TAB_LEN) } },
+      uniforms: { size: V2(), tanH: F(), eyeP: { value: new T.Vector3() }, carR: { value: new T.Matrix3() }, coneR: { value: new T.Matrix3() }, sigma: F(), rMin: F(0.3), gHG: F(LAMP_CONE_G), gB: F(0), wB: F(0), gain: F(1), reach: F(0), uLowDepth: N(), coneTab4: { value: new Float32Array(TAB_LEN) } },
       vertexShader: LCR_VERT, fragmentShader: LCR_FRAG, side: T.BackSide, depthTest: false, depthWrite: false, transparent: true, blending: T.AdditiveBlending,
     });
     const cs = new T.Scene(), cmesh = new T.Mesh(geo, cm); cmesh.frustumCulled = false; cs.add(cmesh);
-    lcr.geo = geo; lcr.mats = { ds, gr, ob, cm, cs };
+    if (wxOn) { cm.defines = { WX: '' }; }   // WX: built after the switch was set
+    const ap = quad(APSF_FRAG, { size: V2(), tanH: F(), eyeP: { value: new T.Vector3() }, coneR: { value: new T.Matrix3() }, uLowDepth: N(), uTab: N(), nA: { value: 0 },
+      aL: { value: Array.from({ length: APSF_MAX }, () => new T.Vector4()) }, aC: { value: Array.from({ length: APSF_MAX }, () => new T.Vector3()) }, lnT0: F(), lnT1: F() }, T.AdditiveBlending);   // APSF
+    lcr.geo = geo; lcr.mats = { ds, gr, ob, cm, cs, ap };
   }
   // LCR: the whole low-res cone for one frame; called by drive-three.js after the objects are drawn (objT null = no object layer this frame).
   // Adds the glow into `target` (the ground layer) and returns the object layer with the glow added (a new target), or null.
   function drawLow(p, world, target, objT, fr) {
-    if (!lcrOn(p) || !last.on || !(last.sigma > 0) || !lcr.list.length) return null;
+    const apsfOn = APSF_STRENGTH[p.apsfGlow] > 0;   // APSF: a frame with only signals still glows
+    if (!lcrOn(p) || !last.on || !(last.sigma > 0) || !(lcr.list.length || (apsfOn && last.signals && last.signals.length))) return null;
     if (!lcr.mats) lcrSetup();
-    const { ds, gr, ob, cm, cs } = lcr.mats, f = LCR_RES[p.lampConeRes], lw = Math.max(1, Math.round(p.w * f)), lh = Math.max(1, Math.round(p.h * f));
+    const { ds, gr, ob, cm, cs, ap } = lcr.mats, f = LCR_RES[p.lampConeRes], lw = Math.max(1, Math.round(p.w * f)), lh = Math.max(1, Math.round(p.h * f));
     const mk = (rt, w, h, type) => { if (rt && rt.width === w && rt.height === h) return rt; if (rt) rt.dispose(); return new T.WebGLRenderTarget(w, h, { type, depthBuffer: false, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); };
     lcr.lowC = mk(lcr.lowC, lw, lh, T.HalfFloatType); lcr.lowD = mk(lcr.lowD, lw, lh, T.FloatType);
     const ac = renderer.autoClear; renderer.autoClear = false;
@@ -310,10 +360,34 @@ export function createLampCone(renderer) {
     const CU = cm.uniforms, MU = mat.uniforms;
     CU.size.value.set(lw, lh); CU.tanH.value = tanH; CU.eyeP.value.set(eye[0], eye[1], eye[2]);
     CU.carR.value.copy(fr ? fr.carFromWorld : lcr.ident); CU.coneR.value.copy(fr ? fr.worldFromCar : lcr.ident);
-    CU.sigma.value = last.sigma; CU.rMin.value = MU.rMin.value; CU.gHG.value = MU.gHG.value; CU.gain.value = MU.gain.value; CU.reach.value = MU.reach.value;
+    CU.sigma.value = last.sigma; CU.rMin.value = MU.rMin.value; CU.gHG.value = MU.gHG.value; CU.gB.value = MU.gB.value; CU.wB.value = MU.wB.value; CU.gain.value = MU.gain.value; CU.reach.value = MU.reach.value;
     CU.coneTab4.value = tableFor(p.lampClass || 'III', kindOfLamp(p.lampKind)); CU.uLowDepth.value = lcr.lowD.texture;
     const cc = renderer.getClearColor(new T.Color()), ca = renderer.getClearAlpha();
-    renderer.setRenderTarget(lcr.lowC); renderer.setClearColor(0, 0); renderer.clear(true, false, false); renderer.render(cs, camera); renderer.setClearColor(cc, ca);
+    renderer.setRenderTarget(lcr.lowC); renderer.setClearColor(0, 0); renderer.clear(true, false, false); if (n) renderer.render(cs, camera); renderer.setClearColor(cc, ca);
+    // APSF: the multiple-scatter glow of the street heads and lit signals, added into the same low-res image (js/apsf.js for the model and its assumptions)
+    lcr.stat.apsf = 0;
+    if (apsfOn) {
+      const q = apsfQ(p.look || {}, D), tab = apsfTable(q), strength = APSF_STRENGTH[p.apsfGlow], src = [];
+      const add = (x, y, z, tint, I0) => {
+        const R = Math.hypot(x - eye[0], y - eye[1], z - eye[2]); if (!(R > 1)) return;
+        const Tt = last.sigma * R, e = I0 / (R * R) * apsfWeight(Tt) * strength;   // the multiply scattered irradiance at the eye
+        if (e > 1e-7) src.push({ x, y, z, T: Tt, e, c: [tint[0] * e, tint[1] * e, tint[2] * e] });
+      };
+      const lampI0 = lcr.scale * 1000 / (4 * Math.PI);   // isotropic equivalent: lumens / 4 pi (lcr.scale = lumens / 1000)
+      for (const { L } of lcr.list) add(L.x, L.y, L.z, lcr.tint, lampI0);
+      for (const sg of last.signals || []) { const Ls = sigLampByPos(world, sg.x, sg.y, sg.z), em = Ls && Ls.emit ? Ls.emit : [1, 1, 1], mx = Math.max(em[0], em[1], em[2]) || 1; add(sg.x, sg.y, sg.z, [em[0] / mx, em[1] / mx, em[2] / mx], SIG_I0); }
+      src.sort((a, b) => b.e - a.e);
+      const k = Math.min(APSF_MAX, src.length);
+      if (k) {
+        if (!lcr.apsfTex || lcr.apsfTex.q !== q) { if (lcr.apsfTex) lcr.apsfTex.tex.dispose(); const tx = new T.DataTexture(tab.data, tab.nu, tab.nv, T.RGBAFormat, T.FloatType); tx.minFilter = tx.magFilter = T.NearestFilter; tx.needsUpdate = true; lcr.apsfTex = { q, tex: tx }; }
+        const AU = ap.m.uniforms;
+        AU.size.value.set(lw, lh); AU.tanH.value = tanH; AU.eyeP.value.set(eye[0], eye[1], eye[2]); AU.coneR.value.copy(fr ? fr.worldFromCar : lcr.ident);
+        AU.uLowDepth.value = lcr.lowD.texture; AU.uTab.value = lcr.apsfTex.tex; AU.lnT0.value = tab.lnT0; AU.lnT1.value = tab.lnT1; AU.nA.value = k;
+        for (let i = 0; i < k; i++) { const S = src[i]; AU.aL.value[i].set(S.x, S.y, S.z, S.T); AU.aC.value[i].set(S.c[0], S.c[1], S.c[2]); }
+        renderer.setRenderTarget(lcr.lowC); renderer.render(ap.s, camera);
+        lcr.stat.apsf = k;
+      }
+    }
     // (3) the glow into both layers
     for (const U of [gr.m.uniforms, ob.m.uniforms]) { U.uLowC.value = lcr.lowC.texture; U.uLowD.value = lcr.lowD.texture; U.lowSize.value.set(lw, lh); }
     const GU = gr.m.uniforms; GU.size.value.set(p.w, p.h); scn(GU);
@@ -325,7 +399,7 @@ export function createLampCone(renderer) {
       renderer.setRenderTarget(lcr.objOut); renderer.render(ob.s, camera); out = lcr.objOut; last.objects = true;
     }
     renderer.autoClear = ac;
-    lcr.stat = { draws: lcr.stat.draws + 1, lamps: n, w: lw, h: lh };
+    lcr.stat = { draws: lcr.stat.draws + 1, lamps: n, w: lw, h: lh, apsf: lcr.stat.apsf || 0 };
     return out;
   }
   function setup() {
@@ -333,7 +407,7 @@ export function createLampCone(renderer) {
     mat = new T.ShaderMaterial({
       uniforms: {
         size: { value: new T.Vector2(1, 1) }, tanH: { value: 0 }, nLamp: { value: 0 }, eyeP: { value: new T.Vector3() },
-        sigma: { value: 0 }, rMin: { value: 0.3 }, gHG: { value: LAMP_CONE_G }, gain: { value: 1 }, reach: { value: 0 },
+        sigma: { value: 0 }, rMin: { value: 0.3 }, gHG: { value: LAMP_CONE_G }, gB: { value: 0 }, wB: { value: 0 }, gain: { value: 1 }, reach: { value: 0 },
         cLamp: { value: ones(LAMP_CONE_MAX, () => new T.Vector3()) }, cSt: { value: ones(LAMP_CONE_MAX, () => new T.Vector2()) },
         cTint: { value: ones(LAMP_CONE_MAX, () => new T.Vector3()) }, cScale: { value: new Float32Array(LAMP_CONE_MAX) },
         coneR: { value: new T.Matrix3() }, cFloor: { value: new Float32Array(LAMP_CONE_MAX) },
@@ -423,7 +497,7 @@ export function createLampCone(renderer) {
     U.size.value.set(p.w, p.h); U.tanH.value = Math.tan(p.hfov * Math.PI / 360);
     U.eyeP.value.set(eye[0], eye[1], eye[2]); U.sigma.value = sigma;
     if (fr) U.coneR.value.copy(fr.worldFromCar); else U.coneR.value.identity();
-    U.rMin.value = D.SCAT.rMin; U.gHG.value = LAMP_CONE_G; U.gain.value = p.lampConeGain != null ? +p.lampConeGain : 1;   // LAMP-CONE-OBJECTS gain: brightness only
+    U.rMin.value = D.SCAT.rMin; { const wx = D.weatherOf(p.look), ph = wx && wx.phase; U.gHG.value = ph ? ph.gFwd : LAMP_CONE_G; U.gB.value = ph ? ph.gBack : 0; U.wB.value = ph ? 1 - ph.wFwd : 0; wxDefine(!!ph); }   /* WX: the weather type's phase; legacy = HG g 0.6, WX undefined */ U.gain.value = p.lampConeGain != null ? +p.lampConeGain : 1;   // LAMP-CONE-OBJECTS gain: brightness only
     U.coneTab4.value = tableFor(cls, kind);
     near.forEach(({ L }, i) => {
       U.cLamp.value[i].set(L.x, L.y, L.z); U.cSt.value[i].set(L.street[0], L.street[1]);

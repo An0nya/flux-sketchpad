@@ -14,13 +14,13 @@
     ['lighting', 'oncoming', 'Oncoming lamps', [dv('onMode'), '[data-dv-aim]', an('traffic-shuffle'), an('traffic-beam-list'), an('traffic-light-range'), an('traffic-nearest')]],
     ['lighting', 'ours', 'Air beam', [dv('airLevel'), '.drive-air-adv']],
     ['lighting', 'ours', 'Our beams', [an('own-low'), an('own-high'), '[data-dl=beam-label]', an('beam-name'), an('save-grid'), an('save-design'), an('import-beam'), an('export-beams'), an('beam-file'), an('beam-status'), an('beam-manager')]],
-    ['lighting', 'lamps', 'Street lamps', [an('street-lamps'), dv('lampClass'), dv('lampRoad'), dv('lampCone'), dv('lampConeGain'), dv('lampConeRes'), dv('trafficLighting')]],
+    ['lighting', 'lamps', 'Street lamps', [an('street-lamps'), dv('lampClass'), dv('lampRoad'), dv('lampCone'), dv('lampConeGain'), dv('lampConeRes'), dv('apsfGlow'), dv('trafficLighting')]],
     // frenchie: trafficLighting preset select sits with the lamp controls
     ['lighting', 'lamps', 'Ambient', [an('ambient')]],
     ['lighting', 'glare', 'Glare model', ['.drive-gm']],   // hdr-spike port (11-27): the select and every knob, built from RF.Options.GLARE_PARAMS
     ['lighting', 'glare', 'Wet road', [dv('wetSheen'), dv('wetModel'), dv('dryStreaks'), dv('wetBounce'), dv('wetBouncePlane'), dv('roadSurfaces'), dv('roadSurface'), an('surface-sheen')]],   // frenchie: dryStreaks + wetBounce sit with the wet-road controls
     ['lighting', 'glare', 'Power lines', [an('powerline-reflectance')]],
-    ['scene', null, 'Weather and air', [dv('wetness'), dv('wetnessSlider'), dv('visibility')]],
+    ['scene', null, 'Weather and air', [dv('wetness'), dv('wetnessSlider'), dv('weather'), dv('visibility')]],
     ['scene', null, 'Objects', [an('enable-all'), ...C(['posts', 'signs', 'people', 'animals', 'veg', 'obstacle', 'rpm']), an('detailed-models'), an('leafy-foliage'), an('tree-style'), an('tree-wedges'), an('tree-see-through'), an('tree-translucency'), an('tree-dist'), an('undergrowth'), an('undergrowth-spread'), an('under-cards'), an('ground-grass'), an('shade-once'), an('deer-behaviour'), an('powerlines'), an('reflective-clothing')]],
     ['scene', null, 'Road', [dv('shape'), an('tiles'), an('tile-status'), ...C(['wild']), an('seed'), an('dice'), an('density'), an('cline'), ...C(['tex'])]],
     ['scene', null, 'Traffic', [an('traffic-logic'), an('gap'), an('traffic-density'), an('traffic-range'), an('flashes'), an('reset-flashes'), dv('signalConesOn')]],   // frenchie: signalConesOn lives with traffic
