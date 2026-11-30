@@ -1188,3 +1188,13 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
 - OBSERVED (tests/wet-tune.js): both distributions integrate to 1 (GGX 0.9997 in a finite slope window, Beckmann 1.0000). Lamp 8 m up at 40 m:
   wetAlong 0.06 moves the brightest point from 3.60 to 11.69 deg below the horizon (mirror image 12.95). At the pole base, relative to peak: GGX 2e-2, Beckmann 7e-6.
 - Pins updated in tests/frenchie-dry-streaks.js (the sites now read wetS = wetEff x gain).
+
+## STREAKPAT + STREAKOCC (11-30): options streakLampPattern / streakOcclusion, default off
+- STREAKPAT: street-lamp entries in the reflection list carry their street side (reflStreet[64]); under the STREAKPAT define the sheen loop multiplies by
+  lampRoadF (the road-light table). Needs lampRoad = table; GPU only. Sheen gate text unchanged (withMaterialIds): the factor is the SPAT() macro, 1.0 when undefined.
+- STREAKOCC: D.streakBlocked(source, eye, objects) = one ray from the source to its ideal road mirror point (eye -> image line at z = 0), hits within 1.5 m of the
+  source ignored. Blocked sources are dropped from the reflection list (CPU and GPU). Cost OBSERVED (node, Mac): 0.06 ms/frame road tile (90 objects), 0.14 ms forest (730).
+- OBSERVED (STRK, forest t-junction state, wet 0.6, scatter 0): default = HEAD bytes. Pattern on: mostly the far sodium lamp's streak dims (brighter sum 11978, darker 31792
+  over the frame: the table is above 1 in some directions). Blocked streaks: one roadside post reflection dropped, nothing brightened. Small effects in this view.
+- Harness lesson: with scatter on, the own-beam air table fills its cache over several seconds AFTER the frame looks settled (two equal screenshots). The first STRK run
+  compared a pre-cache frame with a post-cache one and "failed" 4 checks. Tests that compare frames turn scatter off or wait for the cache.

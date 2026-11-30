@@ -18,6 +18,14 @@ uniform vec3 lightRGB[64], reflectionRGB[64];
 // LAMP-DIST: road lamp light = point light x the shared distribution (js/lamp-dist.js, 19 x 25 grid, row-major gi*25+pj, cd per klm), relative to 1000/(2 pi).
 // v = lamp -> point; gamma from straight down; phi from the lamp's street side lightStreet[i]. Off (lampRoadOn 0): the factor is 1.0, the same arithmetic as before.
 uniform int lampRoadOn; uniform vec4 lampDistTab4[120]; uniform vec2 lightStreet[64];
+#ifdef STREAKPAT
+// STREAKPAT (option streakLampPattern, 11-30): a street lamp's wet streak follows its light distribution (lampRoadF, the table the road light uses).
+// reflStreet[i] = that lamp's street side, (0,0) for every other reflection source (cars, signs). Not defined = factor 1.0, the shipped arithmetic.
+uniform vec2 reflStreet[64];
+#define SPAT(i,q) (dot(reflStreet[i],reflStreet[i])>0.0 ? lampRoadF(q,reflStreet[i]) : 1.0)
+#else
+#define SPAT(i,q) 1.0
+#endif
 #ifdef WETTUNE
 // WETTUNE (options wetAlong / wetAcross / wetTail, 11-30): the wet streak's along / across roughness and tail shape (wetBeck 1 = Beckmann). Not defined = the shipped constants.
 uniform vec2 wetAB; uniform float wetBeck;
@@ -337,7 +345,7 @@ vec3 shade(vec3 p,vec3 n,vec3 v,int id) {
   for(int i=0;i<8;i++) { if(i>=nSig) break; vec3 d=sigL[i].xyz-p; float r2=dot(d,d); if(r2<0.01) continue; float rr=sqrt(r2), th=acos(clamp(dot(-d/rr,sigN[i]),-1.0,1.0)); r+=rho*sigRGB[i]*sigL[i].w*exp(-th*th*7.295)*max(0.0,dot(d,n))/(PI*r2*rr)*fogT(rr); }   // 7.295 = 1 / (2 x (15 deg in rad)^2). The wet-road streak already exists: lit signal discs are in the reflection list via surfaceSources
 #endif
   // wet sheen: 0 asphalt, 4 concrete, 5 white paint, 6 yellow paint (the order of MAT_DEF in drive.js; SB2 adds the paint ids, drive.js SHEEN_IDS)
-  if(sheen>0.0 && (id==0||id==4||id==5||id==6)) for(int i=0;i<64;i++) { if(i>=nReflection) break; r+=wetness*reflection[i].w*(wetModel>0.5 ? wetGGX(reflection[i].xyz-p,v,n) : wetLobe(reflection[i].xyz-p,v))*fogT(length(reflection[i].xyz-p))*reflectionRGB[i]; }
+  if(sheen>0.0 && (id==0||id==4||id==5||id==6)) for(int i=0;i<64;i++) { if(i>=nReflection) break; r+=wetness*reflection[i].w*(wetModel>0.5 ? wetGGX(reflection[i].xyz-p,v,n) : wetLobe(reflection[i].xyz-p,v))*fogT(length(reflection[i].xyz-p))*reflectionRGB[i]*SPAT(i,p-reflection[i].xyz); }
   for(int i=0;i<2;i++) { if(i>=nLamp) break; vec3 d=p-lamp[i]; float r2=dot(d,d), rr=sqrt(r2), NoL=-dot(d,n)/rr; if(NoL<=0.0) continue;
     float I=intensity(d); I*=fogT(rr); if(I<=0.0) continue;
     if(sheen>0.0 && (id==0||id==5||id==6)) r+=vec3(wetness*I*(wetModel>0.5 ? wetGGX(-d,v,n) : wetLobe(-d,v)));

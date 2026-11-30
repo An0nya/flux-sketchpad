@@ -2336,6 +2336,26 @@
       tests: ['node:wet-tune', 'WTUNE-wet-tune'],
       note: 'WETTUNE (11-30, Anya: the GGX tail falls off too slowly): ggx = the shipped power-law tail; beckmann = an anisotropic Beckmann distribution (Gaussian-like tail) with its Smith shadowing (Walter 2007 fit), same roughness values. GPU: behind the WETTUNE define, set only while a tuned value differs from the shipped ones.',
     },
+    {
+      id: 'streakLampPattern', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'streaks follow lamp light pattern',
+      control: '[data-dv="streakLampPattern"]', where: 'more', query: null,
+      group: 'surface', cost: 'per-frame-gpu',
+      owner: ['js/drive-three.js', 'js/drive-three-shaders.js', 'js/spec-ui.js'],
+      requires: [need('wetOn'), need('wetSheenOn')],
+      tests: ['node:streak-occlusion', 'STRK-streak-pattern'],
+      note: 'STREAKPAT (11-30, Anya: lamps project streaks in the wrong place): a street lamp\'s wet streak is scaled by its light distribution toward the road point (lampRoadF, the table the road lamp light already uses), not a flat cd. Far lamps lose most of their streak: a cutoff luminaire sends little light at shallow angles. Needs road lamp light = table; GPU only (the CPU picture has no lamp table). Behind the STREAKPAT define.',
+    },
+    {
+      id: 'streakOcclusion', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'blocked streaks',
+      control: '[data-dv="streakOcclusion"]', where: 'more', query: null,
+      group: 'surface', cost: 'per-frame-gpu',
+      owner: ['js/drive.js', 'js/drive-three.js', 'js/spec-ui.js'],
+      requires: [need('wetOn'), need('wetSheenOn')],
+      tests: ['node:streak-occlusion', 'STRK-streak-pattern'],
+      note: 'STREAKOCC (11-30): a reflection source (street lamp, car lamp, sign) whose light path to its ideal road mirror point is blocked by an object (tree, building, car) streaks nothing: one ray per source (D.streakBlocked), so the whole streak goes. Hits within 1.5 m of the source are ignored. CPU and GPU. Flat road plane; approximate on the pass ribbon (step 6).',
+    },
   ];
 
   // ---- functions (pure)
