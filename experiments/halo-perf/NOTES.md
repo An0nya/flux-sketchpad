@@ -1172,3 +1172,11 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
   drive-anim pump/tick), so devices at different frame rates drew different frames. Now a fixed 1/30 s per frame from the reset start pose and
   traffic, a capped step count (a device that overshoots the frame count holds still), 50 km/h, 30 warm + 90 timed frames; each row records a
   track hash (end pose + traffic state). Plain run() unchanged.
+
+## STREAK-TOP (11-30): where a wet streak's bright part sits (OBSERVED, experiments/halo-perf/streak-profile.js, CPU wetGGX/wetLobe, flat-cd lamp straight ahead, eye 1.2 m)
+- Ideal mirror: the image of a lamp h m up at D m sits atan((h+1.2)/D) below the horizon; the pole base atan(1.2/D). Anya's expectation: dark road between them.
+- Lamp 8 m up at 40 m: base 1.72 deg, mirror image 12.95 deg. GGX peaks at 3.61 deg, still 10% of peak at 1.96 deg, ~2% at the base. Legacy lobe peaks at 2.37 deg, ~7% at the base.
+  At 20 m: image 24.7 deg, GGX peak 11.3 deg. At 100 m: image 5.26 deg, GGX peak 0.90 deg.
+- So the brightest part sits near the pole base, not at the mirror image, and the top edge reaches the base. INFERRED cause: the along roughness (0.25) is broad enough that
+  the 1/r^2 from the lamp (road points near the pole are much closer to it) and Fresnel at grazing pull the peak up toward the pole. A smoother film moves it down to the image.
+- INFERRED knock-on: the wet veil mirrors each lamp at z -> -z (the ideal image), so the glare sits where the streak should be, not where it is drawn.
