@@ -20,7 +20,7 @@
     ['lighting', 'glare', 'Glare model', ['.drive-gm']],   // hdr-spike port (11-27): the select and every knob, built from RF.Options.GLARE_PARAMS
     ['lighting', 'glare', 'Wet road', [dv('wetSheen'), dv('wetModel'), dv('dryStreaks'), dv('wetBounce'), dv('wetBouncePlane'), dv('roadSurfaces'), dv('roadSurface'), an('surface-sheen')]],   // frenchie: dryStreaks + wetBounce sit with the wet-road controls
     ['lighting', 'glare', 'Power lines', [an('powerline-reflectance')]],
-    ['scene', null, 'Weather and air', [dv('wetness'), dv('wetnessSlider'), dv('weather'), dv('visibility')]],
+    ['scene', null, 'Weather and air', [dv('wetness'), dv('wetnessSlider'), dv('weather'), dv('visibility'), dv('distantLights')]],
     ['scene', null, 'Objects', [an('enable-all'), ...C(['posts', 'signs', 'people', 'animals', 'veg', 'obstacle', 'rpm']), an('detailed-models'), an('leafy-foliage'), an('tree-style'), an('tree-wedges'), an('tree-see-through'), an('tree-translucency'), an('tree-dist'), an('undergrowth'), an('undergrowth-spread'), an('under-cards'), an('ground-grass'), an('shade-once'), an('deer-behaviour'), an('powerlines'), an('reflective-clothing')]],
     ['scene', null, 'Road', [dv('shape'), an('tiles'), an('tile-status'), ...C(['wild']), an('seed'), an('dice'), an('density'), an('cline'), ...C(['tex'])]],
     ['scene', null, 'Traffic', [an('traffic-logic'), an('gap'), an('traffic-density'), an('traffic-range'), an('flashes'), an('reset-flashes'), dv('signalConesOn')]],   // frenchie: signalConesOn lives with traffic

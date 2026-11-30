@@ -184,7 +184,8 @@ const FROZEN_OLD_DV_DEF = {
 
   lampConeRes: 'legacy',
   weather: 'legacy',
-  apsfGlow: 'off',   // claude (11-29 APSF): multiple-scatter glow, default off; registry position: at the END   // claude (11-29 WX): weather type, default legacy (the old visibility + scatter mix); registry position: at the END   // claude (11-29 LCR): low-res lamp cone, new option default legacy (the old full-screen passes); registry position: at the END of the list
+  apsfGlow: 'off',
+  distantLights: 'off',   // claude (11-30 TOWN): distant town lights below the pass, default off; registry position: at the END   // claude (11-29 APSF): multiple-scatter glow, default off; registry position: at the END   // claude (11-29 WX): weather type, default legacy (the old visibility + scatter mix); registry position: at the END   // claude (11-29 LCR): low-res lamp cone, new option default legacy (the old full-screen passes); registry position: at the END of the list
 };
 
 // ---- 1. DV_DEF equality

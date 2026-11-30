@@ -1123,3 +1123,34 @@ So on the M4 the cones cost under about 0.4 ms in this scene, within noise; even
   "glow pulls exposure down" question is NOT answered. Legacy untouched: CD flat aeb3f881, LCR pass, SD/SF/SC/FG match the pre-change copy.
   Seen while testing: the own air beam (table mode) in legacy 200 m air with high beam draws as a hard, noisy white V wedge on the road
   (screens in scratch); that is likely the "own beam looks wrong" Anya mentioned. Not touched yet.
+
+11-30 Anya's phone screens (A20 Pro / iPhone): APSF "amazing but lacking outside heavy fog"; the signal glow lights only the sky and leaves
+  crisp tree silhouettes; oncoming cars deserve APSF; the pass cliff is a void. Anya on the V wedge: arguably CORRECT (the hottest part of the
+  beam just ahead backscatters most, as a hard edge); only wrong part is the apex, which the bonnet would hide. High beam in fog = a blob over
+  everything, which is the point. So the "V wedge artifact" is retracted as a bug; a bonnet cut-off is the open item.
+  Her idea (not started, discuss first): fixed benchmark scenes (static object count, fixed oncoming traffic) because the shuffled scenes and
+  phone throttling make timings jumpy.
+SIGOBJ (signal glow on objects): CAUSE: the signal glow drew into the ground layer only and the object layer (trees, posts, cars) was pasted
+  over it, so the glow showed only where the sky/road was visible and every tree stayed a black silhouette. Street lamps already had an object
+  pass (cone up to each object's own distance); signals never got one. FIX: FRAG_SIG_OBJ (the signal shader + the object-pass replacements),
+  drawn after the street-lamp object pass when a signal is lit (both legacy and low-res cone res). OBSERVED: trunks and foliage beside the road
+  now pick up green; an overhead canopy nearer than the signal and above its beam stays dark (INFERRED correct: the lit air is behind it).
+  Frames with no lit signal: unchanged (t-junction sig-off frame identical to HEAD apart from the fps text).
+APSF-CARS: oncoming and preceding lamps (D.trafficSources) join the APSF sources. ASSUMPTIONS: ~1000 lm per headlamp (isotropic ~80 cd);
+  because a headlamp is aimed and fog scatters forward, the strength blends from the cd aimed at us to the isotropic value with
+  m = exp(-(1 - q) T) (similarity relation: direction is forgotten after ~1 / (1 - q) scattering lengths). Isotropic-only first try: max +5
+  levels in fog, too weak to see. Off frames == HEAD (mean 18.39 both).
+  HARNESS LESSON: setting two options in one step (weather + apsfGlow) on a paused frame rendered with the OLD apsfGlow; one option per step
+  is reliable. Several "off vs on identical" readings earlier today were this, not the renderer.
+TOWN (option distantLights off/on, pass only, js/drive-three-town.js + RF.Touge.absPose): ~1200 fixed lights (4 towns + farms) 4.6-17 km from
+  the route origin, 350 m below the pass start, in ABSOLUTE route coordinates (absPose walks the tile arcs from station 0; matches the route
+  frame to 1e-12 m). The road stays within 2.4 km of the origin over 20 km. 2x2 px points behind the ribbon; L = cd / d^2 x exp(-sigma d) /
+  (4 px solid angle), sigma floored at clear air 40 km. OBSERVED at 2946 m (40R): a band of orange/white specks past the guard rail in clear
+  air; gone in haze (5 km vis at ~9 km: e^-7) and mist. No sky glow over the towns yet (at white 5 cd/m^2 a real dome is < 0.1 %).
+LIGHT-MIST JUNCTION (t-junction state, 4 sodium lamps, BACK 60 m, light mist 2 km, glare off): OBSERVED the cones alone already give a soft orange
+  ball round each lamp head fading down the cone, the lit stretch reading as the only bright place; APSF 1x on top adds little (T < 1 for these
+  lamps, as predicted). Mist (1 km) is a clear step brighter. So Anya's roundabout memory is mostly single scatter near the heads, which we draw.
+APSF-CARS readout (pass 40R, fog 300 m): the replayed oncoming car was at 67 m (traffic had moved from the saved 289 m): T 0.88, toEye 140 cd,
+  m 0.92. Glow small: +4 levels max in fog, +7 in dense fog (mean 11.2 -> 13.2). By the model this is right: under T ~1 little light is scattered
+  twice, and the twice-scattered light is spread over tens of degrees. The "lit fog volume round the car" Anya means is the beam's SINGLE
+  scatter (the traffic halo table), which falls off as e^-sigma d toward us; that is the place to look next, not APSF.

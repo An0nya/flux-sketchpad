@@ -164,6 +164,9 @@ const FRAG_OBJ_PARTS = [
   ['gl_FragColor = vec4(acc * gain, 1.0);', 'gl_FragColor = vec4(base.rgb + acc * gain, base.a);'],
 ];
 const FRAG_OBJ = (() => { let f = FRAG_BASE; for (const [a, b] of FRAG_OBJ_PARTS) { if (f.split(a).length !== 2) throw Error('FRAG_OBJ: pattern not unique: ' + a.slice(0, 40)); f = f.replace(a, b); } return f; })();
+// SIGOBJ (11-30): the signal glow on object pixels (trees, posts, cars) up to each object's distance. Before, the signal glow went into the
+// ground layer only and the objects were pasted over it, so a lit signal lit the sky behind the trees and none of the air in front of them.
+const FRAG_SIG_OBJ = (() => { let f = FRAG_SIG; for (const [a, b] of FRAG_OBJ_PARTS) { if (f.split(a).length !== 2) throw Error('FRAG_SIG_OBJ: pattern not unique: ' + a.slice(0, 40)); f = f.replace(a, b); } return f; })();
 
 // LCR (option lampConeRes, 11-29): the cone at low resolution, one mesh per lamp. 'legacy' = the two full-screen passes above, unchanged.
 // Otherwise, after the objects are drawn: (1) a low-res depth image (metres: the nearer of the object and the ground or ribbon), (2) one
@@ -259,6 +262,7 @@ vec3 upCone(vec2 uv, float t) {
 // Occlusion: a pixel whose nearest surface is nearer than the lamp gets less glow, smoothstep(0.5 R, R, depth) (APPROXIMATION: the glow is
 // formed along the whole path; this only stops it showing on things clearly in front of the lamp).
 export const APSF_MAX = 16, APSF_STRENGTH = { '0.5': 0.5, '1': 1, '2': 2 };
+export const HEAD_LM = 1000, HEAD_I0 = HEAD_LM / (4 * Math.PI);   // APSF-CARS (11-30) ASSUMPTION: ~1000 lm out of each headlamp (LED low beam), isotropic equivalent ~80 cd, as the street lamps
 export const SIG_I0 = SIG_PEAK_CD * 2 * Math.PI * Math.pow(15 * Math.PI / 180, 2) / (4 * Math.PI);   // APSF: a signal's isotropic equivalent (flux of a 15 deg Gaussian beam / 4 pi) ~ 20.6 cd
 const APSF_FRAG = `
 uniform vec2 size; uniform float tanH; uniform vec3 eyeP; uniform mat3 coneR;
@@ -301,8 +305,8 @@ void main() {
 export function createLampCone(renderer) {
   // WX: switch the back-lobe code on in every cone material (a recompile only when it flips)
   let wxOn = false;
-  function wxDefine(on) { wxOn = on; for (const m of [mat, depthMat, objMat, sigScene && sigScene.children[0].material, lcr.mats && lcr.mats.cm]) { if (!m) continue; const has = !!(m.defines && 'WX' in m.defines); if (has === on) continue; m.defines = Object.assign({}, m.defines); if (on) m.defines.WX = ''; else delete m.defines.WX; m.needsUpdate = true; } }
-  let sigScene = null;   // SIGFIX: the signal draw (FRAG_SIG), uniforms shared with mat
+  function wxDefine(on) { wxOn = on; for (const m of [mat, depthMat, objMat, sigScene && sigScene.children[0].material, sigObjScene && sigObjScene.children[0].material, lcr.mats && lcr.mats.cm]) { if (!m) continue; const has = !!(m.defines && 'WX' in m.defines); if (has === on) continue; m.defines = Object.assign({}, m.defines); if (on) m.defines.WX = ''; else delete m.defines.WX; m.needsUpdate = true; } }
+  let sigScene = null, sigObjScene = null, sigObjTarget = null, sigCtx = null;   // SIGFIX: the signal draw (FRAG_SIG), uniforms shared with mat; SIGOBJ: its object pass
   let mat = null, mesh = null, scene = null, camera = null, last = { on: 0, count: 0, sigma: 0, lamps: [] };
   let objMat = null, objScene = null, objTarget = null, objOn = true, lastSrc = null;
   let depthMat = null, depthScene = null, depthRT = null, lastDepthTarget = null, depthMode = 'auto';   // CD: the depth-limited ground pass and the copy of the scene depth it reads
@@ -333,9 +337,51 @@ export function createLampCone(renderer) {
   }
   // LCR: the whole low-res cone for one frame; called by drive-three.js after the objects are drawn (objT null = no object layer this frame).
   // Adds the glow into `target` (the ground layer) and returns the object layer with the glow added (a new target), or null.
+  // SIGFIX/SIGOBJ: load the lit signals into the shared cone uniforms (the street lamp list is saved first); returns the restore.
+  // nicholl fix: the restore keeps the signal list out of the street lamp object pass and the next frame.
+  function fillSig(p, world, fr) {
+    const U2 = mat.uniforms;
+    const saved = { nLamp: U2.nLamp.value, cLamp: U2.cLamp.value.map((q) => q.clone()), cSt: U2.cSt.value.map((q) => q.clone()), cTint: U2.cTint.value.map((q) => q.clone()), cScale: Array.from(U2.cScale.value), cFloor: Array.from(U2.cFloor.value) };
+    U2.coneTab4.value = signalTab4();
+    last.signals.forEach(({ x, y, z }, i) => {
+      const L = sigLampByPos(world, x, y, z);
+      U2.cLamp.value[i].set(x, y, z);
+      U2.cSt.value[i].set(L ? L.st[0] : 0, L ? L.st[1] : 1);
+      const em = L && L.emit ? L.emit : [1, 1, 1];
+      const mx = Math.max(em[0], em[1], em[2]) || 1;
+      U2.cTint.value[i].set(em[0] / mx, em[1] / mx, em[2] / mx);
+      U2.cScale.value[i] = SIG_PEAK_CD / sigTabPeak();     // SIGFIX: was mx / 1000 (0.3 cd on axis with the table's 0.026 peak); emit gives the colour only (tint above)
+      U2.cFloor.value[i] = fr ? z - PASS_HEAD_Z : 0;        // SIGFIX: the road (was z: a zero-thick band on flat frames)
+      sigScene.children[0].material.uniforms.cCeil.value[i] = z + SIG_CEIL_UP;
+    });
+    U2.nLamp.value = last.signals.length;
+    return () => {
+      U2.nLamp.value = saved.nLamp;
+      for (let i = 0; i < LAMP_CONE_MAX; i++) { U2.cLamp.value[i].copy(saved.cLamp[i]); U2.cSt.value[i].copy(saved.cSt[i]); U2.cTint.value[i].copy(saved.cTint[i]); U2.cScale.value[i] = saved.cScale[i]; U2.cFloor.value[i] = saved.cFloor[i]; }
+      U2.coneTab4.value = tableFor(p.lampClass || 'III', kindOfLamp(p.lampKind));   // restore for the object pass / next frame's build
+    };
+  }
+  // SIGOBJ: after the objects (and the street lamp glow on them) are drawn: add the signal glow to object pixels up to each one's distance.
+  // src = the colour to start from (the street lamp object output, or the object target), depthTex = the object depth. Returns its own
+  // target, or null (no GL change) when no signal is lit, so a frame without lit signals is unchanged.
+  function drawSignalObjects(p, src, depthTex) {
+    if (p.lampCone !== 'on' || !last.on || !(last.sigma > 0) || !last.signals || !last.signals.length || !sigObjScene || !sigCtx || !objOn) return null;
+    const W = src.width, H = src.height;
+    if (!sigObjTarget || sigObjTarget.width !== W || sigObjTarget.height !== H) { if (sigObjTarget) sigObjTarget.dispose(); sigObjTarget = new T.WebGLRenderTarget(W, H, { type: T.FloatType, depthBuffer: false, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); }
+    const SU = sigObjScene.children[0].material.uniforms; SU.uObj.value = src.texture; SU.uDepth.value = depthTex;
+    const size0 = mat.uniforms.size.value.clone(); mat.uniforms.size.value.set(W, H);
+    const restore = fillSig(sigCtx.p, sigCtx.world, sigCtx.fr);
+    const ac = renderer.autoClear; renderer.autoClear = false;
+    renderer.setRenderTarget(sigObjTarget); renderer.render(sigObjScene, camera);
+    renderer.autoClear = ac; restore(); mat.uniforms.size.value.copy(size0);
+    last.sigObjects = true;
+    return sigObjTarget;
+  }
   function drawLow(p, world, target, objT, fr) {
     const apsfOn = APSF_STRENGTH[p.apsfGlow] > 0;   // APSF: a frame with only signals still glows
-    if (!lcrOn(p) || !last.on || !(last.sigma > 0) || !(lcr.list.length || (apsfOn && last.signals && last.signals.length))) return null;
+    // APSF-CARS: the oncoming (and preceding) lamps, world frame, only when the glow is on
+    const carSrc = apsfOn && lcrOn(p) && last.on && last.sigma > 0 && world && world.objects ? D.trafficSources(world.objects, fr ? [fr.eye.x, fr.eye.y, fr.eye.z] : (p.eye || [-2, 0.37, 1.2]), p, world.A) : [];
+    if (!lcrOn(p) || !last.on || !(last.sigma > 0) || !(lcr.list.length || (apsfOn && ((last.signals && last.signals.length) || carSrc.length)))) return null;
     if (!lcr.mats) lcrSetup();
     const { ds, gr, ob, cm, cs, ap } = lcr.mats, f = LCR_RES[p.lampConeRes], lw = Math.max(1, Math.round(p.w * f)), lh = Math.max(1, Math.round(p.h * f));
     const mk = (rt, w, h, type) => { if (rt && rt.width === w && rt.height === h) return rt; if (rt) rt.dispose(); return new T.WebGLRenderTarget(w, h, { type, depthBuffer: false, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); };
@@ -365,7 +411,7 @@ export function createLampCone(renderer) {
     const cc = renderer.getClearColor(new T.Color()), ca = renderer.getClearAlpha();
     renderer.setRenderTarget(lcr.lowC); renderer.setClearColor(0, 0); renderer.clear(true, false, false); if (n) renderer.render(cs, camera); renderer.setClearColor(cc, ca);
     // APSF: the multiple-scatter glow of the street heads and lit signals, added into the same low-res image (js/apsf.js for the model and its assumptions)
-    lcr.stat.apsf = 0;
+    lcr.stat.apsf = 0; lcr.stat.apsfCars = 0; lcr.stat.apsfCarDbg = [];
     if (apsfOn) {
       const q = apsfQ(p.look || {}, D), tab = apsfTable(q), strength = APSF_STRENGTH[p.apsfGlow], src = [];
       const add = (x, y, z, tint, I0) => {
@@ -376,6 +422,17 @@ export function createLampCone(renderer) {
       const lampI0 = lcr.scale * 1000 / (4 * Math.PI);   // isotropic equivalent: lumens / 4 pi (lcr.scale = lumens / 1000)
       for (const { L } of lcr.list) add(L.x, L.y, L.z, lcr.tint, lampI0);
       for (const sg of last.signals || []) { const Ls = sigLampByPos(world, sg.x, sg.y, sg.z), em = Ls && Ls.emit ? Ls.emit : [1, 1, 1], mx = Math.max(em[0], em[1], em[2]) || 1; add(sg.x, sg.y, sg.z, [em[0] / mx, em[1] / mx, em[2] / mx], SIG_I0); }
+      // APSF-CARS: a headlamp is aimed, and in forward-scattering air the light keeps its direction for ~1 / (1 - q) scattering lengths
+      // (the similarity relation: reduced scattering sigma (1 - q)). So the source strength blends from the candela aimed at us (direction
+      // remembered) to the isotropic equivalent (forgotten) with m = exp(-(1 - q) T). ASSUMPTION: a heuristic on top of the paper's isotropic model.
+      const beam0 = carSrc.length ? D.trafficBeam(p) : null;
+      for (const L of carSrc) {
+        const t = L.tint ? [L.tint[0], L.tint[1], L.tint[2]] : [1, 1, 1], mx = Math.max(t[0], t[1], t[2]) || 1, w = L.w === undefined ? 1 : L.w;
+        const toEye = D.trafficAt(L, beam0, eye[0], eye[1], eye[2]) || 0, Tt = last.sigma * Math.hypot(L.x - eye[0], L.y - eye[1], L.z - eye[2]), m = Math.exp(-(1 - q) * Tt);
+        add(L.x, L.y, L.z, [t[0] / mx, t[1] / mx, t[2] / mx], m * toEye + (1 - m) * HEAD_I0 * w);
+        (lcr.stat.apsfCarDbg = lcr.stat.apsfCarDbg || []).push({ R: +Math.hypot(L.x - eye[0], L.y - eye[1], L.z - eye[2]).toFixed(1), T: +Tt.toFixed(2), toEye: +toEye.toFixed(1), m: +m.toFixed(3), w: +w.toFixed(2) });   // test readout
+      }
+      lcr.stat.apsfCars = carSrc.length;
       src.sort((a, b) => b.e - a.e);
       const k = Math.min(APSF_MAX, src.length);
       if (k) {
@@ -399,7 +456,7 @@ export function createLampCone(renderer) {
       renderer.setRenderTarget(lcr.objOut); renderer.render(ob.s, camera); out = lcr.objOut; last.objects = true;
     }
     renderer.autoClear = ac;
-    lcr.stat = { draws: lcr.stat.draws + 1, lamps: n, w: lw, h: lh, apsf: lcr.stat.apsf || 0 };
+    lcr.stat = { draws: lcr.stat.draws + 1, lamps: n, w: lw, h: lh, apsf: lcr.stat.apsf || 0, apsfCars: lcr.stat.apsfCars || 0, apsfCarDbg: lcr.stat.apsfCarDbg || [] };
     return out;
   }
   function setup() {
@@ -431,6 +488,9 @@ export function createLampCone(renderer) {
       vertexShader: VERT, fragmentShader: FRAG_OBJ, depthTest: false, depthWrite: false, transparent: false, blending: T.NoBlending,
     });
     objScene = new T.Scene(); objScene.add(new T.Mesh(new T.PlaneGeometry(2, 2), objMat));
+    const sigObjMat = new T.ShaderMaterial({ uniforms: Object.assign({}, sigMat.uniforms, { uObj: { value: null }, uDepth: { value: null }, objCap: { value: 0 } }), vertexShader: VERT, fragmentShader: FRAG_SIG_OBJ, depthTest: false, depthWrite: false, transparent: false, blending: T.NoBlending });
+    sigObjScene = new T.Scene(); const som = new T.Mesh(new T.PlaneGeometry(2, 2), sigObjMat); som.frustumCulled = false; sigObjScene.add(som);
+    if (wxOn) wxDefine(true);
   }
   // frenchie (signalConesOn): the signal table packed 4-per-vec4 like the street table (TAB_LEN floats -> 120 vec4)
   let sigTab4Cache = null;
@@ -538,39 +598,10 @@ export function createLampCone(renderer) {
       else { renderer.setRenderTarget(target); renderer.render(scene, camera); }
       // frenchie (signalConesOn): second draw for the lit signal heads — same shader, the signal table + per-lamp face normal/tint/scale. OFF: last.signals is empty, no GL change.
       if (last.signals && last.signals.length) {
-        // nicholl fix: save the shared street cone uniforms so the signal draw does not pollute the object pass (or the next frame) with the signal lamp list; restored after the draw.
-        const U2 = mat.uniforms;
-        const savedSignals = {
-          nLamp: U2.nLamp.value,
-          cLamp: U2.cLamp.value.map((q) => q.clone()),
-          cSt: U2.cSt.value.map((q) => q.clone()),
-          cTint: U2.cTint.value.map((q) => q.clone()),
-          cScale: Array.from(U2.cScale.value),
-          cFloor: Array.from(U2.cFloor.value),
-        };
-        U2.coneTab4.value = signalTab4();
-        last.signals.forEach(({ x, y, z }, i) => {
-          const L = sigLampByPos(world, x, y, z);
-          U2.cLamp.value[i].set(x, y, z);
-          U2.cSt.value[i].set(L ? L.st[0] : 0, L ? L.st[1] : 1);
-          const em = L && L.emit ? L.emit : [1, 1, 1];
-          const mx = Math.max(em[0], em[1], em[2]) || 1;
-          U2.cTint.value[i].set(em[0] / mx, em[1] / mx, em[2] / mx);
-          U2.cScale.value[i] = SIG_PEAK_CD / sigTabPeak();     // SIGFIX: was mx / 1000 (0.3 cd on axis with the table's 0.026 peak); emit gives the colour only (tint above)
-          U2.cFloor.value[i] = fr ? z - PASS_HEAD_Z : 0;        // SIGFIX: the road (was z: a zero-thick band on flat frames)
-          sigScene.children[0].material.uniforms.cCeil.value[i] = z + SIG_CEIL_UP;
-        });
-        U2.nLamp.value = last.signals.length;
+        sigCtx = { p, world, fr };   // SIGOBJ: the object pass refills the same uniforms
+        const restore = fillSig(p, world, fr);
         renderer.render(sigScene, camera);   // SIGFIX: the signal variant
-        U2.nLamp.value = savedSignals.nLamp;
-        for (let i = 0; i < LAMP_CONE_MAX; i++) {
-          U2.cLamp.value[i].copy(savedSignals.cLamp[i]);
-          U2.cSt.value[i].copy(savedSignals.cSt[i]);
-          U2.cTint.value[i].copy(savedSignals.cTint[i]);
-          U2.cScale.value[i] = savedSignals.cScale[i];
-          U2.cFloor.value[i] = savedSignals.cFloor[i];
-        }
-        U2.coneTab4.value = tableFor(p.lampClass || 'III', kindOfLamp(p.lampKind));   // restore for the object pass / next frame's build
+        restore();
       }
       renderer.autoClear = ac;
       renderer.resetState(); renderer.setRenderTarget(target);
@@ -613,6 +644,7 @@ export function createLampCone(renderer) {
       gl.deleteQuery(query); return { gpuMs: null, reason: 'timer timeout' };
     },
     state() { return last; },
+    drawSignalObjects,   // SIGOBJ
     lowMode: lcrOn, drawLow, lowStat() { return lcr.stat; },   // LCR (option lampConeRes)
     _uniformsForTest() {
       if (!mat) return null;

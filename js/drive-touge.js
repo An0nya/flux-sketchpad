@@ -242,5 +242,17 @@
       if(!blocked)E+=D.ownBeamAt(p,...local,lamp[1])*incidence/r2;
     }return E;
   }
-  RF.Touge = { elevate, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
+  // TOWN (option distantLights, 11-30): the car's pose in ABSOLUTE route coordinates (tile 0 starts at the origin heading +x), for scenery
+  // fixed in the world beyond the ribbon. tileRoute's frame is the car's own (origin and heading reset each frame), so this walks the same
+  // arcs (curveSections) from station 0. Returns { x, y, a } (metres, radians). O(dist / 200) arcs; ~70 at 14 km.
+  function absPose(dist) {
+    const secs = RF.DriveAnim.curveSections; let x = 0, y = 0, a = 0;
+    for (let k = 0; k <= Math.floor(dist / 200); k++) for (const [s, len, c] of secs(tile(0, k))) {
+      const u = Math.max(0, Math.min(len, dist - s)); if (!(u > 0)) return { x, y, a };
+      if (c) { x += (Math.sin(a + c * u) - Math.sin(a)) / c; y += (Math.cos(a) - Math.cos(a + c * u)) / c; } else { x += u * Math.cos(a); y += u * Math.sin(a); }
+      a += c * u; if (u < len) return { x, y, a };
+    }
+    return { x, y, a };
+  }
+  RF.Touge = { elevate, absPose, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
 })(typeof self !== 'undefined' ? self : globalThis);

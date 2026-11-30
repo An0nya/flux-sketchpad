@@ -9,6 +9,7 @@ import { passShader, passTestKey, surface } from './drive-touge-three.js';
 import { objects } from './drive-three-objects.js';
 import { haloPass, haloLookup, HALO_EDGES, scatRangeGpu } from './drive-three-halo.js';
 import { createLampCone } from './drive-three-lampcone.js';
+import { createTown } from './drive-three-town.js';   // TOWN (option distantLights): valley lights below the pass
 import { createBeamCone } from './drive-three-beamcone.js';   // CP: side-on oncoming lamps marched per pixel (option haloConePass)
 import { smUniforms, createTrafficMaps, SM_DECL, SM_ROAD } from './drive-three-shadowmaps.js';   // SM: one depth map per oncoming car (options trafficShadows, shadowRes, trafficShadowRoad)
 import { LAMP_DIST, kindOfLamp } from './lamp-dist.js';   // LAMP-DIST: the shared lamp distribution (also registers RF.LampDist for the CPU renderer)
@@ -78,6 +79,7 @@ export function create(canvas, gl, onModelsReady) {
   const scene = new T.Scene(), mesh = new T.Mesh(new T.PlaneGeometry(2, 2), mat); mesh.frustumCulled = false; scene.add(mesh);
   Object.assign(u, smUniforms());   // SM: shared by the halo table, the cone pass and the ribbon (programs that do not declare them ignore them)
   const pass = surface(u);
+  const town = createTown(pass.scene, u);   // TOWN: nothing is built until the option is on
   const camera = new T.Camera(), objectView = objects(renderer, u, onModelsReady);
   let probe = null;   // GST (option gpuStages): the stage probe on a probe frame (set by drive-anim per frame), else null; off it is never set
   const halo = haloPass(renderer, u);   // SL: the traffic scatter table (built only when look.trafficHalo is on)
@@ -483,7 +485,7 @@ export function create(canvas, gl, onModelsReady) {
       for (let i = 0; i < 64; i++) { const c = halo.smCars && i < u.nTraffic.value ? halo.smCars.get(litCars[i]) : undefined; u.smOf.value[i >> 2].setComponent(i & 3, c === undefined ? 0 : c + 1); }   // SM3: traffic lamp -> its car's map (by car id)   // TOUGE-ELEV B2: touge frames build the halo too (lamps in the car frame, B1)   // SN: a deferred (air-off) frame builds no halo table   // SL: the traffic scatter table, before the GROUND pass reads it (the pass view is skipped)
       renderer.resetState();
       if (!target || target.width !== p.w || target.height !== p.h) { if (target) target.dispose(); target = new T.WebGLRenderTarget(p.w, p.h, { type: T.HalfFloatType, depthTexture: new T.DepthTexture(p.w,p.h,T.FloatType), depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); }
-      renderer.setRenderTarget(target); if(p.touge){ribbon();pass.shadows(renderer);if(probe)probe.lap('pass shadows');renderer.setRenderTarget(target);renderer.render(pass.scene,pass.camera);}else renderer.render(scene, camera);   // GST: on the pass, the ribbon update + own-lamp shadow maps get their own stage
+      renderer.setRenderTarget(target); if(p.touge){ribbon();town.update(p,dist,D.sigmaOf(p.look||{}));pass.shadows(renderer);if(probe)probe.lap('pass shadows');renderer.setRenderTarget(target);renderer.render(pass.scene,pass.camera);}else renderer.render(scene, camera);   // GST: on the pass, the ribbon update + own-lamp shadow maps get their own stage
       if (probe) probe.lap('scene');
       lampCone.draw(p, world, target, p.touge ? { eye: u.eye.value, carFromWorld: u.carFromWorld.value, worldFromCar: u.worldFromCar.value } : null);   // LAMP-CONE-MIST: additive in-scatter cone before the blit (no-op unless the lamp cone is on and visibility is set)
       beamCone.draw(halo.cone, target);   // CP: the side-on lamps the table handed over (no-op when none)
@@ -499,7 +501,8 @@ export function create(canvas, gl, onModelsReady) {
         if (!objectTarget || objectTarget.width !== p.w * ss || objectTarget.height !== p.h * ss) { if (objectTarget) objectTarget.dispose(); objectTarget = new T.WebGLRenderTarget(p.w * ss, p.h * ss, { type: T.FloatType, depthTexture: new T.DepthTexture(p.w * ss, p.h * ss, T.FloatType), depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); }
         u.scatUV.value.set(1 / (p.w * ss), 1 / (p.h * ss)); u.haloUV.value.set(1 / (p.w * ss), 1 / (p.h * ss)); if (!objDone) objectView.update(p, world.objects, ss, world.A || p.A); objectView.scene.traverse(ob => { if (ob.material) shading(ob.material, extras, !!p.touge, tableOn); }); objectView.mask((globalThis.SL_PASS_TEST || {}).objLight === 'skip' ? 1 : false); if (p.shadeOnce && !p.touge) { if (!preTarget || preTarget.width !== p.w * ss || preTarget.height !== p.h * ss) { if (preTarget) preTarget.dispose(); preTarget = new T.WebGLRenderTarget(p.w * ss, p.h * ss, { type: T.FloatType, depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); } objectView.prepass(renderer, preTarget); }   /* shadeOnce (trees-road step 3): depth pre-pass, then each pixel shaded once */ renderer.setRenderTarget(objectTarget); renderer.setClearColor(0, 0); renderer.render(objectView.scene, objectView.camera);   // PT objLight 'skip' (benchmark test switch, inert unless set): objects stop after the hit (mask output, wrong picture) to time their lighting
         const lcObj = lcLow ? lampCone.drawLow(p, world, target, objectTarget, lcFr) : lampCone.drawObjects(p, objectTarget);   // LAMP-CONE-OBJECTS: cone added to object pixels up to their distance; leaves the target bound for the blit
-        beamCone.drawObjects(lcObj || objectTarget, objectTarget.depthTexture);   // CP: the same for the cone-pass lamps (its own target, left bound; no-op when none)
+        const sgObj = lampCone.drawSignalObjects(p, lcObj || objectTarget, objectTarget.depthTexture);   // SIGOBJ: the signal glow on objects (null = no lit signal, no GL change)
+        beamCone.drawObjects(sgObj || lcObj || objectTarget, objectTarget.depthTexture);   // CP: the same for the cone-pass lamps (its own target, left bound; no-op when none)
         if (failure) throw Error(failure);
         const src = gl.getParameter(gl.FRAMEBUFFER_BINDING); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, src); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, objectDestination);
         gl.blitFramebuffer(0, 0, p.w * ss, p.h * ss, 0, p.h, p.w, 0, gl.COLOR_BUFFER_BIT, ss > 1 ? gl.LINEAR : gl.NEAREST);

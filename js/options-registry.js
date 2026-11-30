@@ -77,6 +77,8 @@
       at: { file: ANIM, fn: 'o.gpuStages && o.debugTimings && V.three', line: 1997 } },
     haloOn: { cond: { opt: 'trafficHalo', gt: 0 }, why: 'there is no halo to modify while traffic halo is off', effect: 'none',
       at: { file: DRIVE, fn: 'function haloN', line: 973 } },
+    passOnly: { cond: { opt: 'mountainPass', eq: true }, why: 'mountain pass only: the lights sit in the valley below the pass', effect: 'hidden',
+      at: { file: SPEC, fn: "k === 'distantLights'", line: 1093 } },
     coneLow: { cond: { opt: 'lampConeRes', in: ['half', 'quarter', 'eighth'] }, why: 'the APSF glow draws in the low-res cone pass: set cone res to half, quarter or eighth', effect: 'hidden',
       at: { file: SPEC, fn: "k === 'apsfGlow'", line: 1092 } },
     coneOn: { cond: { any: [{ opt: 'lampCone', eq: 'on' }, { all: [{ opt: 'lampCone', ne: 'off' }, { opt: 'streetLamps', ne: 'off' }, { opt: 'visibility', ne: null }] }] }, why: 'the cone gain only scales the lamp cone (lampCone on, or auto with street lamps on and a visibility set)', effect: 'hidden',
@@ -2263,6 +2265,16 @@
       requires: [need('coneOn'), need('coneLow')],
       tests: ['APSF-glow'],
       note: "APSF (11-29): the multiple-scatter glow of street lamps and lit signals (Narasimhan & Nayar CVPR 2003, js/apsf.js), drawn in the low-res cone pass. Values are its strength. ASSUMPTIONS (js/apsf.js header): net-flux normalisation, the twice-or-more scattered share 1 - e^-T (1 + T), isotropic sources (lumens / 4 pi). Only where T = sigma R > ~1 (fog and mist; haze only beyond ~1.3 km). Oncoming headlamps later.",
+    },
+    {
+      id: 'distantLights', kind: 'profile', type: 'enum', values: ['off', 'on'],
+      default: 'off', label: 'distant lights',
+      control: '[data-dv="distantLights"]', where: 'more', query: null,
+      group: 'air', cost: 'per-frame-gpu',
+      owner: ['js/drive-three-town.js', 'js/drive-touge.js', 'js/drive-three.js', 'js/spec-ui.js'],
+      requires: [need('passOnly')],
+      tests: ['TOWN-lights', 'node:town'],
+      note: "TOWN (11-30, Anya: the cliff is a void): ~1000 fixed town and farm lights 4-16 km out in the valley below the pass, in absolute route coordinates (RF.Touge.absPose), 2x2 px points behind the ribbon; brightness cd / d^2 x the air's extinction (clear air floored at 40 km). ASSUMPTIONS in the js/drive-three-town.js header. No sky glow yet.",
     },
   ];
 
