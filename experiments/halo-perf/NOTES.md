@@ -1180,3 +1180,11 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
 - So the brightest part sits near the pole base, not at the mirror image, and the top edge reaches the base. INFERRED cause: the along roughness (0.25) is broad enough that
   the 1/r^2 from the lamp (road points near the pole are much closer to it) and Fresnel at grazing pull the peak up toward the pole. A smoother film moves it down to the image.
 - INFERRED knock-on: the wet veil mirrors each lamp at z -> -z (the ideal image), so the glare sits where the streak should be, not where it is drawn.
+
+## WETTUNE (11-30): streak gain, length, width, tail (options wetGain / wetAlong / wetAcross / wetTail, all default = shipped)
+- wetGain multiplies the streak-only weight (GPU `wetness` uniform, CPU wetS at the three streak sites). Road darkening, wet bounce and the veil are untouched.
+- wetAlong / wetAcross replace WET_GGX's 0.25 / 0.05; wetTail beckmann swaps GGX's power-law tail for anisotropic Beckmann (+ its Smith term, Walter 2007 fit).
+  GPU: behind the WETTUNE define, set only while a value differs from the shipped ones.
+- OBSERVED (tests/wet-tune.js): both distributions integrate to 1 (GGX 0.9997 in a finite slope window, Beckmann 1.0000). Lamp 8 m up at 40 m:
+  wetAlong 0.06 moves the brightest point from 3.60 to 11.69 deg below the horizon (mirror image 12.95). At the pole base, relative to peak: GGX 2e-2, Beckmann 7e-6.
+- Pins updated in tests/frenchie-dry-streaks.js (the sites now read wetS = wetEff x gain).

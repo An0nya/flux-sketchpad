@@ -188,6 +188,10 @@ const FROZEN_OLD_DV_DEF = {
   distantLights: 'off',
   crossSignals: false,   // claude (11-30 XSIG): side-road signal heads, default off; registry position: at the END
   signalLight: false,   // claude (11-30 SIGLIGHT): signals light surfaces, default off; registry position: at the END   // claude (11-30 TOWN): distant town lights below the pass, default off; registry position: at the END   // claude (11-29 APSF): multiple-scatter glow, default off; registry position: at the END   // claude (11-29 WX): weather type, default legacy (the old visibility + scatter mix); registry position: at the END   // claude (11-29 LCR): low-res lamp cone, new option default legacy (the old full-screen passes); registry position: at the END of the list
+  wetGain: 1,   // claude (11-30 WETTUNE): streak gain, default 1 (as computed); registry position: at the END
+  wetAlong: 0.25,   // claude (11-30 WETTUNE): the shipped WET_GGX.alongAlpha
+  wetAcross: 0.05,   // claude (11-30 WETTUNE): the shipped WET_GGX.acrossAlpha
+  wetTail: 'ggx',   // claude (11-30 WETTUNE): the shipped GGX tail
 };
 
 // ---- 1. DV_DEF equality

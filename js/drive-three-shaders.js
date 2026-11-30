@@ -18,6 +18,10 @@ uniform vec3 lightRGB[64], reflectionRGB[64];
 // LAMP-DIST: road lamp light = point light x the shared distribution (js/lamp-dist.js, 19 x 25 grid, row-major gi*25+pj, cd per klm), relative to 1000/(2 pi).
 // v = lamp -> point; gamma from straight down; phi from the lamp's street side lightStreet[i]. Off (lampRoadOn 0): the factor is 1.0, the same arithmetic as before.
 uniform int lampRoadOn; uniform vec4 lampDistTab4[120]; uniform vec2 lightStreet[64];
+#ifdef WETTUNE
+// WETTUNE (options wetAlong / wetAcross / wetTail, 11-30): the wet streak's along / across roughness and tail shape (wetBeck 1 = Beckmann). Not defined = the shipped constants.
+uniform vec2 wetAB; uniform float wetBeck;
+#endif
 #ifdef SIGLIGHT
 // SIGLIGHT (option signalLight, 11-30): lit signal heads as lights. sigL = position + peak cd, sigN = face normal, beam exp(-th^2 / 2 sigma^2), sigma 15 deg
 // (the same beam the signal cone and the APSF assume). Not defined (option off, or no lit signal) = the shipped text.
@@ -304,12 +308,23 @@ float wetGGX(vec3 d,vec3 v,vec3 n) {
   float NoV=dot(n,v), NoL=dot(n,l);
   if(NoV<=0.0 || NoL<=0.0) return 0.0;
   if(n.z<=0.7) return 0.0;   // GGXV (10-29): no water film on faces steeper than ~45 deg (box and kerb sides); the CPU sheen is road-plane only (drive.js nz === 1). Sloped pass road keeps it
+#ifdef WETTUNE
+  float a=wetAB.x, b=wetAB.y;
+#else
   const float a=0.25, b=0.05;
+#endif
   vec3 pt=v-n*NoV; vec3 t=length(pt)>1e-6 ? normalize(pt) : vec3(1.0,0.0,0.0), bt=cross(n,t);
   float ht=dot(h,t), hb=dot(h,bt), hn=dot(h,n);
   float e=ht*ht/(a*a)+hb*hb/(b*b)+hn*hn, D=1.0/(PI*a*b*e*e);
   float lt=dot(l,t), lb=dot(l,bt), vt=dot(v,t), vb=dot(v,bt);
   float Lv=(sqrt(1.0+(a*a*vt*vt+b*b*vb*vb)/(NoV*NoV))-1.0)*0.5, Ll=(sqrt(1.0+(a*a*lt*lt+b*b*lb*lb)/(NoL*NoL))-1.0)*0.5;
+#ifdef WETTUNE
+  if(wetBeck>0.5) {   // Beckmann: Gaussian-like tail; Smith Lambda by the Walter 2007 rational fit (drive.js lamBeck)
+    D=hn>0.0 ? exp(-(ht*ht/(a*a)+hb*hb/(b*b))/(hn*hn))/(PI*a*b*hn*hn*hn*hn) : 0.0;
+    float cv=NoV/max(sqrt(a*a*vt*vt+b*b*vb*vb),1e-9), cl=NoL/max(sqrt(a*a*lt*lt+b*b*lb*lb),1e-9);
+    Lv=cv<1.6 ? (1.0-1.259*cv+0.396*cv*cv)/(3.535*cv+2.181*cv*cv) : 0.0; Ll=cl<1.6 ? (1.0-1.259*cl+0.396*cl*cl)/(3.535*cl+2.181*cl*cl) : 0.0;
+  }
+#endif
   float G=1.0/(1.0+Lv+Ll), VoH=dot(v,h), F=0.02+0.98*pow(1.0-max(0.0,VoH),5.0);
   return D*F*G/(4.0*NoV*rr*rr);
 }
