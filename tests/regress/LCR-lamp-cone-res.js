@@ -3,7 +3,8 @@
 //  2. each low-res mode (half, quarter, eighth): draws (low-res stats move, lamps listed), never darkens a pixel against the mist alone, and the
 //     cone's brightening summed over the frame is within [0.7, 1.3] of legacy's. Split by screen half (top = sky and lamps, bottom = road) as DATA.
 //  3. DATA (not asserted): per-pixel difference against legacy (p99, max), and real-frame ms per mode (timeFrame, this machine's GPU, not the phone).
-//  4. mountain pass (pass frame: ribbon depth copy): quarter draws with no page errors; brightening ratio as DATA.
+//  4. mountain pass (pass frame: car-frame projection, ribbon depth copy) at E2's lit curve pose (d = 980, three heads 109-189 m ahead), visibility 1000:
+//     quarter draws, never darkens, and its brightening is within [0.7, 1.3] of legacy's.
 // Run: python3 tests/serve.py <port> ; PLAYWRIGHT=... node tests/regress/LCR-lamp-cone-res.js <port>   (env SHOTS=<dir> saves the frames)
 const pw = require(process.env.PLAYWRIGHT || '/Users/anya/Projects/agent-qa/node_modules/playwright');
 const crypto = require('crypto'), fs = require('fs'), path = require('path');
@@ -93,12 +94,14 @@ const realMs = (page) => page.evaluate(async () => { await RF.DriveAnim._.timeFr
     const legacy2 = await frame(page, 'cone-legacy-again');
     ok('LCR legacy after the low-res modes equals the first legacy frame (bytes)', sha(legacy2) === sha(legacy), sha(legacy2).slice(0, 12) + ' vs ' + sha(legacy).slice(0, 12));
     // 4. mountain pass: the pass frame (ribbon depth copy)
-    await setO(page, 'mountainPass', true); await setO(page, 'lampCone', 'off');
+    await setO(page, 'mountainPass', true); await setO(page, 'visibility', 1000); await setO(page, 'lampCone', 'off');
+    await page.evaluate(() => { RF.UI.dvAnim.dist = 980; RF.UI.redrawSpec(); });
     const pBase = await frame(page, 'pass-mist');
     await setO(page, 'lampCone', 'on'); const pLeg = await frame(page, 'pass-legacy');
     const ps0 = await stat(); await setO(page, 'lampConeRes', 'quarter'); const pQ = await frame(page, 'pass-quarter'); const ps1 = await stat();
     ok('LCR pass frame: quarter runs (draws moved or no lamps in view)', ps1.draws > ps0.draws || ps1.lamps === 0, JSON.stringify(ps1));
-    console.log('DATA pass quarter: ' + JSON.stringify(await compare(page, pBase, pLeg, pQ)));
+    const pc = await compare(page, pBase, pLeg, pQ);
+    ok('LCR pass frame: quarter never darkens, brightening within [0.7, 1.3] of legacy', ps1.lamps >= 1 && pc.dark === 0 && pc.ratio !== null && pc.ratio >= 0.7 && pc.ratio <= 1.3, JSON.stringify({ lamps: ps1.lamps, ...pc }));
     ok('LCR no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
     await A.browser.close();
   } catch (e) {

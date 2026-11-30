@@ -1049,4 +1049,9 @@ The phone is the test that matters. Pass-frame pose in the test had no visible l
 Decisions (Anya, 11-29): quarter res; weather rework next (types haze 5 km/0.7, light mist 2 km/0.8, mist 1 km/0.8, fog 300 m/0.9,
 dense fog 100 m/0.9, rain 2-5 km/0.95; snow later), one forward-scatter value feeding own beam, halos and cones; then surface-bounce floor;
 then APSF glow (street lamps and signals first, oncoming later). Own-beam target (Anya's driving): faint below medium mist, often only on
-high beam, visible only 10-30 m ahead. Found in passing: signal cones add nothing on flat frames (slab floor = lamp height, zero-thickness), but still cost a full-screen pass.
+high beam, visible only 10-30 m ahead. Found in passing, INFERRED from reading the code (not run): signal cones add nothing on flat frames
+(cFloor = the lamp's own height, so the slab has zero thickness), but still cost a full-screen pass, and in low-res mode the signal draw
+is still that legacy full-screen pass, so with signalConesOn the cost remains.
+LCR checks (11-29): LCR 9/9 incl. a lit pass pose (d 980, 3 heads: ratio 1.018, never darker, max 147/255 at a few edge pixels).
+GST, TOUGE-AIR, TOUGE-AIR-RIBBON pass. PRE-EXISTING (same failures and same hash aeb3f881 on 4e2ec23, before LCR): CD-lampcone-depth and
+E2-pass-lamp-cone flat-frame pin 88770bcd (pin drift from earlier merges), LCM1 object check (canvas 918x516 vs object target 1836x1032: samples 2).
