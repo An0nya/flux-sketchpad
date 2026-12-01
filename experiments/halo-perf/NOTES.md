@@ -1337,3 +1337,4 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
   every pass rail reflector loses its streak, consistent with them being drawn inside the rail (invisible).
 - OPEN (Anya's call): move the pass reflectors onto the rail's road-facing side or top so they are visible and streak honestly. That changes default frames on the pass.
 - tests/streak-occlusion.js check 4 (rail box + sunk reflector + open reflector: off 2, on 1).
+- 12-01 Anya: rework the pass guardrail + roadside posts "another time" (moving the reflectors changes default pass frames and needs GPU refs repinned, so not trivial). Next: #2 ellipse glare.
