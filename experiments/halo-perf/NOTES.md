@@ -1295,6 +1295,10 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
   OBSERVED after: lamps 10-90 m ahead all find their point; the far switchback lamps (dist 844/858) still get none, and a brute search of the whole road band
   (s -1.5..320, 0.1 m) agrees: best alignment 5.5-8.9 deg, all at the band edge, i.e. no road reflection exists; the old flat mirror emitted spurious glare for them.
 - Limit: streakGlareRibbon still refuses sources below the car's plane (z <= 0) and places its rows by the flat-road depression law; a far downhill lamp gets no streak glare.
-- GPU check NOT DONE (RGL-ribbon-glare.js is not yet valid): on state-pass.json the frames after the first do not respond to wetVeil at all (veil on = off =
-  flat = ribbon, bytes) and no street lamp is in view at the chosen pose (dist 886.6; the canvas came out 472 x 266). So its passing "fallback = HEAD" check proves
-  nothing yet. Needs a pass pose with lamps on screen and a harness that redraws the glare after an option change.
+- GPU check (RGL-ribbon-glare.js, 11-30, done): state-pass.json's own street lamps give no glare ahead in view at any pose I tried (the in-page scan that
+  picked dist 886 used a different lamp class; with the state's settings that pose has no sources at all), so the test injects three lamps (25 / 50 / 90 m
+  ahead, over the left verge, 8 m up, as the node test) at dist 920 (node scan: ribbon vs flat veil differ most there, 14 % over the screen), full-viewport popout
+  (1200 x 675; the docked view is 472 x 266). OBSERVED: fallback (wetGlareFlat) = HEAD bytes; veil off = HEAD bytes; the veil shows (ribbon vs off brighter
+  2.24M summed levels); ribbon vs flat: darker only (point 3.48M, streak 0.64M), never brighter. The dropped mirror is the 90 m lamp's: its true reflection
+  lands at off -2.02, 0.27 m onto the verge (the flat mirror said -1.67, on the road). The 25 / 50 m lamps keep theirs, moved by up to 0.3 m.
+  Picture: experiments/halo-perf/send-ribbon-glare.png (old / new / veil off / old minus new x8).

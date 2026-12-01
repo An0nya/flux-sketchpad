@@ -1,7 +1,6 @@
-// NOT YET VALID (11-30): at this pose no street lamp is on screen and the frames do not respond to wetVeil after the first; see experiments/halo-perf/NOTES.md RIBBONGLARE.
 // RGL page checks: the wet glare on the pass ribbon (RIBBONGLARE; option wetGlareFlat = the old flat glare as a fallback), GPU renderer, the saved pass state
 // state (tests/states/state-pass.json: the mountain pass, sodium street lamps) made wet (0.6, wet sheen, GGX), glare rain, wet-road reflections in the veil on, scatter off, exposure fixed.
-//  Pose: dist 886.6 on the pass (the ribbon finds 4 street-lamp reflections, the flat mirror 2).
+//  Pose: dist 920 on the pass with three injected test lamps (25 / 50 / 90 m ahead over the left verge, 8 m up); the full-viewport popout.
 //  1. unset equals wetGlareFlat false, byte for byte.
 //  2. the ribbon glare differs from the flat fallback (single point and streak), reported as brighter / darker sums.
 //  3. (env HEAD_PORT) the fallback frame (wetGlareFlat on) equals HEAD's frame with the same options (the old code), bytes; wet veil off equals HEAD, bytes.
@@ -29,7 +28,10 @@ const port = process.argv[2];
       delete d.options.wetVeilStreak; delete d.options.wetGlareFlat;
       await page.evaluate((d) => { const V = RF.DriveAnim._.V; return RF.DriveAnim.loadState(V.ui, d, (u, k, v) => V.setOwn(k, v)); }, d);
       await page.waitForFunction(() => RF.DriveAnim.stats().renderer === 'three' || RF.DriveAnim.stats().gpuFailure, null, { timeout: 120000 }).catch(() => {});
-      await page.evaluate(() => { RF.UI.dvAnim.dist = 886.566; RF.UI.redrawSpec(); RF.DriveAnim._.V.setOwn('wetVeil', true); });   // a pose with street-lamp reflections where the ribbon and flat glare differ (scan 11-30: 4 vs 2 mirror points); one option set first: the fresh-load frame differs from every later one, HEAD too
+      await page.evaluate(() => {   // three test street lamps over the left verge, 25 / 50 / 90 m ahead, 8 m up (as tests/ribbon-glare.js); the saved pass has none ahead in view
+        const T = RF.Touge, orig = T.world; T.world = (p, d, t) => { const w = orig(p, d, t); w.lights = (w.lights || []).concat([25, 50, 90].map((s) => { const q = w.A.surface(s, -3.25); return { x: q.p[0], y: q.p[1], z: q.p[2] + 8, cd: 1000, rgb: [1, 0.8, 0.5] }; })); return w; };
+        RF.UI.dvAnim.dist = 920; RF.UI.redrawSpec(); RF.DriveAnim._.V.setOwn('wetVeil', true); });   // pose: node scan 11-30, ribbon vs flat veil differ most here (14 % over the screen); one option set first: the fresh-load frame differs from later ones, HEAD too
+      await page.click('[data-anim=popout]').catch(() => {});
       await sleep(3000); return page;
     };
     const frame = async (page, name) => {
@@ -61,6 +63,7 @@ const port = process.argv[2];
     await set('wetVeilStreak', true); const fls = await frame(page, 'flat-streak'); await set('wetGlareFlat', false); const nws = await frame(page, 'ribbon-streak');
     const c2 = await cmpX(fls, nws); ok('RGL ribbon streak glare differs from the flat fallback', sha(fls) !== sha(nws), JSON.stringify(c2));
     await set('wetVeilStreak', false); await set('wetVeil', false); const voff = await frame(page, 'veil-off');
+    ok('RGL the wet veil shows at this pose (ribbon on vs veil off)', sha(voff) !== sha(nw), JSON.stringify(await cmpX(voff, nw)));
     console.log('DATA ' + JSON.stringify({ point: c1, streak: c2 }));
     if (process.env.HEAD_PORT) { const hp = await open(process.env.HEAD_PORT); const head = await frame(hp, 'head');
       ok('RGL fallback (wetGlareFlat on) equals the HEAD frame (bytes)', sha(head) === sha(fl), sha(head).slice(0, 12) + ' vs ' + sha(fl).slice(0, 12));
