@@ -1360,3 +1360,13 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
 - Estimators vs brute: the VEILSTREAK integrator 0.40-1.02 (worst on far low lamps); the GLAREELL column (32 x 9) 0.32-1.47; column 128 x 41 0.98-1.13 (too costly);
   with log-spaced across samples, 64 x 15: 0.68-1.11 except far low lamps at length 0.25. Far low headlamps (mirror ~0.45 deg below the horizon) are the hard case.
 - Side effect, uncommitted: weighting the column by solid angle and the viewing-axis cosine (needed for energy) shrinks the ellipses ~25-50 % (flat 60 m: 0.71 / 1.33 / 1.47 deg tall vs 0.92 / 1.93 / 2.24).
+- 12-01 Anya: "Absolutely we should have it based on total energy, the glare is what needs scaling down, not the streak." -> plan: ellipse mode E = mirror E (pushImage, keeps the
+  ribbon spreading g) x wetGain x (column streak light / perfect-mirror light on the same tangent plane). NOT WIRED YET.
+- Column energy estimator (ellipseOf Ecd: radiance x solid angle (tangent Jacobian) x view-axis cos; per-row across width; rows trimmed at the horizon; vertical log scale c0 = max(0.02 deg, ELL_C aA sv)).
+  OBSERVED vs brute (straight flat road): 8 m lamps 0.86-1.13 and smooth (2 m distance sweep, 100-200 m: max step jump 0.01-0.19). LOW HEADLAMPS (0.7 m) UNUSABLE: 2 m sweep
+  vs a 512 x 31 column: range 0.46-8.5, step jumps 0.15-2.9 (would flicker). More samples barely help (96 x 15: jumps 0.16-1.7, ~350 us). Grazing view + grazing light
+  compresses the specular peak into a sliver near the horizon in screen space.
+- NEXT TRY (theory): integrate on the road plane instead (the brute's domain is smooth there: long along the road, narrow across), log-spaced along the eye-lamp line around the
+  mirror point, across width per row. Or a 2D table of (streak / mirror) over (view elevation, light elevation) per roughness setting: on a plane with the view-aligned GGX frame the
+  ratio is scale and rotation invariant (INFERRED), so it depends only on those two angles + the settings. Needs a good integrator to build either way.
+- Probe scripts (scratchpad, will be lost on reboot): ell-brute2.js (straight-road brute reference), ell-sweep.js (smoothness), ell-probe.js, ell-pose920.js.
