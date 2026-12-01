@@ -1422,3 +1422,14 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
   22799cc 940 · 652ec7e 1011 (reflRetro[64] floats = 64 rows, + ~7 scalars) · packed 958. Frames before/after packing: identical bytes.
 - Packed: reflRetro -> vec4 reflRetro4[16]; wrAmt/wrS/wwAmt -> wrP; dryK/dryA/dryS -> dryP; retroCone/retroW -> retroP (#defines keep the old names in GLSL).
 - Headroom is thin by design of the baseline: ~940 before today. The per-source arrays (light/reflection/traffic x 64 rows each) are the bulk; a data texture would free hundreds. Not done.
+
+## ELLSMOOTH (12-01; Anya on phone, 3b47157: "the glare ellipses jump around vertically as a car approaches")
+- OBSERVED (sweep, generic low beam 150 -> 8 m, flat, her streak settings): half-height leapt 3-4x between neighbouring distances (0.37 -> 1.29 deg at 115 m, 3.96 -> 1.18 at 30 m), centre stepped too. The pre-ELLCD version jumped as well, at other distances.
+- Cause (INFERRED): the streak's light sits in two clusters (mirror point, road under the source) with a gap; median and 25/75 % quantiles leap across the gap when a cluster's share crosses them.
+- Fix: across = light-weighted mean + MAD (x0.37); up-down = geometric mean of the depression below the horizon + dc x sinh(log-MAD) (x0.37). Plain mean was smooth but dragged the centre to -5.1 deg at 60 m (near-road tail); log space keeps it at -3.4 (quantile -2.9, mirror image ~-1.7; the oncoming low beam lights the near road, so part of the light really is low).
+- At her streak length (0.1) heights match the old (0.75 vs 0.74 deg); at 0.25+ the new ellipse is much shorter (0.92 vs 2.44) and saturates (0.5: 0.84). Old version kept as ellStat 'quantile' (test hook).
+- Test: approach sweep, no 2 m step > 2.5x its neighbours + 2 % range; control: the quantile version fails it (13.8x).
+- Not covered: merging (left/right lamps, multiple pass mirrors) switches at an overlap threshold and could still pop; untested in motion.
+
+## Backlog (headroom): per-source uniform arrays -> data texture
+- Ground shader sits at ~958 of iPhone's 1024 fragment uniform slots (packed). light/reflection/traffic/crossing/lampDist arrays are ~900 of it. Move them to an RGBA32F texture read with texelFetch (same pattern as the marks texture). Anya: headroom work, later. Walk her through it (infrastructure).

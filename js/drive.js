@@ -1099,6 +1099,8 @@ const surfTexCPU = (s, off, mat) => {
   // viewing-axis cosine = illuminance at the eye per candela (Ecd). In screen space the same streak of a low far lamp is a sliver at the horizon that a grid catches or misses
   // (GLAREGAIN notes); on the road it is a long smooth stripe. The shape comes from the same cells: each cell's direction in the shader's frame (e1 = u x up, e2 = e1 x u),
   // weighted median -> the glare centre, ELL_K x the middle-50 % span each way -> the half-axes.
+  const ELL_KM = +(globalThis.__ELL_KM || 0.37);
+  const ELL_KL = 0.37;   // ELLSMOOTH: log-MAD x centre depression -> half-height   // ELLSMOOTH: MAD -> half-axis (0.25 x IQR = 0.25 x 1.48 MAD for a normal)
   const ELL_K = 0.25, ELL_NX = 32, ELL_NY = 9, ELL_W = 10, ELL_S = 0.02;
   function ellipseOf(u, P, n, L, eye, opts, cdFn) {   /* ELLCD: cdFn(Q) = the source's candela toward road point Q (absent: flat, 1) */
     const ggx = opts.wetModel === 'ggx', wt = ggx ? wetTuneOf(opts) : null, bA = wt ? wt.b : WET_GGX.acrossAlpha;
@@ -1132,12 +1134,19 @@ const surfTexCPU = (s, off, mat) => {
         if (!(f > 0)) continue;
         if (cdFn) { f *= cdFn(Q); if (!(f > 0)) continue; }   // ELLCD
         const w = [-v[0], -v[1], -v[2]], wu = dot(w, u); if (!(wu > 0)) continue;
-        cells.push([dot(w, e1) / wu, dot(w, e2) / wu, f]); tot += f;
+        cells.push([dot(w, e1) / wu, dot(w, e2) / wu, f, Math.max(1e-5, -Math.asin(Math.max(-1, Math.min(1, w[2]))))]); tot += f;   /* [3]: depression below the horizon (ELLSMOOTH) */
       }
     }
     if (!(tot > 0)) return cdFn ? { u, eh: 0, ev: 0, Ecd: 0 } : null;   // ELLCD: the beam lights none of the streak's road
     const quant = (k, q) => { const s2 = cells.slice().sort((A, B) => A[k] - B[k]); let acc = 0; for (const C of s2) { acc += C[2]; if (acc >= q * tot) return C[k]; } return s2[s2.length - 1][k]; };   // cells are small: nearest-cell quantile
-    const am = quant(0, 0.5), bm = quant(1, 0.5), eh = ELL_K * (quant(0, 0.75) - quant(0, 0.25)), ev = ELL_K * (quant(1, 0.75) - quant(1, 0.25));
+    let am, bm, eh, ev;
+    if (opts.ellStat === 'quantile') { am = quant(0, 0.5); bm = quant(1, 0.5); eh = ELL_K * (quant(0, 0.75) - quant(0, 0.25)); ev = ELL_K * (quant(1, 0.75) - quant(1, 0.25)); }   // the first version (test hook): leaps when a cluster's share crosses 25 / 75 %
+    else {   // ELLSMOOTH (12-01; Anya: the glare ellipses jump up and down as a car approaches)
+      // The streak's light sits in two clusters (mirror point, road under the source) with a gap; quantiles jumped across it. Light-weighted, smooth in the light:
+      // across = mean and mean absolute deviation; up-down = geometric mean and log-MAD of the depression below the horizon (the near-road tail spans decades).
+      let sa = 0, sl = 0; for (const C of cells) { sa += C[2] * C[0]; sl += C[2] * Math.log(C[3]); } am = sa / tot; const lc = sl / tot, dc = Math.exp(lc), du = -Math.asin(Math.max(-1, Math.min(1, u[2])));
+      let da = 0, dl = 0; for (const C of cells) { da += C[2] * Math.abs(C[0] - am); dl += C[2] * Math.abs(Math.log(C[3]) - lc); } eh = ELL_KM * da / tot; bm = du - dc; ev = ELL_KL * dc * Math.sinh(dl / tot);   /* half the gap between dc x e^s and dc / e^s, s = the log-MAD */
+    }
     return { u: nrm([u[0] + am * e1[0] + bm * e2[0], u[1] + am * e1[1] + bm * e2[1], u[2] + am * e1[2] + bm * e2[2]]), eh: Math.max(0, eh), ev: Math.max(0, ev), Ecd: tot };   // Ecd: the streak's illuminance at the eye per candela (law only: no wetness, gain)
   }
   // GLAREELL: merge one lamp's reflections whose ellipses overlap (normalised centre distance < 1). Light adds; the centre is the light-weighted mean direction;

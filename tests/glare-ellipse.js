@@ -34,7 +34,7 @@ const flat = T.route(900, Lw, false), valley = T.elevate(T.route(500, Lw, true),
   ok('headlamp 60 m: glare = brute-force streak light within 15 % (the mirror glare was ~3.6x)', Math.abs(r1[3] / Eb - 1) < 0.15, { ellipse: +r1[3].toPrecision(3), brute: +Eb.toPrecision(3), mirror: +mirrorE.toPrecision(3) }); }
 // 3
 { const L = [lamp(flat, 60, 1.75, 0.7)], rows = [0.1, 0.25, 0.5].map((a) => { const r = gs(flat, 900, L, { wetGlareEllipse: true, wetAlong: a }).find((q) => q[8] !== undefined); return r ? { along: a, eh: deg(r[8]), ev: deg(r[9]) } : null; });
-  ok('flat 60 m: upright, and taller with longer streaks', rows.every((r) => r && r.ev > 5 * r.eh) && rows[0].ev < rows[1].ev && rows[1].ev < rows[2].ev, rows); }
+  ok('flat 60 m: upright, taller with longer streaks up to 0.25, then saturating (ELLSMOOTH 12-01: 0.5 within 15 % of 0.25; the quantile version was flat there too)', rows.every((r) => r && r.ev > 5 * r.eh) && rows[0].ev < rows[1].ev && rows[2].ev > 0.85 * rows[1].ev, rows); }
 // 4
 { const u = (el, az) => [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)], d = Math.PI / 180;
   const m1 = D.mergeEllipses([{ u: u(-2 * d, 0), E: 1, rgb: [1, 1, 1], eh: 0.1 * d, ev: 1 * d }, { u: u(-3 * d, 0), E: 3, rgb: [1, 1, 1], eh: 0.1 * d, ev: 1 * d }]);
@@ -57,5 +57,14 @@ const flat = T.route(900, Lw, false), valley = T.elevate(T.route(500, Lw, true),
   const integ = (f, R, n) => { let s = 0; const h = 2 * R / n; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const x = -R + (i + 0.5) * h, y = -R + (j + 0.5) * h; s += f(x, y) * h * h; } return s; };
   const R = 60 * d, P = integ(tailPt, R, 2400), E = integ((x, y) => tailEl(x, y, 0.05 * d, 1.5 * d), R, 2400);
   ok('ellipse tail = point tail in total light (same window, 2 %)', Math.abs(E / P - 1) < 0.02, { point: +P.toFixed(4), ellipse: +E.toFixed(4) }); }
+// 6. ELLSMOOTH (12-01; Anya: the ellipses jump up and down as a car approaches): an oncoming generic low beam swept 150 -> 8 m: the centre and half-height change smoothly
+//    (no 2 m step over 2.5x its larger neighbour + 2 % of the range); the old quantile version (ellStat 'quantile') does jump (control: the check can fail).
+{ const eye = [-2, 0.37, 1.2], o = { wetVeil: true, wetness: 0.3, wetSheen: true, wetModel: 'ggx', wetAlong: 0.1, wetAcross: 0.05, wetGlareEllipse: true };
+  const sweep = (x) => { const el = [], ev = []; for (let d = 150; d >= 8; d -= 2) { const ob = { x: d, y: 1.75, z: 0.65, nx: -1, ny: 0, r: 0.09, headlamp: true }; D.Headlamp.apply([ob], { mode: 'generic', eye });
+    const r = D.glareSources([ob], eye, [], Object.assign({}, o, x)).find((q) => q[8] !== undefined); el.push(Math.asin(r[2])); ev.push(r[9]); } return [el, ev]; };
+  const jumpy = (a) => { const d = a.slice(1).map((v, i) => Math.abs(v - a[i])), eps = 0.02 * (Math.max(...a) - Math.min(...a)); let w = 0; for (let i = 1; i < d.length - 1; i++) w = Math.max(w, d[i] / (Math.max(d[i - 1], d[i + 1]) + eps)); return w; };   // a step against its larger neighbour (+2 % of the range)
+  const [e1, v1] = sweep({}), [e0, v0] = sweep({ ellStat: 'quantile' });
+  ok('approach sweep: smooth centre and height (no step > 2.5x its neighbours)', jumpy(e1) <= 2.5 && jumpy(v1) <= 2.5, { el: +jumpy(e1).toFixed(2), ev: +jumpy(v1).toFixed(2) });
+  ok('control: the quantile version jumps (a step > 2.5x its neighbours)', jumpy(e0) > 2.5 || jumpy(v0) > 2.5, { el: +jumpy(e0).toFixed(2), ev: +jumpy(v0).toFixed(2) }); }
 console.log(fails ? 'glare-ellipse: ' + fails + ' FAILED' : 'all glare-ellipse checks passed');
 process.exit(fails ? 1 : 0);
