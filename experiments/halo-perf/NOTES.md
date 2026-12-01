@@ -1302,3 +1302,19 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
   2.24M summed levels); ribbon vs flat: darker only (point 3.48M, streak 0.64M), never brighter. The dropped mirror is the 90 m lamp's: its true reflection
   lands at off -2.02, 0.27 m onto the verge (the flat mirror said -1.67, on the road). The 25 / 50 m lamps keep theirs, moved by up to 0.3 m.
   Picture: experiments/halo-perf/send-ribbon-glare.png (old / new / veil off / old minus new x8).
+
+## Anya's phone check (11-30/12-01, githack 74c4755, her state experiments/halo-perf/state-anya-pass-1954.json) and what came of it
+- WETREFL (fixed, default path; wetGlareFlat keeps the old rule): a street lamp's wet glare took the lamp's candela toward the EYE and was dropped whenever
+  the direct glare was (cut-off optics, lamp head hidden). Now: candela toward the reflection point (lamp-dist table at that gamma), the reflection's own path
+  test (lamp -> road point -> eye; objects, plus terrain on the pass). OBSERVED (tests/wet-reflection.js): an LED class III lamp 40 m ahead is dark toward the
+  eye (81.7 deg) and its reflection glares (78 deg); a lamp hidden by an object high on the sight line keeps its reflection; plain visible lamp: new = old bytes.
+  Headlamps (objects) still use the old rule (not changed).
+- #1 "wet glare follows streak removes the glare" (OBSERVED in the shader, drive-anim.js perceptual glare pass): streak-mode sources carry a size >= 1 deg; the
+  perceptual model draws no spikes for them and holds the tail law at th >= size. Her state: tail alpha 0.15 deg, beta 1.5, veil term off. INFERRED: ~300x
+  dimmer core than a point source, so it reads as gone. Design fix pending (streak-shaped glare: Anya's IRL memory of a stretched glare spot along the streak).
+- #6 posts behind the guardrail streak (OBSERVED in code): surfaceSources (retroreflective objects as streak sources) has no occlusion test (own beam -> reflector,
+  reflector -> eye), and streakOcclusion ignores hits within 1.5 m of the source (meant for a lamp's own head / arm), which exempts the rail in front of a post.
+- #5 oncoming headlamps across the dip (OBSERVED, her pose 1954 m, car 215 m ahead, 15 m up): TWO exact reflections exist (brute search, both < 0.1 deg):
+  near, on the downslope 14 m ahead (elevation -4.2 deg, where the old flat mirror put it) and far, in the dip ~109 m (elevation +0.4 deg, where the new
+  code puts it). Each version finds one. Fix pending: collect every distinct reflection (several Newton starts), and weight each by the curved-mirror
+  spreading (the flat law cd / R^2 is only right for a plane).

@@ -272,10 +272,13 @@
     }
     const lights=[];
     for(const L of opts.lights||[]){
-      if(blocked(A,eye,[L.x,L.y,L.z])||!D.lightVisible(L,eye,obs))continue;
-      const q=axes.map(v=>dot([L.x,L.y,L.z],v));lights.push({...L,x:q[0],y:q[1],z:q[2],eyeCd:D.lampEyeCd(L,eye,opts)});
+      const hidden=blocked(A,eye,[L.x,L.y,L.z])||!D.lightVisible(L,eye,obs);
+      if(hidden&&!ribbon)continue;   // WETREFL: with the ribbon glare a hidden lamp still goes through, for its reflection only
+      const q=axes.map(v=>dot([L.x,L.y,L.z],v));lights.push(ribbon?{...L,x:q[0],y:q[1],z:q[2],eyeCd:D.lampEyeCd(L,eye,opts),hidden,cdAt:(P)=>D.lampEyeCd(L,apply(axes,P),opts)}:{...L,x:q[0],y:q[1],z:q[2],eyeCd:D.lampEyeCd(L,eye,opts)});
     }
-    return D.glareSources(sources,[-2,.37,1.2],undefined,{lights,lampClass:opts.lampClass,lampKind:opts.lampKind,wetVeil:opts.wetVeil,wetness:opts.wetness,wetSheen:opts.wetSheen,wetBouncePlane:opts.wetBouncePlane,dryStreaks:opts.dryStreaks,roadSurfaces:opts.roadSurfaces,roadSurface:opts.roadSurface,wetModel:opts.wetModel,wetGain:opts.wetGain,wetAlong:opts.wetAlong,wetAcross:opts.wetAcross,wetTail:opts.wetTail,wetVeilStreak:opts.wetVeilStreak,streakOcclusion:opts.streakOcclusion,A,ribbon});   // wetVeil (4-N) passes through, as in the flat scenes; so do the dry-streak floor and road surface (they were dropped on the pass)
+    // WETREFL: the reflection path (lamp -> road point -> eye) against the world's objects, in the world frame (terrain is ribbon.mirror's job)
+    const reflBlocked=ribbon?(Lc,Pc)=>{const Lw=apply(axes,Lc),Pw=apply(axes,Pc),Pu=[Pw[0],Pw[1],Pw[2]+.05];return D.occluded(Lw,Pw,obs,1.5)||D.occluded(Pu,eye,obs);}:undefined;
+    return D.glareSources(sources,[-2,.37,1.2],undefined,{lights,lampClass:opts.lampClass,lampKind:opts.lampKind,wetVeil:opts.wetVeil,wetness:opts.wetness,wetSheen:opts.wetSheen,wetBouncePlane:opts.wetBouncePlane,dryStreaks:opts.dryStreaks,roadSurfaces:opts.roadSurfaces,roadSurface:opts.roadSurface,wetModel:opts.wetModel,wetGain:opts.wetGain,wetAlong:opts.wetAlong,wetAcross:opts.wetAcross,wetTail:opts.wetTail,wetVeilStreak:opts.wetVeilStreak,streakOcclusion:opts.streakOcclusion,A,ribbon,reflBlocked,wetGlareFlat:opts.wetGlareFlat});   // wetVeil (4-N) passes through, as in the flat scenes; so do the dry-streak floor and road surface (they were dropped on the pass)
   }
   function eyeLux(p, car) {
     const A=p.A, q=A.surface(car.rel,car.off,1.1), a=attitude(A.dist, A.touge, A), axis=[a.forward,a.left,a.up], dot=(v,w)=>v.reduce((s,x,i)=>s+x*w[i],0);

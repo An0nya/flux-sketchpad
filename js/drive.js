@@ -1028,9 +1028,9 @@ const surfTexCPU = (s, off, mat) => {
     const wetVeil = !!(opts && opts.wetVeil && Math.max(+opts.wetness || 0, opts.dryStreaks ? dryStreakFloorOf(opts) : 0) > 0 && opts.wetSheen);   // frenchie (dryStreaks): dry floor
     const veilStreak = wetVeil && opts.wetVeilStreak === true, wetVS = veilStreak ? Math.max(+opts.wetness || 0, opts.dryStreaks ? dryStreakFloorOf(opts) : 0) * wetGainOf(opts) : 0;   // VEILSTREAK
     const ribbon = wetVeil && opts.ribbon;   // RIBBONGLARE: the pass hands in its ribbon (drive-touge.js ribbonGlare); flat scenes and wetGlareFlat never do
-    const mirrorOf = (x, y, z, cd, rgb) => {
+    const mirrorOf = (x, y, z, cd, rgb, pre) => {
       if (ribbon) {
-        const m = ribbon.mirror(x, y, z);
+        const m = pre !== undefined ? pre : ribbon.mirror(x, y, z);
         if (veilStreak) { if (opts.streakOcclusion === true && (m ? occluded([x, y, z], m.p, occ, 1.5) : streakBlocked({ x, y, z }, eye, occ))) return; streakGlareRibbon(x, y, z, cd, rgb, eye, opts, wetVS, out, ribbon); return; }
         if (!m) return;   // no reflection of this source on the road: no wet glare
         const v = [m.p[0] - eye[0], m.p[1] - eye[1], m.p[2] - eye[2]], r1 = Math.hypot(...v), u = v.map((c) => c / r1), R = r1 + Math.hypot(x - m.p[0], y - m.p[1], z - m.p[2]);
@@ -1060,9 +1060,30 @@ const surfTexCPU = (s, off, mat) => {
       out.push([dx / rr, dy / rr, dz / rr, cd * dx / rr / (rr * rr), ...rgb]);
       if (wetVeil) mirrorOf(ob.x, ob.y, ob.z, cd, rgb);
     }
+    // WETREFL (11-30, Anya: a street lamp whose direct light misses the eye, or that is hidden, still glares off wet pavement): the wet glare of a street lamp
+    // takes the lamp's candela toward its reflection point (not toward the eye) and its own path test (lamp -> road point -> eye), so a cut-off or hidden
+    // lamp keeps its reflection. Option wetGlareFlat (the old wet glare) keeps the old rule: no direct glare, no reflection.
+    const reflNew = wetVeil && opts.wetGlareFlat !== true;
+    const reflBlocked = (opts && opts.reflBlocked) || ((Lp, P) => occluded(Lp, P, occ, 1.5) || occluded([P[0], P[1], P[2] + 0.05], eye, occ));
+    const mirrorLamp = (L, rgb) => {
+      const m = ribbon ? ribbon.mirror(L.x, L.y, L.z) : undefined;
+      let P = m ? m.p : null;
+      if (!ribbon) { if (!(L.z > 0) || !(eye[2] > 0)) return; const k = eye[2] / (eye[2] + L.z); P = [eye[0] + k * (L.x - eye[0]), eye[1] + k * (L.y - eye[1]), 0]; }
+      if (!P && !veilStreak) return;   // no reflection on the road
+      const Q = P || (() => { const k = eye[2] / (eye[2] + Math.max(0.1, L.z)); return [eye[0] + k * (L.x - eye[0]), eye[1] + k * (L.y - eye[1]), 0]; })();   // streak mode with no exact point: the flat one, for the candela only
+      const cd = L.cdAt ? L.cdAt(Q) : L.eyeCd === undefined || L.street || L.lampStreet ? lampEyeCd(L, Q, opts) : L.eyeCd;
+      if (!(cd > 0)) return;
+      if (P && reflBlocked([L.x, L.y, L.z], P)) return;
+      mirrorOf(L.x, L.y, L.z, cd, rgb, m === undefined ? undefined : m);
+    };
     for (const L of (opts && opts.lights) || []) {
       const dx = L.x - eye[0], dy = L.y - eye[1], dz = L.z - eye[2], rr = Math.hypot(dx, dy, dz);
       if (dx <= 0 || !(rr > 0)) continue;
+      if (reflNew) {   // WETREFL
+        const rgb = sourceRGB(L.rgb), cd = L.hidden ? 0 : L.eyeCd === undefined ? lampEyeCd(L, eye, opts) : L.eyeCd;
+        if (cd > 0 && lightVisible(L, eye, occ)) out.push([dx / rr, dy / rr, dz / rr, cd * dx / rr / (rr * rr), ...rgb]);
+        mirrorLamp(L, rgb); continue;
+      }
       const cd = L.eyeCd === undefined ? lampEyeCd(L, eye, opts) : L.eyeCd;
       if (!(cd > 0) || !lightVisible(L, eye, occ)) continue;
       const rgb = sourceRGB(L.rgb);   // L.rgb: the lamp kind's tint (sodium / LED), set where the lights are made
