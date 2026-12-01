@@ -1211,3 +1211,16 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
   saw as "glare miscalculated". With wetVeilStreak on the dot is gone and the wet glare spreads along the streaks. The shipped wetVeil path is unchanged (option off).
 - Harness: VSTR uses expMode fixed: Anya's state is adapt, which re-settled by <=2 levels after a veil change and broke "off again == off".
 - My slip: a `//` comment appended to the one-line veilAt function commented out its tail; drive.js failed to load (caught by the GPU run, fixed with /* */).
+
+## MARKCOND (11-30): options markingCondition (new / worn / faded) and markingWet (off / standard / reflective), defaults = shipped
+- Sources (11-30 lookup). OBSERVED in the SIST EN 1436:2018 sample (Tables 1-2): white on asphalt Qd Q2..Q5 >= 100..200 mcd/m2/lx; beta B2..B5 >= 0.30..0.60;
+  yellow beta B1..B3 >= 0.20..0.40. From search extracts only (not the official text): dry R_L R2..R5 >= 100/150/200/300; wet RW1..4 25/35/50/75 (RW5 100, RW6 150 in
+  some editions); in rain RR1..3 25/35/50. FHWA (search snippets, pages 403'd): 100 a common "acceptable" level (90 % of drivers); proposed minimums 50, 100 at >= 70 mph.
+- Model (the levels are a choice, Anya approved 11-30): the paint's daylight contrast over dry asphalt kept x0.71 worn (white 0.35) / x0.43 faded (white 0.25),
+  yellow the same share. R_L x0.5 worn (200 -> 100). Faded: area-mean R_L x0.2 (200 -> 40) with the paint gone in patches: markCover = 2-octave value noise
+  (0.5 x 0.08 m, 0.15 x 0.03 m cells), paint above ~0.45, mean coverage 0.61 (MARK_FADE_MEAN), so the paint itself keeps 0.2 / 0.61. A footprint longer than ~0.3 m
+  sees the mean (no shimmer far away). CPU and GPU (GPU behind the MARKFADE define; mask on world s = s + distance).
+- markingWet: R_L x (1 - (1 - keep) x wetness), keep 0.2 standard (dry R4 -> about RW2), 0.6 wet-reflective. Daylight reflectance unchanged: no source found.
+  It rides on materials(), so both renderers get it with no shader change.
+- OBSERVED (tests/marking-condition.js, CPU frame under the low beam, dry): total light new 149776, worn 117049, faded 94981. Wet 1.0, sheen off: off 121919,
+  standard 72032 - the markings carry most of a dark road's lit area.

@@ -195,6 +195,8 @@ const FROZEN_OLD_DV_DEF = {
   streakLampPattern: false,   // claude (11-30 STREAKPAT): default off; registry position: at the END
   streakOcclusion: false,   // claude (11-30 STREAKOCC): default off; registry position: at the END
   wetVeilStreak: false,   // claude (11-30 VEILSTREAK): default off; registry position: at the END
+  markingCondition: 'new',   // claude (11-30 MARKCOND): the shipped paint; registry position: at the END
+  markingWet: 'off',   // claude (11-30 MARKCOND): wetness leaves R_L alone (shipped)
 };
 
 // ---- 1. DV_DEF equality

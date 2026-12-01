@@ -2368,6 +2368,26 @@
       tests: ['node:veil-streak', 'VSTR-veil-streak'],
       note: 'VEILSTREAK (11-30, Anya: the wet glare is miscalculated and brighter streaks do not widen): with wet-road reflections in the glare veil on, each source\'s wet glare comes from the streak as drawn (D.streakGlare: a 32 x 11 grid of eye rays over the road, the shading\'s streak law with the tuned roughness, tail and gain, summed into 6 glare points) instead of one point at the ideal mirror image. Honours blocked streaks. Flat road plane; no fog on the reflected path (as the old mirror point). Off = the single mirror point.',
     },
+    {
+      id: 'markingCondition', kind: 'profile', type: 'enum', values: ['new', 'worn', 'faded'],
+      default: 'new', label: 'marking condition',
+      control: '[data-dv="markingCondition"]', where: 'more', query: null,
+      group: 'surface', cost: 'per-frame-gpu',
+      owner: ['js/drive.js', 'js/drive-three.js', 'js/drive-three-shaders.js', 'js/spec-ui.js'],
+      requires: [],
+      tests: ['node:marking-condition', 'MKC-marking-condition'],
+      note: 'MARKCOND (11-30, Anya: a realistic marking model, worn and faded too). new = the shipped paint (white daylight reflectance 0.45, R_L = the RL setting). worn: daylight contrast over asphalt x0.71 (white 0.35), R_L x0.5 (200 -> 100, the FHWA reference level). faded: contrast x0.43 (white 0.25), area-mean R_L x0.2 (200 -> 40, under the proposed 50 minimum), and the paint is gone in patches (about 39 % bare asphalt; GPU behind the MARKFADE define). Numbers: EN 1436 classes and FHWA studies (NOTES MARKCOND); the levels are a choice.',
+    },
+    {
+      id: 'markingWet', kind: 'profile', type: 'enum', values: ['off', 'standard', 'reflective'],
+      default: 'off', label: 'wet markings',
+      control: '[data-dv="markingWet"]', where: 'more', query: null,
+      group: 'surface', cost: 'per-frame-gpu',
+      owner: ['js/drive.js', 'js/spec-ui.js'],
+      requires: [need('wetOn')],
+      tests: ['node:marking-condition', 'MKC-marking-condition'],
+      note: 'MARKCOND (11-30): a water film drowns the glass beads, so wet markings return less headlight. off = wetness leaves R_L alone (shipped). standard: R_L falls linearly with wetness to x0.2 at full wetness (dry R4 200 -> about the RW2 wet class); reflective (wet-reflective products): x0.6. Daylight reflectance unchanged (no source found).',
+    },
   ];
 
   // ---- functions (pure)

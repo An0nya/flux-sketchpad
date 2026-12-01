@@ -35,6 +35,19 @@
   // streak: the material also takes the streak from our own beam and the street lamps (OWN_STREAK_IDS). Concrete has the reflection sheen only, as before.
   // POWERLINES: wire diffuse reflectance is a TUNING value, not measured. Owner idea: a smooth coated wire reflects more (the slider powerlineReflectance is the live value; this constant is the fallback, equal to its default 0.22).
   const POWERLINE_WIRE_RHO = 0.22;
+  // MARKCOND (options markingCondition / markingWet, 11-30, Anya: a realistic marking model, worn and faded too). EN 1436 classes: white on asphalt beta (daylight
+  // reflectance) B2..B5 = 0.30..0.60, dry R_L R2..R5 = 100..300 mcd/m2/lx; wet R_L (RW) 25..75. FHWA: 100 is the usual "still fine" level, 50 a proposed minimum.
+  // rho: the paint's daylight contrast over dry asphalt kept (white 0.45 -> 0.35 worn, 0.25 faded); rl: the area-mean R_L kept (x0.5 = 100 worn, x0.2 = 40 faded
+  // at the default 200). faded also loses paint in patches (markCover, mean MARK_FADE_MEAN); its paint keeps rl / mean so the area mean stays x0.2.
+  // markingWet: R_L at full wetness kept: standard paint 0.2 (dry R4 200 -> about RW2 35-50), wet-reflective 0.6. Absent / 'off' = wetness leaves R_L alone (shipped).
+  const MARK_COND = { worn: { rho: 0.25 / 0.35, rl: 0.5, fade: false }, faded: { rho: 0.15 / 0.35, rl: 0.2, fade: true } }, MARK_WET_KEEP = { standard: 0.2, reflective: 0.6 }, MARK_FADE_MEAN = 0.61;
+  function markingTuneOf(look) { const c = MARK_COND[look && look.markingCondition], wk = MARK_WET_KEEP[look && look.markingWet]; if (!c && wk === undefined) return null; return { rho: c ? c.rho : 1, rl: c ? (c.fade ? c.rl / MARK_FADE_MEAN : c.rl) : 1, fade: !!(c && c.fade), wetKeep: wk === undefined ? 1 : wk }; }
+  // the faded paint's coverage at road point (s along, off across): two octaves of value noise (cells 0.5 x 0.08 m and 0.15 x 0.03 m), paint where it is above ~0.45;
+  // a pixel footprint longer than ~0.3 m (hl = its half-length) sees the mean instead. GLSL twin: markCover in drive-three-shaders.js (MARKFADE).
+  const mfFr = (x) => x - Math.floor(x), mfH = (x, y) => { x = ((x % 1024) + 1024) % 1024; y = ((y % 1024) + 1024) % 1024; return mfFr(Math.sin(x * 127.1 + y * 311.7) * 43758.5453); };
+  function mfN(x, y) { const i = Math.floor(x), j = Math.floor(y); let fx = x - i, fy = y - j; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); const a = mfH(i, j), b = mfH(i + 1, j), c = mfH(i, j + 1), d = mfH(i + 1, j + 1), lo = a + (b - a) * fx; return lo + (c + (d - c) * fx - lo) * fy; }
+  const mfSS = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  function markCover(s, off, hl) { const n = 0.65 * mfN(s / 0.5, off / 0.08) + 0.35 * mfN(s / 0.15 + 17, off / 0.03 + 17); return mfSS(0.38, 0.52, n) + (MARK_FADE_MEAN - mfSS(0.38, 0.52, n)) * mfSS(0.15, 0.6, hl); }
   const MAT_DEF = {
     'asphalt': { name: 'asphalt', rho: [0.10, 0.10, 0.10], gloss: { a: 0.5, F0: 0.04 }, wet: { rho: [0.05, 0.05, 0.05], gloss: { a: 0.09, F0: 0.02 } }, streak: true },
     'gravel': { name: 'gravel shoulder', rho: [0.22, 0.21, 0.19] },
@@ -161,6 +174,7 @@ const surfTexCPU = (s, off, mat) => {
       out[k] = r;
     }
     if (W > 0) for (const k of MAT_KEYS) if (MAT_DEF[k].wet) out[k] = wetMaterial(out[k], MAT_DEF[k].wet, W, !!look.wetSheen);
+    { const mt = markingTuneOf(look); if (mt) for (const k of ['white-paint', 'yellow-paint']) { const a = MAT_DEF.asphalt.rho, q = mt.rl * (1 - (1 - mt.wetKeep) * W); out[k] = { ...out[k], rho: out[k].rho.map((v, i) => a[i] + (v - a[i]) * mt.rho), retro: out[k].retro.map((v) => v * q) }; } }   // MARKCOND
     // POWERLINES: the wire albedo is the option powerlineReflectance (registry). The constant is only the fallback for a look without it.
     if (out.wire) { const R = typeof look.powerlineReflectance === 'number' ? Math.min(0.60, Math.max(0.02, look.powerlineReflectance)) : POWERLINE_WIRE_RHO; out.wire = { ...out.wire, rho: [R, R, R] }; }   // frenchie 11-02 (qwen T10-F1 completion): clamp at consumption — state files bypass the slider display clamp (drive-anim.js:2614); registry range 0.02..0.60
     return out;
@@ -323,6 +337,7 @@ const surfTexCPU = (s, off, mat) => {
     const w = o.w, h = o.h, tanH = Math.tan(o.hfov * D2R / 2), tanV = tanH * h / w, eye = o.eye, ex = eye[0], ey = eye[1], ez = eye[2];
     const lamps = o.lamps, nl = lamps.length, lut = o.lut, conv = o.conv || 'A', lc = o.lampRGB || [1, 1, 1], A = o.arc || null, Lw = o.lane;
     const look = Object.assign({ wet: false, RL: 0.2, ambient: 0 }, o.look), M = Object.assign(materials(look), o.mats || {}), scene = o.scene || { objects: [], markings: [], verge: ['gravel', 1.5, 'grass'] };
+    const markFade = !!(markingTuneOf(look) || {}).fade;   // MARKCOND faded: paint coverage mask on the markings
     const objs = scene.objects || [], cross = scene.cross || null, marks = scene.markings || [], vg = scene.verge || ['gravel', 1.5, 'grass'], ssN = o.ss || 2;
     const fullLayer = o.layer === 'frame', objOnly = o.layer === 'objects', rgba = (objOnly || fullLayer) && o.rgba ? o.rgba : null, cov = objOnly && !rgba ? new Float32Array(w * h) : null;
     const rgb = rgba ? null : new Float32Array(w * h * 3), depth = objOnly ? null : new Float32Array(w * h).fill(Infinity), matBuf = objOnly ? null : new Uint8Array(w * h);
@@ -482,7 +497,8 @@ const surfTexCPU = (s, off, mat) => {
       for (let i = 0; i < marks.length; i++) {
         const mk = marks[i], c = covLat(off, ho, mk.o0, mk.o1); if (c <= 0) continue;
         if (mk.skip) { let cut = false; for (let q = 0; q < mk.skip.length; q++) if (s > mk.skip[q][0] && s < mk.skip[q][1]) { cut = true; break; } if (cut) continue; }
-        const cl = c * covLon(s, hl, mk.pat); if (cl <= 0) continue;
+        let cl = c * covLon(s, hl, mk.pat); if (cl <= 0) continue;
+        if (markFade && (mk.mat === 'white-paint' || mk.mat === 'yellow-paint')) { cl *= markCover(s, off, hl); if (cl <= 0) continue; }   // MARKCOND faded: bare asphalt where the paint is gone
         shade(px, py, 0, 0, 0, 1, M[mk.mat], cl * kw, vx, vy, vz); rest -= cl; if (cl > bestW) { bestW = cl; GM = M[mk.mat].id; }
       }
       if (rest <= 0) return;
@@ -1491,5 +1507,5 @@ const surfTexCPU = (s, off, mat) => {
     return { px, k: ex.k, white: ex.white, key: ex.key };
   }
 
-  RF.Drive = { WEATHER, weatherOf, visOf, phaseOf, veilPsi, veilModelAt, spokeTable, spokeKey, GM_BINS, glareModelGPU, reducedMotion, SHEEN_IDS, OWN_STREAK_IDS, wetBounceW, surfSOf, surfKOf, dryStreakFloorOf, inScatter, scatterTableBins, scatRangeOf, haloRangeOf, SCAT_RANGE, glareEmitter, sourceRGB, veilRGBAt, lampConeOn, lampEyeCd, lightVisible, haloLevelOf, haloLevelBundle, HALO_LEVELS_B, HALO_DEFAULTS, HALO_RANGE_KEYS, wetnessOf, sigmaOf, wetnessLevels, cornerAt,ownBeamAt, occluded, dipState, AUTO, eyeFor, autoHighSense, autoHighStep,TRAFFIC_CARS, TRAFFIC_RANGE, SURFACE_SOURCES, trafficBeam, trafficSources, trafficAt, trafficPickOf, trafficPickIndexOf, trafficAtlasPool, dipFraction, dipTables, weightedPick, trafficBeamFields, unitTint, beamAt, surfaceSources, Headlamp, GLARE, GLARE_BANDS, GLARE_WEIGHT, glareSigma, glareLevel, capGlare, glareStrength, brightCap, glareSources, veilAt, inScatter, trafficHalo, haloN, HALO, scatterPhase, scatterJitter, SCAT, scatterTableBins, tableBinSteps, parseBinCounts, binCountsFor, qualityCounts, airLevelBundle, airLevelOf, scatterTableAt, TABLE,veilStrength, reflectionSources, wetLobe, wetGGX, WET_GGX, wetTuneOf, wetGainOf, streakBlocked, streakGlare, MAT_DEF, MAT_KEYS, materials, lutFrom, lutAt, withHigh, hvFast, hv: () => [HV0, HV1], covLat, covLon, laneMarkings, boundOf, hitObj, hit: () => ({ n: [NX, NY, NZ], u: HU, face: HF, scale: HSCALE }), render, probe, lumaOf, exposureOf, adaptStep, ADAPT_DOWN_S, ADAPT_UP_S, ADAPT_SEEK_S, tonemap, L_REF };
+  RF.Drive = { WEATHER, weatherOf, visOf, phaseOf, veilPsi, veilModelAt, spokeTable, spokeKey, GM_BINS, glareModelGPU, reducedMotion, SHEEN_IDS, OWN_STREAK_IDS, wetBounceW, surfSOf, surfKOf, dryStreakFloorOf, inScatter, scatterTableBins, scatRangeOf, haloRangeOf, SCAT_RANGE, glareEmitter, sourceRGB, veilRGBAt, lampConeOn, lampEyeCd, lightVisible, haloLevelOf, haloLevelBundle, HALO_LEVELS_B, HALO_DEFAULTS, HALO_RANGE_KEYS, wetnessOf, sigmaOf, wetnessLevels, cornerAt,ownBeamAt, occluded, dipState, AUTO, eyeFor, autoHighSense, autoHighStep,TRAFFIC_CARS, TRAFFIC_RANGE, SURFACE_SOURCES, trafficBeam, trafficSources, trafficAt, trafficPickOf, trafficPickIndexOf, trafficAtlasPool, dipFraction, dipTables, weightedPick, trafficBeamFields, unitTint, beamAt, surfaceSources, Headlamp, GLARE, GLARE_BANDS, GLARE_WEIGHT, glareSigma, glareLevel, capGlare, glareStrength, brightCap, glareSources, veilAt, inScatter, trafficHalo, haloN, HALO, scatterPhase, scatterJitter, SCAT, scatterTableBins, tableBinSteps, parseBinCounts, binCountsFor, qualityCounts, airLevelBundle, airLevelOf, scatterTableAt, TABLE,veilStrength, reflectionSources, wetLobe, wetGGX, WET_GGX, wetTuneOf, wetGainOf, markingTuneOf, markCover, MARK_FADE_MEAN, streakBlocked, streakGlare, MAT_DEF, MAT_KEYS, materials, lutFrom, lutAt, withHigh, hvFast, hv: () => [HV0, HV1], covLat, covLon, laneMarkings, boundOf, hitObj, hit: () => ({ n: [NX, NY, NZ], u: HU, face: HF, scale: HSCALE }), render, probe, lumaOf, exposureOf, adaptStep, ADAPT_DOWN_S, ADAPT_UP_S, ADAPT_SEEK_S, tonemap, L_REF };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

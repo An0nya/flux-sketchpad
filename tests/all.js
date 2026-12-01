@@ -155,5 +155,12 @@ run('pencroff endless-road-v2 srcArgs starvation guard (tests/endless-srcargs-wi
 run('spilett endless-road-v1/v2 details honesty guard (tests/endless-details-honesty.js)', ['tests/endless-details-honesty.js']);
 run('barbicane endless-road-v2 controls audit (tests/endless-controls-audit.js)', ['tests/endless-controls-audit.js']);
 run('registry controls audit: every registry control exists and works (tests/registry-controls-audit.js)', ['tests/registry-controls-audit.js']);
+run('WX weather types (tests/weather.js)', ['tests/weather.js']);
+run('TOWN distant town lights (tests/town.js)', ['tests/town.js']);
+run('XSIG cross-street signals (tests/cross-signals.js)', ['tests/cross-signals.js']);
+run('WETTUNE streak gain, length, width, tail (tests/wet-tune.js)', ['tests/wet-tune.js']);
+run('STREAKOCC/STREAKPAT blocked streaks (tests/streak-occlusion.js)', ['tests/streak-occlusion.js']);
+run('VEILSTREAK wet glare follows the streak (tests/veil-streak.js)', ['tests/veil-streak.js']);
+run('MARKCOND marking condition and wet markings (tests/marking-condition.js)', ['tests/marking-condition.js']);
 console.log(failed ? '\n' + failed + ' FAILED' : '\nall passed');
 process.exit(failed ? 1 : 0);

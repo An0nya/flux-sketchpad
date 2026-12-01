@@ -398,6 +398,9 @@ vec4 roadFrame(vec2 p) {
 }
 // B14: marks is read only by surface() (ground and ribbon mains), so it is declared here, outside the shared prefix: object, mesh-car and table programs do not link it.
 uniform sampler2D marks;
+#ifdef MARKFADE
+uniform float markFadeMean;
+#endif
 uniform int roadId;   // §road-surfaces: the road band's material id (0 = asphalt, default; le-chonk sets it from look.roadMat)
 uniform int surfKind;   // §road-surfaces s2 (le-chonk): 0=stock asphalt, 1=fresh, 2=old, 3=concrete, 4=tar-snake; set with roadId, no MAT ids in GLSL
 float surfH(float n) { return fract(sin(n * 127.1) * 43758.5453); }   // cheap cell hash
@@ -410,6 +413,13 @@ vec3 surfTex(vec3 base, float s, float off, int kind) {   // §road-surfaces s2:
   if (kind == 2) { float aa = fwidth(n2); r *= 1.0 - 0.4 * smoothstep(0.72 + aa, 0.9, n2); }   // old-asphalt cracks: coarse noise threshold
   return r;
 }
+#ifdef MARKFADE
+// MARKCOND faded (option markingCondition, 11-30): the paint's coverage, patches of bare asphalt. Twin of markCover in drive.js (same noise, same thresholds);
+// s is world arc length (s+distance), a footprint longer than ~0.3 m sees the mean coverage. Not defined = the shipped text.
+float mfH(vec2 c) { c=mod(c,1024.0); return fract(sin(c.x*127.1+c.y*311.7)*43758.5453); }
+float mfN(vec2 q) { vec2 i=floor(q), f=fract(q); f=f*f*(3.0-2.0*f); float lo=mix(mfH(i),mfH(i+vec2(1,0)),f.x); return mix(lo,mix(mfH(i+vec2(0,1)),mfH(i+vec2(1,1)),f.x),f.y); }
+float markCover(float s,float off,float hl) { float n=0.65*mfN(vec2(s/0.5,off/0.08))+0.35*mfN(vec2(s/0.15+17.0,off/0.03+17.0)); float c=smoothstep(0.38,0.52,n); return c+(markFadeMean-c)*smoothstep(0.15,0.6,hl); }
+#endif
 vec3 surface(vec3 p,vec3 v,float t,float sinB) {
   vec4 f=roadFrame(p.xy); float s=f.x, off=f.y; vec2 normal=vec2(-f.w,f.z);
   float hw=max(t*tanH/size.x,1e-4), hl=hw/max(sinB,0.003), hh=max(length(v.xy),1e-12);
@@ -418,6 +428,9 @@ vec3 surface(vec3 p,vec3 v,float t,float sinB) {
   for(int i=0;i<128;i++) { if(i>=nMark) break; vec4 m=texelFetch(marks,ivec2(i,0),0), pat=texelFetch(marks,ivec2(i,1),0); bool cut=false;
     if(m.w>0.0) for(int j=0;j<16;j++) { if(j>=nSkip) break; if(s>skip[j].x && s<skip[j].y) cut=true; }
     if(cut) continue; float c=coverage(off,ho,m.x,m.y)*longitudinal(s,hl,pat); if(c<=0.0) continue;
+#ifdef MARKFADE
+    if(int(m.z)==5||int(m.z)==6) { c*=markCover(s+distance,off,hl); if(c<=0.0) continue; }
+#endif
     r+=c*shade(p,n,v,int(m.z)); rest-=c;
   }
   float e0=-lane/2.0, e1=1.5*lane;
