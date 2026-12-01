@@ -1257,3 +1257,16 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
 - Established patterns for a fix: the image-source method (acoustics / radio propagation): one mirror image per planar facet, each validated (the reflection
   point must lie inside its facet and be visible). For the veil: solve for the true mirror point on the ribbon (Newton on (s, off) from the flat guess),
   keep it only if on the road and visible; or make streakGlare march its eye rays onto the ribbon surface with the local normal (then it matches the drawn streak).
+
+## HANDOFF (11-30, before compaction): next = rework wet glare AND wet bounce on the ribbon (Anya: "I don't trust the implementation of either, you can rework it")
+- Plan steps 1-5 done and pushed (3570e7b WETTUNE .. ed2bbc7 WETPATCH); step 6 audit d52d650 (section above). Branch halo-perf, worktree ~/Projects/flux-hdr-spike.
+- Rework scope (ask Anya before building each, as always; she approves fast):
+  a) wet glare: true mirror point on the ribbon (Newton on (s, off) from the flat guess; keep only if on the road band and visible from the eye,
+     Fresnel at the real incidence), and/or streakGlare marching its eye rays onto the ribbon height field with the local normal. Check against
+     ribbon-mirror-probe.js (truth) and the step-3 "glare total = drawn streak" check, now on the pass.
+  b) wet bounce: image-source method - the road ahead split into a few planar facets, one image per lamp per facet, light accepted only where the
+     reflection point falls inside that facet (and on the lamp's side of it). Shader + CPU twins; withWetBounce / withBouncePlane are the current text.
+  New behaviour behind new options (default off, END of registry, frozen list), or replace wetBouncePlane? Ask Anya: she said rework is fine.
+- Harness: servers 8983 = $SP/snap (rsync worktree), 8982 = $SP/head (git archive HEAD); GPU tests via tools/gpu-lock.js, scatter 0, expMode fixed.
+  The wet-patches test parses drive-three*.js as ES modules: a // comment pasted mid-line broke the GPU twice (steps 3 and 5) - use /* */.
+- Known failing at HEAD, not ours: beam-atlas, frenchie-touge-anchors (shader hash pins), t3-ui-jsdom (jsdom missing).
