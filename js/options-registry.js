@@ -2388,6 +2388,16 @@
       tests: [],
       note: 'PROTOTYPE (proto/mesh-trees, 11-30): multiplies the forest roadside tree count (SCENERY.forest.roadside.treeRate), traced or mesh, so the two can be compared at the same density. 1 = unchanged. Trees past treeNear become far cards.',
     },
+    {
+      id: 'meshFar', kind: 'profile', type: 'enum', values: ['traced', 'card', 'lowmesh'],
+      default: 'traced', label: 'far trees (prototype)',
+      control: null, where: 'more', query: null,
+      group: 'scenery', cost: 'per-frame-gpu',
+      owner: ['js/drive-three-objects.js', 'js/drive-three-treemesh.js'],
+      requires: [need('gpuOn')],
+      tests: [],
+      note: 'PROTOTYPE (proto/mesh-trees, 12-01), with meshTrees on and natural trees: how the far trees (past the 3D distance) draw. traced = today (a traced card per tree). card = a 2-triangle quad with the same baked picture (normal, material, AO in the texels), alpha cut, depth from the vertices. lowmesh = the mesh broadleaf at low detail (~300 triangles). No control yet: the mesh A/B benchmark sets it.',
+    },
   ];
 
   // ---- functions (pure)

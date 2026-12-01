@@ -11,18 +11,19 @@ for (const f of files) {
   if (d.kind !== 'flux-mesh-ab') { console.log(path.basename(f) + ': not a mesh A/B file (' + d.kind + ')'); continue; }
   const dv = d.device || {}, e = d.env || {};
   console.log('\n## ' + path.basename(f) + ' · ' + (dv.name || '(no device name)') + ' · ' + f1(d.seconds) + ' s · sim ' + (e.sim || []).join('x') + ' · dpr ' + e.dpr + (d.error ? '\n   ERROR ' + d.error : ''));
-  console.log('density  dist │ traced ms (runs)        mesh ms (runs)          mesh vs traced │ objects stage traced → mesh │ near  far  mesh tris │ same frames');
+  console.log('density  dist  arm             │ real ms (runs)          vs traced │ objects stage │ near  far │ mesh trees · tris │ far mesh · tris │ same frames');
   const cells = []; for (const r of d.rows) if (!/again/.test(r.arm) && !cells.some((c) => c.density === r.density && c.dist === r.dist)) cells.push({ density: r.density, dist: r.dist });
   for (const c of cells) {
-    const rs = d.rows.filter((r) => r.density === c.density && r.dist === c.dist && !/again/.test(r.arm)), head = (String(c.density) + 'x').padStart(7) + (c.dist + ' m').padStart(6) + ' │ ';
+    const rs = d.rows.filter((r) => r.density === c.density && r.dist === c.dist && !/again/.test(r.arm)), head = (String(c.density) + 'x').padStart(7) + (c.dist + ' m').padStart(6) + '  ';
     const sk = rs.find((r) => r.arm === 'skipped');
     if (sk) { console.log(head + 'SKIPPED: traced looked ' + f1(sk.lookMs) + ' ms/frame (over ' + (d.cfg && d.cfg.skipMs) + ')' + ' │ near ' + sk.near + ' far ' + sk.far); continue; }
-    const tr = rs.filter((r) => r.arm === 'traced'), me = rs.filter((r) => r.arm === 'mesh'), ms = (a) => a.map((r) => r.real && r.real.ms).filter((v) => v);
-    const tm = mean(ms(tr)), mm = mean(ms(me)), obj = (a) => mean(a.map((r) => r.stages && r.stages.objects).filter((v) => v !== undefined && v !== null));
-    const pct = tm && mm ? ((mm / tm - 1) * 100).toFixed(0) + ' %' : '-';
-    const tracks = new Set(rs.map((r) => r.track && r.track.hash)), same = tracks.size === 1 ? 'yes' : '** NO: ' + tracks.size + ' different **';
-    const m0 = me[0] || {};
-    console.log(head + (f1(tm) + ' (' + ms(tr).map(f1).join(', ') + ')').padEnd(24) + (f1(mm) + ' (' + ms(me).map(f1).join(', ') + ')').padEnd(24) + pct.padStart(14) + ' │ ' + (f1(obj(tr)) + ' → ' + f1(obj(me))).padStart(27) + ' │ ' + String(m0.near).padStart(4) + String(m0.far).padStart(5) + String(m0.meshTris || 0).padStart(11) + ' │ ' + same);
+    const ms = (a) => a.map((r) => r.real && r.real.ms).filter((v) => v), arms = []; for (const r of rs) if (!arms.includes(r.arm)) arms.push(r.arm);
+    const tm = mean(ms(rs.filter((r) => r.arm === 'traced'))), tracks = new Set(rs.map((r) => r.track && r.track.hash)), same = tracks.size === 1 ? 'yes' : '** NO: ' + tracks.size + ' different **';
+    arms.forEach((a, i) => {
+      const ar = rs.filter((r) => r.arm === a), am = mean(ms(ar)), obj = mean(ar.map((r) => r.stages && r.stages.objects).filter((v) => v !== undefined && v !== null)), r0 = ar[0] || {};
+      const pct = a === 'traced' ? '' : tm && am ? ((am / tm - 1) * 100).toFixed(0) + ' %' : '-';
+      console.log((i ? ' '.repeat(head.length) : head) + String(a).padEnd(16) + '│ ' + (f1(am) + ' (' + ms(ar).map(f1).join(', ') + ')').padEnd(24) + pct.padStart(9) + ' │ ' + f1(obj).padStart(13) + ' │ ' + String(r0.near).padStart(4) + String(r0.far).padStart(5) + ' │ ' + (String(r0.meshTrees || 0) + ' · ' + (r0.meshTris || 0)).padStart(17) + ' │ ' + (String(r0.meshFar || 0) + ' · ' + (r0.meshFarTris || 0)).padStart(15) + ' │ ' + (i ? '' : same));
+    });
   }
   if (d.drift) console.log('heat drift (first cell, traced, start → end): ' + f1(d.drift.first) + ' → ' + f1(d.drift.last) + ' ms (x' + d.drift.ratio + ')');
   const tr = d.rows.filter((r) => r.arm === 'traced' && r.real); if (tr.length) console.log('traced runs over time (s: ms): ' + tr.map((r) => f1(r.at) + ': ' + f1(r.real.ms)).join(' · '));

@@ -317,7 +317,7 @@ export function objects(renderer, uniforms, onModelsReady) {
   return {
     scene,camera,
     update(p,obs,ss,arc) {
-      const meshTreeList=[];
+      const meshTreeList=[],meshFarList=[];
       prototype.actors=prototype.nearTrees=prototype.farTrees=prototype.leafPrimitives=prototype.naturalPieces=prototype.underPieces=prototype.underCards=0;
       // Pass: only the car swap runs (the pass world already built its deer and trees; leafy foliage stays off on the pass).
       if(p.touge && p.detailedModels){models.load();obs=models.adapt(obs,p);}
@@ -337,7 +337,7 @@ export function objects(renderer, uniforms, onModelsReady) {
             const fade=fades.get(ob.treeId);if(fade<1)detailed.push({...ob,lod:[fade,1]});
             if(ob.detail){const m=ob.detail,h=m.h||9;
               if(fade<1)prototype.nearTrees++;
-              if(fade>0){const angle=Math.atan2(.37-m.y,-2-m.x)-(m.yaw||0),view=((Math.round(angle*8/(2*Math.PI))%8)+8)%8,a=view*Math.PI/4+(m.yaw||0);if(m.cardRow!==undefined){const zc=h*D.Models.CARD_H/18,rx=h*D.Models.CARD_W/18;detailed.push({k:'impostor',natural:true,x:m.x,y:m.y,z:zc,rx,rz:zc,r:Math.hypot(rx,zc),nx:Math.cos(a),ny:Math.sin(a),nz:0,cardIndex:m.cardRow*8+view,birch:m.birch,lod:[fade,-1],mat:'foliage',ntTie:[...m.tint,h/9],bs:[m.x,m.y,zc,Math.hypot(rx,zc)]});prototype.farTrees++;}else{detailed.push({k:'impostor',x:m.x,y:m.y,z:h*.5,rx:h*.4,rz:h*.5,r:h*.75,nx:Math.cos(a),ny:Math.sin(a),nz:0,cardIndex:m.variant*8+view,birch:m.birch,lod:[fade,-1],mat:'foliage',bs:[m.x,m.y,h*.5,h*.75]});prototype.farTrees++;}}
+              if(fade>0){const angle=Math.atan2(.37-m.y,-2-m.x)-(m.yaw||0),view=((Math.round(angle*8/(2*Math.PI))%8)+8)%8,a=view*Math.PI/4+(m.yaw||0);if(m.cardRow!==undefined){const zc=h*D.Models.CARD_H/18,rx=h*D.Models.CARD_W/18;detailed.push({k:'impostor',natural:true,x:m.x,y:m.y,z:zc,rx,rz:zc,r:Math.hypot(rx,zc),nx:Math.cos(a),ny:Math.sin(a),nz:0,cardIndex:m.cardRow*8+view,birch:m.birch,lod:[fade,-1],mat:'foliage',ntTie:[...m.tint,h/9],treeYaw:m.yaw||0,bs:[m.x,m.y,zc,Math.hypot(rx,zc)]});prototype.farTrees++;}else{detailed.push({k:'impostor',x:m.x,y:m.y,z:h*.5,rx:h*.4,rz:h*.5,r:h*.75,nx:Math.cos(a),ny:Math.sin(a),nz:0,cardIndex:m.variant*8+view,birch:m.birch,lod:[fade,-1],mat:'foliage',bs:[m.x,m.y,h*.5,h*.75]});prototype.farTrees++;}}
             }continue;
           }
           if(ob.k==='sdf' && ob.cls!=='veg')prototype.actors++;detailed.push(ob);
@@ -346,11 +346,14 @@ export function objects(renderer, uniforms, onModelsReady) {
         // fade .5 instead of the 8 m dithered cross-fade (a card shows in full or not at all). Undergrowth cards are untouched.
         if(p.meshTrees){obs=[];for(const ob of detailed){
             if(ob.detailPart==='analytic-tree'){if(ob.detail&&ob.lod&&ob.lod[0]<.5){const m=ob.detail;meshTreeList.push({x:m.x===undefined?ob.x:m.x,y:m.y===undefined?ob.y:m.y,h:m.h||9,yaw:m.yaw||0});}continue;}
-            if(ob.k==='impostor'&&!ob.underCard&&ob.lod){if(ob.lod[0]<.5)continue;obs.push({...ob,lod:[1,-1]});continue;}
+            if(ob.k==='impostor'&&!ob.underCard&&ob.lod){if(ob.lod[0]<.5)continue;
+              // meshFar (12-01): natural far cards leave the traced pass for a quad card or the low-detail mesh
+              if(ob.natural&&(p.meshFar==='card'||p.meshFar==='lowmesh')){meshFarList.push({x:ob.x,y:ob.y,h:ob.ntTie[3]*9,yaw:ob.treeYaw,zc:ob.z,rx:ob.rx,rz:ob.rz,nx:ob.nx,ny:ob.ny,row:ob.cardIndex,tint:ob.ntTie});continue;}
+              obs.push({...ob,lod:[1,-1]});continue;}
             obs.push(ob);}}
         else obs=detailed;
       }
-      const cars=obs.filter(ob=>ob.k==='mesh-car');models.update(p,cars,ss,p.detailedModels);tmesh.update(meshTreeList,!!p.meshTrees&&!p.touge);prototype.meshTrees=tmesh.state.trees;prototype.meshTreeTriangles=tmesh.state.triangles;obs=obs.filter(ob=>ob.k!=='mesh-car');
+      const cars=obs.filter(ob=>ob.k==='mesh-car');models.update(p,cars,ss,p.detailedModels);tmesh.update(meshTreeList,!!p.meshTrees&&!p.touge,{mode:p.meshFar,trees:meshFarList,texture:naturalCard});prototype.meshTrees=tmesh.state.trees;prototype.meshTreeTriangles=tmesh.state.triangles;prototype.meshFar=tmesh.state.far;prototype.meshFarTriangles=tmesh.state.farTriangles;obs=obs.filter(ob=>ob.k!=='mesh-car');
       const sdfs=obs.filter(ob=>ob.k==='sdf');
       if(!nodeData || nodeData.length<D.Models.MAX_NODES*12*Math.max(1,sdfs.length)){
         if(nodeTexture)nodeTexture.dispose();const capacity=Math.max(1,sdfs.length*2);nodeData=new Float32Array(D.Models.MAX_NODES*12*capacity);

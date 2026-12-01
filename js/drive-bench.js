@@ -231,7 +231,11 @@
     leafyFoliage: true, detailedModels: true, treeStyle: 'natural', treeWedges: false, treeSeeThrough: false, treeTranslucency: false,
     shadeOnce: true, treeNear: 9999,   // treeNear off-enum on purpose (setDV does not validate); the user's own value is loaded back afterwards
   };
-  const MESH_AB = { densities: [1, 2, 4, 8], dists: [140, 60, 30], order: [false, true, true, false], real: 60, realWarm: 30, stages: 16, stageWarm: 4, skipMs: 400 };
+  // arms: name -> the options it sets; order: the arm names per cell, a palindrome so a steady drift cancels in each arm's mean.
+  const MESH_ARMS = { traced: { meshTrees: false, meshFar: 'traced' }, mesh: { meshTrees: true, meshFar: 'traced' }, 'mesh + card': { meshTrees: true, meshFar: 'card' }, 'mesh + lowmesh': { meshTrees: true, meshFar: 'lowmesh' } };
+  const MESH_AB = { densities: [1, 2, 4, 8], dists: [140, 60, 30], order: ['traced', 'mesh', 'mesh', 'traced'], real: 60, realWarm: 30, stages: 16, stageWarm: 4, skipMs: 400 };
+  // FAR-AB (12-01, step 3.1): far trees traced card vs quad card vs low-detail mesh, near trees mesh in all three mesh arms
+  const FAR_AB = { densities: [4, 8], dists: [140, 30], order: ['traced', 'mesh', 'mesh + card', 'mesh + lowmesh', 'mesh + lowmesh', 'mesh + card', 'mesh', 'traced'] };
   async function meshAB(cfg = {}) {
     const A = RF.DriveAnim && RF.DriveAnim._, V = A && A.V, ui = V && V.ui;
     if (!V || !V.three || !V.three.setProbe) return { error: 'The mesh A/B needs the GPU renderer running.' };
@@ -242,19 +246,19 @@
     const say = (phase) => { B.phase = phase; if (A.perfLabel) A.perfLabel(); };
     const mine = RF.DriveAnim.stateDump(ui);
     const out = { kind: 'flux-mesh-ab', version: BENCH_VERSION, mode: 'timedemo', timedemo: TIMEDEMO, started: new Date().toISOString(), url: location.href, profile: PROFILE, fix: MESH_AB_FIX, cfg: c, rows: [], effective: null };
-    const counts = () => { A.frame(); const m = V.three.modelState ? V.three.modelState() : {}; return { near: m.nearTrees, far: m.farTrees, meshTrees: m.meshTrees, meshTris: m.meshTreeTriangles }; };
+    const counts = () => { A.frame(); const m = V.three.modelState ? V.three.modelState() : {}; return { near: m.nearTrees, far: m.farTrees, meshTrees: m.meshTrees, meshTris: m.meshTreeTriangles, meshFar: m.meshFar, meshFarTris: m.meshFarTriangles }; };
     const timed = async (cell, arm) => {
-      B.step++; say('density ' + cell.density + 'x · ' + cell.dist + ' m · ' + (arm ? 'mesh' : 'traced'));
+      B.step++; say('density ' + cell.density + 'x · ' + cell.dist + ' m · ' + arm);
       const ring = await A.timeFrame(c.stages + c.stageWarm, c.stageWarm, { real: c.real, realWarm: c.realWarm, fixedDt: c.fixedDt });
       const T = V.timeRun || {}, real = T.real ? { n: T.real.n, ms: r2(T.real.ms), p95: r2(T.real.p95), min: r2(T.real.min), max: r2(T.real.max) } : null, st = stageMeans(ring);
-      const row = { density: cell.density, dist: cell.dist, arm: arm ? 'mesh' : 'traced', real, stages: st, probe: st ? r2(mean(ring.map((q) => q.total))) : null, track: T.track, ...counts(), optHash: optHash(RF.DriveAnim.stateDump(ui).options), at: r2((performance.now() - B.t0) / 1000) };
+      const row = { density: cell.density, dist: cell.dist, arm, real, stages: st, probe: st ? r2(mean(ring.map((q) => q.total))) : null, track: T.track, ...counts(), optHash: optHash(RF.DriveAnim.stateDump(ui).options), at: r2((performance.now() - B.t0) / 1000) };
       out.rows.push(row);
       if (V.glFailed) throw new Error('the GPU renderer failed at density ' + cell.density + ' · ' + cell.dist + ' m (reload the page)');
       return row;
     };
     try {
       say('loading forest'); const d = await fetchSave('forest.json');
-      d.options = Object.assign({}, d.options, PROFILE, MESH_AB_FIX, { speed: TIMEDEMO.speed, meshTrees: false });
+      d.options = Object.assign({}, d.options, PROFILE, MESH_AB_FIX, { speed: TIMEDEMO.speed }, MESH_ARMS.traced);
       let msg; await watch(() => { msg = RF.DriveAnim.loadState(ui, d, (u, k, v) => set(k, v)); }, c.settleLoad); if (!/^Loaded/.test(msg)) throw new Error('forest: ' + msg);
       for (const [k, v] of Object.entries(MESH_AB_FIX)) if (ui.dvOpts[k] !== v) set(k, v);   // loadState may coerce treeNear to its enum
       say('warm-up'); await A.timeFrame(0, 0, { real: c.real, realWarm: c.realWarm, fixedDt: c.fixedDt });   // not recorded
@@ -264,18 +268,19 @@
         for (const dist of c.dists) {
           const cell = { density, dist }; await watch(() => set('treeDist', dist), c.settleToggle);
           // a quick look first: a traced cell slower than skipMs per frame would take minutes on the old phone, so it is recorded as skipped
-          if (ui.dvOpts.meshTrees) await watch(() => set('meshTrees', false), c.settleToggle);
+          const arm = (name) => watch(() => { for (const [k, v] of Object.entries(MESH_ARMS[name])) if (ui.dvOpts[k] !== v) set(k, v); }, c.settleToggle);
+          await arm('traced');
           await A.timeFrame(0, 0, { real: 4, realWarm: 1, fixedDt: c.fixedDt });
           const look = V.timeRun && V.timeRun.real ? V.timeRun.real.ms : 0;
           if (look > c.skipMs) { out.rows.push({ density, dist, arm: 'skipped', lookMs: r2(look), ...counts() }); B.step += c.order.length; continue; }
-          for (const arm of c.order) { if (!!ui.dvOpts.meshTrees !== arm) await watch(() => set('meshTrees', arm), c.settleToggle); await timed(cell, arm); }
+          for (const name of c.order) { await arm(name); await timed(cell, name); }
         }
       }
       // heat check: the first cell, traced, again
       const first = out.rows.find((r) => r.arm === 'traced');
       if (first) {
-        await watch(() => { set('meshTreeRate', first.density); set('treeDist', first.dist); set('meshTrees', false); }, c.settleLoad);
-        const again = await timed({ density: first.density, dist: first.dist }, false); again.arm = 'traced again';
+        await watch(() => { set('meshTreeRate', first.density); set('treeDist', first.dist); for (const [k, v] of Object.entries(MESH_ARMS.traced)) set(k, v); }, c.settleLoad);
+        const again = await timed({ density: first.density, dist: first.dist }, 'traced'); again.arm = 'traced again';
         out.drift = first.real && again.real ? { first: first.real.ms, last: again.real.ms, ratio: r2(again.real.ms / first.real.ms) } : null;
       }
       out.env = RF.DriveAnim.stateDump(ui).env; out.device = deviceInfo(V);
@@ -311,5 +316,5 @@
     const B = RF.DriveAnim && RF.DriveAnim._.V.benchRun; if (!B) return '';
     return 'Benchmark: ' + (B.running ? 'step ' + B.step + '/' + B.total + ' · ' + B.phase + ' (' + Math.round((performance.now() - B.t0) / 1000) + ' s)' : B.phase);
   }
-  RF.DriveBench = { clean: () => CLEAN, optHash: (o) => optHash(o), BENCH_VERSION, PROFILE, TIMEDEMO, SCENES, WET, SOAK_OFF, MESH_AB, MESH_AB_FIX, deviceInfo, FULL, run, soak, meshAB, save, text, fileName, last: null };
+  RF.DriveBench = { clean: () => CLEAN, optHash: (o) => optHash(o), BENCH_VERSION, PROFILE, TIMEDEMO, SCENES, WET, SOAK_OFF, MESH_AB, MESH_AB_FIX, MESH_ARMS, FAR_AB, deviceInfo, FULL, run, soak, meshAB, save, text, fileName, last: null };
 })();

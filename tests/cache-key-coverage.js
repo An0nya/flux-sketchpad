@@ -54,6 +54,7 @@ const EXEMPT = {
   streakLampPattern: 'GPU-only per-frame; in V.p.look',
   wetVeilStreak:   'GPU-only per-frame; glare sources (glareOpts)',
   meshTrees:       'GPU-only per-frame; in V.p, read each frame by the object pass update() (proto/mesh-trees 11-30)',
+  meshFar:         'GPU-only per-frame; in V.p, read each frame by the object pass update() (proto/mesh-trees 12-01)',
   lampClass:       'GPU-only free; in V.p',
   lampRoad:        'GPU-only per-frame; in V.p',
   scatterCycleFade:'GPU-only recompile; in V.p.look',
