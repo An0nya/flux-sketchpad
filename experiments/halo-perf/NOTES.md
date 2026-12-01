@@ -1224,3 +1224,14 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
   It rides on materials(), so both renderers get it with no shader change.
 - OBSERVED (tests/marking-condition.js, CPU frame under the low beam, dry): total light new 149776, worn 117049, faded 94981. Wet 1.0, sheen off: off 121919,
   standard 72032 - the markings carry most of a dark road's lit area.
+
+## WETPATCH (11-30): option wetPatches (patchy wet road), default off
+- Recipe: Lagarde 2013 "physically based wet surfaces" (wetness map; pooled water darkens and smooths toward a mirror, drained spots return toward dry).
+- Field D.wetPatchAt(s, off, Lw, W) -> [local wetness, film roughness scale]: puddles = 2-octave value noise (cells 3 x 1.6 m, 1 x 0.6 m) + 0.12 rut + 0.08 drain,
+  threshold 0.675 (OBSERVED cover 23.7 % past midpoint, target 25 %, Anya's pick 11-30). Ruts: lane centre +-0.85 m, 0.3 m wide. Crown: drier at the centre line.
+  Damp (non-puddle) wetness = W x (0.75 + 0.15 drain + 0.15 rut), capped 1; puddles fill toward 1 and scale the film roughness to 0.35.
+- Local wetness drives the asphalt rho/gloss (the shipped wetMaterial blend), and the streak weight (x local / road wetness); roughness scale on both GGX alphas.
+  Markings keep the road wetness. Stock asphalt only. Wet glare (wetVeil / wetVeilStreak) ignores the patches (Anya: fine for now).
+- CPU: the ground cache is off while on (per-point material). GPU: WETPATCH define; streak weights via the WETK macro (gate texts unchanged).
+- OBSERVED (tests/wet-patches.js, W = 1): local wetness 0.754..1, ruts 0.979 vs lane centre 0.859, crown 0.786 vs edges 0.924.
+  Streak row-to-row variation (lamp 40 m ahead, 8 m up): 0.051 off, 0.193 on - the streak breaks into pieces.

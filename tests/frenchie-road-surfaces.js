@@ -67,7 +67,7 @@ const composed = SM.withMaterialIds(SM.ground, RF.Drive.SHEEN_IDS, RF.Drive.OWN_
 const gateIds = (src, marker) => { const m = src.match(new RegExp(marker + '\\(([^)]*)\\)')); return m ? m[1].split('||').map((x) => +x.replace('id==', '')) : null; };
 const sheenGate = gateIds(composed, 'if\\(sheen>0\\.0 && '), streakGate = gateIds(composed, 'if\\(sheen>0\\.0 && \\(id==0\\|\\|id==5\\|\\|id==6\\)\\) r', );
 ok('GPU (module-composed): the sheen gate covers exactly the live SHEEN_IDS', JSON.stringify(gateIds(composed, 'if\\(sheen>0\\.0 && ')) === JSON.stringify(RF.Drive.SHEEN_IDS), { gate: gateIds(composed, 'if\\(sheen>0\\.0 && '), live: RF.Drive.SHEEN_IDS });
-const streakM = composed.slice(composed.indexOf('r+=vec3(wetness*I') - 120).match(/\((id==\d+(?:\|\|id==\d+)*)\)\) r\+=vec3\(wetness\*I/);
+const streakM = composed.slice(composed.indexOf('r+=vec3(WETK*I') - 120).match(/\((id==\d+(?:\|\|id==\d+)*)\)\) r\+=vec3\(WETK\*I/);   // WETPATCH 11-30: the streak term reads WETK (= wetness when off)
 ok('GPU (module-composed): the streak gate covers exactly the live OWN_STREAK_IDS', !!streakM && JSON.stringify(streakM[1].split('||').map((x) => +x.replace('id==', ''))) === JSON.stringify(RF.Drive.OWN_STREAK_IDS), { gate: streakM && streakM[1], live: RF.Drive.OWN_STREAK_IDS });
 ok('GPU: the road-surface mats (48-51) are inside both gates now (the defect: they were in neither)', [48, 49, 50, 51].every((i) => RF.Drive.SHEEN_IDS.includes(i) && gateIds(composed, 'if\\(sheen>0\\.0 && ').includes(i)));
 ok('GPU: the stale hardcoded gates are gone from the composed source', !composed.includes('(id==0||id==4||id==5||id==6))') && !composed.includes('(id==0||id==5||id==6))'));

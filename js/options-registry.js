@@ -2388,6 +2388,16 @@
       tests: ['node:marking-condition', 'MKC-marking-condition'],
       note: 'MARKCOND (11-30): a water film drowns the glass beads, so wet markings return less headlight. off = wetness leaves R_L alone (shipped). standard: R_L falls linearly with wetness to x0.2 at full wetness (dry R4 200 -> about the RW2 wet class); reflective (wet-reflective products): x0.6. Daylight reflectance unchanged (no source found).',
     },
+    {
+      id: 'wetPatches', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'patchy wet road',
+      control: '[data-dv="wetPatches"]', where: 'more', query: null,
+      group: 'surface', cost: 'per-frame-gpu',
+      owner: ['js/drive.js', 'js/drive-three.js', 'js/drive-three-shaders.js', 'js/spec-ui.js'],
+      requires: [need('wetOn')],
+      tests: ['node:wet-patches', 'WPAT-wet-patches'],
+      note: 'WETPATCH (11-30, Anya: a road with irregular reflectance). The water film on the road band is patchy (Lagarde 2013 wet-surface recipe): puddles (value noise, about 25 % of the road, 1-4 m) biased into two wheel-path ruts per lane and toward the edges (crown drainage), damp elsewhere. Local wetness sets the asphalt darkening, gloss and streak weight; puddles also smooth the film (roughness x0.35). Markings keep the road wetness (raised paint). Stock asphalt only. The wet glare (wetVeil, wetVeilStreak) still uses the road wetness. CPU (ground cache off while on) and GPU (WETPATCH define).',
+    },
   ];
 
   // ---- functions (pure)

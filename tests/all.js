@@ -162,5 +162,6 @@ run('WETTUNE streak gain, length, width, tail (tests/wet-tune.js)', ['tests/wet-
 run('STREAKOCC/STREAKPAT blocked streaks (tests/streak-occlusion.js)', ['tests/streak-occlusion.js']);
 run('VEILSTREAK wet glare follows the streak (tests/veil-streak.js)', ['tests/veil-streak.js']);
 run('MARKCOND marking condition and wet markings (tests/marking-condition.js)', ['tests/marking-condition.js']);
+run('WETPATCH patchy wet road (tests/wet-patches.js)', ['tests/wet-patches.js']);
 console.log(failed ? '\n' + failed + ' FAILED' : '\nall passed');
 process.exit(failed ? 1 : 0);
