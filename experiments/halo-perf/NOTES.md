@@ -1350,3 +1350,4 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
 - OBSERVED numbers: flat lamp 60 m, 0.7 m up: up half-axis (at ELL_K 0.5) 0.92 / 1.93 / 2.24 deg for wetAlong 0.1 / 0.25 / 0.5; across ~0.04 deg. Pose 920 lamps 25 / 50 m, 8 m up: 6.1 / 5.3 deg (ELL_K 0.5).
   Cost ~30 us per lamp (M4 node, noisy). GEL GPU test: off = HEAD bytes; on differs.
 - Caveats (INFERRED): tangent plane is approximate far from the mirror point on curved roads (valley near-car reflection centre moved ~11 deg); streak lamp pattern not in the column; the physical (non-perceptual) glare shader ignores the ellipse.
+- 12-01 Anya's phone check (githack cd84983, pass, oncoming car, streak length 0.06, gain x2, lamp pattern + blocked streaks + ellipse on): "Genuinely incredible... wildly great looking, particularly in motion." Settings still to tune (ELL_K as a slider is a candidate).
