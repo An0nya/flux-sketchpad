@@ -1,0 +1,2017 @@
+{
+ "kind": "flux-mesh-ab",
+ "version": 11,
+ "mode": "timedemo",
+ "timedemo": {
+  "fixedDt": 0.03333333333333333,
+  "speed": 50,
+  "real": 90,
+  "realWarm": 30
+ },
+ "started": "2026-12-01T22:19:48.793Z",
+ "url": "https://raw.githack.com/An0nya/flux-sketchpad/6194f30e5f8743b22c864043f51d95efaa96b9d8/index.html",
+ "profile": {
+  "samples": "1",
+  "treeNear": 128,
+  "gpuRenderer": true,
+  "debugTimings": true,
+  "gpuStages": true,
+  "sceneDetails": false,
+  "dynamicResolution": false,
+  "qualityGovernor": "off",
+  "distanceLod": "off",
+  "simCeiling": "high",
+  "res": 640,
+  "fov": 60,
+  "cabinView": false,
+  "playing": false,
+  "trafficBeams": true,
+  "surfaceSheen": true,
+  "lampPitch": true,
+  "trafficLogic": true,
+  "trafficSubTick": "on",
+  "trafficRange": 400,
+  "trafficLightRange": "400",
+  "trafficNearest": "8",
+  "trafficHalo": 16,
+  "haloCars": 8,
+  "haloRange": 400,
+  "lampCone": "auto",
+  "lampConeGain": 0.5,
+  "lampClass": "IV",
+  "lampRoad": "table",
+  "haloBins": 16,
+  "haloDiv": 2.8,
+  "haloPolar": "off",
+  "haloPolarBand": "64x64",
+  "haloPolarLamps": 2,
+  "crestOcclusion": "off",
+  "haloJitter": "jittered",
+  "haloJitterAmount": 0.25,
+  "haloBlur": "light",
+  "haloDepthBlur": "off",
+  "haloLampWin": "off",
+  "haloCrossingRefine": 32,
+  "haloRefineNeighbour": "on",
+  "haloMoment": "on",
+  "haloAutoRange": "4-8",
+  "haloNearSub": 1,
+  "haloConePass": "2",
+  "haloConeAngle": 30,
+  "haloConeEqui": "on",
+  "haloWidthStep": "off",
+  "haloFarStagger": "off",
+  "haloFarFrom": 45,
+  "trafficShadows": "all",
+  "shadowRes": "512x512",
+  "trafficShadowRoad": "on",
+  "trafficShadowObjects": "on",
+  "trafficShadowSoft": "2x2",
+  "visibility": 3000,
+  "scatter": 0,
+  "scatterCull": "fast",
+  "glare": "dry-low",
+  "expMode": "adapt",
+  "ev": 1,
+  "wet": false,
+  "wetSheen": false,
+  "wetness": 0,
+  "wetVeil": false,
+  "wetBounce": false,
+  "wetBouncePlane": false,
+  "wetModel": "ggx"
+ },
+ "fix": {
+  "oncoming": false,
+  "preceding": false,
+  "trafficBeams": false,
+  "trafficHalo": 0,
+  "haloConePass": "off",
+  "trafficShadows": "off",
+  "lampCone": "off",
+  "visibility": null,
+  "scatter": 0,
+  "glare": "off",
+  "wet": false,
+  "wetness": 0,
+  "wetSheen": false,
+  "wetBounce": false,
+  "wetBouncePlane": false,
+  "wetVeil": false,
+  "people": false,
+  "animals": false,
+  "signs": false,
+  "posts": false,
+  "undergrowth": false,
+  "undergrowthSpread": false,
+  "groundGrass": false,
+  "leafyFoliage": true,
+  "detailedModels": true,
+  "treeStyle": "natural",
+  "treeWedges": false,
+  "treeSeeThrough": false,
+  "treeTranslucency": false,
+  "shadeOnce": true,
+  "treeNear": 9999
+ },
+ "cfg": {
+  "densities": [
+   1,
+   2,
+   4,
+   8
+  ],
+  "dists": [
+   140,
+   60,
+   30
+  ],
+  "order": [
+   false,
+   true,
+   true,
+   false
+  ],
+  "real": 60,
+  "realWarm": 30,
+  "stages": 16,
+  "stageWarm": 4,
+  "skipMs": 400,
+  "fixedDt": 0.03333333333333333,
+  "settleLoad": 6000,
+  "settleToggle": 4000
+ },
+ "rows": [
+  {
+   "density": 1,
+   "dist": 140,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 10.22,
+    "p95": 12,
+    "min": 8,
+    "max": 13
+   },
+   "stages": {
+    "crest map": 0.69,
+    "halo uniforms": 0,
+    "scene": 3.5,
+    "cones": 0.06,
+    "objects": 8.56,
+    "compose": 0.56,
+    "final": 0.31
+   },
+   "probe": 13.69,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 82,
+   "far": 87,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "c77256c1",
+   "at": 4.47
+  },
+  {
+   "density": 1,
+   "dist": 140,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 10.03,
+    "p95": 11,
+    "min": 8,
+    "max": 12
+   },
+   "stages": {
+    "crest map": 3.38,
+    "halo uniforms": 0,
+    "scene": 3.13,
+    "cones": 0,
+    "objects": 6.13,
+    "compose": 0.25,
+    "final": 0.5
+   },
+   "probe": 13.38,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 82,
+   "far": 87,
+   "meshTrees": 80,
+   "meshTris": 238400,
+   "optHash": "a1709adc",
+   "at": 5.9
+  },
+  {
+   "density": 1,
+   "dist": 140,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 10.98,
+    "p95": 13,
+    "min": 9,
+    "max": 13
+   },
+   "stages": {
+    "crest map": 3.5,
+    "halo uniforms": 0,
+    "scene": 3.13,
+    "cones": 0.06,
+    "objects": 6.25,
+    "compose": 0.06,
+    "final": 0.38
+   },
+   "probe": 13.38,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 82,
+   "far": 87,
+   "meshTrees": 80,
+   "meshTris": 238400,
+   "optHash": "a1709adc",
+   "at": 7.42
+  },
+  {
+   "density": 1,
+   "dist": 140,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 13.05,
+    "p95": 15,
+    "min": 10,
+    "max": 16
+   },
+   "stages": {
+    "crest map": 3.56,
+    "halo uniforms": 0.06,
+    "scene": 2.56,
+    "cones": 0,
+    "objects": 5.88,
+    "compose": 0.25,
+    "final": 0.19
+   },
+   "probe": 12.5,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 82,
+   "far": 87,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "c77256c1",
+   "at": 9.16
+  },
+  {
+   "density": 1,
+   "dist": 60,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 11.77,
+    "p95": 14,
+    "min": 9,
+    "max": 15
+   },
+   "stages": {
+    "crest map": 4.44,
+    "halo uniforms": 0,
+    "scene": 3.56,
+    "cones": 0.06,
+    "objects": 7.38,
+    "compose": 0.56,
+    "final": 0.44
+   },
+   "probe": 16.44,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 30,
+   "far": 141,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "89c315bc",
+   "at": 11.01
+  },
+  {
+   "density": 1,
+   "dist": 60,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 11.97,
+    "p95": 13,
+    "min": 11,
+    "max": 13
+   },
+   "stages": {
+    "crest map": 4.44,
+    "halo uniforms": 0,
+    "scene": 3.56,
+    "cones": 0,
+    "objects": 6.56,
+    "compose": 0.44,
+    "final": 0.38
+   },
+   "probe": 15.38,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 30,
+   "far": 141,
+   "meshTrees": 26,
+   "meshTris": 77480,
+   "optHash": "8381218f",
+   "at": 12.7
+  },
+  {
+   "density": 1,
+   "dist": 60,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 11.8,
+    "p95": 14,
+    "min": 10,
+    "max": 14
+   },
+   "stages": {
+    "crest map": 4.5,
+    "halo uniforms": 0,
+    "scene": 3.31,
+    "cones": 0.13,
+    "objects": 6.31,
+    "compose": 0.38,
+    "final": 0.63
+   },
+   "probe": 15.25,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 30,
+   "far": 141,
+   "meshTrees": 26,
+   "meshTris": 77480,
+   "optHash": "8381218f",
+   "at": 14.31
+  },
+  {
+   "density": 1,
+   "dist": 60,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 11.83,
+    "p95": 14,
+    "min": 9,
+    "max": 15
+   },
+   "stages": {
+    "crest map": 5.19,
+    "halo uniforms": 0.06,
+    "scene": 3.75,
+    "cones": 0,
+    "objects": 8.13,
+    "compose": 0.31,
+    "final": 0.5
+   },
+   "probe": 17.94,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 30,
+   "far": 141,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "89c315bc",
+   "at": 16.08
+  },
+  {
+   "density": 1,
+   "dist": 30,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 11.97,
+    "p95": 14,
+    "min": 9,
+    "max": 14
+   },
+   "stages": {
+    "crest map": 4.75,
+    "halo uniforms": 0,
+    "scene": 3.69,
+    "cones": 0.06,
+    "objects": 7.5,
+    "compose": 0.63,
+    "final": 0.69
+   },
+   "probe": 17.31,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 12,
+   "far": 159,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "9c60a5cd",
+   "at": 17.96
+  },
+  {
+   "density": 1,
+   "dist": 30,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 11.92,
+    "p95": 13,
+    "min": 11,
+    "max": 14
+   },
+   "stages": {
+    "crest map": 4.88,
+    "halo uniforms": 0,
+    "scene": 3.88,
+    "cones": 0.06,
+    "objects": 6.75,
+    "compose": 0.31,
+    "final": 0.81
+   },
+   "probe": 16.69,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 12,
+   "far": 159,
+   "meshTrees": 8,
+   "meshTris": 23840,
+   "optHash": "78fc81b6",
+   "at": 19.7
+  },
+  {
+   "density": 1,
+   "dist": 30,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 11.13,
+    "p95": 13,
+    "min": 8,
+    "max": 13
+   },
+   "stages": {
+    "crest map": 4,
+    "halo uniforms": 0,
+    "scene": 3.13,
+    "cones": 0,
+    "objects": 5.44,
+    "compose": 0.25,
+    "final": 0.5
+   },
+   "probe": 13.31,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 12,
+   "far": 159,
+   "meshTrees": 8,
+   "meshTris": 23840,
+   "optHash": "78fc81b6",
+   "at": 21.22
+  },
+  {
+   "density": 1,
+   "dist": 30,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 11.78,
+    "p95": 14,
+    "min": 9,
+    "max": 16
+   },
+   "stages": {
+    "crest map": 5.13,
+    "halo uniforms": 0.06,
+    "scene": 3.81,
+    "cones": 0,
+    "objects": 7.56,
+    "compose": 0.25,
+    "final": 0.63
+   },
+   "probe": 17.44,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 12,
+   "far": 159,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "9c60a5cd",
+   "at": 22.92
+  },
+  {
+   "density": 2,
+   "dist": 140,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 13.8,
+    "p95": 15,
+    "min": 13,
+    "max": 16
+   },
+   "stages": {
+    "crest map": 5.19,
+    "halo uniforms": 0,
+    "scene": 3.06,
+    "cones": 0,
+    "objects": 12.5,
+    "compose": 0.63,
+    "final": 0.31
+   },
+   "probe": 21.69,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 164,
+   "far": 172,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "9468db38",
+   "at": 25.2
+  },
+  {
+   "density": 2,
+   "dist": 140,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 12.85,
+    "p95": 14,
+    "min": 12,
+    "max": 14
+   },
+   "stages": {
+    "crest map": 4.94,
+    "halo uniforms": 0,
+    "scene": 2.75,
+    "cones": 0,
+    "objects": 9.56,
+    "compose": 0.25,
+    "final": 0.25
+   },
+   "probe": 17.75,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 164,
+   "far": 172,
+   "meshTrees": 162,
+   "meshTris": 482760,
+   "optHash": "3abd02e3",
+   "at": 27.02
+  },
+  {
+   "density": 2,
+   "dist": 140,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 12.7,
+    "p95": 14,
+    "min": 11,
+    "max": 15
+   },
+   "stages": {
+    "crest map": 4.88,
+    "halo uniforms": 0,
+    "scene": 2.75,
+    "cones": 0.06,
+    "objects": 9.19,
+    "compose": 0.5,
+    "final": 0.19
+   },
+   "probe": 17.56,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 164,
+   "far": 172,
+   "meshTrees": 162,
+   "meshTris": 482760,
+   "optHash": "3abd02e3",
+   "at": 28.8
+  },
+  {
+   "density": 2,
+   "dist": 140,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 13.78,
+    "p95": 16,
+    "min": 13,
+    "max": 19
+   },
+   "stages": {
+    "crest map": 4.88,
+    "halo uniforms": 0,
+    "scene": 2.81,
+    "cones": 0,
+    "objects": 11.75,
+    "compose": 0.31,
+    "final": 0.19
+   },
+   "probe": 19.94,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 164,
+   "far": 172,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "9468db38",
+   "at": 30.74
+  },
+  {
+   "density": 2,
+   "dist": 60,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 13.2,
+    "p95": 15,
+    "min": 12,
+    "max": 16
+   },
+   "stages": {
+    "crest map": 4.63,
+    "halo uniforms": 0.06,
+    "scene": 2.5,
+    "cones": 0,
+    "objects": 9.94,
+    "compose": 0.25,
+    "final": 0.44
+   },
+   "probe": 17.81,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 64,
+   "far": 279,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "605742a3",
+   "at": 32.75
+  },
+  {
+   "density": 2,
+   "dist": 60,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 12.8,
+    "p95": 14,
+    "min": 12,
+    "max": 14
+   },
+   "stages": {
+    "crest map": 4.75,
+    "halo uniforms": 0,
+    "scene": 2.88,
+    "cones": 0,
+    "objects": 9.38,
+    "compose": 0.38,
+    "final": 0.38
+   },
+   "probe": 17.75,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 64,
+   "far": 279,
+   "meshTrees": 56,
+   "meshTris": 166880,
+   "optHash": "c2e5526e",
+   "at": 34.59
+  },
+  {
+   "density": 2,
+   "dist": 60,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 12.77,
+    "p95": 14,
+    "min": 12,
+    "max": 15
+   },
+   "stages": {
+    "crest map": 4.88,
+    "halo uniforms": 0,
+    "scene": 2.94,
+    "cones": 0.06,
+    "objects": 10,
+    "compose": 0.31,
+    "final": 0.38
+   },
+   "probe": 18.56,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 64,
+   "far": 279,
+   "meshTrees": 56,
+   "meshTris": 166880,
+   "optHash": "c2e5526e",
+   "at": 36.34
+  },
+  {
+   "density": 2,
+   "dist": 60,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 13.13,
+    "p95": 14,
+    "min": 11,
+    "max": 15
+   },
+   "stages": {
+    "crest map": 5,
+    "halo uniforms": 0.06,
+    "scene": 2.56,
+    "cones": 0.06,
+    "objects": 9.94,
+    "compose": 0.31,
+    "final": 0.5
+   },
+   "probe": 18.44,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 64,
+   "far": 279,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "605742a3",
+   "at": 38.24
+  },
+  {
+   "density": 2,
+   "dist": 30,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 16.57,
+    "p95": 21,
+    "min": 12,
+    "max": 22
+   },
+   "stages": {
+    "crest map": 5.81,
+    "halo uniforms": 0,
+    "scene": 4,
+    "cones": 0,
+    "objects": 14.56,
+    "compose": 0.19,
+    "final": 0.81
+   },
+   "probe": 25.38,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 25,
+   "far": 317,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "6e7e5462",
+   "at": 40.64
+  },
+  {
+   "density": 2,
+   "dist": 30,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 20,
+    "p95": 21,
+    "min": 19,
+    "max": 22
+   },
+   "stages": {
+    "crest map": 5.56,
+    "halo uniforms": 0,
+    "scene": 4.06,
+    "cones": 0.06,
+    "objects": 12.88,
+    "compose": 0.44,
+    "final": 0.75
+   },
+   "probe": 23.75,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 25,
+   "far": 317,
+   "meshTrees": 17,
+   "meshTris": 50660,
+   "optHash": "24c84ce7",
+   "at": 43.37
+  },
+  {
+   "density": 2,
+   "dist": 30,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 19.88,
+    "p95": 21,
+    "min": 19,
+    "max": 21
+   },
+   "stages": {
+    "crest map": 5.63,
+    "halo uniforms": 0,
+    "scene": 4.19,
+    "cones": 0,
+    "objects": 12.63,
+    "compose": 0.44,
+    "final": 0.5
+   },
+   "probe": 23.38,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 25,
+   "far": 317,
+   "meshTrees": 17,
+   "meshTris": 50660,
+   "optHash": "24c84ce7",
+   "at": 46
+  },
+  {
+   "density": 2,
+   "dist": 30,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 28.17,
+    "p95": 32,
+    "min": 24,
+    "max": 33
+   },
+   "stages": {
+    "crest map": 5.5,
+    "halo uniforms": 0.06,
+    "scene": 4.06,
+    "cones": 0,
+    "objects": 14.31,
+    "compose": 0.44,
+    "final": 0.5
+   },
+   "probe": 24.88,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 25,
+   "far": 317,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "6e7e5462",
+   "at": 49.4
+  },
+  {
+   "density": 4,
+   "dist": 140,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 50.82,
+    "p95": 56,
+    "min": 43,
+    "max": 57
+   },
+   "stages": {
+    "crest map": 5.38,
+    "halo uniforms": 0.06,
+    "scene": 4.06,
+    "cones": 0,
+    "objects": 29.06,
+    "compose": 0.56,
+    "final": 0.38
+   },
+   "probe": 39.5,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 334,
+   "far": 346,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "dea9eb4a",
+   "at": 55.67
+  },
+  {
+   "density": 4,
+   "dist": 140,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 28.5,
+    "p95": 30,
+    "min": 27,
+    "max": 31
+   },
+   "stages": {
+    "crest map": 5.69,
+    "halo uniforms": 0.06,
+    "scene": 4.13,
+    "cones": 0,
+    "objects": 21,
+    "compose": 0.63,
+    "final": 0.31
+   },
+   "probe": 31.81,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 334,
+   "far": 346,
+   "meshTrees": 324,
+   "meshTris": 965520,
+   "optHash": "138c0665",
+   "at": 59.53
+  },
+  {
+   "density": 4,
+   "dist": 140,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 28.57,
+    "p95": 30,
+    "min": 27,
+    "max": 31
+   },
+   "stages": {
+    "crest map": 5.69,
+    "halo uniforms": 0,
+    "scene": 4.13,
+    "cones": 0,
+    "objects": 21.19,
+    "compose": 0.44,
+    "final": 0.44
+   },
+   "probe": 31.88,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 334,
+   "far": 346,
+   "meshTrees": 324,
+   "meshTris": 965520,
+   "optHash": "138c0665",
+   "at": 63.22
+  },
+  {
+   "density": 4,
+   "dist": 140,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 50.68,
+    "p95": 56,
+    "min": 44,
+    "max": 58
+   },
+   "stages": {
+    "crest map": 5.81,
+    "halo uniforms": 0,
+    "scene": 4.06,
+    "cones": 0,
+    "objects": 29.38,
+    "compose": 0.5,
+    "final": 0.5
+   },
+   "probe": 40.25,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 334,
+   "far": 346,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "dea9eb4a",
+   "at": 69.03
+  },
+  {
+   "density": 4,
+   "dist": 60,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 48.08,
+    "p95": 53,
+    "min": 40,
+    "max": 55
+   },
+   "stages": {
+    "crest map": 1.88,
+    "halo uniforms": 0,
+    "scene": 4.13,
+    "cones": 0.06,
+    "objects": 29.19,
+    "compose": 0.56,
+    "final": 0.56
+   },
+   "probe": 36.38,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 132,
+   "far": 553,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "5729e0ed",
+   "at": 74.87
+  },
+  {
+   "density": 4,
+   "dist": 60,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 27.13,
+    "p95": 28,
+    "min": 25,
+    "max": 29
+   },
+   "stages": {
+    "crest map": 1.06,
+    "halo uniforms": 0,
+    "scene": 4,
+    "cones": 0,
+    "objects": 22.31,
+    "compose": 0.56,
+    "final": 0.44
+   },
+   "probe": 28.38,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 132,
+   "far": 553,
+   "meshTrees": 118,
+   "meshTris": 351640,
+   "optHash": "30153ba8",
+   "at": 78.51
+  },
+  {
+   "density": 4,
+   "dist": 60,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 27.1,
+    "p95": 28,
+    "min": 26,
+    "max": 30
+   },
+   "stages": {
+    "crest map": 1.31,
+    "halo uniforms": 0.06,
+    "scene": 4,
+    "cones": 0,
+    "objects": 23.31,
+    "compose": 0.69,
+    "final": 0.44
+   },
+   "probe": 29.81,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 132,
+   "far": 553,
+   "meshTrees": 118,
+   "meshTris": 351640,
+   "optHash": "30153ba8",
+   "at": 82.05
+  },
+  {
+   "density": 4,
+   "dist": 60,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 47.8,
+    "p95": 55,
+    "min": 41,
+    "max": 58
+   },
+   "stages": {
+    "crest map": 1.31,
+    "halo uniforms": 0,
+    "scene": 4,
+    "cones": 0.06,
+    "objects": 29.25,
+    "compose": 0.56,
+    "final": 0.44
+   },
+   "probe": 35.63,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 132,
+   "far": 553,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "5729e0ed",
+   "at": 87.45
+  },
+  {
+   "density": 4,
+   "dist": 30,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 46.98,
+    "p95": 52,
+    "min": 38,
+    "max": 53
+   },
+   "stages": {
+    "crest map": 1.5,
+    "halo uniforms": 0,
+    "scene": 4.13,
+    "cones": 0.13,
+    "objects": 27.25,
+    "compose": 0.5,
+    "final": 0.63
+   },
+   "probe": 34.13,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 52,
+   "far": 627,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "9e78995c",
+   "at": 93.09
+  },
+  {
+   "density": 4,
+   "dist": 30,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 28.42,
+    "p95": 30,
+    "min": 26,
+    "max": 30
+   },
+   "stages": {
+    "crest map": 1.44,
+    "halo uniforms": 0.06,
+    "scene": 3.94,
+    "cones": 0.06,
+    "objects": 24.69,
+    "compose": 0.69,
+    "final": 0.5
+   },
+   "probe": 31.38,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 52,
+   "far": 627,
+   "meshTrees": 41,
+   "meshTris": 122180,
+   "optHash": "7493c421",
+   "at": 96.94
+  },
+  {
+   "density": 4,
+   "dist": 30,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 28.4,
+    "p95": 30,
+    "min": 26,
+    "max": 30
+   },
+   "stages": {
+    "crest map": 1.13,
+    "halo uniforms": 0,
+    "scene": 4.06,
+    "cones": 0.06,
+    "objects": 23.88,
+    "compose": 0.5,
+    "final": 0.56
+   },
+   "probe": 30.19,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 52,
+   "far": 627,
+   "meshTrees": 41,
+   "meshTris": 122180,
+   "optHash": "7493c421",
+   "at": 100.58
+  },
+  {
+   "density": 4,
+   "dist": 30,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 51.38,
+    "p95": 61,
+    "min": 40,
+    "max": 64
+   },
+   "stages": {
+    "crest map": 1.44,
+    "halo uniforms": 0,
+    "scene": 4.13,
+    "cones": 0.06,
+    "objects": 26.63,
+    "compose": 0.81,
+    "final": 0.38
+   },
+   "probe": 33.44,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 52,
+   "far": 627,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "9e78995c",
+   "at": 106.16
+  },
+  {
+   "density": 8,
+   "dist": 140,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 90.9,
+    "p95": 102,
+    "min": 77,
+    "max": 105
+   },
+   "stages": {
+    "crest map": 1.56,
+    "halo uniforms": 0.13,
+    "scene": 4,
+    "cones": 0,
+    "objects": 56.81,
+    "compose": 0.5,
+    "final": 0.56
+   },
+   "probe": 63.56,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 668,
+   "far": 693,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "71e05c4e",
+   "at": 116.77
+  },
+  {
+   "density": 8,
+   "dist": 140,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 38.37,
+    "p95": 41,
+    "min": 35,
+    "max": 42
+   },
+   "stages": {
+    "crest map": 1.5,
+    "halo uniforms": 0.06,
+    "scene": 4.06,
+    "cones": 0,
+    "objects": 33.44,
+    "compose": 0.38,
+    "final": 0.69
+   },
+   "probe": 40.13,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 668,
+   "far": 693,
+   "meshTrees": 647,
+   "meshTris": 1928060,
+   "optHash": "3ef25791",
+   "at": 121.9
+  },
+  {
+   "density": 8,
+   "dist": 140,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 38.23,
+    "p95": 41,
+    "min": 34,
+    "max": 42
+   },
+   "stages": {
+    "crest map": 1.31,
+    "halo uniforms": 0,
+    "scene": 4,
+    "cones": 0,
+    "objects": 33.69,
+    "compose": 0.38,
+    "final": 0.69
+   },
+   "probe": 40.06,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 668,
+   "far": 693,
+   "meshTrees": 647,
+   "meshTris": 1928060,
+   "optHash": "3ef25791",
+   "at": 126.75
+  },
+  {
+   "density": 8,
+   "dist": 140,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 90.2,
+    "p95": 102,
+    "min": 76,
+    "max": 105
+   },
+   "stages": {
+    "crest map": 1.69,
+    "halo uniforms": 0.06,
+    "scene": 4,
+    "cones": 0,
+    "objects": 56.63,
+    "compose": 0.63,
+    "final": 0.38
+   },
+   "probe": 63.38,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 668,
+   "far": 693,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "71e05c4e",
+   "at": 136.56
+  },
+  {
+   "density": 8,
+   "dist": 60,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 90.3,
+    "p95": 121,
+    "min": 53,
+    "max": 123
+   },
+   "stages": {
+    "crest map": 1.69,
+    "halo uniforms": 0,
+    "scene": 4.25,
+    "cones": 0,
+    "objects": 53.44,
+    "compose": 0.69,
+    "final": 0.56
+   },
+   "probe": 60.63,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 257,
+   "far": 1104,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "74413359",
+   "at": 146.76
+  },
+  {
+   "density": 8,
+   "dist": 60,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 41.8,
+    "p95": 45,
+    "min": 39,
+    "max": 47
+   },
+   "stages": {
+    "crest map": 1.44,
+    "halo uniforms": 0,
+    "scene": 4.13,
+    "cones": 0.06,
+    "objects": 36.75,
+    "compose": 0.5,
+    "final": 0.63
+   },
+   "probe": 43.5,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 257,
+   "far": 1104,
+   "meshTrees": 235,
+   "meshTris": 700300,
+   "optHash": "ae716f0c",
+   "at": 152.3
+  },
+  {
+   "density": 8,
+   "dist": 60,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 41.52,
+    "p95": 44,
+    "min": 38,
+    "max": 44
+   },
+   "stages": {
+    "crest map": 1.56,
+    "halo uniforms": 0.06,
+    "scene": 4,
+    "cones": 0,
+    "objects": 37.13,
+    "compose": 0.44,
+    "final": 0.63
+   },
+   "probe": 43.81,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 257,
+   "far": 1104,
+   "meshTrees": 235,
+   "meshTris": 700300,
+   "optHash": "ae716f0c",
+   "at": 157.57
+  },
+  {
+   "density": 8,
+   "dist": 60,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 89.2,
+    "p95": 117,
+    "min": 48,
+    "max": 122
+   },
+   "stages": {
+    "crest map": 1.63,
+    "halo uniforms": 0,
+    "scene": 4.19,
+    "cones": 0,
+    "objects": 53.69,
+    "compose": 0.69,
+    "final": 0.56
+   },
+   "probe": 60.75,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 257,
+   "far": 1104,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "74413359",
+   "at": 167.25
+  },
+  {
+   "density": 8,
+   "dist": 30,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 85.57,
+    "p95": 113,
+    "min": 42,
+    "max": 115
+   },
+   "stages": {
+    "crest map": 1.56,
+    "halo uniforms": 0.06,
+    "scene": 4.13,
+    "cones": 0.13,
+    "objects": 51.31,
+    "compose": 0.31,
+    "final": 0.69
+   },
+   "probe": 58.19,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 115,
+   "far": 1247,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "2042a500",
+   "at": 177.29
+  },
+  {
+   "density": 8,
+   "dist": 30,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 47.33,
+    "p95": 49,
+    "min": 45,
+    "max": 52
+   },
+   "stages": {
+    "crest map": 1.63,
+    "halo uniforms": 0.13,
+    "scene": 3.94,
+    "cones": 0,
+    "objects": 41.19,
+    "compose": 0.56,
+    "final": 0.5
+   },
+   "probe": 47.94,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 115,
+   "far": 1247,
+   "meshTrees": 95,
+   "meshTris": 283100,
+   "optHash": "2570d49d",
+   "at": 183.41
+  },
+  {
+   "density": 8,
+   "dist": 30,
+   "arm": "mesh",
+   "real": {
+    "n": 60,
+    "ms": 47.38,
+    "p95": 49,
+    "min": 45,
+    "max": 50
+   },
+   "stages": {
+    "crest map": 1.56,
+    "halo uniforms": 0.13,
+    "scene": 4.06,
+    "cones": 0,
+    "objects": 41.56,
+    "compose": 0.38,
+    "final": 0.69
+   },
+   "probe": 48.38,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 115,
+   "far": 1247,
+   "meshTrees": 95,
+   "meshTris": 283100,
+   "optHash": "2570d49d",
+   "at": 189.29
+  },
+  {
+   "density": 8,
+   "dist": 30,
+   "arm": "traced",
+   "real": {
+    "n": 60,
+    "ms": 86.13,
+    "p95": 111,
+    "min": 48,
+    "max": 114
+   },
+   "stages": {
+    "crest map": 1.56,
+    "halo uniforms": 0.06,
+    "scene": 4.19,
+    "cones": 0.13,
+    "objects": 50.94,
+    "compose": 0.69,
+    "final": 0.44
+   },
+   "probe": 58,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 115,
+   "far": 1247,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "2042a500",
+   "at": 198.7
+  },
+  {
+   "density": 1,
+   "dist": 140,
+   "arm": "traced again",
+   "real": {
+    "n": 60,
+    "ms": 16.85,
+    "p95": 20,
+    "min": 14,
+    "max": 21
+   },
+   "stages": {
+    "crest map": 1.06,
+    "halo uniforms": 0,
+    "scene": 3.94,
+    "cones": 0,
+    "objects": 9.75,
+    "compose": 0.63,
+    "final": 0.63
+   },
+   "probe": 16,
+   "track": {
+    "hash": "e3f50f2c",
+    "driven": 40.57,
+    "simS": 2.967
+   },
+   "near": 82,
+   "far": 87,
+   "meshTrees": 0,
+   "meshTris": 0,
+   "optHash": "c77256c1",
+   "at": 200.99
+  }
+ ],
+ "effective": {
+  "hash": "c77256c1",
+  "options": {
+   "trafficShuffle": "library",
+   "trafficOutIds": [],
+   "playing": false,
+   "driveScrub": false,
+   "wetVeil": false,
+   "scene": "forest",
+   "wet": false,
+   "visibility": null,
+   "scatter": 0,
+   "trafficHalo": 0,
+   "haloCars": 8,
+   "haloRange": 400,
+   "lampCone": "off",
+   "lampConeGain": 0.5,
+   "lampClass": "IV",
+   "lampRoad": "table",
+   "haloBins": 16,
+   "haloDiv": 2.8,
+   "haloPolar": "off",
+   "haloPolarBand": "64x64",
+   "haloPolarLamps": 2,
+   "haloGain": 0.25,
+   "crestOcclusion": "off",
+   "haloJitter": "jittered",
+   "haloJitterAmount": 0.25,
+   "haloBlur": "light",
+   "haloDepthBlur": "off",
+   "haloLampWin": "off",
+   "haloCrossingRefine": 32,
+   "haloRefineNeighbour": "on",
+   "haloMoment": "on",
+   "haloAutoRange": "4-8",
+   "haloNearSub": 1,
+   "haloConePass": "off",
+   "haloConeAngle": 30,
+   "trafficShadows": "off",
+   "shadowRes": "512x512",
+   "trafficShadowRoad": "on",
+   "trafficShadowObjects": "on",
+   "trafficShadowSoft": "2x2",
+   "scatterCull": "fast",
+   "scatterCullEps": 0.001,
+   "scatterRange": 120,
+   "scatterMode": "direct",
+   "scatterRes": "half",
+   "scatterBlur": "off",
+   "scatterCache": "off",
+   "scatterCycle": 0,
+   "scatterBinCounts": "",
+   "scatterQuality": "steps",
+   "scatterCycleFade": "off",
+   "scatterNearFade": "on",
+   "scatterNearFadeRange": "medium",
+   "scatterNearBias": 0,
+   "scatterGain": 0.5,
+   "wetSheen": false,
+   "wetModel": "ggx",
+   "expMode": "adapt",
+   "ev": 1,
+   "glare": "off",
+   "onMode": "symmetric",
+   "people": false,
+   "animals": false,
+   "signs": false,
+   "reflectiveClothing": "mix",
+   "posts": false,
+   "powerlines": "on",
+   "powerlineReflectance": 0.22,
+   "veg": true,
+   "obstacle": false,
+   "rpm": true,
+   "tex": true,
+   "wild": true,
+   "mt": true,
+   "largeCard": true,
+   "animateUI": false,
+   "panelMode": "auto",
+   "canvasShape": "wide",
+   "seed": 7,
+   "density": 3,
+   "trafficDensity": 0.5,
+   "trafficLogic": true,
+   "safeGap": true,
+   "tiles": true,
+   "endlessRoad": false,
+   "tileCache": true,
+   "mountainPass": false,
+   "elevatedView": false,
+   "endlessPreset": "off",
+   "endlessPresetCustom": "",
+   "endlessAxes": "",
+   "tileTerrain": false,
+   "multilaneRoad": false,
+   "endlessTunnel": false,
+   "endlessCrossing": false,
+   "junctionGantries": false,
+   "cabinView": false,
+   "driftMode": false,
+   "driftDynamics": false,
+   "driftAfs": false,
+   "yawSmooth": false,
+   "cabinStyle": "modern",
+   "driftCabin": false,
+   "cabinLight": false,
+   "cabinFovFrame": false,
+   "cabinMirror": false,
+   "cabinDigitalRedesign": false,
+   "imperialUnits": false,
+   "gpuRenderer": true,
+   "trafficBeams": false,
+   "surfaceSheen": true,
+   "lampPitch": true,
+   "afs": false,
+   "corneringLamps": false,
+   "fpsCounter": true,
+   "sceneDetails": false,
+   "debugTimings": true,
+   "gpuStages": true,
+   "dynamicResolution": false,
+   "frameTargetMs": 33.333333333333336,
+   "streetLamps": "sodium",
+   "cline": "solid",
+   "speed": 50,
+   "oncoming": false,
+   "preceding": false,
+   "trafficMarkers": false,
+   "onDist": 80,
+   "preDist": 50,
+   "onKcd": 30,
+   "RL": 200,
+   "ambient": 0,
+   "smooth": "smooth",
+   "res": 640,
+   "fov": 60,
+   "leafyFoliage": true,
+   "detailedModels": true,
+   "treeNear": 9999,
+   "treeStyle": "natural",
+   "treeWedges": false,
+   "treeSeeThrough": false,
+   "treeTranslucency": false,
+   "treeDist": 140,
+   "undergrowth": false,
+   "undergrowthSpread": false,
+   "shadeOnce": true,
+   "underCards": 0,
+   "groundGrass": false,
+   "trafficRange": 400,
+   "trafficLightRange": "400",
+   "trafficNearest": "8",
+   "simCeiling": "high",
+   "minFps": 30,
+   "samples": "1",
+   "haloWidthStep": "off",
+   "trafficSubTick": "on",
+   "qualityGovernor": "off",
+   "distanceLod": "off",
+   "dryStreaks": false,
+   "heatShimmer": "off",
+   "signalConesOn": false,
+   "trafficLighting": "off",
+   "roadSurfaces": false,
+   "roadSurface": "stock",
+   "wetBouncePlane": false,
+   "wetBounce": false,
+   "haloConeEqui": "on",
+   "endlessDetails": false,
+   "cabinGaugeLight": "off",
+   "cabinZoom": 1,
+   "cabinOffsetX": 0,
+   "cabinOffsetY": 0,
+   "ribbonCache": false,
+   "haloFarStagger": "off",
+   "haloFarFrom": 45,
+   "haloTaa": "off",
+   "haloTaaJitter": "both",
+   "haloFarFine": "off",
+   "lampConeRes": "legacy",
+   "weather": "legacy",
+   "apsfGlow": "off",
+   "distantLights": "off",
+   "crossSignals": false,
+   "signalLight": false,
+   "wetGain": 1,
+   "wetAlong": 0.25,
+   "wetAcross": 0.05,
+   "wetTail": "ggx",
+   "streakLampPattern": false,
+   "streakOcclusion": false,
+   "wetVeilStreak": false,
+   "meshTrees": false,
+   "meshTreeRate": 1,
+   "deerBehaviour": true,
+   "ownLow": "builtin:sqm-samples.json:4",
+   "glareModel": "custom",
+   "gmVeil": "off",
+   "gmVeilLaw": "stiles-holladay",
+   "gmTail": true,
+   "gmTailAlpha": 0.0674,
+   "gmTailBeta": 1.95,
+   "gmSpike": true,
+   "gmSpikeCount": 74,
+   "gmSpikeLen": 3.65,
+   "gmSpikeLenJit": 1,
+   "gmSpikeWidth": 7.75,
+   "gmSpikeGain": 3.62,
+   "gmSpikeTaper": 2.4,
+   "gmSpikeBase": 0.13,
+   "gmBloom": false,
+   "hdrOut": false,
+   "gmVeilStr": 1,
+   "gmVeilFloor": 0.1,
+   "gmTailGain": 1,
+   "wetness": 0,
+   "lampRule": "all"
+  }
+ },
+ "drift": {
+  "first": 10.22,
+  "last": 16.85,
+  "ratio": 1.65
+ },
+ "env": {
+  "renderer": "three",
+  "sim": [
+   880,
+   494
+  ],
+  "css": [
+   440,
+   248
+  ],
+  "dpr": 2,
+  "scale": 1,
+  "layout": "stack",
+  "stacked": true,
+  "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1"
+ },
+ "device": {
+  "name": "18promax",
+  "screen": [
+   414,
+   896
+  ],
+  "dpr": 3,
+  "cores": 4,
+  "memoryGB": null,
+  "gpu": "Apple GPU"
+ },
+ "finished": "2026-12-01T22:23:09.780Z",
+ "seconds": 200.99
+}

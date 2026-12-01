@@ -61,6 +61,21 @@ Mac M4 run (OBSERVED, headless, canvas 652x367, 94 s): flat ~11 ms up to 4x (som
 8x/140 m 23.4 -> 15.4 ms (-34 %, objects stage 27.5 -> 17.0, 654 near trees, 1.9M mesh triangles); at 30 m mesh is a wash (+-4 %).
 1.9M triangles is past the INFERRED 12 Pro Max budget: watch for mesh losing at 8x/140 m there.
 
+iPhone 18 Pro Max run (OBSERVED, 12-01, sim 880x494 -- NOT the Mac's 652x367; 201 s; files in bench/):
+| density | traced ms (140/60/30 m) | mesh ms (140/60/30 m) | mesh vs traced |
+|---|---|---|---|
+| 1x | 11.6 / 11.8 / 11.9 | 10.5 / 11.9 / 11.5 | -10..+1 % (floor ~11 ms) |
+| 2x | 13.8 / 13.2 / 22.4* | 12.8 / 12.8 / 19.9 | -3..-11 % |
+| 4x | 50.8 / 47.9 / 49.2 | 28.5 / 27.1 / 28.4 | -42..-44 % |
+| 8x | 90.6 / 89.8 / 85.8 | 38.3 / 41.7 / 47.4 | -45..-58 % |
+*2x/30 m: the phone throttled mid-cell (traced 16.6 then 28.2); heat drift over the run x1.65. Other ABBA pairs agree within ~1 %.
+- 1.93M mesh triangles (8x/140 m) is fine on the 18 Pro Max.
+- INFERRED: far tree cards are now the cost. At 8x, mesh gets SLOWER as the 3D distance shrinks (38 -> 47 ms) because trees move from
+  mesh to cards (647 mesh + 693 cards vs 95 mesh + 1247 cards). Traced barely changes with distance either: a card costs about what a traced
+  tree does. The cards are traced impostors; they are the next conversion candidate.
+- INFERRED: the real-frame saving is bigger than the objects-stage saving (4x/140 m: -22 ms real, -8 ms objects stage). Likely CPU-side
+  per-piece work (each traced tree is ~a dozen pieces to build and upload each frame); not measured.
+
 ## Next
 1. Anya: on each phone, load the t-junction state, Debug timings + GPU stages on, "Time this frame" with mesh trees off/on at forest tree
    density 1x and 4x (optionally undergrowth off). Compare the **objects** stage.
