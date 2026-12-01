@@ -1415,3 +1415,10 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
 - Fix: sources carry retro = own-lamp retro light / total. That share is weighted by exp(-(angle/cone)^2), angle between source -> road point and source -> our lamp, OR via our lamp's mirror image in the water (lamp z -> -z) x true wetness x Fresnel there (lamp -> water -> stud -> water -> eye is a real wet-road image). GPU: wraps SPAT, so both streak loops. Glare unchanged.
 - OBSERVED (tests/retro-cone.js, studs 10-40 m, low beams): stud streak light 113 -> 7.9 at 1 deg (wet 0.8); wet keeps 7 %, dry (dryStreaks) keeps 0.35 %.
 - Not covered: traffic or street light on reflectors keeps no cone (counted as non-retro share).
+
+## PACK (12-01): iPhone "FRAGMENT shader uniforms count exceeds MAX_FRAGMENT_UNIFORM_VECTORS(1024)" -> CPU fallback
+- Anya's phone on 652ec7e (forest road legacy, dry streaks + ellipse + patchy on). Mac limits are higher, so no Mac test caught it.
+- Count (all active uniforms of the busiest program, rows per getActiveUniform type x size; scratchpad vis-rows.js), her 11553 state with every new option on:
+  22799cc 940 · 652ec7e 1011 (reflRetro[64] floats = 64 rows, + ~7 scalars) · packed 958. Frames before/after packing: identical bytes.
+- Packed: reflRetro -> vec4 reflRetro4[16]; wrAmt/wrS/wwAmt -> wrP; dryK/dryA/dryS -> dryP; retroCone/retroW -> retroP (#defines keep the old names in GLSL).
+- Headroom is thin by design of the baseline: ~940 before today. The per-source arrays (light/reflection/traffic x 64 rows each) are the bulk; a data texture would free hundreds. Not done.

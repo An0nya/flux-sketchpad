@@ -28,7 +28,9 @@ uniform vec2 reflStreet[64];
 #endif
 #ifdef RETROCONE
 // RETROCONE (option retroStreakCone, 12-01): a retroreflector's streak share fades with the angle off its return cone (drive.js render retroK). Wraps SPAT, so both streak loops get it.
-uniform float reflRetro[64]; uniform float retroCone, retroW;
+uniform vec4 reflRetro4[16], retroP;   /* PACK (12-01, iPhone hit MAX_FRAGMENT_UNIFORM_VECTORS 1024): 64 shares four to a slot; cone, wetness */
+#define retroCone retroP.x
+#define retroW retroP.y
 #ifdef STREAKPAT
 #define SPATB(i,q) (dot(reflStreet[i],reflStreet[i])>0.0 ? lampRoadF(q,reflStreet[i]) : 1.0)
 #else
@@ -43,11 +45,18 @@ uniform vec2 wetAB; uniform float wetBeck;
 #endif
 #ifdef DRYSTREAK
 // DRYGRAZE (option dryStreaks, 12-01): the dry road's own lobe on the other lights' streaks (drive.js dryLobeOf / dryGGX): isotropic GGX, roughness dryA x sqrt(mean cosine), weight dryK.
-uniform float dryK, dryA, dryS;
+uniform vec4 dryP;   /* PACK: K, A, S in one slot */
+#define dryK dryP.x
+#define dryA dryP.y
+#define dryS dryP.z
 #endif
 #ifdef WETRIPPLE
 // WETRIPPLE (option wetRipple, 12-01): bands of deeper and shallower water across the road; surface() sets wrK (streak weight) and wrA (roughness scale) per point (wrSet). Not defined = the shipped text.
-uniform float wrAmt, wrS, wwAmt; float wrK=1.0, wrA=1.0; vec3 wwT=vec3(0.0);   /* RIPSIZE: wrS cell scale; WOBBLE: wwT = the film normal's tilt across the road */
+uniform vec4 wrP; float wrK=1.0, wrA=1.0; vec3 wwT=vec3(0.0);
+#define wrAmt wrP.x
+#define wrS wrP.y
+#define wwAmt wrP.z
+/* PACK: amount, size, wobble in one slot. RIPSIZE: wrS cell scale; WOBBLE: wwT = the film normal's tilt across the road */
 #endif
 #ifdef WETPATCH
 // WETPATCH (option wetPatches, 11-30): a patchy water film on the road band (drive.js wetPatchAt). surface() sets these only around the road band's shade() call:
@@ -348,7 +357,7 @@ float wetLobe(vec3 d,vec3 v) {
 // Anisotropic GGX wet sheen (look.wetModel 'ggx'); the same math as wetGGX in js/drive.js. Returns f*cos/r^2 per candela.
 // d = point -> light (unnormalised), v = point -> eye (unit), n = surface normal. Tangent T follows the view direction horizontal part.
 #ifdef RETROCONE
-float retroK(int i,vec3 q) { float f=reflRetro[i]; if(f<=0.0) return 1.0; vec3 s=reflection[i].xyz, b=normalize(q); float best=0.0;
+float retroK(int i,vec3 q) { float f=reflRetro4[i/4][i%4]; if(f<=0.0) return 1.0; vec3 s=reflection[i].xyz, b=normalize(q); float best=0.0;
   for(int j=0;j<2;j++) { if(j>=nLamp) break; float an=acos(clamp(dot(normalize(lamp[j]-s),b),-1.0,1.0))/retroCone; best=max(best,exp(-an*an));
     vec3 m=vec3(lamp[j].xy,-lamp[j].z)-s; float ml=length(m); an=acos(clamp(dot(m/ml,b),-1.0,1.0))/retroCone; best=max(best,retroW*(0.02+0.98*pow(1.0-min(1.0,-m.z/ml),5.0))*exp(-an*an)); }
   return 1.0-f+f*best; }
