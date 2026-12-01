@@ -23,6 +23,8 @@
     roadSurface: function (o) { return o.roadSurface || 'stock'; },
     // !!o.roadSurfaces
     roadSurfaces: function (o) { return !!o.roadSurfaces; },
+    // PROTOTYPE proto/mesh-trees: the forest tree multiplier (1 = unchanged)
+    meshTreeRate: function (o) { return +o.meshTreeRate || 1; },
     // o.oncoming ? [o.onDist, o.onKcd] : undefined (splat when truthy)
     oncomingSplat: function (o) { return o.oncoming ? [o.onDist, o.onKcd] : undefined; },
     // o.preceding ? o.preDist : undefined
@@ -273,6 +275,7 @@
     { spl: 'tilesAxes', opts: 'tiles,endlessAxes' },
     { ext: 2 },  // SUBTICK reference
     { id: 'cabinMirror', type: 'f' },
+    { drv: 'meshTreeRate', opts: 'meshTreeRate' },   // PROTOTYPE proto/mesh-trees: forest tree count
     { drv: 'roadSurfaces', opts: 'roadSurfaces' },
     { drv: 'roadSurface', opts: 'roadSurface' },
     // --- tkey traffic options: the hand-written tail that used to be appended to skey in

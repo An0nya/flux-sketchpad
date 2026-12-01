@@ -195,6 +195,7 @@ const FROZEN_OLD_DV_DEF = {
   streakLampPattern: false,   // claude (11-30 STREAKPAT): default off; registry position: at the END
   streakOcclusion: false,   // claude (11-30 STREAKOCC): default off; registry position: at the END
   wetVeilStreak: false,   // claude (11-30 VEILSTREAK): default off; registry position: at the END
+  meshTrees: false, meshTreeRate: 1,   // PROTOTYPE proto/mesh-trees (11-30): default off / 1; registry position: at the END
 };
 
 // ---- 1. DV_DEF equality

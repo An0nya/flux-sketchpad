@@ -2368,6 +2368,26 @@
       tests: ['node:veil-streak', 'VSTR-veil-streak'],
       note: 'VEILSTREAK (11-30, Anya: the wet glare is miscalculated and brighter streaks do not widen): with wet-road reflections in the glare veil on, each source\'s wet glare comes from the streak as drawn (D.streakGlare: a 32 x 11 grid of eye rays over the road, the shading\'s streak law with the tuned roughness, tail and gain, summed into 6 glare points) instead of one point at the ideal mirror image. Honours blocked streaks. Flat road plane; no fog on the reflected path (as the old mirror point). Off = the single mirror point.',
     },
+    {
+      id: 'meshTrees', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'mesh trees (prototype)',
+      control: '[data-anim="mesh-trees"]', where: 'more', query: null,
+      group: 'scenery', cost: 'per-frame-gpu',
+      owner: ['js/drive-three-objects.js', 'js/drive-three-treemesh.js'],
+      requires: [need('gpuOn')],
+      tests: [],
+      note: 'PROTOTYPE (proto/mesh-trees, 11-30): near trees (detailed models or leafy foliage) draw as one instanced triangle mesh (the natural broadleaf, variant 0, ~3k triangles) with depth from the vertices, so the GPU skips hidden pixels. Every near tree is the same broadleaf; solid leaves; hard cut to the far cards. Not on the pass. GPU-only.',
+    },
+    {
+      id: 'meshTreeRate', kind: 'profile', type: 'number', values: { min: 1, max: 8, step: 0.5 },
+      default: 1, label: 'forest tree density (prototype)',
+      control: '[data-anim="mesh-tree-rate"]', where: 'more', query: null,
+      group: 'scenery', cost: 'scene-regenerate',
+      owner: ['js/drive-anim.js', 'js/drive-scenes.js'],
+      requires: [],
+      tests: [],
+      note: 'PROTOTYPE (proto/mesh-trees, 11-30): multiplies the forest roadside tree count (SCENERY.forest.roadside.treeRate), traced or mesh, so the two can be compared at the same density. 1 = unchanged. Trees past treeNear become far cards.',
+    },
   ];
 
   // ---- functions (pure)
