@@ -1,0 +1,577 @@
+<title>Tree Mesh Bench</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a bench instrument. Controls, a 16:9 night preview, then the result table that answers the question. */
+:root {
+  --bg: #eef0ec; --fg: #1b1f1a; --muted: #5a6257; --line: #d2d7cd; --panel: #ffffff; --accent: #2f64b0; --hi: #b07a12;
+  --night: #04060a;
+  --display: "Space Grotesk", system-ui, sans-serif; --body: "Inter", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #101310; --fg: #e3e7dd; --muted: #98a092; --line: #2a3028; --panel: #161a15; --accent: #7ea6e2; --hi: #e2b04a; color-scheme: dark } }
+:root[data-theme="dark"] { --bg: #101310; --fg: #e3e7dd; --muted: #98a092; --line: #2a3028; --panel: #161a15; --accent: #7ea6e2; --hi: #e2b04a; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); line-height: 1.5; }
+.wrap { max-width: 1100px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 48px; display: grid; gap: 16px; }
+h1 { font-family: var(--display); font-size: 1.6rem; margin: 0; text-wrap: balance; }
+.lede { margin: 0; color: var(--muted); max-width: 70ch; }
+.controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.ctl { display: grid; gap: 4px; font-size: 0.85rem; min-width: 0; }
+.ctl > span { color: var(--muted); font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; }
+.ctl output { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); }
+label.tog { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+.seg button { font: 500 0.82rem var(--body); color: var(--fg); background: none; border: 0; padding: 7px 11px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.run { font: 600 0.95rem var(--display); background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 9px 18px; cursor: pointer; }
+.run:disabled { opacity: 0.55; cursor: default; }
+.stage { position: relative; background: var(--night); border-radius: 10px; overflow: hidden; aspect-ratio: 16 / 9; max-width: 100%; }
+canvas { display: block; width: 100%; height: 100%; }
+.badge { position: absolute; left: 10px; bottom: 8px; color: #d9ddd0; font: 0.72rem var(--mono); background: rgba(0,0,0,0.45); padding: 2px 6px; border-radius: 4px; }
+.status { font: 0.85rem var(--mono); color: var(--muted); }
+.tablewrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; white-space: normal; min-width: 180px; }
+th { font: 600 0.75rem var(--body); color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
+td small { display: block; color: var(--muted); font-size: 0.75rem; }
+td.num { font-family: var(--mono); }
+td.best { color: var(--hi); font-weight: 600; }
+tr:last-child td { border-bottom: 0; }
+.verdict { margin: 0; font-size: 0.95rem; max-width: 75ch; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.notes section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+.notes h2 { font: 600 1rem var(--display); margin: 0 0 6px; }
+.notes p { margin: 0 0 8px; font-size: 0.86rem; }
+.notes p:last-child { margin-bottom: 0; }
+code { font-family: var(--mono); font-size: 0.82em; }
+.err { color: var(--hi); font-family: var(--mono); white-space: pre-wrap; }
+</style>
+
+<div class="wrap">
+  <h1>Tree Mesh Bench</h1>
+  <p class="lede">One forest road at night, drawn three ways: today's traced shapes, the same trees as triangle meshes, and each with a "shade the front surface only" pass. Every pixel is lit with a port of the drive's own <code>shade()</code>: street lamps through the distribution table, fog, the wet-road GGX streaks, and both headlamps through a beam table. Press Run on the device you care about.</p>
+
+  <div class="controls">
+    <div class="ctl"><span>Trees</span><input type="range" id="trees" min="10" max="200" step="10" value="50"><output id="treesOut">50</output></div>
+    <div class="ctl"><span>Street lamps</span><input type="range" id="lamps" min="0" max="32" step="1" value="12"><output id="lampsOut">12</output></div>
+    <div class="ctl"><span>Mesh detail per leaf ball</span><select id="detail"><option value="1">80 triangles</option><option value="2" selected>320 triangles</option><option value="3">1,280 triangles</option><option value="4">5,120 triangles</option></select><output id="trisOut"></output></div>
+    <div class="ctl"><span>Render size</span><select id="res"><option value="960x540">960 × 540</option><option value="1280x720" selected>1280 × 720</option><option value="1920x1080">1920 × 1080</option><option value="2532x1170">2532 × 1170 (12 Pro Max)</option></select></div>
+    <div class="ctl"><span>Lighting parts</span>
+      <label class="tog"><input type="checkbox" id="tab" checked> Lamp distribution table</label>
+      <label class="tog"><input type="checkbox" id="wet" checked> Wet road streaks</label>
+      <label class="tog"><input type="checkbox" id="fog" checked> Fog (200 m visibility)</label>
+    </div>
+    <div class="ctl"><span>Bench</span>
+      <label class="tog"><input type="checkbox" id="alsoOff" checked> Also time with street lamps off</label>
+      <div class="row"><button class="run" id="run">Run bench</button></div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="seg" role="group" aria-label="Preview" id="pv"></div>
+  </div>
+  <div class="stage"><canvas id="c" aria-label="Preview of the forest road at night"></canvas><div class="badge" id="badge"></div></div>
+  <div class="status" id="status">Ready. Nothing has been timed yet.</div>
+
+  <div class="tablewrap"><table>
+    <thead><tr><th>Version</th><th>Frame, lamps on</th><th>Trees only</th><th>× today</th><th id="offHead">Frame, lamps off</th><th>Lamps' share</th></tr></thead>
+    <tbody id="tbody"></tbody>
+  </table></div>
+  <p class="verdict" id="verdict"></p>
+  <p class="err" id="err" hidden></p>
+
+  <div class="notes">
+    <section>
+      <h2>How it's timed</h2>
+      <p>Each version renders off-screen a batch of times, then reads back one pixel so the wall clock waits for the graphics chip. The batch is sized to about 200 ms; five batches run and the median is shown, in milliseconds per frame. This works on iPhone Safari, which has no GPU timers.</p>
+      <p><b>Trees only</b> is the frame minus the ground-only frame. <b>Lamps' share</b> is how much of the frame goes away when the street lamps are switched off.</p>
+    </section>
+    <section>
+      <h2>What's the same as the drive</h2>
+      <p>The per-pixel lighting is the drive's <code>shade()</code> copied across: the street-lamp loop with <code>lampRoadF</code>, <code>fogT</code>, the anisotropic GGX wet streaks on the road, and the two headlamps through <code>intensity()</code> with GGX gloss. The traced trees use today's recipe (a trunk, 7 branches and 7 leaf balls with leaf holes) and write their own depth, as the drive's objects do.</p>
+    </section>
+    <section>
+      <h2>What's made up</h2>
+      <p>The lamp distribution table and the headlamp beam table hold invented values with the drive's shapes and sizes, so they cost the same but don't match a real lamp. Left out: halo, lamp cones, in-scatter, shadows, traffic, glare. Those cost the same however the trees are drawn.</p>
+      <p>The mesh trees are the same shapes as the traced ones, so the comparison is fair. Real mesh trees would usually look better at the same triangle count.</p>
+    </section>
+  </div>
+</div>
+
+<script>
+(() => {
+const $ = (id) => document.getElementById(id);
+const errEl = $('err');
+const fail = (m) => { errEl.hidden = false; errEl.textContent = m; };
+const canvas = $('c');
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: false });
+if (!gl) { fail('This bench needs WebGL 2.'); return; }
+
+// ------------------------------------------------------------ lighting: a copy of js/drive-three-shaders.js shade() and its helpers (WETTUNE and SIGLIGHT left out)
+const LIGHTING = `
+precision highp float; precision highp int;
+uniform sampler2D beam, materials, preDepth;
+uniform vec4 lutInfo; uniform vec2 lutSize;
+uniform vec3 lamp[2], lampRGB;
+uniform int nLamp, convention, nLight, nReflection, lampRoadOn;
+uniform vec4 light[64], reflection[64];
+uniform vec3 lightRGB[64], reflectionRGB[64];
+uniform vec2 lightStreet[64];
+uniform vec4 lampDistTab4[120];
+uniform float ambient, sheen, wetModel, wetness, sigma, exposure;
+uniform vec3 uEye, uR, uU, uF; uniform vec2 uTan, uSize; uniform mat4 uVP;
+const float PI = 3.141592653589793;
+float lampTabAt(int k) { int q=k/4; vec4 v=lampDistTab4[q]; int c=k-4*q; return c==0?v.x:(c==1?v.y:(c==2?v.z:v.w)); }
+float lampRoadF(vec3 v, vec2 st) {
+  float rr=length(v); float g=degrees(acos(clamp(-v.z/rr,-1.0,1.0)));
+  float ph=degrees(atan(st.x*v.y-st.y*v.x, st.x*v.x+st.y*v.y)); if(ph<0.0) ph+=360.0;
+  float fg=clamp(g/5.0,0.0,17.999), fp=clamp(ph/15.0,0.0,23.999);
+  float ig=floor(fg), tg=fg-ig, ip=floor(fp), tp=fp-ip; int k=int(ig)*25+int(ip);
+  float I=(lampTabAt(k)*(1.0-tp)+lampTabAt(k+1)*tp)*(1.0-tg)+(lampTabAt(k+25)*(1.0-tp)+lampTabAt(k+26)*tp)*tg;
+  return I/159.1549;
+}
+float fogT(float d) { return sigma>0.0 ? exp(-sigma*d) : 1.0; }
+float intensity(vec3 d) {
+  vec3 q=normalize(d); float a=q.x, b=-q.y, c=q.z; vec2 hv;
+  if(convention==1) hv=vec2(asin(clamp(b,-1.0,1.0)),atan(c,a));
+  else if(convention==2) { if(a<=0.0) return 0.0; hv=atan(vec2(b,c)/a); }
+  else hv=vec2(atan(b,a),asin(clamp(c,-1.0,1.0)));
+  vec2 f=(degrees(hv)-lutInfo.xy)/lutInfo.z-0.5, base=floor(f), t=f-base;
+  if(any(lessThan(base,vec2(0)))||any(greaterThanEqual(base+1.0,lutSize))) return 0.0;
+  ivec2 k=ivec2(base);
+  return mix(mix(texelFetch(beam,k,0).r,texelFetch(beam,k+ivec2(1,0),0).r,t.x),mix(texelFetch(beam,k+ivec2(0,1),0).r,texelFetch(beam,k+ivec2(1,1),0).r,t.x),t.y);
+}
+float wetLobe(vec3 d,vec3 v) {
+  float rr=length(d); vec3 h=normalize(d/rr+v); float vl=max(length(v.xy),1e-12);
+  float along=dot(h.xy,v.xy)/vl, across=dot(h.xy,vec2(-v.y,v.x))/vl;
+  float F=0.02+0.98*pow(1.0-max(0.0,v.z),5.0);
+  return F*exp(-0.5*(pow(along/0.23,2.0)+pow(across/0.025,2.0)))*max(0.0,h.z)*4.0/(rr*rr);
+}
+float wetGGX(vec3 d,vec3 v,vec3 n) {
+  float rr=length(d); vec3 l=d/rr, h=normalize(l+v);
+  float NoV=dot(n,v), NoL=dot(n,l);
+  if(NoV<=0.0 || NoL<=0.0) return 0.0;
+  if(n.z<=0.7) return 0.0;
+  const float a=0.25, b=0.05;
+  vec3 pt=v-n*NoV; vec3 t=length(pt)>1e-6 ? normalize(pt) : vec3(1.0,0.0,0.0), bt=cross(n,t);
+  float ht=dot(h,t), hb=dot(h,bt), hn=dot(h,n);
+  float e=ht*ht/(a*a)+hb*hb/(b*b)+hn*hn, D=1.0/(PI*a*b*e*e);
+  float lt=dot(l,t), lb=dot(l,bt), vt=dot(v,t), vb=dot(v,bt);
+  float Lv=(sqrt(1.0+(a*a*vt*vt+b*b*vb*vb)/(NoV*NoV))-1.0)*0.5, Ll=(sqrt(1.0+(a*a*lt*lt+b*b*lb*lb)/(NoL*NoL))-1.0)*0.5;
+  float G=1.0/(1.0+Lv+Ll), VoH=dot(v,h), F=0.02+0.98*pow(1.0-max(0.0,VoH),5.0);
+  return D*F*G/(4.0*NoV*rr*rr);
+}
+vec3 shade(vec3 p,vec3 n,vec3 v,int id) {
+  vec3 rho=texelFetch(materials,ivec2(id,0),0).rgb, retro=texelFetch(materials,ivec2(id,1),0).rgb;
+  vec4 gloss=texelFetch(materials,ivec2(id,2),0); vec3 r=rho*ambient*(0.5+0.5*n.z)/PI;
+  float NoV=dot(n,v);
+  for(int i=0;i<64;i++) { if(i>=nLight) break; vec3 d=light[i].xyz-p; float r2=dot(d,d); float fl=lampRoadOn==1 ? lampRoadF(-d,lightStreet[i]) : 1.0; if(d.z>0.0 && r2>=0.01) r+=rho*lightRGB[i]*light[i].w*fl*max(0.0,dot(d,n))/(PI*r2*sqrt(r2))*fogT(sqrt(r2)); }
+  if(sheen>0.0 && (id==0||id==4||id==5||id==6)) for(int i=0;i<64;i++) { if(i>=nReflection) break; r+=wetness*reflection[i].w*(wetModel>0.5 ? wetGGX(reflection[i].xyz-p,v,n) : wetLobe(reflection[i].xyz-p,v))*fogT(length(reflection[i].xyz-p))*reflectionRGB[i]; }
+  for(int i=0;i<2;i++) { if(i>=nLamp) break; vec3 d=p-lamp[i]; float r2=dot(d,d), rr=sqrt(r2), NoL=-dot(d,n)/rr; if(NoL<=0.0) continue;
+    float I=intensity(d); I*=fogT(rr); if(I<=0.0) continue;
+    if(sheen>0.0 && (id==0||id==5||id==6)) r+=vec3(wetness*I*(wetModel>0.5 ? wetGGX(-d,v,n) : wetLobe(-d,v)));
+    float Ep=I/r2; r+=rho*Ep*NoL/PI + retro*Ep;
+    if(gloss.x>0.0 && NoV>0.0) { vec3 l=-d/rr, h=normalize(l+v); float NoH=dot(n,h), VoH=dot(v,h), a2=gloss.x*gloss.x, den=NoH*NoH*(a2-1.0)+1.0;
+      float D=a2/(PI*den*den), F=gloss.y+(1.0-gloss.y)*pow(1.0-max(0.0,VoH),5.0), k=gloss.x/2.0;
+      r+=vec3(D*F*(NoL/(NoL*(1.0-k)+k))*(NoV/(NoV*(1.0-k)+k))/(4.0*NoV)*Ep);
+    }
+  }
+  return r*lampRGB;
+}
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+bool holes(vec3 p, vec3 n, vec3 d) {   // today's leaf holes (tree lab "today" recipe), z up
+  float edge=1.0-abs(dot(n,d)); vec3 Q=p*5.0, ax=abs(n);
+  vec2 uv = ax.z>max(ax.x,ax.y) ? Q.xy : (ax.x>ax.y ? Q.yz : Q.xz);
+  vec2 cell=floor(uv), f=fract(uv)-0.5; if(hash(cell)>0.5) f=f.yx;
+  vec2 g=f*vec2(1.25,2.0); return dot(g,g)>mix(1.05,0.65,edge);
+}
+vec4 display(vec3 L, float dist) { L*=fogT(dist); vec3 c=1.0-exp(-L*exposure); return vec4(pow(c,vec3(1.0/2.2)),1.0); }
+layout(location=0) out vec4 oC;
+`;
+
+const TRACED_VS = `
+layout(location=0) in vec2 corner; layout(location=1) in vec4 iA; layout(location=2) in vec4 iB; layout(location=3) in vec4 iC; layout(location=4) in vec4 iD;
+uniform mat4 uView; uniform vec2 uTan;
+flat out vec4 vA, vB, vC, vD;
+void main() {
+  vA=iA; vB=iB; vC=iC; vD=iD;
+  vec4 vc=uView*vec4(iB.xyz,1.0); float z=-vc.z, r=iB.w;
+  if(z < -r) { gl_Position=vec4(2.0,2.0,2.0,1.0); return; }
+  if(z < r+0.1) { gl_Position=vec4(corner,0.0,1.0); return; }
+  vec2 ndc=vec2(vc.x/(z*uTan.x), vc.y/(z*uTan.y)); float s=1.2*r/sqrt(z*z-r*r);
+  gl_Position=vec4(ndc+corner*vec2(s/uTan.x, s/uTan.y), 0.0, 1.0);
+}`;
+const TRACED_FS = `
+flat in vec4 vA, vB, vC, vD;
+float dot2(vec3 v) { return dot(v,v); }
+vec4 capped(vec3 ro, vec3 rd, vec3 pa, vec3 pb, float ra, float rb) {   // capped cone (Inigo Quilez's formulation)
+  vec3 ba=pb-pa, oa=ro-pa, ob=ro-pb;
+  float m0=dot(ba,ba), m1=dot(oa,ba), m2=dot(rd,ba), m3=dot(rd,oa), m5=dot(oa,oa), m9=dot(ob,ba);
+  if(m1<0.0) { if(dot2(oa*m2-rd*m1)<ra*ra*m2*m2) return vec4(-m1/m2, -ba*inversesqrt(m0)); }
+  else if(m9>0.0) { float t=-m9/m2; if(dot2(ob+rd*t)<rb*rb) return vec4(t, ba*inversesqrt(m0)); }
+  float rr=ra-rb, hy=m0+rr*rr;
+  float k2=m0*m0-m2*m2*hy, k1=m0*m0*m3-m1*m2*hy+m0*ra*(rr*m2), k0=m0*m0*m5-m1*m1*hy+m0*ra*(rr*m1*2.0-m0*ra);
+  float h=k1*k1-k2*k0; if(h<0.0) return vec4(-1.0);
+  float t=(-k1-sqrt(h))/k2, y=m1+t*m2; if(y<0.0 || y>m0) return vec4(-1.0);
+  return vec4(t, normalize(m0*(m0*(oa+t*rd)+rr*ba*ra)-ba*hy*y));
+}
+void main() {
+  vec2 q=gl_FragCoord.xy/uSize*2.0-1.0;
+  vec3 d=normalize(uF+q.x*uTan.x*uR+q.y*uTan.y*uU), o=uEye;
+  int k=int(vA.x+0.5), id=int(vA.y+0.5); float t; vec3 n;
+  if(k==0) { vec3 oc=(o-vB.xyz)/vC.xyz, dd=d/vC.xyz; float a=dot(dd,dd), b=dot(oc,dd), c=dot(oc,oc)-1.0, h=b*b-a*c;
+    if(h<0.0) discard; t=(-b-sqrt(h))/a; n=normalize((o+t*d-vB.xyz)/(vC.xyz*vC.xyz)); }
+  else { vec4 r=capped(o,d,vC.xyz,vD.xyz,vC.w,vD.w); t=r.x; n=r.yzw; }
+  if(t<=0.0) discard;
+  vec3 p=o+t*d;
+  if(id==3 && holes(p,n,d)) discard;
+  vec4 clip=uVP*vec4(p,1.0); float dep=clip.z/clip.w*0.5+0.5;
+  gl_FragDepth=dep;
+#ifdef DEPTH_ONLY
+  oC=vec4(0.0); return;
+#endif
+#ifdef PRE
+  if(dep > texelFetch(preDepth, ivec2(gl_FragCoord.xy), 0).r + 1e-7) discard;   // not the front surface: skip the lighting
+#endif
+  if(dot(n,d)>0.0) n=-n;
+  oC=display(shade(p,n,-d,id), t);
+}`;
+const MESH_VS = `
+layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in float aM; layout(location=3) in vec4 iT;
+uniform mat4 uVP;
+out vec3 vW, vN; flat out int vId;
+invariant gl_Position;
+void main() {
+  float c=cos(iT.z), s=sin(iT.z); vec3 p=aP*iT.w;
+  p=vec3(c*p.x-s*p.y, s*p.x+c*p.y, p.z)+vec3(iT.xy,0.0);
+  vW=p; vN=vec3(c*aN.x-s*aN.y, s*aN.x+c*aN.y, aN.z); vId=int(aM+0.5);
+  gl_Position=uVP*vec4(p,1.0);
+}`;
+const MESH_FS = `
+in vec3 vW, vN; flat in int vId;
+void main() {
+  vec3 d=normalize(vW-uEye), n=normalize(vN); if(dot(n,d)>0.0) n=-n;
+#ifdef HOLES
+  if(vId==3 && holes(vW,n,d)) discard;
+#endif
+#ifdef DEPTH_ONLY
+  oC=vec4(0.0); return;
+#endif
+  oC=display(shade(vW,n,-d,vId), length(vW-uEye));
+}`;
+
+function compile(vs, fs, defs) {
+  const head = '#version 300 es\n' + defs.map((d) => '#define ' + d + '\n').join('');
+  const p = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, head + 'precision highp float;\n' + vs], [gl.FRAGMENT_SHADER, head + LIGHTING + fs]]) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+  }
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
+  const names = ['beam', 'materials', 'preDepth', 'lutInfo', 'lutSize', 'lamp', 'lampRGB', 'nLamp', 'convention', 'nLight', 'nReflection', 'lampRoadOn', 'light', 'reflection', 'lightRGB', 'reflectionRGB', 'lightStreet', 'lampDistTab4', 'ambient', 'sheen', 'wetModel', 'wetness', 'sigma', 'exposure', 'uEye', 'uR', 'uU', 'uF', 'uTan', 'uSize', 'uVP', 'uView'];
+  const u = {}; for (const n of names) u[n] = gl.getUniformLocation(p, n);
+  return { p, u, dirty: true };
+}
+let PR;
+try {
+  PR = {
+    traced: compile(TRACED_VS, TRACED_FS, []), tracedDepth: compile(TRACED_VS, TRACED_FS, ['DEPTH_ONLY']), tracedPre: compile(TRACED_VS, TRACED_FS, ['PRE']),
+    mesh: compile(MESH_VS, MESH_FS, []), meshHoles: compile(MESH_VS, MESH_FS, ['HOLES']), meshDepthHoles: compile(MESH_VS, MESH_FS, ['HOLES', 'DEPTH_ONLY']),
+  };
+} catch (e) { fail('Shader error (uniform limit on this device is ' + gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS) + ' vectors):\n' + e.message); return; }
+
+// ------------------------------------------------------------ fixed tables (invented values, the drive's shapes and sizes)
+const LUT = { minH: -40, minV: -15, step: 0.5, w: 160, h: 60 };
+const beamData = new Float32Array(LUT.w * LUT.h);
+for (let j = 0; j < LUT.h; j++) for (let i = 0; i < LUT.w; i++) {
+  const H = LUT.minH + (i + 0.5) * LUT.step, V = LUT.minV + (j + 0.5) * LUT.step;   // H + to the right, V + up (convention 0)
+  let I = 22000 * Math.exp(-(((H - 2) / 6) ** 2) - (((V + 1.2) / 1.6) ** 2)) + 4000 * Math.exp(-((H / 22) ** 2) - (((V + 2.5) / 4) ** 2));
+  const cut = H < 0 ? -0.6 : -0.6 + Math.min(H, 5) * 0.3; if (V > cut) I *= 0.03;
+  beamData[j * LUT.w + i] = I;
+}
+const lampTab = new Float32Array(480);   // 19 gamma rows (0-90, 5 deg) x 25 phi columns (0-360, 15 deg), cd per klm
+for (let gi = 0; gi < 19; gi++) for (let pj = 0; pj < 25; pj++) {
+  const g = gi * 5 * Math.PI / 180, ph = pj * 15 * Math.PI / 180, gd = gi * 5;
+  let I = (180 + 120 * Math.sin(g) * Math.max(0, Math.cos(ph))) * Math.pow(Math.max(Math.cos(g), 0), 0.2);
+  if (gd > 70) I *= Math.max(0, (85 - gd) / 15);
+  lampTab[gi * 25 + pj] = I;
+}
+function texF(w, h, fmt, ifmt, data) {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, gl.FLOAT, data);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); return t;
+}
+const beamTex = texF(LUT.w, LUT.h, gl.RED, gl.R32F, beamData);
+// materials: row 0 rho, row 1 retro, row 2 gloss (alpha, F0). ids 0 asphalt, 1 grass, 2 bark, 3 leaves
+const M = new Float32Array(4 * 3 * 4);
+const setM = (id, row, v) => M.set(v, (row * 4 + id) * 4);
+setM(0, 0, [0.08, 0.08, 0.08, 1]); setM(1, 0, [0.05, 0.07, 0.035, 1]); setM(2, 0, [0.10, 0.075, 0.05, 1]); setM(3, 0, [0.05, 0.09, 0.03, 1]);
+setM(0, 2, [0.35, 0.04, 0, 0]); setM(3, 2, [0.6, 0.04, 0, 0]);
+const matTex = texF(4, 3, gl.RGBA, gl.RGBA32F, M);
+
+// ------------------------------------------------------------ geometry
+let seed = 1;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+function treeParts() {   // today's tree (lab "today", D.Models.tree variant 1), z up, base at origin
+  const h = 9, v = 1, out = [{ k: 1, a: [0, 0, 0], b: [0, 0, h * 0.65], ra: h * 0.018, rb: h * 0.018, id: 2 }];
+  for (let i = 0; i < 6 + v; i++) {
+    const a = i * 2.399 + v * 0.7, r = h * (0.125 + 0.017 * (i % 3)), spread = h * 0.13, x = Math.cos(a) * spread, y = Math.sin(a) * spread, z = h * (0.48 + 0.045 * i);
+    out.push({ k: 1, a: [0, 0, h * 0.37], b: [x, y, z], ra: h * 0.007, rb: h * 0.007, id: 2 }, { k: 0, c: [x, y, z], r, id: 3 });
+  }
+  return out;
+}
+const PARTS = treeParts();
+function placeTrees(n) {
+  seed = 11; const t = [];
+  for (let i = 0; i < n; i++) { const side = i % 2 ? 1 : -1; t.push([8 + rnd() * 150, side * (7 + rnd() * 12), rnd() * 6.283, 0.8 + 0.4 * rnd()]); }
+  return t;
+}
+const xf = (p, T) => { const c = Math.cos(T[2]), s = Math.sin(T[2]), x = p[0] * T[3], y = p[1] * T[3]; return [c * x - s * y + T[0], s * x + c * y + T[1], p[2] * T[3]]; };
+
+function icosphere(L) {
+  const t = (1 + Math.sqrt(5)) / 2;
+  let V = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map((v) => { const l = Math.hypot(...v); return v.map((x) => x / l); });
+  let F = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+  for (let s = 0; s < L; s++) {
+    const cache = new Map(), mid = (a, b) => { const k = a < b ? a + '_' + b : b + '_' + a; if (cache.has(k)) return cache.get(k); const m = V[a].map((x, i) => x + V[b][i]), l = Math.hypot(...m); V.push(m.map((x) => x / l)); cache.set(k, V.length - 1); return V.length - 1; };
+    const nf = []; for (const [a, b, c] of F) { const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a); nf.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]); } F = nf;
+  }
+  return { V, F };
+}
+function treeMesh(L) {
+  const pos = [], idx = []; const add = (p, n, m) => { pos.push(...p, ...n, m); return pos.length / 7 - 1; };
+  const sph = icosphere(L);
+  for (const part of PARTS) {
+    if (part.k === 0) { const base = pos.length / 7; for (const v of sph.V) add(v.map((x, i) => part.c[i] + x * part.r), v, part.id); for (const f of sph.F) idx.push(base + f[0], base + f[1], base + f[2]); }
+    else {
+      const ax = part.b.map((x, i) => x - part.a[i]), len = Math.hypot(...ax), w = ax.map((x) => x / len);
+      const tmp = Math.abs(w[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+      let u = [w[1] * tmp[2] - w[2] * tmp[1], w[2] * tmp[0] - w[0] * tmp[2], w[0] * tmp[1] - w[1] * tmp[0]]; const ul = Math.hypot(...u); u = u.map((x) => x / ul);
+      const v = [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]], base = pos.length / 7, S = 8;
+      for (let i = 0; i < S; i++) { const a = i / S * 6.2832, n = [0, 1, 2].map((j) => Math.cos(a) * u[j] + Math.sin(a) * v[j]); add(part.a.map((x, j) => x + n[j] * part.ra), n, part.id); add(part.b.map((x, j) => x + n[j] * part.rb), n, part.id); }
+      for (let i = 0; i < S; i++) { const a0 = base + 2 * i, a1 = base + 2 * ((i + 1) % S); idx.push(a0, a1, a0 + 1, a1, a1 + 1, a0 + 1); }
+    }
+  }
+  return { pos: new Float32Array(pos), idx: new Uint32Array(idx) };
+}
+
+const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+const tracedVao = gl.createVertexArray(), tracedBuf = gl.createBuffer();
+gl.bindVertexArray(tracedVao);
+gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+gl.bindBuffer(gl.ARRAY_BUFFER, tracedBuf);
+for (let j = 0; j < 4; j++) { gl.enableVertexAttribArray(1 + j); gl.vertexAttribPointer(1 + j, 4, gl.FLOAT, false, 64, j * 16); gl.vertexAttribDivisor(1 + j, 1); }
+const meshVao = gl.createVertexArray(), meshVbo = gl.createBuffer(), meshIbo = gl.createBuffer(), meshInst = gl.createBuffer();
+gl.bindVertexArray(meshVao);
+gl.bindBuffer(gl.ARRAY_BUFFER, meshVbo);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
+gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 12);
+gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 28, 24);
+gl.bindBuffer(gl.ARRAY_BUFFER, meshInst); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(3, 1);
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, meshIbo);
+// ground: road (asphalt) and verges (grass), one mesh drawn the same way in every version
+const groundVao = gl.createVertexArray();
+{
+  const g = [], gi = []; const rect = (x0, x1, y0, y1, id) => { const b = g.length / 7; for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) g.push(x, y, 0, 0, 0, 1, id); gi.push(b, b + 1, b + 2, b, b + 2, b + 3); };
+  rect(-10, 800, -4, 4, 0); rect(-10, 800, 4, 120, 1); rect(-10, 800, -120, -4, 1);
+  gl.bindVertexArray(groundVao);
+  const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(g), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 12);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 28, 24);
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, ib); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 0, 1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(3, 1);
+  const eb = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, eb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(gi), gl.STATIC_DRAW);
+}
+gl.bindVertexArray(null);
+
+// ------------------------------------------------------------ state
+const S = { trees: 50, lamps: 12, detail: 2, res: [1280, 720], tab: true, wet: true, fog: true, preview: 'traced' };
+let nPieces = 0, meshCount = 0, trisPerTree = 0;
+function rebuildTrees() {
+  const T = placeTrees(S.trees), f = new Float32Array(T.length * PARTS.length * 16); let i = 0;
+  for (const tr of T) for (const p of PARTS) {
+    if (p.k === 0) { const c = xf(p.c, tr), r = p.r * tr[3]; f.set([0, p.id, 0, 0, ...c, r, r, r, r, 0, 0, 0, 0, 0], i * 16); }
+    else { const a = xf(p.a, tr), b = xf(p.b, tr), ra = p.ra * tr[3], rb = p.rb * tr[3], m = a.map((x, j) => (x + b[j]) / 2), L = Math.hypot(...a.map((x, j) => x - b[j]));
+      f.set([1, p.id, 0, 0, ...m, L / 2 + Math.max(ra, rb), ...a, ra, ...b, rb], i * 16); }
+    i++;
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, tracedBuf); gl.bufferData(gl.ARRAY_BUFFER, f, gl.STATIC_DRAW); nPieces = i;
+  gl.bindBuffer(gl.ARRAY_BUFFER, meshInst); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(T.flat()), gl.STATIC_DRAW);
+}
+function rebuildMesh() {
+  const m = treeMesh(S.detail);
+  gl.bindVertexArray(meshVao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, meshVbo); gl.bufferData(gl.ARRAY_BUFFER, m.pos, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, meshIbo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx, gl.STATIC_DRAW);
+  gl.bindVertexArray(null);
+  meshCount = m.idx.length; trisPerTree = m.idx.length / 3;
+}
+
+// camera: car frame, x forward, y left, z up (as the drive's intensity() expects)
+const eye = [0, -1.8, 1.25], tanY = Math.tan(17 * Math.PI / 180);
+const sub = (a, b) => a.map((v, i) => v - b[i]), norm = (a) => { const l = Math.hypot(...a); return a.map((v) => v / l); };
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+function mul(a, b) { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; }
+function cameraFor(w, h) {
+  const f = norm(sub([60, -1.8, 0.3], eye)), r = norm(cross(f, [0, 0, 1])), u = cross(r, f), aspect = w / h;
+  const view = new Float32Array([r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -dot(r, eye), -dot(u, eye), dot(f, eye), 1]);
+  const n = 0.3, fa = 2000, proj = new Float32Array([1 / (tanY * aspect), 0, 0, 0, 0, 1 / tanY, 0, 0, 0, 0, (fa + n) / (n - fa), -1, 0, 0, 2 * fa * n / (n - fa), 0]);
+  return { f, r, u, view, vp: mul(proj, view), tan: [tanY * aspect, tanY] };
+}
+function lampArrays() {
+  const L = new Float32Array(256), C = new Float32Array(192), St = new Float32Array(128);
+  for (let k = 0; k < S.lamps; k++) { const side = k % 2 ? 1 : -1; L.set([10 + k * 24, side * 5, 8, 900], k * 4); C.set([1, 0.93, 0.82], k * 3); St.set([0, -side], k * 2); }
+  return { L, C, St };
+}
+function upload(P, cam, w, h) {
+  const u = P.u; gl.useProgram(P.p);
+  gl.uniform1i(u.beam, 0); gl.uniform1i(u.materials, 1); gl.uniform1i(u.preDepth, 2);
+  gl.uniform4f(u.lutInfo, LUT.minH, LUT.minV, LUT.step, 0); gl.uniform2f(u.lutSize, LUT.w, LUT.h);
+  gl.uniform3fv(u.lamp, [eye[0] + 1.6, eye[1] + 0.75, 0.65, eye[0] + 1.6, eye[1] - 0.75, 0.65]); gl.uniform3f(u.lampRGB, 1, 1, 1);
+  gl.uniform1i(u.nLamp, 2); gl.uniform1i(u.convention, 0);
+  const la = lampArrays();
+  gl.uniform1i(u.nLight, S.lamps); gl.uniform1i(u.nReflection, S.lamps); gl.uniform1i(u.lampRoadOn, S.tab ? 1 : 0);
+  gl.uniform4fv(u.light, la.L); gl.uniform3fv(u.lightRGB, la.C); gl.uniform2fv(u.lightStreet, la.St);
+  gl.uniform4fv(u.reflection, la.L); gl.uniform3fv(u.reflectionRGB, la.C);
+  gl.uniform4fv(u.lampDistTab4, lampTab);
+  gl.uniform1f(u.ambient, 0.3); gl.uniform1f(u.sheen, S.wet ? 1 : 0); gl.uniform1f(u.wetModel, 1); gl.uniform1f(u.wetness, 1);
+  gl.uniform1f(u.sigma, S.fog ? 3.912 / 200 : 0); gl.uniform1f(u.exposure, 0.9);
+  gl.uniform3fv(u.uEye, eye); gl.uniform3fv(u.uR, cam.r); gl.uniform3fv(u.uU, cam.u); gl.uniform3fv(u.uF, cam.f);
+  gl.uniform2fv(u.uTan, cam.tan); gl.uniform2f(u.uSize, w, h); gl.uniformMatrix4fv(u.uVP, false, cam.vp); gl.uniformMatrix4fv(u.uView, false, cam.view);
+  P.dirty = false;
+}
+
+// ------------------------------------------------------------ targets
+let W = 0, H = 0, fbB, fbA, colB, depB, depA;
+function ensureTargets() {
+  const [w, h] = S.res; if (w === W && h === H) return; W = w; H = h;
+  for (const x of [fbB, fbA]) x && gl.deleteFramebuffer(x); for (const x of [colB, depA]) x && gl.deleteTexture(x); depB && gl.deleteRenderbuffer(depB);
+  colB = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, colB); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+  depB = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, depB); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT32F, w, h);
+  fbB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbB); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, colB, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depB);
+  depA = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, depA); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT32F, w, h);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  fbA = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbA); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depA, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  for (const k in PR) PR[k].dirty = true;
+}
+
+// ------------------------------------------------------------ the versions
+const MODES = [
+  { key: 'ground', name: 'Ground only', note: 'road and verges, no trees: the baseline' },
+  { key: 'traced', name: 'Traced shapes (today)', note: 'every piece traces its screen rectangle and writes its own depth', ref: true },
+  { key: 'tracedPre', name: 'Traced, front surface only', note: 'trace once for depth, trace again, skip lighting behind the front. Pixels run in lockstep groups, so a skipped pixel still waits for its lit neighbours' },
+  { key: 'mesh', name: 'Mesh, solid leaves', note: 'triangles, no leaf holes: the chip skips hidden pixels for free' },
+  { key: 'meshHoles', name: 'Mesh with leaf holes', note: 'same holes as today, cut with discard' },
+  { key: 'meshPre', name: 'Mesh with holes, depth first', note: 'depth pass with holes, then light only what is in front' },
+];
+let cam;
+function use(P) { if (P.dirty) upload(P, cam, W, H); else gl.useProgram(P.p); }
+function drawTraced(P) { use(P); gl.bindVertexArray(tracedVao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, nPieces); }
+function drawMesh(P) { use(P); gl.bindVertexArray(meshVao); gl.drawElementsInstanced(gl.TRIANGLES, meshCount, gl.UNSIGNED_INT, 0, S.trees); }
+function drawGround() { use(PR.mesh); gl.bindVertexArray(groundVao); gl.drawElementsInstanced(gl.TRIANGLES, 18, gl.UNSIGNED_INT, 0, 1); }
+function render(mode) {
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, beamTex); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, matTex);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, null);
+  gl.viewport(0, 0, W, H); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.colorMask(true, true, true, true);
+  if (mode === 'tracedPre') {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbA); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); drawTraced(PR.tracedDepth);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbB); gl.clearColor(0.004, 0.005, 0.008, 1); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  if (mode === 'traced') drawTraced(PR.traced);
+  else if (mode === 'tracedPre') { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, depA); drawTraced(PR.tracedPre); gl.bindTexture(gl.TEXTURE_2D, null); }
+  else if (mode === 'mesh') drawMesh(PR.mesh);
+  else if (mode === 'meshHoles') drawMesh(PR.meshHoles);
+  else if (mode === 'meshPre') {
+    gl.colorMask(false, false, false, false); drawMesh(PR.meshDepthHoles);
+    gl.colorMask(true, true, true, true); gl.depthFunc(gl.EQUAL); gl.depthMask(false); drawMesh(PR.mesh);
+    gl.depthFunc(gl.LESS); gl.depthMask(true);
+  }
+  drawGround();
+  gl.bindVertexArray(null);
+}
+const px = new Uint8Array(4);
+function sync() { gl.bindFramebuffer(gl.FRAMEBUFFER, fbB); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }
+
+// ------------------------------------------------------------ preview
+function sizeCanvas() { const r = canvas.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); canvas.width = Math.max(1, Math.round(r.width * d)); canvas.height = Math.max(1, Math.round(r.height * d)); }
+function preview() {
+  ensureTargets(); cam = cameraFor(W, H); render(S.preview);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fbB); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  const cw = canvas.width, ch = canvas.height, s = Math.min(cw / W, ch / H), dw = Math.round(W * s), dh = Math.round(H * s), dx = (cw - dw) >> 1, dy = (ch - dh) >> 1;
+  gl.blitFramebuffer(0, 0, W, H, dx, dy, dx + dw, dy + dh, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  const m = MODES.find((x) => x.key === S.preview);
+  $('badge').textContent = m.name + ' · ' + W + '×' + H + ' · preview, not timed';
+}
+const pv = $('pv');
+MODES.forEach((m) => { const b = document.createElement('button'); b.textContent = m.name; b.dataset.k = m.key; b.setAttribute('aria-pressed', String(m.key === S.preview)); b.onclick = () => { S.preview = m.key; [...pv.children].forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.k === m.key))); preview(); }; pv.appendChild(b); });
+
+function markDirty() { for (const k in PR) PR[k].dirty = true; }
+function updateTris() { $('trisOut').textContent = (trisPerTree).toLocaleString() + ' triangles per tree · ' + (trisPerTree * S.trees).toLocaleString() + ' in the forest · ' + nPieces + ' traced pieces'; }
+$('trees').oninput = (e) => { S.trees = +e.target.value; $('treesOut').textContent = S.trees; rebuildTrees(); updateTris(); preview(); };
+$('lamps').oninput = (e) => { S.lamps = +e.target.value; $('lampsOut').textContent = S.lamps; markDirty(); preview(); };
+$('detail').onchange = (e) => { S.detail = +e.target.value; rebuildMesh(); updateTris(); preview(); };
+$('res').onchange = (e) => { S.res = e.target.value.split('x').map(Number); preview(); };
+for (const k of ['tab', 'wet', 'fog']) $(k).onchange = (e) => { S[k] = e.target.checked; markDirty(); preview(); };
+
+// ------------------------------------------------------------ bench
+const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+async function timeMode(mode) {
+  render(mode); sync(); await frame();
+  let K = 2, t0 = performance.now(); for (let i = 0; i < K; i++) render(mode); sync(); let ms = (performance.now() - t0) / K;
+  K = Math.max(2, Math.min(600, Math.ceil(200 / Math.max(ms, 0.05))));
+  const samples = [];
+  for (let s = 0; s < 5; s++) { await frame(); t0 = performance.now(); for (let i = 0; i < K; i++) render(mode); sync(); samples.push((performance.now() - t0) / K); }
+  samples.sort((a, b) => a - b); return samples[2];
+}
+const fmt = (v) => v == null ? '–' : v.toFixed(2) + ' ms';
+function table(res, withOff) {
+  $('offHead').hidden = !withOff;
+  const g = res.ground, ref = res.traced;
+  const rows = MODES.map((m) => {
+    const r = res[m.key]; if (!r) return '';
+    const trees = m.key === 'ground' ? null : r.on - g.on, x = m.key === 'ground' || !ref ? null : trees / (ref.on - g.on);
+    const share = withOff && r.off != null ? Math.max(0, 1 - r.off / r.on) : null;
+    return '<tr><td>' + m.name + '<small>' + m.note + '</small></td><td class="num">' + fmt(r.on) + '</td><td class="num" data-trees="' + (trees ?? '') + '">' + (trees == null ? '–' : fmt(trees)) + '</td><td class="num">' + (x == null ? '–' : x.toFixed(2) + '×') + '</td>' + (withOff ? '<td class="num">' + fmt(r.off) + '</td><td class="num">' + (share == null ? '–' : Math.round(share * 100) + ' %') + '</td>' : '') + '</tr>';
+  });
+  $('tbody').innerHTML = rows.join('');
+  if (!withOff) document.querySelectorAll('thead th:nth-child(n+5)').forEach((th) => th.hidden = true); else document.querySelectorAll('thead th').forEach((th) => th.hidden = false);
+  const treeCells = [...document.querySelectorAll('td[data-trees]')].filter((td) => td.dataset.trees !== '');
+  if (treeCells.length) { const best = treeCells.reduce((a, b) => +a.dataset.trees < +b.dataset.trees ? a : b); best.classList.add('best'); }
+}
+function verdict(res) {
+  if (!res.traced || !res.mesh || !res.ground) return '';
+  const tT = res.traced.on - res.ground.on, tM = res.mesh.on - res.ground.on, tH = res.meshHoles.on - res.ground.on, tP = res.meshPre.on - res.ground.on, tTP = res.tracedPre.on - res.ground.on;
+  const best = Math.min(tM, tH, tP);
+  return 'On this device, at ' + W + '×' + H + ' with ' + S.trees + ' trees and ' + S.lamps + ' lamps: today\'s traced trees take ' + tT.toFixed(2) + ' ms of the frame. The same trees as meshes take ' + best.toFixed(2) + ' ms at best (' + (tT / Math.max(best, 0.01)).toFixed(1) + '× less), with ' + (trisPerTree * S.trees).toLocaleString() + ' triangles. Shading only the front surface brings the traced trees to ' + tTP.toFixed(2) + ' ms. Runs differ by about 3 % on a Mac and up to 10 % on a phone that is warming up: run twice and compare.';
+}
+$('run').onclick = async () => {
+  const btn = $('run'), withOff = $('alsoOff').checked; btn.disabled = true;
+  const res = {}; const keep = S.lamps;
+  try {
+    ensureTargets(); cam = cameraFor(W, H); markDirty();
+    for (const pass of withOff ? ['on', 'off'] : ['on']) {
+      S.lamps = pass === 'on' ? keep : 0; markDirty();
+      for (const m of MODES) { $('status').textContent = 'Timing ' + m.name + (pass === 'off' ? ', lamps off' : '') + '…'; (res[m.key] = res[m.key] || {})[pass] = await timeMode(m.key); table(res, withOff); }
+    }
+    S.lamps = keep; markDirty();
+    const r = gl.getExtension('WEBGL_debug_renderer_info'), gpu = r ? gl.getParameter(r.UNMASKED_RENDERER_WEBGL) : 'GPU name hidden by this browser';
+    $('status').textContent = 'Done · ' + W + '×' + H + ' · ' + gpu + ' · median of 5 batches';
+    $('verdict').textContent = verdict(res);
+  } catch (e) { fail('Bench stopped: ' + e.message); $('status').textContent = 'Stopped.'; S.lamps = keep; markDirty(); }
+  btn.disabled = false; preview();
+};
+
+// ------------------------------------------------------------ start
+rebuildTrees(); rebuildMesh(); updateTris();
+const ro = new ResizeObserver(() => { sizeCanvas(); preview(); }); ro.observe(canvas);
+sizeCanvas(); preview();
+})();
+</script>

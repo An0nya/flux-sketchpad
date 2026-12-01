@@ -1,0 +1,68 @@
+# Handoff: mesh trees (11-30)
+
+Branch `proto/mesh-trees` (pushed), worktree `~/Projects/flux-mesh-trees`, off `halo-perf` @ 5986371. Prototype commit 0d645d1.
+Mode: **exploring**. Labels: OBSERVED = measured or seen, INFERRED = reasoned from data, THEORY = untested.
+
+## Where we are
+- Step 1 (evidence) DONE: a standalone bench says triangle meshes beat traced shapes by ~23x on both phones.
+- Step 2 (in-app prototype) BUILT, Mac-checked, **waiting on Anya's phone runs**.
+- Step 3 (decide + plan the real conversion) NOT STARTED. It is infrastructure: walk Anya through it, plan-lite, pseudocode first.
+
+## Links
+- Prototype, pinned to the commit: https://raw.githack.com/An0nya/flux-sketchpad/0d645d1a4852caaada4d90c34efa1842914a7f8a/index.html
+- Prototype, branch tip (githack may cache): https://raw.githack.com/An0nya/flux-sketchpad/proto/mesh-trees/index.html
+- Tree Mesh Bench artifact: https://claude.ai/artifact/5wkpL6RL3uqqVvjAzs6G3p (source copy: `tree-mesh-bench.html` here)
+- Tree Cost Lab (earlier, look prototyping): https://claude.ai/artifact/KCoB4SfGXGSeTWBuBiDEWZ
+- Fast & Fable (the demo that started this): https://compo.tv/w/fast-fable
+- Full notes with every table: `NOTES-fast-fable-compare.md` here (a copy; the original is untracked in `~/Projects/flux-hdr-spike`).
+
+## Why the drive used traced shapes (OBSERVED from git; motive INFERRED)
+The Drive began 10-07 as a pure-JS CPU renderer (`drive.js`); CPUs have no rasteriser, so objects were formula shapes. The GPU port
+(10-15) mirrored it and the standards required every object on CPU+GPU. On 11-29 Anya demoted the CPU path to a static image, so
+that constraint is gone. "Meshes are harder to light" was not true: lighting is per pixel and identical either way.
+
+## Bench results (OBSERVED; 200 trees, 32 lamps, 2532x1170, ports the drive's shade())
+| trees only, ms | 18 Pro Max | 12 Pro Max |
+|---|---|---|
+| traced (today) | 43 | 210 |
+| traced, skip lighting behind front | 20 | 87 |
+| mesh solid, 474k tris | 2.1 | 12.1 |
+| mesh with leaf holes (discard) | 14.2 | 68.9 |
+| mesh with holes, depth drawn first | 1.6 | 9.2 |
+| mesh solid, 7.2M tris | 17 | 79 |
+Lessons: traced cost is lighting hidden layers (88-89 % lamp share). Shader `discard` (leaf holes) kills early hidden-pixel
+rejection; a depth pre-pass fixes it. Triangles have a budget on the 12 Pro Max (~2 ms per million plus extra shading from sub-pixel
+triangles; INFERRED budget well under 1M on screen, needs distance LOD). Mac M4 numbers are in the notes.
+
+## The prototype (what 0d645d1 does)
+- `meshTrees` (bool, default off): near trees (fade < .5) draw as one instanced mesh, `js/drive-three-treemesh.js`. The mesh is the natural
+  broadleaf variant 0 tessellated (cones -> 10-sided tubes, ellipsoids -> 320-triangle spheres), ~3k triangles. Vertex shader writes depth =
+  distance/5000 (the pass ribbon's depthZ pattern); fragment shader has no gl_FragDepth and no discard. Lit by the same `shade()`.
+- Hook: after `obs=detailed` in `drive-three-objects.js` (drops traced 'analytic-tree' pieces, collects roots, hard-cuts tree cards at fade .5).
+- `meshTreeRate` (1-8, default 1): multiplies the forest roadside tree count (`SCENERY.forest.roadside.treeRate`), traced or mesh. The
+  "scenery density" slider does NOT add forest trees (only verge plants above 3), which is why this exists.
+- Registry (end), frozen-defaults test, cache-key recipe (`drv: meshTreeRate` in animScene) and coverage test updated; both node tests pass.
+- Off = pixel-identical on `tests/states/state-forest-tjunction.json` (OBSERVED: 0 changed pixels).
+- Limits: one shape for every tree (conifers too), solid leaves, no crown shading / translucency, no traffic-shadow casters (casters come
+  from traced groups), not on the pass, near trees capped by `treeNear` (128).
+
+## Mac in-app timing (OBSERVED, but under-tests the mesh: drive canvas was 367x367 headless)
+Objects stage, traced -> mesh: with undergrowth 13.4 -> 13.8 (1x), 19.1 -> 21.4 (4x); undergrowth off 9.5 -> 8.5 (1x), 17.6 -> 13.8 (4x).
+INFERRED why small: at 367 px per-object work dominates, not pixel shading; far cards (553 at 4x) are still traced; the state has
+`shadeOnce: true`. Scripts: scratchpad `meshtree-check.cjs` / `meshtree-time.cjs` (timeFrame(24, 4, {real: 0}), read `V.timeRun.ring`).
+
+## Next
+1. Anya: on each phone, load the t-junction state, Debug timings + GPU stages on, "Time this frame" with mesh trees off/on at forest tree
+   density 1x and 4x (optionally undergrowth off). Compare the **objects** stage.
+2. If objects stays flat on the phone: profile what the objects stage spends on besides near trees (far cards, undergrowth, SDF actors,
+   mask passes, shadeOnce pre-pass) before blaming meshes.
+3. If it drops: plan the real conversion. Open decisions for Anya: scope (trees first, then undergrowth; people/deer need skinning),
+   leaves (depth pre-pass + holes vs solid clumps), mesh source (generated in code vs CC0 assets), per-species meshes, distance LOD,
+   shadow casters, card cross-fade.
+4. Not tested: traced + deferred lighting (trace to a G-buffer, light once full-screen) as the alternative to meshes.
+
+## House rules that bit or matter here
+- New options at the END of `js/options-registry.js` and in `tests/options-registry.js` FROZEN list; off byte-identical.
+- GPU work through `GPU_LOCK_WHO=... node tools/gpu-lock.js run "<label>" -- <cmd>`. Serve: `python3 tests/serve.py <port>`.
+- Another session works in `~/Projects/flux-hdr-spike` (halo-perf): don't edit or commit there. Never `commit -a`.
+- The Browser pane is not signed in to claude.ai (can't open artifacts there); headless Chromium with `--use-angle=metal` gets the real M4.
