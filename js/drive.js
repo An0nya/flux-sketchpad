@@ -390,6 +390,15 @@ const surfTexCPU = (s, off, mat) => {
     const wetFn = wrOn ? (o.look.wetModel === 'ggx' ? (dx, dy, dz, vx, vy, vz) => wpK * wrK * tiltLobe((a1, a2, a3, a4, a5, a6) => wetGGX(a1, a2, a3, a4, a5, a6, (wt ? wt.a : 0.25) * wpA * wrA, (wt ? wt.b : 0.05) * wpA * wrA, wt ? wt.beck : false), wwT, wwX, wwY)(dx, dy, dz, vx, vy, vz) : (dx, dy, dz, vx, vy, vz) => wpK * wrK * wetLobe(dx, dy, dz, vx, vy, vz)) : !wpOn ? wetFn0 : o.look.wetModel === 'ggx' ? (dx, dy, dz, vx, vy, vz) => wpK * wetGGX(dx, dy, dz, vx, vy, vz, (wt ? wt.a : 0.25) * wpA, (wt ? wt.b : 0.05) * wpA, wt ? wt.beck : false) : (dx, dy, dz, vx, vy, vz) => wpK * wetLobe(dx, dy, dz, vx, vy, vz);   // look.wetModel: 'legacy' (default) or 'ggx'; WETTUNE: the tuned roughness / tail when set
     const lobe = prof ? (...args) => { if (!timed) return wetFn(...args); const t = performance.now(), v = wetFn(...args); wetTime += performance.now() - t; return v; } : wetFn;
     const w = o.w, h = o.h, tanH = Math.tan(o.hfov * D2R / 2), tanV = tanH * h / w, eye = o.eye, ex = eye[0], ey = eye[1], ez = eye[2];
+    // RETROCONE (12-01, option retroStreakCone; Anya: cat's-eye streaks still show on a dry road): a retroreflector returns light in a narrow cone back toward the lamp
+    // that lit it; its streak needs light sent down to the road point that mirrors it into the eye, ~2 deg off that cone at 50 m. The retro share of a source's light
+    // (L.retro) is weighted by exp(-(angle / cone)^2), the angle between source -> road point and source -> our nearest-in-angle headlamp. Off = factor 1 (bytes).
+    const rtCone = o.look && +o.look.retroStreakCone > 0 ? +o.look.retroStreakCone * Math.PI / 180 : 0, rtOn = rtCone > 0, rtW = o.look ? wetnessOf(o.look) : 0;
+    const retroK = (L, px, py, pz) => { const qx = px - L.x, qy = py - L.y, qz = pz - L.z, ql = Math.hypot(qx, qy, qz) || 1; let best = 0;
+      for (const Lp of o.lamps) for (let mi = 0; mi < 2; mi++) {   // mi 1: our lamp's mirror image in the water (z -> -z): lamp -> water -> reflector, then back the same way. Weight wetness x Fresnel there.
+        const lz = mi ? -Lp[2] : Lp[2], ax = Lp[0] - L.x, ay = Lp[1] - L.y, az = lz - L.z, al = Math.hypot(ax, ay, az) || 1, an = Math.acos(Math.max(-1, Math.min(1, (ax * qx + ay * qy + az * qz) / (al * ql)))) / rtCone;
+        const w = mi ? rtW * (0.02 + 0.98 * Math.pow(1 - Math.min(1, -az / al), 5)) : 1; best = Math.max(best, w * Math.exp(-an * an)); }
+      return 1 - L.retro + L.retro * best; };
     const lamps = o.lamps, nl = lamps.length, lut = o.lut, conv = o.conv || 'A', lc = o.lampRGB || [1, 1, 1], A = o.arc || null, Lw = o.lane;
     const look = Object.assign({ wet: false, RL: 0.2, ambient: 0 }, o.look), M = Object.assign(materials(look), o.mats || {}), scene = o.scene || { objects: [], markings: [], verge: ['gravel', 1.5, 'grass'] };
     const markFade = !!(markingTuneOf(look) || {}).fade;   // MARKCOND faded: paint coverage mask on the markings
@@ -487,7 +496,7 @@ const surfTexCPU = (s, off, mat) => {
             r += m.rho[0] * L.rgb[0] * e; g += m.rho[1] * L.rgb[1] * e; b += m.rho[2] * L.rgb[2] * e;
           }
           if (sheen && SHEEN_IDS.includes(m.id)) for (const L of reflections) {
-            const v = (dryL ? L.cd * (lobe(L.x - px, L.y - py, L.z - pz, vx, vy, vz) * wetS + dryK * dryGGX(L.x - px, L.y - py, L.z - pz, vx, vy, vz, dryL.a, dryL.s0)) : L.cd * lobe(L.x - px, L.y - py, L.z - pz, vx, vy, vz) * wetS) * fogD(L.x - px, L.y - py, L.z - pz);   /* DRYGRAZE */ r += v * L.rgb[0]; g += v * L.rgb[1]; b += v * L.rgb[2];
+            const v = (dryL ? L.cd * (lobe(L.x - px, L.y - py, L.z - pz, vx, vy, vz) * wetS + dryK * dryGGX(L.x - px, L.y - py, L.z - pz, vx, vy, vz, dryL.a, dryL.s0)) : L.cd * lobe(L.x - px, L.y - py, L.z - pz, vx, vy, vz) * wetS) * fogD(L.x - px, L.y - py, L.z - pz) * (rtOn && L.retro > 0 ? retroK(L, px, py, pz) : 1);   /* DRYGRAZE, RETROCONE */ r += v * L.rgb[0]; g += v * L.rgb[1]; b += v * L.rgb[2];
           }
           LR += k * (a[q] + r * lc[0]); LG += k * (a[q + 1] + g * lc[1]); LB += k * (a[q + 2] + b * lc[2]); return;
         }
@@ -505,7 +514,7 @@ const surfTexCPU = (s, off, mat) => {
         r += rho[0] * L.rgb[0] * e; g += rho[1] * L.rgb[1] * e; b += rho[2] * L.rgb[2] * e;
       }
       if (!staticBuild && sheen && nz === 1 && SHEEN_IDS.includes(m.id)) for (const L of reflections) {
-        const a = (dryL ? L.cd * (lobe(L.x - px, L.y - py, L.z - pz, vx, vy, vz) * wetS + dryK * dryGGX(L.x - px, L.y - py, L.z - pz, vx, vy, vz, dryL.a, dryL.s0)) : L.cd * lobe(L.x - px, L.y - py, L.z - pz, vx, vy, vz) * wetS) * fogD(L.x - px, L.y - py, L.z - pz);   /* DRYGRAZE */ r += a * L.rgb[0]; g += a * L.rgb[1]; b += a * L.rgb[2];
+        const a = (dryL ? L.cd * (lobe(L.x - px, L.y - py, L.z - pz, vx, vy, vz) * wetS + dryK * dryGGX(L.x - px, L.y - py, L.z - pz, vx, vy, vz, dryL.a, dryL.s0)) : L.cd * lobe(L.x - px, L.y - py, L.z - pz, vx, vy, vz) * wetS) * fogD(L.x - px, L.y - py, L.z - pz) * (rtOn && L.retro > 0 ? retroK(L, px, py, pz) : 1);   /* DRYGRAZE, RETROCONE */ r += a * L.rgb[0]; g += a * L.rgb[1]; b += a * L.rgb[2];
       }
       for (const L of traffic) {
         const dx = px - L.x, dy = py - L.y, dz = pz - L.z, r2 = dx * dx + dy * dy + dz * dz;
@@ -898,7 +907,7 @@ const surfTexCPU = (s, off, mat) => {
       const view = Math.max(0, ((eye[0] - ob.x) * nx + (eye[1] - ob.y) * ny + (eye[2] - z) * nz) / range); if (!view) continue;
       const keyAt = (u, zz) => typeof ob.mat === 'function' ? ob.mat({ u, z: zz, face: 0 }) : ob.mat;
       if (![keyAt(0, z), keyAt(0, z + (ob.z1 - ob.z0 || 0) * 0.3)].some(k => M[k] && (M[k].retro || M[k].emit)) && !ob.emit) continue;
-      const rgb = [0, 0, 0], box = ob.k === 'box', area = box ? 2 * ob.hy * (ob.z1 - ob.z0) : PI * ob.r * ob.r;
+      const rgb = [0, 0, 0], rrgb = [0, 0, 0], box = ob.k === 'box', area = box ? 2 * ob.hy * (ob.z1 - ob.z0) : PI * ob.r * ob.r;   // RETROCONE: rrgb = the part our lamps' retroreflection returns
       // REFLOCC (12-01, Anya: delineator posts behind the guardrail still throw strong wet streaks): with blocked streaks on, a retroreflector's streak needs
       // the reflector seen from the eye and lit by our lamps, each tested from its face (5 cm ignore radius, not the 1.5 m that skips a lamp's own pole);
       // lamps whose path to the face is blocked add nothing. Street and traffic light on it are not tested (unchanged).
@@ -919,12 +928,13 @@ const surfTexCPU = (s, off, mat) => {
           const dx = px - L[0], dy = py - L[1], dz = pz - L[2], r2 = dx * dx + dy * dy + dz * dz, noL = Math.max(0, -(dx * nx + dy * ny + dz * nz) / Math.sqrt(r2));
           if (!noL || r2 < 0.01) continue; const E = ownBeamAt(p, dx, dy, dz, L[1]) / r2 * fg(dx, dy, dz);
           for (let c = 0; c < 3; c++) lum[c] += E * (m.rho[c] * noL / PI + (m.retro ? m.retro[c] : 0));
+          if (m.retro) for (let c = 0; c < 3; c++) rrgb[c] += E * m.retro[c] * view * ((box ? area : 4 * ob.r * ob.r) / 64);   // RETROCONE
         }
         const dA = (box ? area : 4 * ob.r * ob.r) / 64;
         for (let c = 0; c < 3; c++) rgb[c] += lum[c] * view * dA;
       }
       const cd = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]; if (!(cd > 0)) continue;
-      sources.push(Object.assign({ x: ob.x, y: ob.y, z, cd, rgb: rgb.map(v => v / cd), area, returnedLuminance: cd / (area * view), rank: cd / (range * range), stud }, occOn ? { face, minT: 0.05 } : {}));   // REFLOCC: face + ignore radius for streakBlocked
+      sources.push(Object.assign({ x: ob.x, y: ob.y, z, cd, rgb: rgb.map(v => v / cd), area, returnedLuminance: cd / (area * view), rank: cd / (range * range), stud, retro: Math.min(1, (0.2126 * rrgb[0] + 0.7152 * rrgb[1] + 0.0722 * rrgb[2]) / cd) }, occOn ? { face, minT: 0.05 } : {}));   // REFLOCC: face + ignore radius for streakBlocked
     }
     // The cap: the nearest SURFACE_SOURCES non-stud sources as before, plus the nearest STUD_SOURCES studs (studs are dense along the centre line, so they get their own budget and
     // cannot push the signs and reflectors out of the top 8). Both lists are by rank (cd / range^2). reflectionSources keeps the total under the 64-entry GPU array.

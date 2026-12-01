@@ -26,6 +26,17 @@ uniform vec2 reflStreet[64];
 #else
 #define SPAT(i,q) 1.0
 #endif
+#ifdef RETROCONE
+// RETROCONE (option retroStreakCone, 12-01): a retroreflector's streak share fades with the angle off its return cone (drive.js render retroK). Wraps SPAT, so both streak loops get it.
+uniform float reflRetro[64]; uniform float retroCone, retroW;
+#ifdef STREAKPAT
+#define SPATB(i,q) (dot(reflStreet[i],reflStreet[i])>0.0 ? lampRoadF(q,reflStreet[i]) : 1.0)
+#else
+#define SPATB(i,q) 1.0
+#endif
+#undef SPAT
+#define SPAT(i,q) (SPATB(i,q)*retroK(i,q))
+#endif
 #ifdef WETTUNE
 // WETTUNE (options wetAlong / wetAcross / wetTail, 11-30): the wet streak's along / across roughness and tail shape (wetBeck 1 = Beckmann). Not defined = the shipped constants.
 uniform vec2 wetAB; uniform float wetBeck;
@@ -336,6 +347,12 @@ float wetLobe(vec3 d,vec3 v) {
 }
 // Anisotropic GGX wet sheen (look.wetModel 'ggx'); the same math as wetGGX in js/drive.js. Returns f*cos/r^2 per candela.
 // d = point -> light (unnormalised), v = point -> eye (unit), n = surface normal. Tangent T follows the view direction horizontal part.
+#ifdef RETROCONE
+float retroK(int i,vec3 q) { float f=reflRetro[i]; if(f<=0.0) return 1.0; vec3 s=reflection[i].xyz, b=normalize(q); float best=0.0;
+  for(int j=0;j<2;j++) { if(j>=nLamp) break; float an=acos(clamp(dot(normalize(lamp[j]-s),b),-1.0,1.0))/retroCone; best=max(best,exp(-an*an));
+    vec3 m=vec3(lamp[j].xy,-lamp[j].z)-s; float ml=length(m); an=acos(clamp(dot(m/ml,b),-1.0,1.0))/retroCone; best=max(best,retroW*(0.02+0.98*pow(1.0-min(1.0,-m.z/ml),5.0))*exp(-an*an)); }
+  return 1.0-f+f*best; }
+#endif
 #ifdef DRYSTREAK
 float dryGGX(vec3 d,vec3 v,vec3 n) { float rr=length(d); vec3 l=d/rr, h=normalize(l+v); float NoV=dot(n,v), NoL=dot(n,l); if(NoV<=0.0 || NoL<=0.0 || n.z<=0.7) return 0.0;
   float a=max(0.1,dryA*sqrt(0.5*(NoV+NoL))), a2=a*a, hn=dot(h,n), e=hn*hn*(a2-1.0)+1.0, D=a2/(PI*e*e);

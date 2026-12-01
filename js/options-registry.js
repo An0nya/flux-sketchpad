@@ -2458,6 +2458,16 @@
       tests: ['node:wet-ripple', 'WRIP-wet-ripple'],
       note: 'WOBBLE (12-01, Anya: the streak edges wobbling sideways). The water film tilts across the road by up to 0.03 rad x A, varying along the road over 3 m x the ripple size (one octave, 40 m across, so a whole streak shifts together), fixed to the road; the streak\'s edges wander left and right. Fades out with the footprint like the ripple. GGX streak model only. 0 (default) = off. CPU and GPU (the WETRIPPLE define).',
     },
+    {
+      id: 'retroStreakCone', kind: 'profile', type: 'enum', values: [0, 0.33, 1, 2],
+      default: 0, label: 'retroreflector streak cone',
+      control: '[data-dv="retroStreakCone"]', where: 'more', query: null,
+      group: 'surface', cost: 'per-frame-gpu',
+      owner: ['js/drive.js', 'js/drive-three.js', 'js/drive-three-shaders.js', 'js/spec-ui.js'],
+      requires: [need('wetSheenOn')],
+      tests: ['node:retro-cone'],
+      note: 'RETROCONE (12-01, Anya: cat\'s-eye streaks still show on a dry road; is that right?). A retroreflector (road stud, post reflector, reflective clothing) returns our lamps\' light in a narrow cone back toward the lamps; its streak needs light sent down to the road point that mirrors it into the eye, ~2 deg off that cone at 50 m. The retro share of each surface source (own-lamp retro light / its total, drive.js surfaceSources) is weighted by exp(-(angle / cone)^2), angle between source -> road point and source -> our nearest-in-angle headlamp. Also the path via our lamps\' mirror image in the water (lamp -> water -> reflector -> water -> eye, inside the cone), weighted by true wetness x the water\'s Fresnel there: a wet road keeps a dimmer mirror image of each reflector, a dry one loses it. Values: cone half-width in degrees (0.33 / 1 / 2). 0 (default) = off, the old isotropic streak (bytes). Wet and dry streaks both; the wet glare is unchanged. Light from traffic and street lamps on reflectors keeps no cone.',
+    },
   ];
 
   // ---- functions (pure)

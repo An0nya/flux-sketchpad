@@ -1409,3 +1409,9 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
   Fix: also weight by exp(-(sin light elevation / s0)^2), s0 per surface (third DRY_SURF column: stock 0.06, fresh 0.12, old 0.04, concrete 0.05, tar 0.2).
 - OBSERVED (tests/dry-graze.js, after the gate): dry/wet lobe at the mirror point, lamp 8 m up: ~1e-22 at 20 m, 0.54 at 150 m. CPU frame (lamp 60 m): tar 642, stock 0.16, old 4e-5. Stock lamp 150 m keeps 15 % of its wet streak, 15 m keeps 1e-8.
 - Harness gotchas (12-01): V.setOwn('wetness', ...) after loadState froze the canvas (HEAD too): load a state file with the value instead. The first ~10 s after loading her state the oncoming car runs on the generic beam (the sqm reference loads late): its road light is a big grey patch. Wait 20 s.
+
+## RETROCONE (12-01, option retroStreakCone 0 / 0.33 / 1 / 2 deg, default 0)
+- Anya: cat's-eye streaks still show on a dry road. Cause (OBSERVED in code): surfaceSources measures a reflector's light toward the eye, then the streak treats it as an isotropic lamp; a 2 cm stud's light grazes at ~0 deg, so the dry grazing gate passes it fully.
+- Fix: sources carry retro = own-lamp retro light / total. That share is weighted by exp(-(angle/cone)^2), angle between source -> road point and source -> our lamp, OR via our lamp's mirror image in the water (lamp z -> -z) x true wetness x Fresnel there (lamp -> water -> stud -> water -> eye is a real wet-road image). GPU: wraps SPAT, so both streak loops. Glare unchanged.
+- OBSERVED (tests/retro-cone.js, studs 10-40 m, low beams): stud streak light 113 -> 7.9 at 1 deg (wet 0.8); wet keeps 7 %, dry (dryStreaks) keeps 0.35 %.
+- Not covered: traffic or street light on reflectors keeps no cone (counted as non-retro share).
