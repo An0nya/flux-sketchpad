@@ -1351,3 +1351,12 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
   Cost ~30 us per lamp (M4 node, noisy). GEL GPU test: off = HEAD bytes; on differs.
 - Caveats (INFERRED): tangent plane is approximate far from the mirror point on curved roads (valley near-car reflection centre moved ~11 deg); streak lamp pattern not in the column; the physical (non-perceptual) glare shader ignores the ellipse.
 - 12-01 Anya's phone check (githack cd84983, pass, oncoming car, streak length 0.06, gain x2, lamp pattern + blocked streaks + ellipse on): "Genuinely incredible... wildly great looking, particularly in motion." Settings still to tune (ELL_K as a slider is a candidate).
+
+## GLAREGAIN (12-01, Anya: the reflection glare ignores streak gain and far outstrips the streak unless the road is glassy, worse drier) - finding, nothing committed in code
+- OBSERVED (straight flat road, car frame, wetness 1, gain 1, GGX long tail, width 0.05; brute = the streak law over z = 0, 2 cm grid near the mirror line, window sized from the geometry):
+  mirror glare (pushImage / flat mirror: Fresnel x wetness, perfect mirror) over the drawn streak's light = 3.6 / 26 (headlamp 0.7 m, 60 m; length 0.06 / 0.25), 9.5 / 71 (150 m), 1.0 / 2.2 (8 m lamp, 30 m), 1.4 / 6.3 (80 m).
+  The glare never sees wetGain either. At her length 0.06 the 60 m headlamp's 3.6x matches her "gain 4 is what blends them".
+- A first probe (curved route, mixed frames, fixed brute window) gave up to 216x: probe error, corrected above.
+- Estimators vs brute: the VEILSTREAK integrator 0.40-1.02 (worst on far low lamps); the GLAREELL column (32 x 9) 0.32-1.47; column 128 x 41 0.98-1.13 (too costly);
+  with log-spaced across samples, 64 x 15: 0.68-1.11 except far low lamps at length 0.25. Far low headlamps (mirror ~0.45 deg below the horizon) are the hard case.
+- Side effect, uncommitted: weighting the column by solid angle and the viewing-axis cosine (needed for energy) shrinks the ellipses ~25-50 % (flat 60 m: 0.71 / 1.33 / 1.47 deg tall vs 0.92 / 1.93 / 2.24).
