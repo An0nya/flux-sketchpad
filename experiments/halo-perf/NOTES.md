@@ -1318,3 +1318,13 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
   near, on the downslope 14 m ahead (elevation -4.2 deg, where the old flat mirror put it) and far, in the dip ~109 m (elevation +0.4 deg, where the new
   code puts it). Each version finds one. Fix pending: collect every distinct reflection (several Newton starts), and weight each by the curved-mirror
   spreading (the flat law cd / R^2 is only right for a plane).
+- MULTIMIRROR (12-01, done): ribbonGlare.mirrors() returns every distinct reflection (Newton from the car-plane split, the own-road split, the lamp-foot frame
+  and three points on the eye -> source line; duplicates merge, a solve heading for a found one stops, one leaving the band stops), each with g = the reflected
+  bundle's spreading (source solid angle / bundle area at the eye, finite differences 0.1 m; plane: exactly 1/R^2; capped at 10x the flat law at a caustic).
+  D.glareSources emits one glare point per reflection (street lamps: each with its own candela toward that point and path test).
+  OBSERVED: Anya's pose 1954 m: each oncoming headlamp gets both reflections (s 14.2 m at -4.24 deg, s 111.8 m at +0.48 deg). Synthetic valleys
+  (multimirror-local.js): per reflection, code vs a fine brute-force sum of a near-mirror law (GGX alpha 0.002, 2 mm and 1 mm grids agree): 0.9-3.6 %;
+  g over the flat law 1.00-1.13 (the valleys focus a little). Flat grazing case 11 % against the local 4 m window but 1.9 % against the whole-road sum
+  (INFERRED: the window truncates the long grazing lobe). A coarse alignment scan (5 cm) misses near-car reflections that the fine sums confirm are real.
+  Cost (M4, node, noisy): mirrors() 134-194 us per lamp after pruning (284 before); the terrain tests were not the main cost (a cheaper sampler changed nothing).
+  GPU RGL rerun passed (fallback = HEAD bytes) on the pre-pruning build; the pruning changes no node result.

@@ -233,8 +233,10 @@
     // start point: the flat-road mirror split, using the source's height over ITS OWN road (a lamp far down the pass sits below the car's plane but still
     // reflects there); on a flat road that height is z and this is the flat mirror point
     const flatFoot=(x,y,z)=>{const W=toW([x,y,z]),f=A.frame(W[0],W[1]);if(!f)return null;const hL=W[2]-A.height(f.s,f.off);if(!(hL>0))return null;const k=eyeC[2]/(eyeC[2]+hL);return A.frame(...toW([eyeC[0]+k*(x-eyeC[0]),eyeC[1]+k*(y-eyeC[1]),0]).slice(0,2));};
-    const newton=(s,off,S)=>{const e=.02;let R=resid(s,off,S);
+    const newton=(s,off,S,seen)=>{const e=.02;let R=resid(s,off,S);
       for(let it=0;it<12&&Math.hypot(...R.r)>1e-5;it++){
+        if(seen&&it>1&&seen.some(r=>Math.abs(r.s-s)<.3&&Math.abs(r.off-off)<.3))return {s,off,R,deg:90,dup:true};   // MULTIMIRROR: heading for a reflection already found
+        if(it>2&&(off<-Lw*1.5||off>Lw*2.5||s<-4))break;   // wandered well off the road band: it cannot end on it
         const Rs=resid(s+e,off,S),Ro=resid(s,off+e,S),a=(Rs.r[0]-R.r[0])/e,b=(Ro.r[0]-R.r[0])/e,c=(Rs.r[1]-R.r[1])/e,d=(Ro.r[1]-R.r[1])/e,det=a*d-b*c;
         if(!(Math.abs(det)>1e-12))break;
         let ds=-(d*R.r[0]-b*R.r[1])/det,dof=-(-c*R.r[0]+a*R.r[1])/det;const m=Math.hypot(ds,dof);if(m>8){ds*=8/m;dof*=8/m;}
@@ -247,21 +249,40 @@
     const lampFoot=(S)=>{const f=A.frame(S[0],S[1]);if(!f)return null;const zr=A.height(f.s,f.off),hL=S[2]-zr,he=eyeW[2]-zr;if(!(hL>0)||!(he>0))return null;
       const k=he/(he+hL),P=[eyeW[0]+k*(S[0]-eyeW[0]),eyeW[1]+k*(S[1]-eyeW[1])],F=A.at(f.s,f.off).p,dx=P[0]-F[0],dy=P[1]-F[1];
       return {s:f.s+dx*f.t[0]+dy*f.t[1],off:f.off-dx*f.t[1]+dy*f.t[0]};};
-    function mirror(x,y,z,dbg){   // dbg (diagnostics only): filled with why a point was dropped
-      const S=toW([x,y,z]),g=flatFoot(x,y,z);if(!g){if(dbg)dbg.why='source not above its road';return null;}
-      let q=newton(g.s,g.off,S);
-      if(!good(q)){const h=lampFoot(S);if(h){const q2=newton(h.s,h.off,S);if(good(q2)||q2.deg<q.deg)q=q2;}}
-      if(dbg)Object.assign(dbg,{s0:g.s,off0:g.off,s:q.s,off:q.off,deg:q.deg,c:q.R.c});
-      if(!good(q)){if(dbg)dbg.why='no convergence / off the road band';return null;}
-      const p=q.R.f.p,n=q.R.f.normal,lift=p.map((v,i)=>v+.05*n[i]);
-      if(blocked(A,eyeW,lift)||blocked(A,lift,S)){if(dbg)dbg.why=blocked(A,eyeW,lift)?'hidden from the eye':'hidden from the lamp';return null;}
-      return {p:toCar(p),n:toCar(n)};
+    // MULTIMIRROR (12-01, Anya's pose 1954 m: an oncoming car across a dip has two exact reflections, one on the near downslope and one in the dip): every
+    // distinct reflection. Newton from several starts (the car-plane mirror split, the split over the source's own road, the lamp-foot frame, and
+    // on the line from the eye to the source's foot: three points; starts within 1 m of an earlier one are skipped, and a solve heading for a reflection
+    // already found stops); each converged point is kept if good and seen by both the eye and the source; duplicates (< 0.3 m) merge.
+    // Each gets g = the reflected bundle's spreading: the source's solid angle over the bundle's area at the eye (finite differences of the reflected rays,
+    // step 0.1 m). On a plane g = 1 / (unfolded path)^2, the flat law; a hollow focuses (g larger), a crest spreads (g smaller). Capped at 10 x the flat law
+    // (a caustic: a point source focused exactly on the eye is infinite).
+    // terrain test for a reflection's two legs: a sample every ~1.5 m (8..64; blocked() always takes 64, and dominated the cost)
+    const blockedR=(a,b)=>{const L=Math.hypot(...sub(b,a)),N=Math.max(8,Math.min(64,Math.ceil(L/1.5)));for(let k=1;k<N;k++){const t=k/N,q=a.map((x,i)=>x+(b[i]-x)*t),f=A.frame(q[0],q[1]);if(f&&A.height(f.s,f.off)>q[2]+.02)return true;}return false;};
+    const spread=(s,off,S)=>{const h=.1,E=eyeW,P0=A.surface(s,off),d0=unit(sub(E,P0.p));
+      const ray=(ss,oo)=>{const f=A.surface(ss,oo),u=unit(sub(f.p,S)),un=dot(u,f.normal),d=u.map((v,i)=>v-2*un*f.normal[i]),t=dot(sub(E,f.p),d0)/dot(d,d0);return {u,X:f.p.map((v,i)=>v+t*d[i])};};
+      const a=ray(s+h,off),b=ray(s-h,off),c=ray(s,off+h),e=ray(s,off-h);
+      const us=sub(a.u,b.u),uo=sub(c.u,e.u),Xs=sub(a.X,b.X),Xo=sub(c.X,e.X),jL=Math.hypot(...cross(us,uo)),jX=Math.hypot(...cross(Xs,Xo));
+      const R=Math.hypot(...sub(E,P0.p))+Math.hypot(...sub(S,P0.p)),flat=1/(R*R);
+      return jX>0?Math.min(10*flat,jL/jX):10*flat;};
+    function mirrors(x,y,z,dbg){
+      const S=toW([x,y,z]),starts=[],F=A.frame(S[0],S[1]);
+      if(z>0){const k=eyeC[2]/(eyeC[2]+z),g=A.frame(...toW([eyeC[0]+k*(x-eyeC[0]),eyeC[1]+k*(y-eyeC[1]),0]).slice(0,2));if(g)starts.push(g);}
+      const g1=flatFoot(x,y,z);if(g1)starts.push(g1);const g2=lampFoot(S);if(g2)starts.push(g2);
+      if(F)for(const t of [.15,.4,.7])starts.push({s:-2+t*(F.s+2),off:eyeC[1]+t*(F.off-eyeC[1])});
+      const found=[];let best=null;
+      const tried=[];
+      for(const g of starts){if(tried.some(t=>Math.abs(t.s-g.s)<1&&Math.abs(t.off-g.off)<1))continue;tried.push(g);const q=newton(g.s,g.off,S,found);if(q.dup)continue;if(!best||q.deg<best.deg)best=q;if(!good(q)||found.some(r=>Math.abs(r.s-q.s)<.3&&Math.abs(r.off-q.off)<.3))continue;
+        const p=q.R.f.p,n=q.R.f.normal,lift=p.map((v,i)=>v+.05*n[i]);if(blockedR(eyeW,lift)||blockedR(lift,S)){if(dbg)dbg.hidden=(dbg.hidden||0)+1;continue;}
+        found.push({s:q.s,off:q.off,p,n});}
+      if(dbg)Object.assign(dbg,{starts:starts.length,images:found.length},best?{s:best.s,off:best.off,deg:best.deg}:{}),found.length||(dbg.why=starts.length?'no reflection on the road band':'source not above its road');
+      return found.map(r=>({p:toCar(r.p),n:toCar(r.n),g:spread(r.s,r.off,S),s:r.s,off:r.off}));
     }
+    function mirror(x,y,z,dbg){const m=mirrors(x,y,z,dbg);return m.length?m[0]:null;}   // the first reflection (diagnostics, the streak's occlusion test)
     function line(x,y,z,deps){
       const hx=x-eyeC[0],hy=y-eyeC[1],d=Math.hypot(hx,hy),ux=hx/d,uy=hy/d;
       return deps.map(dl=>{const u=eyeC[2]/Math.tan(dl),w=toW([eyeC[0]+u*ux,eyeC[1]+u*uy,0]),f=A.frame(w[0],w[1]);if(!f)return null;const q=A.surface(f.s,f.off);return {p:toCar(q.p),n:toCar(q.normal),off:f.off,lat:toCar([-f.t[1],f.t[0],0]),lo:-Lw/2,hi:1.5*Lw};});
     }
-    return {mirror,line};
+    return {mirror,mirrors,line};
   }
   function glareSources(obs,dist,A,opts){
     opts=opts||{};

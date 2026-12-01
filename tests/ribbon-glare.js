@@ -1,6 +1,8 @@
 // RIBBONGLARE (11-30, plan step 6a; option wetGlareFlat = the old flat glare as a fallback): node tests/ribbon-glare.js — exits 1 on any failure.
 //  1. flat scenes (route not elevated): wetGlareFlat on = off, the glare sources identical (the ribbon is never handed in).
-//  2. a zero-height elevated route: the ribbon mirror point gives the flat mirror's direction and weight (1e-5: Newton's stopping residual).
+//  2. a zero-height elevated route: the ribbon mirror point gives the flat mirror's direction and weight (1e-4: Newton's residual, the spreading's differences).
+//  8. MULTIMIRROR: a valley (z = 0.004 (s - 60)^2 - 14.4), a low lamp 120 m ahead on the far side: two reflections (near the car and in the valley), each within
+//     5 % of a brute-force sum of a near-mirror law (GGX alpha 0.002, 4 mm grid) around it; the valley focuses (g over the flat law >= 1).
 //  3. on the pass (6 poses x 2 lamps): where a mirror point exists well inside the road band (reference: best specular alignment on a 4 cm grid,
 //     refined to 2 mm, < 0.05 deg, >= 0.1 m inside the band), the new point is within 0.35 deg of it; the old flat point's error is reported.
 //  4. a reflection that would land on the verge: no wet glare point (the old flat mirror emits one).
@@ -25,7 +27,7 @@ const frameOf = (dist, A) => { const a = T.attitude(dist, true, A), axes = [a.fo
 { const A = T.elevate(T.route(500, Lw, true), 500, Lw, true, () => 0); let worst = 0;
   for (const [s, off, h] of [[25, -3.25, 8], [50, 6, 8], [90, -3, 10]]) { const L = lamp(A, s, off, h), a = mirrorRow(gs(A, 500, L, {})), b = mirrorRow(gs(A, 500, L, { wetGlareFlat: true }));
     if (!a || !b) { worst = Infinity; continue; } worst = Math.max(worst, ang(a.slice(0, 3), b.slice(0, 3)), Math.abs(a[3] / b[3] - 1)); }
-  ok('zero-height ribbon: mirror point = the flat mirror (direction, weight; Newton stops at a 1e-5 residual)', worst < 1e-5, { worst }); }
+  ok('zero-height ribbon: mirror point = the flat mirror (direction, weight; Newton 1e-5, spreading by finite differences)', worst < 1e-4, { worst }); }
 // 3
 { const errN = [], errO = []; let missing = 0;
   for (const dist of [237, 459, 755, 1051, 1347, 1643]) { const A = T.route(dist, Lw, true), F = frameOf(dist, A);
@@ -64,5 +66,15 @@ const frameOf = (dist, A) => { const a = T.attitude(dist, true, A), axes = [a.fo
 // 7
 { const A = T.route(755, Lw, true), L = lamp(A, 50, -3.25, 8);
   ok('pass: wetGlareFlat changes the glare', JSON.stringify(gs(A, 755, L, {})) !== JSON.stringify(gs(A, 755, L, { wetGlareFlat: true })) && JSON.stringify(gs(A, 755, L, { wetVeilStreak: true })) !== JSON.stringify(gs(A, 755, L, { wetVeilStreak: true, wetGlareFlat: true }))); }
+// 8
+{ const A = T.elevate(T.route(500, Lw, true), 500, Lw, true, (s) => 0.004 * ((s - 560) ** 2 - 3600)), F = frameOf(500, A), q = A.surface(120, 1.75), S = [q.p[0], q.p[1], q.p[2] + 0.7];
+  const rg = T.ribbonGlare(A, F.axes, F.eyeW, [-2, 0.37, 1.2]), ms = rg.mirrors(...F.toCar(S)), rows = [], G = 0.004, al = 0.002;
+  for (const m of ms) { const u = nrm(sub(m.p, [-2, 0.37, 1.2])), F0 = 0.02 + 0.98 * Math.pow(1 + dot(u, m.n), 5), e = 1000 * u[0] * m.g * F0; let Eb = 0;
+    for (let s = m.s - 3; s <= m.s + 3; s += G) for (let o = m.off - 0.3; o <= m.off + 0.3; o += G) { const f = A.surface(s, o), p = f.p, n = f.normal, v = sub(F.eyeW, p), r = Math.hypot(...v), vu = v.map((x) => x / r), cv = dot(vu, n); if (!(cv > 0)) continue;
+      const l = sub(S, p), hh = nrm(nrm(l).map((x, i) => x + vu[i])); if (dot(hh, n) < 1 - 50 * al * al) continue;
+      const e1 = nrm([1 - n[0] * n[0], -n[0] * n[1], -n[0] * n[2]]), e2 = [n[1] * e1[2] - n[2] * e1[1], n[2] * e1[0] - n[0] * e1[2], n[0] * e1[1] - n[1] * e1[0]], Lr = D.wetGGX(dot(l, e1), dot(l, e2), dot(l, n), dot(vu, e1), dot(vu, e2), dot(vu, n), al, al, false);
+      const rc = F.toCar(vu.map((x) => -x)); if (Lr > 0 && rc[0] > 0) Eb += 1000 * Lr * rc[0] * G * G * Math.hypot(1, f.grade, f.bank) * cv / (r * r); }
+    const P = A.surface(m.s, m.off).p, R = Math.hypot(...sub(F.eyeW, P)) + Math.hypot(...sub(S, P)); rows.push({ s: +m.s.toFixed(1), gOverFlat: +(m.g * R * R).toFixed(3), ratio: +(e / Eb).toFixed(3) }); }
+  ok('valley: two reflections, each = brute force within 5 %, focused (g >= flat law)', rows.length === 2 && rows.every((r) => Math.abs(r.ratio - 1) < 0.05 && r.gOverFlat >= 0.999), rows); }
 console.log(fails ? 'ribbon-glare: ' + fails + ' FAILED' : 'all ribbon-glare checks passed');
 process.exit(fails ? 1 : 0);

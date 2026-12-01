@@ -1028,15 +1028,19 @@ const surfTexCPU = (s, off, mat) => {
     const wetVeil = !!(opts && opts.wetVeil && Math.max(+opts.wetness || 0, opts.dryStreaks ? dryStreakFloorOf(opts) : 0) > 0 && opts.wetSheen);   // frenchie (dryStreaks): dry floor
     const veilStreak = wetVeil && opts.wetVeilStreak === true, wetVS = veilStreak ? Math.max(+opts.wetness || 0, opts.dryStreaks ? dryStreakFloorOf(opts) : 0) * wetGainOf(opts) : 0;   // VEILSTREAK
     const ribbon = wetVeil && opts.ribbon;   // RIBBONGLARE: the pass hands in its ribbon (drive-touge.js ribbonGlare); flat scenes and wetGlareFlat never do
+    // one reflection's glare point: Fresnel at the real incidence; g = the bundle's spreading (MULTIMIRROR; 1 / unfolded path^2 on a plane)
+    const pushImage = (m, x, y, z, cd, rgb) => {
+      const v = [m.p[0] - eye[0], m.p[1] - eye[1], m.p[2] - eye[2]], r1 = Math.hypot(...v), u = v.map((c) => c / r1), R = r1 + Math.hypot(x - m.p[0], y - m.p[1], z - m.p[2]);
+      if (!(u[0] > 0)) return;
+      const cs = Math.max(0, -(u[0] * m.n[0] + u[1] * m.n[1] + u[2] * m.n[2])), f = (0.02 + 0.98 * Math.pow(1 - Math.min(1, cs), 5)) * Math.max(+opts.wetness || 0, opts.dryStreaks ? dryStreakFloorOf(opts) : 0);
+      out.push([u[0], u[1], u[2], cd * u[0] * (m.g !== undefined ? m.g : 1 / (R * R)) * f, ...rgb]);
+    };
     const mirrorOf = (x, y, z, cd, rgb, pre) => {
       if (ribbon) {
-        const m = pre !== undefined ? pre : ribbon.mirror(x, y, z);
+        const ms = pre !== undefined ? pre : ribbon.mirrors(x, y, z), m = ms[0];
         if (veilStreak) { if (opts.streakOcclusion === true && (m ? occluded([x, y, z], m.p, occ, 1.5) : streakBlocked({ x, y, z }, eye, occ))) return; streakGlareRibbon(x, y, z, cd, rgb, eye, opts, wetVS, out, ribbon); return; }
-        if (!m) return;   // no reflection of this source on the road: no wet glare
-        const v = [m.p[0] - eye[0], m.p[1] - eye[1], m.p[2] - eye[2]], r1 = Math.hypot(...v), u = v.map((c) => c / r1), R = r1 + Math.hypot(x - m.p[0], y - m.p[1], z - m.p[2]);
-        if (!(u[0] > 0)) return;
-        const cs = Math.max(0, -(u[0] * m.n[0] + u[1] * m.n[1] + u[2] * m.n[2])), f = (0.02 + 0.98 * Math.pow(1 - Math.min(1, cs), 5)) * Math.max(+opts.wetness || 0, opts.dryStreaks ? dryStreakFloorOf(opts) : 0);
-        out.push([u[0], u[1], u[2], cd * u[0] / (R * R) * f, ...rgb]); return;   // unfolded path length (eye -> road -> source); Fresnel at the real incidence
+        for (const mi of ms) pushImage(mi, x, y, z, cd, rgb);   // every reflection of this source on the road (none: no wet glare)
+        return;
       }
       if (veilStreak) { if (opts.streakOcclusion === true && streakBlocked({ x, y, z }, eye, occ)) return; streakGlare(x, y, z, cd, rgb, eye, opts, wetVS, out); return; }   // VEILSTREAK (+ STREAKOCC)
       let mx = x - eye[0], my = y - eye[1], mz = -z - eye[2];
@@ -1066,7 +1070,11 @@ const surfTexCPU = (s, off, mat) => {
     const reflNew = wetVeil && opts.wetGlareFlat !== true;
     const reflBlocked = (opts && opts.reflBlocked) || ((Lp, P) => occluded(Lp, P, occ, 1.5) || occluded([P[0], P[1], P[2] + 0.05], eye, occ));
     const mirrorLamp = (L, rgb) => {
-      const m = ribbon ? ribbon.mirror(L.x, L.y, L.z) : undefined;
+      if (ribbon && !veilStreak) {   // MULTIMIRROR: each reflection with its own candela and path test
+        for (const m of ribbon.mirrors(L.x, L.y, L.z)) { const cd = L.cdAt ? L.cdAt(m.p) : L.eyeCd === undefined || L.street || L.lampStreet ? lampEyeCd(L, m.p, opts) : L.eyeCd; if (cd > 0 && !reflBlocked([L.x, L.y, L.z], m.p)) pushImage(m, L.x, L.y, L.z, cd, rgb); }
+        return;
+      }
+      const ms = ribbon ? ribbon.mirrors(L.x, L.y, L.z) : undefined, m = ms ? ms[0] || null : undefined;
       let P = m ? m.p : null;
       if (!ribbon) { if (!(L.z > 0) || !(eye[2] > 0)) return; const k = eye[2] / (eye[2] + L.z); P = [eye[0] + k * (L.x - eye[0]), eye[1] + k * (L.y - eye[1]), 0]; }
       if (!P && !veilStreak) return;   // no reflection on the road
@@ -1074,7 +1082,7 @@ const surfTexCPU = (s, off, mat) => {
       const cd = L.cdAt ? L.cdAt(Q) : L.eyeCd === undefined || L.street || L.lampStreet ? lampEyeCd(L, Q, opts) : L.eyeCd;
       if (!(cd > 0)) return;
       if (P && reflBlocked([L.x, L.y, L.z], P)) return;
-      mirrorOf(L.x, L.y, L.z, cd, rgb, m === undefined ? undefined : m);
+      mirrorOf(L.x, L.y, L.z, cd, rgb, ms);
     };
     for (const L of (opts && opts.lights) || []) {
       const dx = L.x - eye[0], dy = L.y - eye[1], dz = L.z - eye[2], rr = Math.hypot(dx, dy, dz);
