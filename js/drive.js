@@ -1039,46 +1039,50 @@ const surfTexCPU = (s, off, mat) => {
     for (const a of acc) if (a[0] > 0) { const n = Math.hypot(a[1], a[2], a[3]); out.push([a[1] / n, a[2] / n, a[3] / n, a[0], ...rgb, size]); }
   }
   // GLAREELL (12-01, option wetGlareEllipse; Anya: the wet glare should be an upright ellipse inside the streak, stretched in proportion to the streak length but
-  // not its full height). One reflection's streak, measured on a column of eye rays around its glare direction u: rays at angular offsets (a across, b up) in the
-  // shader's frame (e1 = u x up, e2 = e1 x u) meet the road's tangent plane at P (normal n); each road point's streak radiance (the shading's law, flat cd) x the
-  // ray's solid angle is its weight. Returns the direction moved to the weighted median (a, b) and half-axes ELL_K x the middle-50 % span each way, or null. The shader draws the
-  // up axis as a tapered segment of that half-length (Epanechnikov: its own middle-50 % is ~0.7 x the half-length), so the glare core is ~1/6 of the streak's middle half.
-  // Vertical offsets are spaced finely near the mirror point and coarsely out to 4 x the along roughness (GGX/Beckmann tails; capped at tan 0.6), across to 3 x the across span.
-  // The column meets the road's tangent plane at P: on a curved road (a valley) the far rays are approximate.
-  const ELL_K = 0.25, ELL_NV = 32, ELL_NH = 9, ELL_W = 3, ELL_C = 0.5;
+  // not its full height; its light should be the drawn streak's, not a perfect mirror's). One reflection's streak, summed ON THE ROAD (the road's tangent plane at the
+  // mirror point P, normal n): along the line from the eye's foot to the source's foot, rows log-spaced in segments packed at P and at the source's foot (to the eye's foot and 20 % past the source's);
+  // across each row, cells log-spaced out to ELL_W x the across lobe width there. Each cell: the shading's streak law (flat cd) x area x cos at the road / distance^2 x the
+  // viewing-axis cosine = illuminance at the eye per candela (Ecd). In screen space the same streak of a low far lamp is a sliver at the horizon that a grid catches or misses
+  // (GLAREGAIN notes); on the road it is a long smooth stripe. The shape comes from the same cells: each cell's direction in the shader's frame (e1 = u x up, e2 = e1 x u),
+  // weighted median -> the glare centre, ELL_K x the middle-50 % span each way -> the half-axes.
+  const ELL_K = 0.25, ELL_NX = 32, ELL_NY = 9, ELL_W = 10, ELL_S = 0.02;
   function ellipseOf(u, P, n, L, eye, opts) {
-    const ggx = opts.wetModel === 'ggx', wt = ggx ? wetTuneOf(opts) : null, aA = wt ? wt.a : WET_GGX.alongAlpha, bA = wt ? wt.b : WET_GGX.acrossAlpha;
+    const ggx = opts.wetModel === 'ggx', wt = ggx ? wetTuneOf(opts) : null, bA = wt ? wt.b : WET_GGX.acrossAlpha;
     const fn = !ggx ? wetLobe : wt ? (a1, a2, a3, a4, a5, a6) => wetGGX(a1, a2, a3, a4, a5, a6, wt.a, wt.b, wt.beck) : wetGGX;
     const cr = (x, y) => [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], dot = (x, y) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2], nrm = (x) => { const l = Math.hypot(...x); return x.map((c) => c / l); };
     const e1 = nrm(cr(u, [0, 0, 1])), e2 = cr(e1, u);
     let t1 = [1 - n[0] * n[0], -n[0] * n[1], -n[0] * n[2]]; t1 = nrm(t1); const t2 = cr(n, t1);
-    const lw = [L[0] - P[0], L[1] - P[1], L[2] - P[2]], sL = Math.max(0, dot(nrm(lw), n)), sv = Math.max(0, -dot(u, n));
-    const Bv = Math.min(0.6, Math.max(2 * D2R, 4 * 2 * aA)),   /* offsets are tangents: capped at ~31 deg (rays steeper than that land under the car or above the horizon) */ c0 = Math.max(0.02 * D2R, (+opts.ellC >= 0 && opts.ellC !== undefined ? +opts.ellC : ELL_C) * aA * sv), kk = Math.log(1 + Bv / c0), vMap = (s) => Math.sign(s) * c0 * (Math.exp(kk * Math.abs(s)) - 1);
-    const NV = +opts.ellNV || ELL_NV, NH = +opts.ellNH || ELL_NH, Wk = +opts.ellW || ELL_W;   /* ellNV / ellNH / ellW: test hooks (tests/glare-ellipse.js) */
-    const PE = [P[0] - eye[0], P[1] - eye[1], P[2] - eye[2]], hit = (r) => { const dn = dot(r, n); if (!(dn < 0) || !(r[0] > 0)) return null; const t = dot(PE, n) / dn; return t > 0 ? [eye[0] + t * r[0], eye[1] + t * r[1], eye[2] + t * r[2]] : null; };
-    const e2n = dot(e2, n), bH = e2n > 0 ? -dot(u, n) / e2n : Infinity, rows = [], hs = []; let tot = 0;
-    for (let i = 0; i < NV; i++) {
-      // rows are trimmed at the road's horizon (bH: where the ray runs parallel to the plane), so a row straddling it counts only its road part
-      const b0 = vMap(-1 + 2 * i / NV), b1 = Math.min(vMap(-1 + 2 * (i + 1) / NV), bH), b = 0.5 * (b0 + b1), db = b1 - b0; let rowW = 0;
-      if (!(db > 0)) { rows.push([b0, 0]); continue; }
-      // each row's own across span (as streakGlare): a normal tilted by the across roughness turns the ray sideways by ~2 b (sin view + sin light elevation) there
-      const r0 = nrm([u[0] + b * e2[0], u[1] + b * e2[1], u[2] + b * e2[2]]), Q0 = hit(r0); if (!Q0) { rows.push([b, 0]); continue; }
-      const W = Math.max(0.02 * D2R, Wk * bA * (Math.max(0, -dot(r0, n)) + Math.max(0, dot(nrm([L[0] - Q0[0], L[1] - Q0[1], L[2] - Q0[2]]), n)))), hc = W / 200, hk = Math.log(1 + W / hc), hMap = (q) => Math.sign(q) * hc * (Math.exp(hk * Math.abs(q)) - 1);
-      for (let j = 0; j < NH; j++) {
-        const a0 = hMap(-1 + 2 * j / NH), a1 = hMap(-1 + 2 * (j + 1) / NH), a = 0.5 * (a0 + a1), dh = a1 - a0, r = nrm([u[0] + a * e1[0] + b * e2[0], u[1] + a * e1[1] + b * e2[1], u[2] + a * e1[2] + b * e2[2]]), Q = hit(r);
-        if (!Q) continue;
-        const l = [L[0] - Q[0], L[1] - Q[1], L[2] - Q[2]], v = [-r[0], -r[1], -r[2]];
-        const f = fn(dot(l, t1), dot(l, t2), dot(l, n), dot(v, t1), dot(v, t2), dot(v, n)) * db * dh * Math.pow(1 + a * a + b * b, -1.5) * r[0]; if (!(f > 0)) continue;   /* radiance x solid angle (tangent offsets) x cos to the viewing axis = illuminance per cd, as streakGlare */
-        rowW += f; hs.push([a0, a1, f]);
+    const NX = +opts.ellNX || ELL_NX, NY = +opts.ellNY || ELL_NY, Wk = +opts.ellW || ELL_W;   /* ellNX / ellNY / ellW: test hooks (tests/glare-ellipse.js) */
+    // the plane's frame: feet of the eye and the source, the line between them (d), across it (c)
+    const he = dot([eye[0] - P[0], eye[1] - P[1], eye[2] - P[2]], n), hl = dot([L[0] - P[0], L[1] - P[1], L[2] - P[2]], n); if (!(he > 0) || !(hl > 0)) return null;
+    const E0 = [eye[0] - he * n[0], eye[1] - he * n[1], eye[2] - he * n[2]], L0 = [L[0] - hl * n[0], L[1] - hl * n[1], L[2] - hl * n[2]], dv = [L0[0] - E0[0], L0[1] - E0[1], L0[2] - E0[2]], Dd = Math.hypot(...dv);
+    if (!(Dd > 0)) return null;
+    const d = dv.map((x) => x / Dd), c = cr(n, d), xP = Dd * he / (he + hl), xLo = Math.min(0.3, 0.5 * xP), xHi = 1.2 * Dd;
+    // rows: log-spaced segments packed at the mirror point (the specular peak) and at the source's foot (a low lamp lights the road under it brightly over ~its height)
+    const sS = (+opts.ellS || ELL_S), xM = 0.5 * (xP + Dd), edges = [];
+    const seg = (a, b, n, atA, sc) => { const len = b - a; if (!(len > 0) || n < 1) return; sc = Math.min(len, Math.max(1e-4, sc)); const k = Math.log(1 + len / sc);
+      for (let i = 0; i < n; i++) { const q0 = i / n, q1 = (i + 1) / n, m = (q) => sc * (Math.exp(k * q) - 1); edges.push(atA ? [a + m(q0), a + m(q1)] : [b - m(q1), b - m(q0)]); } };
+    const nN = Math.round(NX * 0.35), nF1 = Math.round(NX * 0.25), nF2 = Math.round(NX * 0.25), nB = Math.max(1, NX - nN - nF1 - nF2), sP = sS * xP, sL = Math.max(0.02, 0.5 * hl);
+    seg(xLo, xP, nN, false, sP); seg(xP, xM, nF1, true, sP); seg(xM, Dd, nF2, false, sL); seg(Dd, xHi, nB, true, sL);
+    const cells = []; let tot = 0;
+    for (const [xa, xb] of edges) {
+      const x = 0.5 * (xa + xb), dx = xb - xa;
+      // across lobe width here: a normal tilted across by bA moves the reflection sideways by bA (he / re + hl / rl) / (1 / re + 1 / rl)
+      const re = Math.hypot(x, he), rl = Math.hypot(Dd - x, hl), Y = Math.max(0.01, Wk * bA * (he / re + hl / rl) / (1 / re + 1 / rl)), yc = Y / 100, ky = Math.log(1 + Y / yc), yMap = (q) => Math.sign(q) * yc * (Math.exp(ky * Math.abs(q)) - 1);
+      for (let j = 0; j < NY; j++) {
+        const ya = yMap(-1 + 2 * j / NY), yb = yMap(-1 + 2 * (j + 1) / NY), y = 0.5 * (ya + yb), dy = yb - ya;
+        const Q = [E0[0] + x * d[0] + y * c[0], E0[1] + x * d[1] + y * c[1], E0[2] + x * d[2] + y * c[2]], ve = [eye[0] - Q[0], eye[1] - Q[1], eye[2] - Q[2]], r = Math.hypot(...ve), v = ve.map((k) => k / r);
+        const rx = -v[0], cv = dot(v, n); if (!(rx > 0) || !(cv > 0)) continue;
+        const l = [L[0] - Q[0], L[1] - Q[1], L[2] - Q[2]], f = fn(dot(l, t1), dot(l, t2), dot(l, n), dot(v, t1), dot(v, t2), dot(v, n)) * dx * dy * cv / (r * r) * rx;
+        if (!(f > 0)) continue;
+        const w = [-v[0], -v[1], -v[2]], wu = dot(w, u); if (!(wu > 0)) continue;
+        cells.push([dot(w, e1) / wu, dot(w, e2) / wu, f]); tot += f;
       }
-      rows.push([b, rowW]); tot += rowW;
     }
     if (!(tot > 0)) return null;
-    const quant = (cells, q) => { let acc = 0; for (let i = 0; i < cells.length; i++) { const [x, w, lo, hi] = cells[i]; if (acc + w >= q * tot) return lo + (hi - lo) * (q * tot - acc) / w; acc += w; } return cells[cells.length - 1][3]; };
-    const vCells = rows.map(([b, w], i) => [b, w, vMap(-1 + 2 * i / NV), Math.min(vMap(-1 + 2 * (i + 1) / NV), bH)]).filter((c) => c[1] > 0);
-    const hCells = hs.sort((x, y) => (x[0] + x[1]) - (y[0] + y[1])).map(([lo, hi, w]) => [0, w, lo, hi]);   // across: every cell, ordered by centre (rows differ in width)
-    const bm = quant(vCells, 0.5), am = quant(hCells, 0.5), ev = ELL_K * (quant(vCells, 0.75) - quant(vCells, 0.25)), eh = ELL_K * (quant(hCells, 0.75) - quant(hCells, 0.25));
-    return { u: nrm([u[0] + am * e1[0] + bm * e2[0], u[1] + am * e1[1] + bm * e2[1], u[2] + am * e1[2] + bm * e2[2]]), eh: Math.max(0, eh), ev: Math.max(0, ev), Ecd: tot };   // Ecd: the column's illuminance at the eye per candela (law only: no wetness, gain)
+    const quant = (k, q) => { const s2 = cells.slice().sort((A, B) => A[k] - B[k]); let acc = 0; for (const C of s2) { acc += C[2]; if (acc >= q * tot) return C[k]; } return s2[s2.length - 1][k]; };   // cells are small: nearest-cell quantile
+    const am = quant(0, 0.5), bm = quant(1, 0.5), eh = ELL_K * (quant(0, 0.75) - quant(0, 0.25)), ev = ELL_K * (quant(1, 0.75) - quant(1, 0.25));
+    return { u: nrm([u[0] + am * e1[0] + bm * e2[0], u[1] + am * e1[1] + bm * e2[1], u[2] + am * e1[2] + bm * e2[2]]), eh: Math.max(0, eh), ev: Math.max(0, ev), Ecd: tot };   // Ecd: the streak's illuminance at the eye per candela (law only: no wetness, gain)
   }
   // GLAREELL: merge one lamp's reflections whose ellipses overlap (normalised centre distance < 1). Light adds; the centre is the light-weighted mean direction;
   // each axis takes the light-weighted spread of the parts about it (sqrt of sum w (half-axis^2 + offset^2)). Repeats until nothing overlaps.
@@ -1119,7 +1123,14 @@ const surfTexCPU = (s, off, mat) => {
       const start = out.length; ellDepth++; try { fn(...args); } finally { ellDepth--; }
       if (ellDepth || out.length === start) return;
       const list = [];
-      for (const q of out.splice(start)) { const m = ellMeta.get(q), e = m && ellipseOf(q.slice(0, 3), m.P, m.n, m.L, eye, opts); list.push(e ? { u: e.u, E: q[3], rgb: q.slice(4, 7), eh: e.eh, ev: e.ev } : { u: q.slice(0, 3), E: q[3], rgb: q.slice(4, 7), eh: 0, ev: 0 }); }
+      // GLAREGAIN (Anya: the glare should carry the drawn streak's light): E = the mirror glare (keeps the pass's spreading g) x the streak gain x (the streak's light /
+      // a perfect mirror's, both on the tangent plane at P: Ecd / (F u0 / R^2), R the unfolded path). On a plane that is cd x wetness x gain x Ecd, the streak as drawn.
+      const gain = wetGainOf(opts);
+      for (const q of out.splice(start)) { const m = ellMeta.get(q), e = m && ellipseOf(q.slice(0, 3), m.P, m.n, m.L, eye, opts);
+        if (!e) { list.push({ u: q.slice(0, 3), E: q[3], rgb: q.slice(4, 7), eh: 0, ev: 0 }); continue; }
+        const u0 = q.slice(0, 3), cs = Math.max(0, -(u0[0] * m.n[0] + u0[1] * m.n[1] + u0[2] * m.n[2])), F = 0.02 + 0.98 * Math.pow(1 - Math.min(1, cs), 5);
+        const R = Math.hypot(m.P[0] - eye[0], m.P[1] - eye[1], m.P[2] - eye[2]) + Math.hypot(m.L[0] - m.P[0], m.L[1] - m.P[1], m.L[2] - m.P[2]), mirror = F * u0[0] / (R * R);
+        list.push({ u: e.u, E: q[3] * gain * (mirror > 0 ? e.Ecd / mirror : 0), rgb: q.slice(4, 7), eh: e.eh, ev: e.ev }); }
       for (const e of mergeEllipses(list)) out.push([e.u[0], e.u[1], e.u[2], e.E, ...e.rgb, 0, e.eh, e.ev]);   // q[7] = 0 (not a VEILSTREAK stretch), q[8], q[9] = half-axes across, up (rad)
     };
     const mirrorOf = withEll((x, y, z, cd, rgb, pre) => {

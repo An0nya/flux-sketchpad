@@ -1,7 +1,8 @@
 // GLAREELL (12-01, option wetGlareEllipse; Anya: the wet glare as an upright ellipse inside the streak, stretched with the streak length but shorter): node tests/glare-ellipse.js
 // exits 1 on any failure.
 //  1. off (unset) = false, sources identical; on with the wet veil off, or under wet glare follows streak (wetVeilStreak), = off (the option does nothing there).
-//  2. same light: each scene's reflection energy (sum of E below the eye) with the ellipse = without (flat road, a valley with two reflections).
+//  2. GLAREGAIN: on a flat road the ellipse glare = cd x wetness x gain x the road sum (gain and wetness scale it); a headlamp 60 m out matches a brute-force sum of the
+//     streak law over the road within 15 % (the old perfect-mirror glare was ~3.6x).
 //  3. a lamp 60 m ahead on a flat road: the ellipse is upright (taller than wide) and grows with the streak length (wetAlong 0.1 < 0.25 < 0.5).
 //  4. merging: two overlapping ellipses become one (light adds, centre between them); two far apart stay two; left and right headlamps 1.4 m apart stay two (per lamp only).
 //  5. the shader's tail law for an ellipse (as written in drive-anim.js, mirrored here): matches the point law summed along the segment (2 %), and the same total light.
@@ -20,11 +21,17 @@ const flat = T.route(900, Lw, false), valley = T.elevate(T.route(500, Lw, true),
   ok('on under wet glare follows streak = off', J(gs(flat, 900, L, { wetVeilStreak: true })) === J(gs(flat, 900, L, { wetVeilStreak: true, wetGlareEllipse: true })));
   ok('on changes the sources (the option does something)', J(gs(flat, 900, L, {})) !== J(gs(flat, 900, L, { wetGlareEllipse: true }))); }
 // 2
-{ const rows = [];
-  for (const [name, A, dist, L] of [['flat', flat, 900, [lamp(flat, 60, 1.75, 0.7)]], ['valley', valley, 500, [lamp(valley, 120, 1.75, 0.7), lamp(valley, 150, 1.75, 0.7)]]]) {
-    const sum = (g) => g.filter((r) => r[8] !== undefined || r.length === 7).reduce((s, r) => s + r[3], 0), a = sum(gs(A, dist, L, {})), b = sum(gs(A, dist, L, { wetGlareEllipse: true }));
-    rows.push({ name, off: +a.toPrecision(6), on: +b.toPrecision(6) }); }
-  ok('same total light with and without the ellipse', rows.every((r) => Math.abs(r.on / r.off - 1) < 1e-9), rows); }
+{ const eye = [-2, 0.37, 1.2], L = { x: 60, y: 1.75, z: 0.7, cd: 1000, rgb: [1, 1, 1] }, o = Object.assign({ lights: [L], wetAlong: 0.06, wetAcross: 0.05, wetTail: 'ggx' }, base);
+  const row = (x) => D.glareSources([], eye, [], Object.assign({ wetGlareEllipse: true }, o, x)).find((r) => r[8] !== undefined);
+  const nrm = (a) => { const l = Math.hypot(...a); return a.map((v) => v / l); }, um = nrm([L.x - eye[0], L.y - eye[1], -L.z - eye[2]]), t = -eye[2] / um[2], P = [eye[0] + t * um[0], eye[1] + t * um[1], 0];
+  const Ecd = D.ellipseOf(um, P, [0, 0, 1], [L.x, L.y, L.z], eye, o).Ecd, r1 = row({}), r2 = row({ wetGain: 2 }), r3 = row({ wetness: 0.5 });
+  ok('flat road: the glare carries the drawn streak\'s light (cd x wetness x gain x the road sum)', Math.abs(r1[3] / (L.cd * Ecd) - 1) < 1e-9, { E: r1[3], streak: L.cd * Ecd });
+  ok('streak gain 2 doubles the glare; wetness 0.5 halves it', Math.abs(r2[3] / r1[3] - 2) < 1e-9 && Math.abs(r3[3] / r1[3] - 0.5) < 1e-9, { gain2: r2[3] / r1[3], wet05: r3[3] / r1[3] });
+  // brute force: the same law over the road plane, 2 cm grid within 20 m of the mirror point, 5 cm elsewhere
+  let Eb = 0; for (let x = eye[0] + 0.3; x < L.x + 5;) { const g = Math.abs(x - P[0]) < 20 ? 0.02 : 0.05; for (let y = -15; y < 17; y += 0.02) { const vx = eye[0] - x, vy = eye[1] - y, vz = eye[2], r = Math.hypot(vx, vy, vz);
+      const f = D.wetGGX(L.x - x, L.y - y, L.z, vx / r, vy / r, vz / r, 0.06, 0.05, false); if (f > 0) Eb += L.cd * f * g * 0.02 * (vz / r) / (r * r) * (-vx / r); } x += g; }
+  const mirrorE = D.glareSources([], eye, [], o).reduce((b, r) => (r[0] * um[0] + r[1] * um[1] + r[2] * um[2] > b[0] * um[0] + b[1] * um[1] + b[2] * um[2] ? r : b))[3];
+  ok('headlamp 60 m: glare = brute-force streak light within 15 % (the mirror glare was ~3.6x)', Math.abs(r1[3] / Eb - 1) < 0.15, { ellipse: +r1[3].toPrecision(3), brute: +Eb.toPrecision(3), mirror: +mirrorE.toPrecision(3) }); }
 // 3
 { const L = [lamp(flat, 60, 1.75, 0.7)], rows = [0.1, 0.25, 0.5].map((a) => { const r = gs(flat, 900, L, { wetGlareEllipse: true, wetAlong: a }).find((q) => q[8] !== undefined); return r ? { along: a, eh: deg(r[8]), ev: deg(r[9]) } : null; });
   ok('flat 60 m: upright, and taller with longer streaks', rows.every((r) => r && r.ev > 5 * r.eh) && rows[0].ev < rows[1].ev && rows[1].ev < rows[2].ev, rows); }

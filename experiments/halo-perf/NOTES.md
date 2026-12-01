@@ -1370,3 +1370,10 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
   mirror point, across width per row. Or a 2D table of (streak / mirror) over (view elevation, light elevation) per roughness setting: on a plane with the view-aligned GGX frame the
   ratio is scale and rotation invariant (INFERRED), so it depends only on those two angles + the settings. Needs a good integrator to build either way.
 - Probe scripts (scratchpad, will be lost on reboot): ell-brute2.js (straight-road brute reference), ell-sweep.js (smoothness), ell-probe.js, ell-pose920.js.
+- 12-01 ROAD SUM (fixes the flicker): ellipseOf now sums the streak law on the road's tangent plane (rows along the eye-foot -> source-foot line, log-spaced segments packed at
+  the mirror point and at the source's foot; across cells log-spaced to ELL_W x the across lobe width per row); shape from the same cells. OBSERVED, straight flat road:
+  vs brute 0.82-0.97 at the default 32 x 9 (converges to 0.96-1.01 at 96 x 15); 1 m distance sweep 100-200 m vs a 128 x 21 reference: step jumps <= 0.002 (was up to 2.9),
+  range 0.75-1.07 (low headlamp, length 0.25 lowest). Cost ~160 us per reflection (M4, node) - phone will be several times that; caching for still frames is a candidate.
+- GLAREGAIN wired (ellipse mode only): E = mirror E x wetGain x Ecd / (F u0 / R^2). Flat road: = cd x wetness x gain x Ecd exactly. Headlamp 60 m, length 0.06: glare 0.057 vs
+  brute streak 0.061 vs old mirror 0.223.
+- BACKLOG (Anya 12-01): heavier ripple on the streak, to look like real roads.
