@@ -90,6 +90,14 @@ iPhone 18 Pro Max run (OBSERVED, 12-01, sim 880x494 -- NOT the Mac's 652x367; 20
 Skipped for now: species/variety meshes (all trees draw the one broadleaf).
 Grid too long for one run: split into (far x holes) and (shadows).
 
+### Step 3.1 far trees: BUILT (a0b29d2), Mac-checked, waiting on the 18 Pro Max "far trees A/B" run
+- `meshFar` card = quad per natural far tree (cardPool in drive-three-treemesh.js, the traced card's texels, tint + AO); lowmesh = the broadleaf at
+  sphere level 0, 6-sided limbs (240 tris). Hook: natural impostors past fade .5 go to meshFarList (drive-three-objects.js); impostor gains treeYaw.
+- Look (OBSERVED, screenshots): card ~ identical to traced; lowmesh all broadleaf, crowns dark away from lamps, trunks brighter (no crown shading).
+- Mac far A/B (OBSERVED, 652x367): real frames floor-bound; objects stage at 30 m: 4x traced 12.5 / mesh 12.6 / card 6.5 / lowmesh 9.2;
+  8x 21.0 / 17.8 / 10.3 / 11.7. File bench/flux-far-ab-mac-m4-2026-12-01.json.
+- Next: step 3.2 leaf holes + depth-first pass.
+
 ## Next
 1. Anya: on each phone, load the t-junction state, Debug timings + GPU stages on, "Time this frame" with mesh trees off/on at forest tree
    density 1x and 4x (optionally undergrowth off). Compare the **objects** stage.
