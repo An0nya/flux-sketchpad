@@ -2398,6 +2398,16 @@
       tests: ['node:wet-patches', 'WPAT-wet-patches'],
       note: 'WETPATCH (11-30, Anya: a road with irregular reflectance). The water film on the road band is patchy (Lagarde 2013 wet-surface recipe): puddles (value noise, about 25 % of the road, 1-4 m) biased into two wheel-path ruts per lane and toward the edges (crown drainage), damp elsewhere. Local wetness sets the asphalt darkening, gloss and streak weight; puddles also smooth the film (roughness x0.35). Markings keep the road wetness (raised paint). Stock asphalt only. The wet glare (wetVeil, wetVeilStreak) still uses the road wetness. CPU (ground cache off while on) and GPU (WETPATCH define).',
     },
+    {
+      id: 'wetGlareFlat', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'flat wet glare (old)',
+      control: '[data-dv="wetGlareFlat"]', where: 'more', query: null,
+      group: 'surface', cost: 'per-frame-gpu',
+      owner: ['js/drive.js', 'js/drive-anim.js', 'js/drive-touge.js', 'js/spec-ui.js'],
+      requires: [need('wetOn'), need('wetSheenOn'), need('wetVeilOn')],
+      tests: ['node:ribbon-glare'],
+      note: 'RIBBONGLARE (11-30, plan step 6a; Anya: rework the wet glare on the pass, keep the old one as a fallback). Off (default): on the pass ribbon the wet-road glare (wetVeil) finds each source\'s true mirror point on the road (Newton on (s, off), kept only if on the road band and seen by both the eye and the source; Fresnel at the real incidence, unfolded path length), and wetVeilStreak builds each streak row on the real road (height, tilt, crest hiding, re-centred for bank and curve). On: the old flat mirror (z -> -z in the car frame, or the lamp-plane mirror under wetBouncePlane) and the flat streak. Flat scenes are unaffected either way.',
+    },
   ];
 
   // ---- functions (pure)

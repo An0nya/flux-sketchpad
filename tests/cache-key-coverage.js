@@ -53,6 +53,7 @@ const EXEMPT = {
   signalLight:     'GPU-only per-frame; in V.p.look',
   streakLampPattern: 'GPU-only per-frame; in V.p.look',
   wetVeilStreak:   'GPU-only per-frame; glare sources (glareOpts)',
+  wetGlareFlat:    'per-frame glare sources on the pass (glareOpts, RIBBONGLARE fallback)',
   lampClass:       'GPU-only free; in V.p',
   lampRoad:        'GPU-only per-frame; in V.p',
   scatterCycleFade:'GPU-only recompile; in V.p.look',

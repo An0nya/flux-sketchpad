@@ -1270,3 +1270,31 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
 - Harness: servers 8983 = $SP/snap (rsync worktree), 8982 = $SP/head (git archive HEAD); GPU tests via tools/gpu-lock.js, scatter 0, expMode fixed.
   The wet-patches test parses drive-three*.js as ES modules: a // comment pasted mid-line broke the GPU twice (steps 3 and 5) - use /* */.
 - Known failing at HEAD, not ours: beam-atlas, frenchie-touge-anchors (shader hash pins), t3-ui-jsdom (jsdom missing).
+
+## RIBBONGLARE (11-30, step 6a): the wet glare on the pass, reworked. Option wetGlareFlat (default off) = the old flat glare as a fallback (Anya: "change the default, leave the old ones as a fallback").
+- Code: drive-touge.js ribbonGlare (world frame: mirror(), line()), handed to D.glareSources as opts.ribbon only on an elevated route with wetVeil on and wetGlareFlat off;
+  drive.js mirrorOf ribbon branch + streakGlareRibbon. Flat scenes never get opts.ribbon: unchanged (bytes, node test 1).
+- Mirror point: Newton on (s, off) from the flat mirror; residual = the half vector's two tangent-plane components; kept if < 0.2 deg, on the road band, terrain hides
+  neither leg. Weight: cd x cos(view axis) / (unfolded path)^2 x Fresnel at the real incidence x wetness. Curvature focusing ignored (THEORY: small, road radii >> distances).
+- Streak: per row (48), one road point under the source's azimuth read off the ribbon (height, normal, offset, lateral direction); rows hidden behind nearer road dropped
+  (horizon test on depression); row re-centred on its best-aligned azimuth (bank / curve); eye rays meet that point's tangent plane, per-ray road-band test; law in the plane's frame.
+- AUDIT CORRECTION (OBSERVED): the step-6 probe's "truth" grid (0.25 m) was too coarse near the car (alignment changes ~3 deg per 0.5 m there). With a 4 cm grid,
+  120 of 132 cases have an exact mirror point, not 47. The audit's error table for the exact cases is therefore on the wrong subset; the corrected numbers are below.
+- OBSERVED (ribbon-glare-check.js, 132 cases, fine reference): new mirror direction error median 0.053 deg, p90 0.12, max 0.32 (old flat: 0.18 / 0.96 / 1.40).
+  Emitted where no real reflection exists: new 0, old 8. "Missed" 2: both converge 6-7 cm onto the verge (the reference was clamped to the band edge): correct to drop.
+- OBSERVED, streak vs brute-force surface integral (converged: 5 cm = 1 cm grids; must start behind the car origin, s = -1, to match the streak's ray range):
+  first build was 8-13 % low (an s > 0 cut, whole-row band decisions); after per-ray band test: 25 m -1 %, 90 m -5 % at the default 48 x 15 grid, -1 % at 192 x 61
+  (so the 5 % is the default grid's resolution, shared with the shipped flat streak). Node test cases on the pass: 0.996 / 1.007 / 0.997.
+  The old flat streak sits 3-13 % ABOVE the brute force (INFERRED: it counts the verge under the lamp, where nothing glistens).
+- Cost (OBSERVED, node, M4): ribbon streak ~0.3-0.4 ms per lamp; mirror point a few tens of us.
+- Tests: tests/ribbon-glare.js (node, in all.js + gate NODE), tests/regress/RGL-ribbon-glare.js (GPU: fallback = HEAD bytes, ribbon differs, veil off = HEAD).
+- Lesson repeated a third time: a // comment pasted mid-line cut a statement (in the check script this time). Use /* */ inside one-liners.
+- Later fixes, found on the real pass scenery (in-page scan, state-pass.json): (1) sources below the car's plane were refused (a lamp 200 m down the mountain);
+  the start guess now uses the source's height over its OWN road. (2) mirror points between the eye (s = -2) and the car origin were refused by an s > 0.5 cut
+  (the same mistake as the streak's s > 0 cut); now s > -1.5. (3) a second Newton start on the source's own stretch of road (switchbacks below).
+  OBSERVED after: lamps 10-90 m ahead all find their point; the far switchback lamps (dist 844/858) still get none, and a brute search of the whole road band
+  (s -1.5..320, 0.1 m) agrees: best alignment 5.5-8.9 deg, all at the band edge, i.e. no road reflection exists; the old flat mirror emitted spurious glare for them.
+- Limit: streakGlareRibbon still refuses sources below the car's plane (z <= 0) and places its rows by the flat-road depression law; a far downhill lamp gets no streak glare.
+- GPU check NOT DONE (RGL-ribbon-glare.js is not yet valid): on state-pass.json the frames after the first do not respond to wetVeil at all (veil on = off =
+  flat = ribbon, bytes) and no street lamp is in view at the chosen pose (dist 886.6; the canvas came out 472 x 266). So its passing "fallback = HEAD" check proves
+  nothing yet. Needs a pass pose with lamps on screen and a harness that redraws the glare after an option change.
