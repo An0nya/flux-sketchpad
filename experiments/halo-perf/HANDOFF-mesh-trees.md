@@ -44,7 +44,8 @@ triangles; INFERRED budget well under 1M on screen, needs distance LOD). Mac M4 
 - Registry (end), frozen-defaults test, cache-key recipe (`drv: meshTreeRate` in animScene) and coverage test updated; both node tests pass.
 - Off = pixel-identical on `tests/states/state-forest-tjunction.json` (OBSERVED: 0 changed pixels).
 - Limits: one shape for every tree (conifers too), solid leaves, no crown shading / translucency, no traffic-shadow casters (casters come
-  from traced groups), not on the pass, near trees capped by `treeNear` (128).
+  from traced groups; CORRECTION 12-01: traffic shadow maps exist only on the mountain pass (drive-three.js smOn: p.touge), so forest trees cast none
+  today either; matters only when trees on the pass go mesh), not on the pass, near trees capped by `treeNear` (128).
 
 ## Mac in-app timing (OBSERVED, but under-tests the mesh: drive canvas was 367x367 headless)
 Objects stage, traced -> mesh: with undergrowth 13.4 -> 13.8 (1x), 19.1 -> 21.4 (4x); undergrowth off 9.5 -> 8.5 (1x), 17.6 -> 13.8 (4x).
