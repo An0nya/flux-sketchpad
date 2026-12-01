@@ -165,5 +165,6 @@ run('MARKCOND marking condition and wet markings (tests/marking-condition.js)', 
 run('WETPATCH patchy wet road (tests/wet-patches.js)', ['tests/wet-patches.js']);
 run('RIBBONGLARE wet glare on the pass ribbon (tests/ribbon-glare.js)', ['tests/ribbon-glare.js']);
 run('WETREFL reflections of cut-off and hidden lamps (tests/wet-reflection.js)', ['tests/wet-reflection.js']);
+run('GLAREELL wet glare ellipse (tests/glare-ellipse.js)', ['tests/glare-ellipse.js']);
 console.log(failed ? '\n' + failed + ' FAILED' : '\nall passed');
 process.exit(failed ? 1 : 0);

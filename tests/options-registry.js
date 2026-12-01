@@ -199,6 +199,7 @@ const FROZEN_OLD_DV_DEF = {
   markingWet: 'off',   // claude (11-30 MARKCOND): wetness leaves R_L alone (shipped)
   wetPatches: false,   // claude (11-30 WETPATCH): default off; registry position: at the END
   wetGlareFlat: false,   // claude (11-30 RIBBONGLARE): default off = the ribbon-aware wet glare; on = the old flat mirror (fallback); registry position: at the END
+  wetGlareEllipse: false,   // claude (12-01 GLAREELL): default off = point reflections; on = streak-shaped ellipse glare; registry position: at the END
 };
 
 // ---- 1. DV_DEF equality

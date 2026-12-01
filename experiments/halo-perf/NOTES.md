@@ -1338,3 +1338,15 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
 - OPEN (Anya's call): move the pass reflectors onto the rail's road-facing side or top so they are visible and streak honestly. That changes default frames on the pass.
 - tests/streak-occlusion.js check 4 (rail box + sunk reflector + open reflector: off 2, on 1).
 - 12-01 Anya: rework the pass guardrail + roadside posts "another time" (moving the reflectors changes default pass frames and needs GPU refs repinned, so not trivial). Next: #2 ellipse glare.
+
+## GLAREELL (12-01, step 6 #2; Anya: wet glare as an upright ellipse inside the streak, proportional to streak length but not full height; realistic spikes; per-lamp merging; keep old options)
+- Option wetGlareEllipse (default off, end of registry). CPU (drive.js ellipseOf/mergeEllipses): each reflection keeps pushImage's energy (validated MULTIMIRROR); a 32 x 9 column of eye
+  rays through it meets the road's tangent plane, weighted by the shading law; glare centre -> weighted median, half-axes ELL_K (0.25) x middle-50 % span. Same-lamp overlapping ellipses merge.
+  Source tuple q[8], q[9] = half-axes across, up (rad); shader array uSrcSize -> vec3 uSrcShape (perceptual shader only).
+- Shader: tail = the point Moffat summed along an Epanechnikov-tapered upright segment (half-length = up half-axis), exact via s = sqrt(C) tan p + 8-pt Gauss-Legendre (0.1 % vs 4000 taps,
+  same total light). Spikes start at the ellipse edge, blurred sideways by the ellipse width as seen from the pixel. Veil: distances shrunk inside the ellipse.
+- BAD DECISION, cost one GPU run: first tail widened the Moffat core to the ellipse (A = a^2 + ev^2). With beta 1.5 that scales the heavy tail too -> a 12 deg pillar above the horizon
+  (OBSERVED, pose 920 test lamps). Convolving with a segment keeps the point's falloff beyond the ends.
+- OBSERVED numbers: flat lamp 60 m, 0.7 m up: up half-axis (at ELL_K 0.5) 0.92 / 1.93 / 2.24 deg for wetAlong 0.1 / 0.25 / 0.5; across ~0.04 deg. Pose 920 lamps 25 / 50 m, 8 m up: 6.1 / 5.3 deg (ELL_K 0.5).
+  Cost ~30 us per lamp (M4 node, noisy). GEL GPU test: off = HEAD bytes; on differs.
+- Caveats (INFERRED): tangent plane is approximate far from the mirror point on curved roads (valley near-car reflection centre moved ~11 deg); streak lamp pattern not in the column; the physical (non-perceptual) glare shader ignores the ellipse.

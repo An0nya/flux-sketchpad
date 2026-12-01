@@ -2408,6 +2408,16 @@
       tests: ['node:ribbon-glare'],
       note: 'RIBBONGLARE (11-30, plan step 6a; Anya: rework the wet glare on the pass, keep the old one as a fallback). Off (default): on the pass ribbon the wet-road glare (wetVeil) finds each source\'s true mirror point on the road (Newton on (s, off), kept only if on the road band and seen by both the eye and the source; Fresnel at the real incidence, unfolded path length), and wetVeilStreak builds each streak row on the real road (height, tilt, crest hiding, re-centred for bank and curve). On: the old flat mirror (z -> -z in the car frame, or the lamp-plane mirror under wetBouncePlane) and the flat streak. Flat scenes are unaffected either way.',
     },
+    {
+      id: 'wetGlareEllipse', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'wet glare ellipse',
+      control: '[data-dv="wetGlareEllipse"]', where: 'more', query: null,
+      group: 'surface', cost: 'per-frame-gpu',
+      owner: ['js/drive.js', 'js/drive-anim.js', 'js/drive-touge.js', 'js/spec-ui.js'],
+      requires: [need('wetOn'), need('wetSheenOn'), need('wetVeilOn')],
+      tests: ['node:glare-ellipse'],
+      note: 'GLAREELL (12-01, Anya: the wet glare should be a vertical ellipse inside the streak, not discrete spots; stretched in proportion to the streak length but not its full height). Each wet-road reflection keeps its energy and mirror point (the same as off), and a short column of eye rays through it measures the streak (the shading\'s law): the glare centre moves to the streak\'s brightness-weighted centre and takes an ellipse of k x the middle-50 % span each way. Reflections of the same lamp whose ellipses overlap merge. The perceptual glare shader stretches the tail and veil by the ellipse (same total light) and blurs the spikes sideways by the ellipse as seen from each point, so they melt into a glow near the source and stay crisp farther out. Off (default) = point reflections. Ignored under wet glare follows streak.',
+    },
   ];
 
   // ---- functions (pure)
