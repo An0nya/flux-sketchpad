@@ -1235,3 +1235,25 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
 - CPU: the ground cache is off while on (per-point material). GPU: WETPATCH define; streak weights via the WETK macro (gate texts unchanged).
 - OBSERVED (tests/wet-patches.js, W = 1): local wetness 0.754..1, ruts 0.979 vs lane centre 0.859, crown 0.786 vs edges 0.924.
   Streak row-to-row variation (lamp 40 m ahead, 8 m up): 0.051 off, 0.193 on - the streak breaks into pieces.
+
+## RIBBON AUDIT (11-30, step 6): wet bounce, bounce plane and wet glare on the pass ribbon. Diagnosis only, nothing changed.
+- Probe: experiments/halo-perf/ribbon-mirror-probe.js. Pass route (T.route, lane 3.5), car every 37 m over one lap (44 poses); a lamp 8 m over the left verge
+  at 25 / 50 / 90 m ahead. "Truth" = the road point (road band + 1.5 m verges) with the best specular alignment (half vector vs the ribbon normal), grid
+  0.25 m then refined to 2 mm. Errors are angles between the glare direction the code emits and eye -> that point. 132 cases.
+- OBSERVED: an exact mirror point (alignment < 0.2 deg) exists on the road band in only 47 of 132 cases; the rest best-align at 0.2-15 deg (curvature /
+  bank put the ideal reflection off the band). The veil emits its mirror point regardless (no existence or visibility check).
+- OBSERVED, the 47 exact cases: shipped flat mirror (the car's own road plane) median 0.24 deg, p90 1.24, max 1.5. CPU plane branch (wetBouncePlane, glare
+  path) median 1.11, p90 21.1, max 30.9. The GPU's plane law (mirror about the road plane under the LAMP) median 1.78, p90 4.06, max 8.1.
+- INFERRED (why): for an elevated lamp the reflection happens near the viewer (flat road: at eyeH / (eyeH + lampH) of the way, 5 m for a lamp 40 m out),
+  so the car's own plane is the right plane and the plane under the lamp is the wrong one. Ladder A mirrors about the wrong plane for the veil.
+- OBSERVED in code (drive.js mirrorOf, plane branch): the plane distance is d = z * n_z, i.e. the road under the lamp is assumed at height 0 in the car
+  frame; on the pass it is not (heights change by metres within 100 m). n is built as [-grade, -bank, 1] in x/y, not along the road tangent (the GPU uses
+  A.surface().normal and A.height, correctly for its law). INFERRED: this height error is the 21-31 deg tail.
+- Wet bounce (own lamps), by code reading only: one mirror image per lamp in one plane (z = 0 = the car's plane, or with wetBouncePlane the plane under
+  the lamp = under the car, nearly the same). The beam's road hit points that feed the bounce are 10-60 m ahead, on other planes over a crest or valley,
+  so neither mirror is right there - matching Anya's "doesn't quite succeed on complex geometry". Also no same-side check: a surface below the mirror plane
+  (road beyond a crest) can take light from the image lamp, which no real reflection supplies. Not measured.
+- Wet glare follows the streak (step 3, streakGlare): casts its eye rays onto the plane z = 0 of the car frame, so on the pass it is the flat-road streak.
+- Established patterns for a fix: the image-source method (acoustics / radio propagation): one mirror image per planar facet, each validated (the reflection
+  point must lie inside its facet and be visible). For the veil: solve for the true mirror point on the ribbon (Newton on (s, off) from the flat guess),
+  keep it only if on the road and visible; or make streakGlare march its eye rays onto the ribbon surface with the local normal (then it matches the drawn streak).
