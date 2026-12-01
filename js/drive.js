@@ -1145,7 +1145,8 @@ const surfTexCPU = (s, off, mat) => {
       // The streak's light sits in two clusters (mirror point, road under the source) with a gap; quantiles jumped across it. Light-weighted, smooth in the light:
       // across = mean and mean absolute deviation; up-down = geometric mean and log-MAD of the depression below the horizon (the near-road tail spans decades).
       let sa = 0, sl = 0; for (const C of cells) { sa += C[2] * C[0]; sl += C[2] * Math.log(C[3]); } am = sa / tot; const lc = sl / tot, dc = Math.exp(lc), du = -Math.asin(Math.max(-1, Math.min(1, u[2])));
-      let da = 0, dl = 0; for (const C of cells) { da += C[2] * Math.abs(C[0] - am); dl += C[2] * Math.abs(Math.log(C[3]) - lc); } eh = ELL_KM * da / tot; bm = du - dc; ev = ELL_KL * dc * Math.sinh(dl / tot);   /* half the gap between dc x e^s and dc / e^s, s = the log-MAD */
+      let da = 0, dl = 0; for (const C of cells) { da += C[2] * Math.abs(C[0] - am); dl += C[2] * Math.abs(Math.log(C[3]) - lc); } eh = ELL_KM * da / tot; bm = du - dc; ev = ELL_KL * dc * Math.sinh(dl / tot);
+      if (opts.ellCentre !== 'light') { am = 0; bm = 0; }   // ELLPIN (12-01; Anya: the ellipses don't sit where the glare spots sit with ellipses off): centred on this reflection's mirror image (the streak's brightest spot); the light-weighted centre sat 1.3-1.8 deg lower. 'light': test hook   /* half the gap between dc x e^s and dc / e^s, s = the log-MAD */
     }
     return { u: nrm([u[0] + am * e1[0] + bm * e2[0], u[1] + am * e1[1] + bm * e2[1], u[2] + am * e1[2] + bm * e2[2]]), eh: Math.max(0, eh), ev: Math.max(0, ev), Ecd: tot };   // Ecd: the streak's illuminance at the eye per candela (law only: no wetness, gain)
   }
@@ -1193,11 +1194,14 @@ const surfTexCPU = (s, off, mat) => {
       // GLAREGAIN (Anya: the glare should carry the drawn streak's light): E = the mirror glare (keeps the pass's spreading g) x the streak gain x (the streak's light /
       // a perfect mirror's, both on the tangent plane at P: Ecd / (F u0 / R^2), R the unfolded path). On a plane that is cd x wetness x gain x Ecd, the streak as drawn.
       const gain = wetGainOf(opts);
+      // ELLSIDE (12-01; Anya: a jump as a car passes just off screen): the reflection's glare fades out over the last 30 deg before it is beside us (cos 0.5 -> 0), instead of
+      // holding ~10x its 40 m value and then vanishing the frame the mirror point goes behind the eye plane.
+      const ellSide = (w) => { const c = Math.max(0, Math.min(1, w[0] / 0.5)); return c * c * (3 - 2 * c); };
       for (const q of out.splice(start)) { const m = ellMeta.get(q), e = m && ellipseOf(q.slice(0, 3), m.P, m.n, m.L, eye, opts, m.cdFn);
-        if (!e) { list.push({ u: q.slice(0, 3), E: q[3], rgb: q.slice(4, 7), eh: 0, ev: 0 }); continue; }
+        if (!e) { list.push({ u: q.slice(0, 3), E: q[3] * ellSide(q), rgb: q.slice(4, 7), eh: 0, ev: 0 }); continue; }
         const u0 = q.slice(0, 3), cs = Math.max(0, -(u0[0] * m.n[0] + u0[1] * m.n[1] + u0[2] * m.n[2])), F = 0.02 + 0.98 * Math.pow(1 - Math.min(1, cs), 5);
         const R = Math.hypot(m.P[0] - eye[0], m.P[1] - eye[1], m.P[2] - eye[2]) + Math.hypot(m.L[0] - m.P[0], m.L[1] - m.P[1], m.L[2] - m.P[2]), mirror = F * u0[0] / (R * R);
-        list.push({ u: e.u, E: q[3] * gain * (mirror > 0 ? e.Ecd / mirror : 0) / (m.cdFn ? m.cd : 1), rgb: q.slice(4, 7), eh: e.eh, ev: e.ev }); }
+        list.push({ u: e.u, E: q[3] * gain * (mirror > 0 ? e.Ecd / mirror : 0) / (m.cdFn ? m.cd : 1) * ellSide(u0), rgb: q.slice(4, 7), eh: e.eh, ev: e.ev }); }
       for (const e of mergeEllipses(list)) out.push([e.u[0], e.u[1], e.u[2], e.E, ...e.rgb, 0, e.eh, e.ev]);   // q[7] = 0 (not a VEILSTREAK stretch), q[8], q[9] = half-axes across, up (rad)
     };
     const mirrorOf = withEll((x, y, z, cd, rgb, pre) => {

@@ -66,5 +66,16 @@ const flat = T.route(900, Lw, false), valley = T.elevate(T.route(500, Lw, true),
   const [e1, v1] = sweep({}), [e0, v0] = sweep({ ellStat: 'quantile' });
   ok('approach sweep: smooth centre and height (no step > 2.5x its neighbours)', jumpy(e1) <= 2.5 && jumpy(v1) <= 2.5, { el: +jumpy(e1).toFixed(2), ev: +jumpy(v1).toFixed(2) });
   ok('control: the quantile version jumps (a step > 2.5x its neighbours)', jumpy(e0) > 2.5 || jumpy(v0) > 2.5, { el: +jumpy(e0).toFixed(2), ev: +jumpy(v0).toFixed(2) }); }
+// 7. ELLPIN / ELLSIDE (12-01): each ellipse sits on its reflection's mirror image (the point-glare direction with ellipses off, within 0.01 deg);
+//    a two-lamp car passing at 1.05 / 2.45 m: the reflection glare falls smoothly to 0 by the time it is beside us (no step > 2.5x its neighbours, last value 0).
+{ const eye = [-2, 0.37, 1.2], o = { wetVeil: true, wetness: 0.3, wetSheen: true, wetModel: 'ggx', wetAlong: 0.1, wetAcross: 0.05, wetGlareEllipse: true };
+  const ob = { x: 60, y: 1.75, z: 0.65, nx: -1, ny: 0, r: 0.09, headlamp: true }; D.Headlamp.apply([ob], { mode: 'generic', eye });
+  const e = D.glareSources([ob], eye, [], o).find((r) => r[8] !== undefined), pt = D.glareSources([ob], eye, [], Object.assign({}, o, { wetGlareEllipse: false })).filter((r) => r[2] < -0.02).sort((a, b) => a[2] - b[2])[0];
+  const ang = Math.acos(Math.min(1, e[0] * pt[0] + e[1] * pt[1] + e[2] * pt[2])) * 180 / Math.PI;
+  ok('ellipse centre = the point glare (mirror image), 60 m', ang < 0.01, { deg: +ang.toFixed(4) });
+  const Es = []; for (let x = 30; x >= -3; x -= 0.5) { const obs = [1.05, 2.45].map((y) => ({ x, y, z: 0.65, nx: -1, ny: 0, r: 0.09, headlamp: true })); D.Headlamp.apply(obs, { mode: 'generic', eye });
+    Es.push(D.glareSources(obs, eye, [], o).filter((r) => r[8] !== undefined).reduce((s, r) => s + r[3], 0)); }
+  const d = Es.slice(1).map((v, i) => Math.abs(v - Es[i])), eps = 0.02 * Math.max(...Es); let w = 0; for (let i = 1; i < d.length - 1; i++) w = Math.max(w, d[i] / (Math.max(d[i - 1], d[i + 1]) + eps));
+  ok('passing car: reflection glare fades smoothly to 0 beside us', w <= 2.5 && Es[Es.length - 1] === 0, { worst: +w.toFixed(2), last: Es[Es.length - 1], peak: +Math.max(...Es).toPrecision(2) }); }
 console.log(fails ? 'glare-ellipse: ' + fails + ' FAILED' : 'all glare-ellipse checks passed');
 process.exit(fails ? 1 : 0);

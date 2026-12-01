@@ -1433,3 +1433,9 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
 
 ## Backlog (headroom): per-source uniform arrays -> data texture
 - Ground shader sits at ~958 of iPhone's 1024 fragment uniform slots (packed). light/reflection/traffic/crossing/lampDist arrays are ~900 of it. Move them to an RGBA32F texture read with texelFetch (same pattern as the marks texture). Anya: headroom work, later. Walk her through it (infrastructure).
+
+## ELLPIN + ELLSIDE (12-01; Anya: ellipses don't sit where the glare spots sit with ellipses off; a pop as a car passes just off screen; on a vertically curved road there isn't just one ellipse)
+- OBSERVED: the light-weighted centre sat 1.3-1.8 deg below the mirror image (60 m: -3.06 vs -1.71): the oncoming low beam lights the near road, pulling the light's centre down.
+- ELLPIN: each reflection's ellipse is centred on its own mirror image; size and energy unchanged (ellCentre 'light' = the moment centre, test hook). Multiple mirrors (crests, dips, grades) give one ellipse each, merged only where they overlap. GPU on her 11553 m scene (-8 % grade, two reflections per lamp): the ellipses sit on the same two spots as ellipses-off.
+- ELLSIDE: reflection glare (ellipse mode) fades with smoothstep over cos 0.5 -> 0 of its direction's forward component: before, it held ~10x its 40 m value until level with us, then vanished in one frame. Flat two-lamp pass-by sweep: smooth, 0 beside us.
+- Not covered: point mode (ellipses off) still has the hard cut; mirror points appearing / vanishing on the pass between frames.
