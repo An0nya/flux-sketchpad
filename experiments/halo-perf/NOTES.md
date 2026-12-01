@@ -1377,3 +1377,9 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
 - GLAREGAIN wired (ellipse mode only): E = mirror E x wetGain x Ecd / (F u0 / R^2). Flat road: = cd x wetness x gain x Ecd exactly. Headlamp 60 m, length 0.06: glare 0.057 vs
   brute streak 0.061 vs old mirror 0.223.
 - BACKLOG (Anya 12-01): heavier ripple on the streak, to look like real roads.
+
+## WETROUGH (12-01, option wetRoughDry; Anya: drier roads reflect less, wider and taller streak)
+- Both streak roughnesses scale by k = 1 + (D - 1)(1 - W), W = road wetness (not the dryStreaks floor), capped at 1. Inside `wetTuneOf`, so CPU, GPU (WETTUNE define) and the glare ellipse all follow. Values 1 / 1.5 / 2 / 3 / 4, default 1 = off. GGX only.
+- OBSERVED (tests/wet-rough.js, CPU 96x54, lamp 40 m, wetness 0.5, D 3): streak peak 34.8 -> 12.1, area above 10 % of peak 118 -> 228 px. Ellipse height at 60 m: 0.41 -> 0.74 deg.
+- OBSERVED (WTUNE GPU): D 3 changes the frame; back to 1 and the default frame = HEAD, bytes.
+- Not done: local wetness under WETPATCH doesn't feed k (puddles keep their own x0.35 smoothing on top of the road-level k).

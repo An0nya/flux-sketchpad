@@ -2418,6 +2418,16 @@
       tests: ['node:glare-ellipse'],
       note: 'GLAREELL (12-01, Anya: the wet glare should be a vertical ellipse inside the streak, not discrete spots; stretched in proportion to the streak length but not its full height). Each wet-road reflection keeps its energy and mirror point (the same as off), and a short column of eye rays through it measures the streak (the shading\'s law): the glare centre moves to the streak\'s brightness-weighted centre and takes an ellipse of k x the middle-50 % span each way. Reflections of the same lamp whose ellipses overlap merge. The perceptual glare shader stretches the tail and veil by the ellipse (same total light) and blurs the spikes sideways by the ellipse as seen from each point, so they melt into a glow near the source and stay crisp farther out. Off (default) = point reflections. Ignored under wet glare follows streak.',
     },
+    {
+      id: 'wetRoughDry', kind: 'profile', type: 'enum', values: [1, 1.5, 2, 3, 4],
+      default: 1, label: 'dry-road roughness',
+      control: '[data-dv="wetRoughDry"]', where: 'more', query: null,
+      group: 'surface', cost: 'per-frame-gpu',
+      owner: ['js/drive.js', 'js/drive-anim.js', 'js/drive-touge.js', 'js/spec-ui.js'],
+      requires: [need('wetOn'), need('wetSheenOn')],
+      tests: ['node:wet-rough', 'WTUNE-wet-tune'],
+      note: 'WETROUGH (12-01, Anya: drier roads reflect less and give a wider, taller streak). Both streak roughnesses (length and width) scale by 1 + (D - 1) x (1 - wetness): as set at full wetness, D times at wetness 0 (the dryStreaks floor sees the full D). Capped at 1. Goes through wetTuneOf, so the CPU and GPU streaks and the wet glare ellipse all follow. 1 (default) = off. GGX streak model only.',
+    },
   ];
 
   // ---- functions (pure)
