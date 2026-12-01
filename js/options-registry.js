@@ -2042,8 +2042,8 @@
       group: 'surface', cost: 'per-frame-gpu',
       owner: ['js/drive.js', 'js/drive-anim.js', 'js/drive-three.js', 'js/spec-ui.js', 'js/drive-layout.js'],
       requires: [],
-      tests: ['node:frenchie-dry-streaks'],
-      note: 'frenchie (Anya 10-31, IRL note: even dry pavement can be reflective enough for streaks): with wetSheen on, the streak/reflection weight uses max(wetness, 0.25) instead of wetness — CPU (drive.js streak sites + wetVeil) and GPU (the wetness uniform, which feeds only the ground shader\'s two streak terms) both. Road darkening/grain keep the true wetness. Off (default) = wetEff === wetness = byte-identical. Dry floor 0.25 is a starting point — Anya\'s call.',
+      tests: ['node:frenchie-dry-streaks', 'node:dry-graze'],
+      note: 'DRYGRAZE (12-01, Anya: dry streaks only at glancing angles from distant sources, scaled by the road surface; replaces the floor below): the dry road is its own isotropic GGX lobe on the other lights\' streaks, roughness aD x sqrt(mean cosine) (min 0.1), weight kb x (1 - wetness) x gain x exp(-(sin light elevation / s0)^2) (only grazing light; a high near lamp gives nothing); surface table [aD, kb, s0] in drive.js DRY_SURF (stock 0.5/0.12/0.06, fresh 0.3/0.35/0.12, old 0.6/0.06/0.04, concrete 0.5/0.08/0.05, tar-snake 0.2/0.6/0.2). The glare uses wetness + that weight (the ellipse integrates both lobes). GPU: DRYSTREAK define. WAS: frenchie (Anya 10-31, IRL note: even dry pavement can be reflective enough for streaks): with wetSheen on, the streak/reflection weight uses max(wetness, 0.25) instead of wetness — CPU (drive.js streak sites + wetVeil) and GPU (the wetness uniform, which feeds only the ground shader\'s two streak terms) both. Road darkening/grain keep the true wetness. Off (default) = wetEff === wetness = byte-identical. Dry floor 0.25 is a starting point — Anya\'s call.',
     },
     {
       id: 'heatShimmer', kind: 'profile', type: 'enum', values: ['off', 'low', 'high'],
@@ -2437,6 +2437,26 @@
       requires: [need('wetOn'), need('wetSheenOn')],
       tests: ['node:wet-ripple', 'WRIP-wet-ripple'],
       note: 'WETRIPPLE (12-01, Anya: horizontal ripples to simulate unevenly wet roads). The water film is deeper and shallower in bands that run across the road (value noise, 4 m and 1.2 m along, 12 m and 5 m across), fixed to the road. Deeper bands carry more of the streak and are smoother; the streak\'s mean brightness is unchanged (weight 1 + A c, roughness x exp(-0.7 A c), c in -1..1). Each octave fades to the mean once a pixel covers more road than its bands (no shimmer). Every wet surface at the point (road, markings, crossings). The wet glare is unchanged (the mean). 0 (default) = off. CPU (ground cache off while on) and GPU (WETRIPPLE define).',
+    },
+    {
+      id: 'wetRippleSize', kind: 'profile', type: 'enum', values: [4, 2, 0.6],
+      default: 4, label: 'ripple size',
+      control: '[data-dv="wetRippleSize"]', where: 'more', query: null,
+      group: 'surface', cost: 'per-frame-gpu',
+      owner: ['js/drive.js', 'js/drive-three.js', 'js/drive-three-shaders.js', 'js/spec-ui.js'],
+      requires: [need('wetOn'), need('wetSheenOn')],
+      tests: ['node:wet-ripple', 'WRIP-wet-ripple'],
+      note: 'RIPSIZE (12-01, Anya: make the ripple size variable). The length of the streak ripple\'s coarse bands along the road (m); every ripple and wobble cell scales with it. 4 (default) = the first version. Finer bands fade to the mean nearer the camera (no shimmer), so fine ripple shows only on the near road.',
+    },
+    {
+      id: 'wetWobble', kind: 'profile', type: 'enum', values: [0, 0.25, 0.5, 1],
+      default: 0, label: 'streak edge wobble',
+      control: '[data-dv="wetWobble"]', where: 'more', query: null,
+      group: 'surface', cost: 'per-frame-gpu',
+      owner: ['js/drive.js', 'js/drive-three.js', 'js/drive-three-shaders.js', 'js/spec-ui.js'],
+      requires: [need('wetOn'), need('wetSheenOn')],
+      tests: ['node:wet-ripple', 'WRIP-wet-ripple'],
+      note: 'WOBBLE (12-01, Anya: the streak edges wobbling sideways). The water film tilts across the road by up to 0.03 rad x A, varying along the road over 3 m x the ripple size (one octave, 40 m across, so a whole streak shifts together), fixed to the road; the streak\'s edges wander left and right. Fades out with the footprint like the ripple. GGX streak model only. 0 (default) = off. CPU and GPU (the WETRIPPLE define).',
     },
   ];
 

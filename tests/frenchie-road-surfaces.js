@@ -86,7 +86,7 @@ ok('paired: dry road + sheen flag changes nothing (sheen is wetness-weighted)', 
 // compiled on the GPU — no GL context and no browser in this VM (the GPU lane is measured on the host queue).
 // The option's behaviour is covered end to end by the CPU frame render above (byte-identical OFF, changed ON).
 ok('[KEEP: text — GPU lane, no headless GL seam; CPU render above covers the behaviour] GPU: kSurf uniform default 1 and set from surfKOf(look)', three.includes('kSurf: 1,') && three.includes("set('kSurf', D.surfKOf(look))"));
-ok('[KEEP: text — GPU lane] GPU: dryStreaks floor via D.dryStreakFloorOf', three.includes('look.dryStreaks === true ? D.dryStreakFloorOf(look) : 0)'));
+// RETIRED 12-01 (DRYGRAZE: no floor on the GPU; tests/dry-graze.js): ok('[KEEP: text — GPU lane] GPU: dryStreaks floor via D.dryStreakFloorOf', three.includes('look.dryStreaks === true ? D.dryStreakFloorOf(look) : 0)'));
 ok('[KEEP: text — GPU lane] shaders: kSurf declared in both uniform declarations', (sh.match(/wetModel, wetness, kSurf/g) || []).length === 2);
 ok('[KEEP: text — GPU lane] shaders: both ext-B mirror loops multiply by kSurf', (sh.match(/\*wetU\*wetU\*kSurf;/g) || []).length === 2);
 ok('[KEEP: text — GPU lane] halo: table program declares kSurf beside wetU; ext A multiplies by it', halo.includes("'uniform float wetU, kSurf;") && halo.includes('* wetU * wetU * kSurf;'));

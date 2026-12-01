@@ -214,6 +214,12 @@
       }
       const L=cd/(Math.PI*ob.r*ob.r*cosine),tm=tr.onMode==='high-dip'&&cd>0?tint.map(t=>((cd-hiCd)*t+hiCd)/cd):tint;   // HB: the car's colour tints the low half only
       ob.eyeCd=cd;ob.emit=[L*tm[0],L*tm[1],.93*L*tm[2]];ob.emitPow=1;
+      ob.beamCdAt=((E)=>{const e=E.map((v,i)=>v-[ob.x,ob.y,ob.z][i]),lc=[dot(e,forward),dot(e,left),dot(e,q.normal)];if(!(lc[0]>0))return 0;   // ELLCD: the same beam toward any world point (no terrain test: the reflection path has its own)
+        if(tr.onMode==='manual')return Math.max(0,tr.onKcd)*500*Math.max(1e-6,lc[0]/Math.hypot(...e))**8;
+        if(tr.onMode==='symmetric'&&hasDesign)return pk?D.beamAt(pk.lut,pk.conv,...lc):D.beamAt(p.lowLut||p.lut,p.conv||'A',...lc);
+        D.hvFast(...lc,'A');const [h,v]=D.hv();
+        if(tr.onMode==='high-dip'){const fr=D.dipFraction(tr.seed,ob.traffic,Math.hypot(...d)),hi=fr*D.Headlamp.generic(h,v,true);return hi+(1-fr)*(pk?D.beamAt(pk.lut,pk.conv,...lc):D.Headlamp.generic(h,v,false));}
+        return D.Headlamp.generic(h,v,tr.onMode==='high');});
     }
   }
   // Same function as the flat scenes (D.glareSources, opts as there: lights, lampClass, lampKind; every glare source, Brief U). Visibility and cd are decided
@@ -289,7 +295,7 @@
     const a=attitude(dist, A.touge, A),axes=[a.forward,a.left,a.up],eye=apply(axes,[-2,.37,1.2]),sources=[];   // eye and obs are both world frame here
     const ribbon=opts.wetVeil&&opts.wetGlareFlat!==true&&A.touge?ribbonGlare(A,axes,eye,[-2,.37,1.2]):undefined;   // RIBBONGLARE (wetGlareFlat: the old flat mirror)
     for(const ob of obs)if(D.glareEmitter(ob) && !blocked(A,eye,[ob.x,ob.y,ob.z]) && !D.occluded([ob.x,ob.y,ob.z],eye,obs)){
-      const p=[ob.x,ob.y,ob.z],q=axes.map(v=>dot(p,v)),n=axes.map(v=>dot([ob.nx,ob.ny,ob.nz||0],v));sources.push({...ob,x:q[0],y:q[1],z:q[2],nx:n[0],ny:n[1],nz:n[2]});
+      const p=[ob.x,ob.y,ob.z],q=axes.map(v=>dot(p,v)),n=axes.map(v=>dot([ob.nx,ob.ny,ob.nz||0],v)),hc=opts.wetGlareEllipse===true&&ob.beamCdAt;sources.push(hc?{...ob,x:q[0],y:q[1],z:q[2],nx:n[0],ny:n[1],nz:n[2],cdAt:(P)=>hc(apply(axes,P))}:{...ob,x:q[0],y:q[1],z:q[2],nx:n[0],ny:n[1],nz:n[2]});   // ELLCD: the beam toward a car-frame point
     }
     const lights=[];
     for(const L of opts.lights||[]){

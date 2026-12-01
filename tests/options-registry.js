@@ -202,6 +202,8 @@ const FROZEN_OLD_DV_DEF = {
   wetGlareEllipse: false,   // claude (12-01 GLAREELL): default off = point reflections; on = streak-shaped ellipse glare; registry position: at the END
   wetRoughDry: 1,   // claude (12-01 WETROUGH): default 1 = roughness does not follow wetness; registry position: at the END
   wetRipple: 0,   // claude (12-01 WETRIPPLE): default 0 = no ripple; registry position: at the END
+  wetRippleSize: 4,   // claude (12-01 RIPSIZE): default 4 m = the first ripple; registry position: at the END
+  wetWobble: 0,   // claude (12-01 WOBBLE): default 0 = no edge wobble; registry position: at the END
 };
 
 // ---- 1. DV_DEF equality

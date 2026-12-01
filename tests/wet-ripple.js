@@ -31,6 +31,20 @@ ok('on with the sheen off = absent, bytes', same(frame({ wet: true, wetness: 0.8
   const a = streak(wet), b = streak(Object.assign({ wetRipple: 1 }, wet));
   ok('CPU: on changes the frame', !same(frame(wet), frame(Object.assign({ wetRipple: 1 }, wet))));
   ok('CPU: the streak is broken up along its length (row variation up)', tv(b) > tv(a), { off: +tv(a).toFixed(3), on: +tv(b).toFixed(3) }); }
+// 5. RIPSIZE / WOBBLE (12-01): size 4 m = the first version exactly; a finer size varies faster along the road; wobble tilt bounded by 0.03 A, mean ~0, zero far away;
+//    CPU frame: wobble moves the streak's centre sideways from row to row (mean |centroid_j - centroid_j+1| up); wetWobble 0 = absent (bytes).
+{ let same4 = true, d4 = 0, d06 = 0, n = 0, wl = Infinity, wh = -Infinity, ws = 0;
+  for (let s = 0; s < 2000; s += 0.37) { const a = D.rippleAt(s, 1, 0.01, 1), b = D.rippleAt(s, 1, 0.01, 1, 1, 0); if (a[0] !== b[0] || a[1] !== b[1]) same4 = false;
+    d4 += Math.abs(D.rippleAt(s + 0.2, 1, 0.01, 1, 1)[0] - a[0]); d06 += Math.abs(D.rippleAt(s + 0.2, 1, 0.01, 1, 0.15)[0] - D.rippleAt(s, 1, 0.01, 1, 0.15)[0]);
+    const w = D.rippleAt(s, 1, 0.01, 0, 1, 1)[2]; wl = Math.min(wl, w); wh = Math.max(wh, w); ws += w; n++; }
+  ok('size 4 m (S 1) = the first version exactly', same4);
+  ok('size 0.6 m varies faster along the road than 4 m', d06 > 2 * d4, { d4: +(d4 / n).toFixed(4), d06: +(d06 / n).toFixed(4) });
+  ok('wobble tilt within +-0.03, mean ~0', wl >= -0.03 - 1e-12 && wh <= 0.03 + 1e-12 && Math.abs(ws / n) < 0.004, { lo: +wl.toFixed(4), hi: +wh.toFixed(4), mean: +(ws / n).toFixed(5) });
+  ok('wobble: footprint 5 m gives no tilt', D.rippleAt(50, 1, 5, 0, 1, 1)[2] === 0);
+  ok('wetWobble 0 = absent (bytes)', same(frame(wet), frame(Object.assign({ wetWobble: 0, wetRippleSize: 4 }, wet))));
+  const cent = (look) => { const on = frame(look), off = frame(Object.assign({}, look, { wetSheen: false })), c = []; for (let y = 0; y < H; y++) { let sw = 0, sx = 0; for (let x = 0; x < W; x++) { const i = 3 * (y * W + x), e = Math.max(0, on[i] - off[i] + on[i + 1] - off[i + 1] + on[i + 2] - off[i + 2]); sw += e; sx += e * x; } if (sw > 30) c.push(sx / sw); } let d = 0; for (let j = 1; j < c.length; j++) d += Math.abs(c[j] - c[j - 1]); return c.length > 1 ? d / (c.length - 1) : 0; };
+  const c0 = cent(wet), c1 = cent(Object.assign({ wetWobble: 1 }, wet));
+  ok('CPU: wobble moves the streak sideways row to row', c1 > c0, { off: +c0.toFixed(3), on: +c1.toFixed(3) }); }
 // 4
 { const g = fs.readFileSync(__dirname + '/../js/drive-three-shaders.js', 'utf8'), t = fs.readFileSync(__dirname + '/../js/drive-three.js', 'utf8');
   ok('GLSL twin and define wiring present', /void wrSet\(/.test(g) && /#ifdef WETRIPPLE/.test(g) && /defines\.WETRIPPLE = 1/.test(t)); }

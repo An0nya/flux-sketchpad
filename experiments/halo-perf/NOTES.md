@@ -1391,3 +1391,21 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
 - OBSERVED (WRIP GPU): off = HEAD bytes; on changes the frame. On the flat test pose (own beams only, no street-lamp streaks) A 1 made the frame darker overall (13241 summed levels down vs 21 up). INFERRED: the roughness modulation is not mean-preserving for the streak tail seen off the mirror direction; the weight alone is. Not measured.
 - OBSERVED (pass, pose 920, 3 injected lamps, length 0.06, width 0.05, gain 4): at A 1 the near streak splits into a bright upper part and a dim lower part, about 2 bands per streak. Subtler than real roads, which show many short dashes. Candidate next step: a finer, sharper octave (0.4-0.6 m) with a contrast curve; risk is shimmer in motion.
 - Ellipse glare ignores the ripple (uses the mean law).
+
+## RIPSIZE + WOBBLE (12-01, options wetRippleSize, wetWobble)
+- Anya: make the ripple size variable; edge wobble sideways as its own option. Size scales every ripple and wobble cell (4 m = the first version, bytes; 2 m, 0.6 m). Finer bands fade nearer (footprint rule).
+- Wobble: the film's normal tilts across the road by up to 0.03 rad x A, one octave 3 m x size along, 40 m across (a whole streak shifts together). GGX only. CPU: tiltLobe rotates l and v about the along axis; GPU: n += tan(theta) x across in wetGGX.
+- OBSERVED (CPU test frame): streak centroid row-to-row shift 0.009 -> 0.158 px with wobble 1.
+
+## ELLCD (12-01; Anya asked: is the ellipse's light the headlamp's light toward us, or what it throws onto the road?)
+- Answer before the fix: one candela for the whole streak: the eye-direction candela for car headlamps on flat roads (and pass objects), the candela toward the single mirror point for street lamps.
+- Fix: ellipseOf weighs each road patch by the source's own candela toward it (HL_CD WeakMap for headlamps, flat and pass; lampEyeCd for street lamps). Point lights unchanged.
+- OBSERVED (tests/glare-ellcd.js): generic low beam 60 m out, eye-cd 265: glare 0.0148 -> 0.475 (x32), brute force 0.507. The old ellipse undercounted oncoming low beams by ~30x.
+
+## DRYGRAZE (12-01, option dryStreaks reworked; Anya: dry streaks only at glancing angles from distant sources, scaled by road surface, nearly invisible on most)
+- The 0.25 wetness floor is gone. Dry road = own isotropic GGX lobe on the other lights' streaks: a = max(0.1, aD sqrt(mean cos)) (Rayleigh-style: bumps count by height x cos theta), weight kb (1 - W) gain. DRY_SURF [aD, kb]: stock 0.5/0.12, fresh 0.3/0.35, old 0.6/0.06, concrete 0.5/0.08, tar-snake 0.2/0.6 (guesses, tune by eye).
+- Own headlamps: no dry lobe (materials' dry gloss already covers them; they lost the old floor streak). Glare: wetness + kb(1-W); the ellipse integrates both lobes. VEILSTREAK keeps the old floor.
+- First GPU look (her 11553 m scene): a near sodium lamp made a round orange spot on stock, bright on fresh/tar: the eye always grazes, so the mean cosine still let steep light through.
+  Fix: also weight by exp(-(sin light elevation / s0)^2), s0 per surface (third DRY_SURF column: stock 0.06, fresh 0.12, old 0.04, concrete 0.05, tar 0.2).
+- OBSERVED (tests/dry-graze.js, after the gate): dry/wet lobe at the mirror point, lamp 8 m up: ~1e-22 at 20 m, 0.54 at 150 m. CPU frame (lamp 60 m): tar 642, stock 0.16, old 4e-5. Stock lamp 150 m keeps 15 % of its wet streak, 15 m keeps 1e-8.
+- Harness gotchas (12-01): V.setOwn('wetness', ...) after loadState froze the canvas (HEAD too): load a state file with the value instead. The first ~10 s after loading her state the oncoming car runs on the generic beam (the sqm reference loads late): its road light is a big grey patch. Wait 20 s.

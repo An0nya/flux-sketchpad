@@ -30,9 +30,13 @@ uniform vec2 reflStreet[64];
 // WETTUNE (options wetAlong / wetAcross / wetTail, 11-30): the wet streak's along / across roughness and tail shape (wetBeck 1 = Beckmann). Not defined = the shipped constants.
 uniform vec2 wetAB; uniform float wetBeck;
 #endif
+#ifdef DRYSTREAK
+// DRYGRAZE (option dryStreaks, 12-01): the dry road's own lobe on the other lights' streaks (drive.js dryLobeOf / dryGGX): isotropic GGX, roughness dryA x sqrt(mean cosine), weight dryK.
+uniform float dryK, dryA, dryS;
+#endif
 #ifdef WETRIPPLE
 // WETRIPPLE (option wetRipple, 12-01): bands of deeper and shallower water across the road; surface() sets wrK (streak weight) and wrA (roughness scale) per point (wrSet). Not defined = the shipped text.
-uniform float wrAmt; float wrK=1.0, wrA=1.0;
+uniform float wrAmt, wrS, wwAmt; float wrK=1.0, wrA=1.0; vec3 wwT=vec3(0.0);   /* RIPSIZE: wrS cell scale; WOBBLE: wwT = the film normal's tilt across the road */
 #endif
 #ifdef WETPATCH
 // WETPATCH (option wetPatches, 11-30): a patchy water film on the road band (drive.js wetPatchAt). surface() sets these only around the road band's shade() call:
@@ -332,6 +336,12 @@ float wetLobe(vec3 d,vec3 v) {
 }
 // Anisotropic GGX wet sheen (look.wetModel 'ggx'); the same math as wetGGX in js/drive.js. Returns f*cos/r^2 per candela.
 // d = point -> light (unnormalised), v = point -> eye (unit), n = surface normal. Tangent T follows the view direction horizontal part.
+#ifdef DRYSTREAK
+float dryGGX(vec3 d,vec3 v,vec3 n) { float rr=length(d); vec3 l=d/rr, h=normalize(l+v); float NoV=dot(n,v), NoL=dot(n,l); if(NoV<=0.0 || NoL<=0.0 || n.z<=0.7) return 0.0;
+  float a=max(0.1,dryA*sqrt(0.5*(NoV+NoL))), a2=a*a, hn=dot(h,n), e=hn*hn*(a2-1.0)+1.0, D=a2/(PI*e*e);
+  float Lv=(sqrt(1.0+a2*(1.0-NoV*NoV)/(NoV*NoV))-1.0)*0.5, Ll=(sqrt(1.0+a2*(1.0-NoL*NoL)/(NoL*NoL))-1.0)*0.5;
+  float G=1.0/(1.0+Lv+Ll), F=0.02+0.98*pow(1.0-max(0.0,dot(v,h)),5.0), q=NoL/dryS; return exp(-q*q)*D*F*G/(4.0*NoV*rr*rr); }
+#endif
 float wetGGX(vec3 d,vec3 v,vec3 n) {
   float rr=length(d); vec3 l=d/rr, h=normalize(l+v);
   float NoV=dot(n,v), NoL=dot(n,l);
@@ -349,6 +359,7 @@ float wetGGX(vec3 d,vec3 v,vec3 n) {
 #endif
 #ifdef WETRIPPLE
   a*=wrA; b*=wrA;
+  if(wwAmt>0.0) { n=normalize(n+wwT); NoV=dot(n,v); NoL=dot(n,l); if(NoV<=0.0 || NoL<=0.0) return 0.0; }   /* WOBBLE */
 #endif
   vec3 pt=v-n*NoV; vec3 t=length(pt)>1e-6 ? normalize(pt) : vec3(1.0,0.0,0.0), bt=cross(n,t);
   float ht=dot(h,t), hb=dot(h,bt), hn=dot(h,n);
@@ -379,6 +390,9 @@ vec3 shade(vec3 p,vec3 n,vec3 v,int id) {
 #endif
   // wet sheen: 0 asphalt, 4 concrete, 5 white paint, 6 yellow paint (the order of MAT_DEF in drive.js; SB2 adds the paint ids, drive.js SHEEN_IDS)
   if(sheen>0.0 && (id==0||id==4||id==5||id==6)) for(int i=0;i<64;i++) { if(i>=nReflection) break; r+=WETK*reflection[i].w*(wetModel>0.5 ? wetGGX(reflection[i].xyz-p,v,n) : wetLobe(reflection[i].xyz-p,v))*fogT(length(reflection[i].xyz-p))*reflectionRGB[i]*SPAT(i,p-reflection[i].xyz); }
+#ifdef DRYSTREAK
+  if(dryK>0.0 && sheen>0.0 && (id==0||id==4||id==5||id==6)) for(int i=0;i<64;i++) { if(i>=nReflection) break; r+=dryK*reflection[i].w*dryGGX(reflection[i].xyz-p,v,n)*fogT(length(reflection[i].xyz-p))*reflectionRGB[i]*SPAT(i,p-reflection[i].xyz); }
+#endif
   for(int i=0;i<2;i++) { if(i>=nLamp) break; vec3 d=p-lamp[i]; float r2=dot(d,d), rr=sqrt(r2), NoL=-dot(d,n)/rr; if(NoL<=0.0) continue;
     float I=intensity(d); I*=fogT(rr); if(I<=0.0) continue;
     if(sheen>0.0 && (id==0||id==5||id==6)) r+=vec3(WETK*I*(wetModel>0.5 ? wetGGX(-d,v,n) : wetLobe(-d,v)));
@@ -457,9 +471,10 @@ float markCover(float s,float off,float hl) { float n=0.65*mfN(vec2(s/0.5,off/0.
 #endif
 #ifdef WETRIPPLE
 // WETRIPPLE: twin of rippleAt in drive.js (s = world arc length, hl = along-road footprint)
-void wrSet(float s,float off,float hl) { float f0=1.0-smoothstep(1.2,4.0,hl), f1=1.0-smoothstep(0.36,1.2,hl);
-  float c=clamp(3.3*(0.6*f0*(mfN(vec2(s/4.0+13.0,off/12.0+13.0))-0.5)+0.4*f1*(mfN(vec2(s/1.2+71.0,off/5.0+71.0))-0.5)),-1.0,1.0);
-  wrK=1.0+wrAmt*c; wrA=exp(-0.7*wrAmt*c); }
+void wrSet(float s,float off,float hl,vec2 nm) { float L0=4.0*wrS, L1=1.2*wrS, f0=1.0-smoothstep(0.3*L0,L0,hl), f1=1.0-smoothstep(0.3*L1,L1,hl);
+  float c=clamp(3.3*(0.6*f0*(mfN(vec2(s/L0+13.0,off/(12.0*wrS)+13.0))-0.5)+0.4*f1*(mfN(vec2(s/L1+71.0,off/(5.0*wrS)+71.0))-0.5)),-1.0,1.0);
+  wrK=1.0+wrAmt*c; wrA=exp(-0.7*wrAmt*c);
+  if(wwAmt>0.0) { float W0=3.0*wrS, g=1.0-smoothstep(0.3*W0,W0,hl), th=wwAmt*0.03*clamp(3.3*g*(mfN(vec2(s/W0+37.0,off/40.0+37.0))-0.5),-1.0,1.0); wwT=vec3(nm*tan(th),0.0); } }
 #endif
 #ifdef WETPATCH
 // WETPATCH: twin of wetPatchAt in drive.js (s = world arc length). Sets wpL, wpA, wpK for the road band's shade() call.
@@ -473,7 +488,7 @@ vec3 surface(vec3 p,vec3 v,float t,float sinB) {
   float ho=length(vec2(hw*dot(normal,vec2(-v.y,v.x))/hh,hl*dot(normal,v.xy)/hh));
   float rest=1.0; vec3 r=vec3(0), n=vec3(0,0,1);
 #ifdef WETRIPPLE
-  wrSet(s+distance,off,hl);
+  wrSet(s+distance,off,hl,normal);
 #endif
   for(int i=0;i<128;i++) { if(i>=nMark) break; vec4 m=texelFetch(marks,ivec2(i,0),0), pat=texelFetch(marks,ivec2(i,1),0); bool cut=false;
     if(m.w>0.0) for(int j=0;j<16;j++) { if(j>=nSkip) break; if(s>skip[j].x && s<skip[j].y) cut=true; }
@@ -616,7 +631,8 @@ export function withMaterialIds(source, sheenIds, streakIds) {
   const SHEEN = 'if(sheen>0.0 && (id==0||id==4||id==5||id==6))', STREAK = 'if(sheen>0.0 && (id==0||id==5||id==6))';
   if (source.split(SHEEN).length !== 2 || source.split(STREAK).length !== 2) throw Error('sheen/streak id gates changed (withMaterialIds)');
   const list = (ids) => 'if(sheen>0.0 && (' + ids.map((i) => 'id==' + i).join('||') + '))';
-  return source.replace(SHEEN, list(sheenIds)).replace(STREAK, list(streakIds));
+  const DRYG = 'if(dryK>0.0 && sheen>0.0 && (id==0||id==4||id==5||id==6))';   // DRYGRAZE: the dry lobe's loop takes the sheen ids too (absent unless DRYSTREAK text is present)
+  return source.replace(SHEEN, list(sheenIds)).replace(STREAK, list(streakIds)).replace(DRYG, 'if(dryK>0.0 && sheen>0.0 && (' + sheenIds.map((i) => 'id==' + i).join('||') + '))');
 }
 export function withWetBounce(source) {
   const DECL = 'vec3 inScatter(vec3 dir,float sEnd,float jit) {';

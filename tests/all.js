@@ -168,5 +168,7 @@ run('WETREFL reflections of cut-off and hidden lamps (tests/wet-reflection.js)',
 run('GLAREELL wet glare ellipse (tests/glare-ellipse.js)', ['tests/glare-ellipse.js']);
 run('WETROUGH streak roughness follows wetness (tests/wet-rough.js)', ['tests/wet-rough.js']);
 run('WETRIPPLE streak ripple (tests/wet-ripple.js)', ['tests/wet-ripple.js']);
+run('ELLCD glare ellipse per-patch beam (tests/glare-ellcd.js)', ['tests/glare-ellcd.js']);
+run('DRYGRAZE dry grazing streaks (tests/dry-graze.js)', ['tests/dry-graze.js']);
 console.log(failed ? '\n' + failed + ' FAILED' : '\nall passed');
 process.exit(failed ? 1 : 0);

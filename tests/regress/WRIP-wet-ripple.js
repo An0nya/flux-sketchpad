@@ -28,7 +28,7 @@ const port = process.argv[2];
       const u = RF.UI, D = RF.DriveAnim;
       Object.assign(u.dvOpts, { scene: 'road', tiles: true, seed: 7, gpuRenderer: true, detailedModels: true, deerBehaviour: false, animals: false, people: false, trafficLogic: false, oncoming: false, preceding: false,
         signalConesOn: false, lampCone: 'off', glare: 'off', wet: true, wetSheen: true, wetness: 0.6, wetModel: 'ggx', streetLamps: 'sodium', visibility: 3000, weather: 'legacy', scatter: 0, haloTaa: 'off', haloFarStagger: 'off', expMode: 'fixed', ev: 1 });
-      for (const k of ['wetGain', 'wetTail', 'wetRoughDry', 'wetRipple']) delete u.dvOpts[k]; Object.assign(u.dvOpts, { wetAlong: 0.06, wetAcross: 0.05 });
+      for (const k of ['wetGain', 'wetTail', 'wetRoughDry', 'wetRipple', 'wetRippleSize', 'wetWobble']) delete u.dvOpts[k]; Object.assign(u.dvOpts, { wetAlong: 0.06, wetAcross: 0.05 });
       const tile = Array.from({ length: 200 }, (_, k) => D.roadTile(7, k)).find((t) => t.kind === 'straight' || t.kind === 'road');
       Object.assign(u.dvAnim, { view: 'anim', dist: (tile ? tile.s0 : 400) + 20, t: 2, playing: false });
       u.redrawSpec();
@@ -69,6 +69,12 @@ const port = process.argv[2];
     await page.evaluate(() => { RF.UI.dvAnim.dist -= 2; RF.UI.redrawSpec(); });
     const back = await frame('back');
     ok('WRIP back to 0 equals the first frame (bytes)', sha(back) === sha(dflt), sha(back).slice(0, 12) + ' vs ' + sha(dflt).slice(0, 12));
+    // RIPSIZE / WOBBLE (12-01)
+    await set('wetRipple', 1); await set('wetRippleSize', 4); const s4 = await frame('size4');
+    ok('WRIP size 4 equals ripple on (bytes)', sha(s4) === sha(on), sha(s4).slice(0, 12) + ' vs ' + sha(on).slice(0, 12));
+    await set('wetRippleSize', 0.6); const s06 = await frame('size06'); ok('WRIP size 0.6 changes the frame', sha(s06) !== sha(on));
+    await set('wetRippleSize', 4); await set('wetRipple', 0); await set('wetWobble', 1); const wb = await frame('wobble'); ok('WRIP wetWobble 1 changes the frame', sha(wb) !== sha(dflt));
+    await set('wetWobble', 0); const back2 = await frame('back2'); ok('WRIP wobble back to 0 equals the first frame (bytes)', sha(back2) === sha(dflt));
     if (process.env.HEAD_PORT) {
       const p2 = await (await browser.newContext({ viewport: { width: 1920, height: 1400 } })).newPage(); const keep = page; page = p2;   // the same setup on the HEAD copy
       await setup(process.env.HEAD_PORT); const head = await frame('head');
