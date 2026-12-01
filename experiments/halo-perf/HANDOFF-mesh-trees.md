@@ -51,6 +51,16 @@ Objects stage, traced -> mesh: with undergrowth 13.4 -> 13.8 (1x), 19.1 -> 21.4 
 INFERRED why small: at 367 px per-object work dominates, not pixel shading; far cards (553 at 4x) are still traced; the state has
 `shadeOnce: true`. Scripts: scratchpad `meshtree-check.cjs` / `meshtree-time.cjs` (timeFrame(24, 4, {real: 0}), read `V.timeRun.ring`).
 
+## Mesh A/B benchmark (12-01, commit 6194f30)
+Button "mesh trees A/B" (Timings panel; `RF.DriveBench.meshAB`, js/drive-bench.js). Forest save + bench PROFILE (sim 640 wide) + MESH_AB_FIX:
+traffic off entirely (Anya: no oncoming headlamps), haze/scatter/glare/wet/people/animals/signs/posts/undergrowth/grass off, traffic shadows off
+(mesh casts none), natural trees, shadeOnce on, treeNear lifted (9999, off-enum) so treeDist decides. Timedemo; grid density 1/2/4/8 x
+treeDist 140/60/30; per cell traced, mesh, mesh, traced; traced cells slower than 400 ms/frame skipped; heat check at the end.
+Read: `node tools/mesh-ab-read.js <file>`.
+Mac M4 run (OBSERVED, headless, canvas 652x367, 94 s): flat ~11 ms up to 4x (something else is the floor); 4x/140 m mesh -14 %;
+8x/140 m 23.4 -> 15.4 ms (-34 %, objects stage 27.5 -> 17.0, 654 near trees, 1.9M mesh triangles); at 30 m mesh is a wash (+-4 %).
+1.9M triangles is past the INFERRED 12 Pro Max budget: watch for mesh losing at 8x/140 m there.
+
 ## Next
 1. Anya: on each phone, load the t-junction state, Debug timings + GPU stages on, "Time this frame" with mesh trees off/on at forest tree
    density 1x and 4x (optionally undergrowth off). Compare the **objects** stage.
