@@ -1328,3 +1328,12 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
   (INFERRED: the window truncates the long grazing lobe). A coarse alignment scan (5 cm) misses near-car reflections that the fine sums confirm are real.
   Cost (M4, node, noisy): mirrors() 134-194 us per lamp after pruning (284 before); the terrain tests were not the main cost (a cheaper sampler changed nothing).
   GPU RGL rerun passed (fallback = HEAD bytes) on the pre-pruning build; the pruning changes no node result.
+
+## REFLOCC (12-01, Anya #6: guardrail post reflectors behind the rail still throw strong wet streaks)
+- Under the existing option streakOcclusion ("blocked streaks", default off, so default frames unchanged). In surfaceSources, a retroreflector's streak now needs its face
+  seen from the eye and lit by each of our lamps (tested from the face, 5 cm ignore radius instead of the 1.5 m lamp-pole radius); streakBlocked also tests the road -> eye leg for these.
+- OBSERVED: the pass builds its post reflectors (drive-touge.js, the rail loop) 8 cm along the road from the post, at z .86, i.e. INSIDE the rail box (z .62-.9). occluded() cannot
+  see a ray that starts inside a box (hitObj's slab test finds no entry face, returns Infinity), so a new inBox() containment test drops them. Net: with blocked streaks on,
+  every pass rail reflector loses its streak, consistent with them being drawn inside the rail (invisible).
+- OPEN (Anya's call): move the pass reflectors onto the rail's road-facing side or top so they are visible and streak honestly. That changes default frames on the pass.
+- tests/streak-occlusion.js check 4 (rail box + sunk reflector + open reflector: off 2, on 1).

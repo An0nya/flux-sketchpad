@@ -855,6 +855,12 @@ const surfTexCPU = (s, off, mat) => {
       const keyAt = (u, zz) => typeof ob.mat === 'function' ? ob.mat({ u, z: zz, face: 0 }) : ob.mat;
       if (![keyAt(0, z), keyAt(0, z + (ob.z1 - ob.z0 || 0) * 0.3)].some(k => M[k] && (M[k].retro || M[k].emit)) && !ob.emit) continue;
       const rgb = [0, 0, 0], box = ob.k === 'box', area = box ? 2 * ob.hy * (ob.z1 - ob.z0) : PI * ob.r * ob.r;
+      // REFLOCC (12-01, Anya: delineator posts behind the guardrail still throw strong wet streaks): with blocked streaks on, a retroreflector's streak needs
+      // the reflector seen from the eye and lit by our lamps, each tested from its face (5 cm ignore radius, not the 1.5 m that skips a lamp's own pole);
+      // lamps whose path to the face is blocked add nothing. Street and traffic light on it are not tested (unchanged).
+      const occOn = !!(p.look && p.look.streakOcclusion === true), face = [ob.x + (box ? nx * ob.hx : 0), ob.y + (box ? ny * ob.hx : 0), z];
+      if (occOn && (inBox(face, objects) || occluded(face, eye, objects, 0.05))) continue;   // inBox: a face sunk inside a box (the pass sets its post reflectors inside the rail) is hidden; occluded() sees no entry face from inside
+      const lampLit = occOn ? p.lamps.map((L) => !occluded(face, [L[0], L[1], L[2]], objects, 0.05)) : null;
       for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
         const u = ((i + 0.5) / 8 * 2 - 1) * (box ? ob.hy : ob.r), v = ((j + 0.5) / 8 * 2 - 1) * (box ? (ob.z1 - ob.z0) / 2 : ob.r);
         if (!box && u * u + v * v > ob.r * ob.r) continue;
@@ -864,7 +870,8 @@ const surfTexCPU = (s, off, mat) => {
         for (const L of p.pointLights || []) { const dx = L.x - px, dy = L.y - py, dz = L.z - pz, r2 = dx * dx + dy * dy + dz * dz; if (dz > 0 && r2 > 0.01) { const e = L.cd * Math.max(0, dx * nx + dy * ny + dz * nz) / (PI * r2 * Math.sqrt(r2)) * fg(dx, dy, dz); for (let c = 0; c < 3; c++) lum[c] += m.rho[c] * e * L.rgb[c]; } }
         for (const L of traffic) { const dx = px - L.x, dy = py - L.y, dz = pz - L.z, r2 = dx * dx + dy * dy + dz * dz; if (r2 > 0.01) { const e = fade * trafficAt(L, beam, px, py, pz) * Math.max(0, -(dx * nx + dy * ny + dz * nz)) / (PI * r2 * Math.sqrt(r2)) * fg(dx, dy, dz); for (let c = 0; c < 3; c++) lum[c] += m.rho[c] * e * (c === 2 ? 0.93 : 1) * (L.tint ? L.tint[c] : 1); } }
         for (let c = 0; c < 3; c++) lum[c] += m.rho[c] * diffuse;
-        for (const L of p.lamps) {
+        for (let li = 0; li < p.lamps.length; li++) {
+          const L = p.lamps[li]; if (lampLit && !lampLit[li]) continue;   // REFLOCC
           const dx = px - L[0], dy = py - L[1], dz = pz - L[2], r2 = dx * dx + dy * dy + dz * dz, noL = Math.max(0, -(dx * nx + dy * ny + dz * nz) / Math.sqrt(r2));
           if (!noL || r2 < 0.01) continue; const E = ownBeamAt(p, dx, dy, dz, L[1]) / r2 * fg(dx, dy, dz);
           for (let c = 0; c < 3; c++) lum[c] += E * (m.rho[c] * noL / PI + (m.retro ? m.retro[c] : 0));
@@ -873,7 +880,7 @@ const surfTexCPU = (s, off, mat) => {
         for (let c = 0; c < 3; c++) rgb[c] += lum[c] * view * dA;
       }
       const cd = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]; if (!(cd > 0)) continue;
-      sources.push({ x: ob.x, y: ob.y, z, cd, rgb: rgb.map(v => v / cd), area, returnedLuminance: cd / (area * view), rank: cd / (range * range), stud });
+      sources.push(Object.assign({ x: ob.x, y: ob.y, z, cd, rgb: rgb.map(v => v / cd), area, returnedLuminance: cd / (area * view), rank: cd / (range * range), stud }, occOn ? { face, minT: 0.05 } : {}));   // REFLOCC: face + ignore radius for streakBlocked
     }
     // The cap: the nearest SURFACE_SOURCES non-stud sources as before, plus the nearest STUD_SOURCES studs (studs are dense along the centre line, so they get their own budget and
     // cannot push the signs and reflectors out of the top 8). Both lists are by rank (cd / range^2). reflectionSources keeps the total under the 64-entry GPU array.
@@ -892,6 +899,16 @@ const surfTexCPU = (s, off, mat) => {
   // Is the segment from P (a glare source's centre) to the eye blocked by an opaque object? Only hits at least minT metres from P count:
   // a lamp sits on its own car's face, so that body is hit within a few cm and is ignored. Emitters (headlamp/taillamp) and flat discs
   // (sign faces, eyes, reflectors) do not block. Hard test: a lamp is either fully visible or fully hidden (no partial coverage).
+  // REFLOCC: is point P inside an opaque box (lamps and discs excluded, as in occluded)? A ray that starts inside a box has no entry face, so occluded() cannot see it.
+  function inBox(P, occluders) {
+    for (const ob of occluders) {
+      if (ob.k !== 'box' || ob.headlamp || ob.taillamp) continue;
+      if (!ob.bs) boundOf(ob);
+      const rx = P[0] - ob.x, ry = P[1] - ob.y, lx = ob.cy * rx + ob.sy * ry, ly = -ob.sy * rx + ob.cy * ry;
+      if (Math.abs(lx) < ob.hx && Math.abs(ly) < ob.hy && P[2] > ob.z0 && P[2] < ob.z1) return true;
+    }
+    return false;
+  }
   function occluded(P, eye, occluders, minT) {
     const lo = minT === undefined ? 0.3 : minT, ex0 = eye[0] - P[0], ey0 = eye[1] - P[1], ez0 = eye[2] - P[2], L = Math.hypot(ex0, ey0, ez0);
     if (!(L > lo)) return false;
@@ -931,8 +948,8 @@ const surfTexCPU = (s, off, mat) => {
   // One ray per source, so a streak is kept or dropped whole. Flat ground only (on the pass ribbon the plane is approximate).
   function streakBlocked(L, eye, occ) {
     if (!(L.z > 0) || !(eye[2] > 0)) return false;
-    const k = eye[2] / (eye[2] + L.z);
-    return occluded([L.x, L.y, L.z], [eye[0] + k * (L.x - eye[0]), eye[1] + k * (L.y - eye[1]), 0.02], occ, 1.5);
+    const k = eye[2] / (eye[2] + L.z), P = [eye[0] + k * (L.x - eye[0]), eye[1] + k * (L.y - eye[1]), 0.02];
+    return L.face ? occluded(L.face, P, occ, L.minT) || occluded(P, eye, occ) : occluded([L.x, L.y, L.z], P, occ, 1.5);   // REFLOCC: a retroreflector tests from its face, small radius, and the road -> eye leg too
   }
   function lightVisible(L, eye, occ) { return !occluded([L.x, L.y, L.z], eye, occ); }
   // BRIEF-U colour: a source's emission colour, scaled so its brightest channel is 1 (the same convention that takes a source's candela from its brightest
