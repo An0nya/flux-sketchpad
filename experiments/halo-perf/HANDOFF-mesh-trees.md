@@ -77,6 +77,19 @@ iPhone 18 Pro Max run (OBSERVED, 12-01, sim 880x494 -- NOT the Mac's 652x367; 20
 - INFERRED: the real-frame saving is bigger than the objects-stage saving (4x/140 m: -22 ms real, -8 ms objects stage). Likely CPU-side
   per-piece work (each traced tree is ~a dozen pieces to build and upload each frame); not measured.
 
+## Step 3 plan, agreed with Anya 12-01 (build in this order, each a new option default off, each an A/B axis)
+1. Far trees: option `meshFar` 'traced' (today) | 'card' (2-triangle quad, baked 8-view picture, alpha cut) | 'lowmesh' (~300-tri broadleaf).
+   A/B at density 4x and 8x.
+2. Leaf holes (Anya wants them) on near mesh trees and flat cards: hashed cut-outs in leaf clumps + depth drawn first (depth-only pass, then
+   colour with depth EQUAL). A/B holes off/on.
+3. Undergrowth as meshes (Anya 12-01): bushes / ferns / grass tufts (D.Models.undergrowth) as instanced meshes, like the trees.
+4. Shadow maps for street lamps (nearest N, start 4, downward spot maps) AND oncoming headlamps (mainly the pass: mesh trees must draw into the
+   existing traffic maps, drive-three-shadowmaps.js SM1b casters). NOT our own lamps (Anya: doesn't matter). Read by road AND trees, so trees
+   shadow each other (Anya: "interesting for sure"); replaces the faked crown shading when on.
+5. One 18 Pro Max run of everything (12 Pro Max is out of Anya's hands for now).
+Skipped for now: species/variety meshes (all trees draw the one broadleaf).
+Grid too long for one run: split into (far x holes) and (shadows).
+
 ## Next
 1. Anya: on each phone, load the t-junction state, Debug timings + GPU stages on, "Time this frame" with mesh trees off/on at forest tree
    density 1x and 4x (optionally undergrowth off). Compare the **objects** stage.
