@@ -30,6 +30,10 @@ uniform vec2 reflStreet[64];
 // WETTUNE (options wetAlong / wetAcross / wetTail, 11-30): the wet streak's along / across roughness and tail shape (wetBeck 1 = Beckmann). Not defined = the shipped constants.
 uniform vec2 wetAB; uniform float wetBeck;
 #endif
+#ifdef WETRIPPLE
+// WETRIPPLE (option wetRipple, 12-01): bands of deeper and shallower water across the road; surface() sets wrK (streak weight) and wrA (roughness scale) per point (wrSet). Not defined = the shipped text.
+uniform float wrAmt; float wrK=1.0, wrA=1.0;
+#endif
 #ifdef WETPATCH
 // WETPATCH (option wetPatches, 11-30): a patchy water film on the road band (drive.js wetPatchAt). surface() sets these only around the road band's shade() call:
 // wpOn = use the local material (dry -> wet asphalt rho / gloss at wpL), wpK = local / road water on the streaks, wpA = film roughness scale. Not defined = the shipped text.
@@ -38,6 +42,14 @@ bool wpOn=false; float wpL=0.0, wpK=1.0, wpA=1.0;
 #define WETK (wetness*wpK)
 #else
 #define WETK wetness
+#endif
+#ifdef WETRIPPLE
+#undef WETK
+#ifdef WETPATCH
+#define WETK (wetness*wpK*wrK)
+#else
+#define WETK (wetness*wrK)
+#endif
 #endif
 #ifdef SIGLIGHT
 // SIGLIGHT (option signalLight, 11-30): lit signal heads as lights. sigL = position + peak cd, sigN = face normal, beam exp(-th^2 / 2 sigma^2), sigma 15 deg
@@ -327,13 +339,16 @@ float wetGGX(vec3 d,vec3 v,vec3 n) {
   if(n.z<=0.7) return 0.0;   // GGXV (10-29): no water film on faces steeper than ~45 deg (box and kerb sides); the CPU sheen is road-plane only (drive.js nz === 1). Sloped pass road keeps it
 #ifdef WETTUNE
   float a=wetAB.x, b=wetAB.y;
-#elif defined(WETPATCH)
+#elif defined(WETPATCH) || defined(WETRIPPLE)
   float a=0.25, b=0.05;
 #else
   const float a=0.25, b=0.05;
 #endif
 #ifdef WETPATCH
   a*=wpA; b*=wpA;
+#endif
+#ifdef WETRIPPLE
+  a*=wrA; b*=wrA;
 #endif
   vec3 pt=v-n*NoV; vec3 t=length(pt)>1e-6 ? normalize(pt) : vec3(1.0,0.0,0.0), bt=cross(n,t);
   float ht=dot(h,t), hb=dot(h,bt), hn=dot(h,n);
@@ -431,7 +446,7 @@ vec3 surfTex(vec3 base, float s, float off, int kind) {   // §road-surfaces s2:
   if (kind == 2) { float aa = fwidth(n2); r *= 1.0 - 0.4 * smoothstep(0.72 + aa, 0.9, n2); }   // old-asphalt cracks: coarse noise threshold
   return r;
 }
-#if defined(MARKFADE) || defined(WETPATCH)
+#if defined(MARKFADE) || defined(WETPATCH) || defined(WETRIPPLE)
 // MARKCOND faded (option markingCondition, 11-30): the paint's coverage, patches of bare asphalt. Twin of markCover in drive.js (same noise, same thresholds);
 // s is world arc length (s+distance), a footprint longer than ~0.3 m sees the mean coverage. Not defined = the shipped text.
 float mfH(vec2 c) { c=mod(c,1024.0); return fract(sin(c.x*127.1+c.y*311.7)*43758.5453); }
@@ -439,6 +454,12 @@ float mfN(vec2 q) { vec2 i=floor(q), f=fract(q); f=f*f*(3.0-2.0*f); float lo=mix
 #endif
 #ifdef MARKFADE
 float markCover(float s,float off,float hl) { float n=0.65*mfN(vec2(s/0.5,off/0.08))+0.35*mfN(vec2(s/0.15+17.0,off/0.03+17.0)); float c=smoothstep(0.38,0.52,n); return c+(markFadeMean-c)*smoothstep(0.15,0.6,hl); }
+#endif
+#ifdef WETRIPPLE
+// WETRIPPLE: twin of rippleAt in drive.js (s = world arc length, hl = along-road footprint)
+void wrSet(float s,float off,float hl) { float f0=1.0-smoothstep(1.2,4.0,hl), f1=1.0-smoothstep(0.36,1.2,hl);
+  float c=clamp(3.3*(0.6*f0*(mfN(vec2(s/4.0+13.0,off/12.0+13.0))-0.5)+0.4*f1*(mfN(vec2(s/1.2+71.0,off/5.0+71.0))-0.5)),-1.0,1.0);
+  wrK=1.0+wrAmt*c; wrA=exp(-0.7*wrAmt*c); }
 #endif
 #ifdef WETPATCH
 // WETPATCH: twin of wetPatchAt in drive.js (s = world arc length). Sets wpL, wpA, wpK for the road band's shade() call.
@@ -451,6 +472,9 @@ vec3 surface(vec3 p,vec3 v,float t,float sinB) {
   float hw=max(t*tanH/size.x,1e-4), hl=hw/max(sinB,0.003), hh=max(length(v.xy),1e-12);
   float ho=length(vec2(hw*dot(normal,vec2(-v.y,v.x))/hh,hl*dot(normal,v.xy)/hh));
   float rest=1.0; vec3 r=vec3(0), n=vec3(0,0,1);
+#ifdef WETRIPPLE
+  wrSet(s+distance,off,hl);
+#endif
   for(int i=0;i<128;i++) { if(i>=nMark) break; vec4 m=texelFetch(marks,ivec2(i,0),0), pat=texelFetch(marks,ivec2(i,1),0); bool cut=false;
     if(m.w>0.0) for(int j=0;j<16;j++) { if(j>=nSkip) break; if(s>skip[j].x && s<skip[j].y) cut=true; }
     if(cut) continue; float c=coverage(off,ho,m.x,m.y)*longitudinal(s,hl,pat); if(c<=0.0) continue;

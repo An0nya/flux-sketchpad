@@ -1383,3 +1383,11 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
 - OBSERVED (tests/wet-rough.js, CPU 96x54, lamp 40 m, wetness 0.5, D 3): streak peak 34.8 -> 12.1, area above 10 % of peak 118 -> 228 px. Ellipse height at 60 m: 0.41 -> 0.74 deg.
 - OBSERVED (WTUNE GPU): D 3 changes the frame; back to 1 and the default frame = HEAD, bytes.
 - Not done: local wetness under WETPATCH doesn't feed k (puddles keep their own x0.35 smoothing on top of the road-level k).
+
+## WETRIPPLE (12-01, option wetRipple; Anya: horizontal ripples to simulate unevenly wet roads)
+- Reading (mine, unconfirmed by Anya): bands across the road whose water depth varies along it, so a streak breaks into horizontal dashes. Alternative reading not built: streak edges wobbling sideways.
+- Field: value noise, two octaves (4 m along x 12 m across, 1.2 m x 5 m), c in -1..1, anchored to world arc length (s + distance). Weight 1 + A c (mean 1), roughness x exp(-0.7 A c) (deeper = smoother). Each octave fades to the mean once the along-road footprint passes its cell length. Applied at the ground point, so markings and crossings get it too (no seam at lane lines). Amounts 0 / 0.25 / 0.5 / 1.
+- OBSERVED (node): weight mean over 20 km 1.004 (a 2 km window drifted to 1.041: only ~500 coarse cells); along-road variation 2x+ the across-road; CPU streak row-to-row variation 0.095 -> 0.186 at A 1.
+- OBSERVED (WRIP GPU): off = HEAD bytes; on changes the frame. On the flat test pose (own beams only, no street-lamp streaks) A 1 made the frame darker overall (13241 summed levels down vs 21 up). INFERRED: the roughness modulation is not mean-preserving for the streak tail seen off the mirror direction; the weight alone is. Not measured.
+- OBSERVED (pass, pose 920, 3 injected lamps, length 0.06, width 0.05, gain 4): at A 1 the near streak splits into a bright upper part and a dim lower part, about 2 bands per streak. Subtler than real roads, which show many short dashes. Candidate next step: a finer, sharper octave (0.4-0.6 m) with a contrast curve; risk is shimmer in motion.
+- Ellipse glare ignores the ripple (uses the mean law).

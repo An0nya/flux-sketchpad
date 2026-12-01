@@ -201,6 +201,7 @@ const FROZEN_OLD_DV_DEF = {
   wetGlareFlat: false,   // claude (11-30 RIBBONGLARE): default off = the ribbon-aware wet glare; on = the old flat mirror (fallback); registry position: at the END
   wetGlareEllipse: false,   // claude (12-01 GLAREELL): default off = point reflections; on = streak-shaped ellipse glare; registry position: at the END
   wetRoughDry: 1,   // claude (12-01 WETROUGH): default 1 = roughness does not follow wetness; registry position: at the END
+  wetRipple: 0,   // claude (12-01 WETRIPPLE): default 0 = no ripple; registry position: at the END
 };
 
 // ---- 1. DV_DEF equality

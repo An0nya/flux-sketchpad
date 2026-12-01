@@ -2428,6 +2428,16 @@
       tests: ['node:wet-rough', 'WTUNE-wet-tune'],
       note: 'WETROUGH (12-01, Anya: drier roads reflect less and give a wider, taller streak). Both streak roughnesses (length and width) scale by 1 + (D - 1) x (1 - wetness): as set at full wetness, D times at wetness 0 (the dryStreaks floor sees the full D). Capped at 1. Goes through wetTuneOf, so the CPU and GPU streaks and the wet glare ellipse all follow. 1 (default) = off. GGX streak model only.',
     },
+    {
+      id: 'wetRipple', kind: 'profile', type: 'enum', values: [0, 0.25, 0.5, 1],
+      default: 0, label: 'streak ripple',
+      control: '[data-dv="wetRipple"]', where: 'more', query: null,
+      group: 'surface', cost: 'per-frame-gpu',
+      owner: ['js/drive.js', 'js/drive-three.js', 'js/drive-three-shaders.js', 'js/spec-ui.js'],
+      requires: [need('wetOn'), need('wetSheenOn')],
+      tests: ['node:wet-ripple', 'WRIP-wet-ripple'],
+      note: 'WETRIPPLE (12-01, Anya: horizontal ripples to simulate unevenly wet roads). The water film is deeper and shallower in bands that run across the road (value noise, 4 m and 1.2 m along, 12 m and 5 m across), fixed to the road. Deeper bands carry more of the streak and are smoother; the streak\'s mean brightness is unchanged (weight 1 + A c, roughness x exp(-0.7 A c), c in -1..1). Each octave fades to the mean once a pixel covers more road than its bands (no shimmer). Every wet surface at the point (road, markings, crossings). The wet glare is unchanged (the mean). 0 (default) = off. CPU (ground cache off while on) and GPU (WETRIPPLE define).',
+    },
   ];
 
   // ---- functions (pure)
