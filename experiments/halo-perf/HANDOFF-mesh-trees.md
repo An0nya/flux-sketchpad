@@ -340,3 +340,4 @@ Bench FURN_AB: RECV_AB scene, test switch SL_HIDE_FURN (drive-touge.js). 'furnit
 - Look: beam alone is as bright as the traced rail (pixel-checked); bolt heads show. The bright bars under the beam are post webs facing along the road, catching our headlights; down a bend, 15 cm of post depth against foreshortened 2 m spacing fills ~40 % of the gap. Geometrically right; whether it LOOKS right is Anya's call.
 - Debug switch SL_RAIL_ONLY = 'beam' | 'block' | 'post' (read when the pools are first built, i.e. set before load).
 - Bench: RAIL_AB (button "guardrail A/B"), two arms, balanced order.
+- RAIL_AB, Mac (same track hash every row): traced 11.53 / 11.66 / 11.77 (11.65), mesh 10.77 / 11.67 / 11.49 (11.31) ms. `scene` 4.01 / 3.98 / 4.05 vs 4.03 / 4.01 / 3.91; `objects` 4.96 / 4.78 / 4.92 vs 4.97 / 4.92 / 4.32. Mesh rail (159 pieces, 26.8k tris) costs nothing measurable on the Mac; the -0.3 ms is inside the noise. Phone run pending.
