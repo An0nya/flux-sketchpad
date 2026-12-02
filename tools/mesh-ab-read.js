@@ -22,7 +22,7 @@ for (const f of files) {
     arms.forEach((a, i) => {
       const ar = rs.filter((r) => r.arm === a), am = mean(ms(ar)), obj = mean(ar.map((r) => r.stages && r.stages.objects).filter((v) => v !== undefined && v !== null)), r0 = ar[0] || {};
       const pct = a === 'traced' ? '' : tm && am ? ((am / tm - 1) * 100).toFixed(0) + ' %' : '-';
-      console.log((i ? ' '.repeat(head.length) : head) + String(a).padEnd(16) + '│ ' + (f1(am) + ' (' + ms(ar).map(f1).join(', ') + ')').padEnd(24) + pct.padStart(9) + ' │ ' + f1(obj).padStart(13) + ' │ ' + String(r0.near).padStart(4) + String(r0.far).padStart(5) + ' │ ' + (String(r0.meshTrees || 0) + ' · ' + (r0.meshTris || 0)).padStart(17) + ' │ ' + (String(r0.meshFar || 0) + ' · ' + (r0.meshFarTris || 0)).padStart(15) + ' │ ' + (i ? '' : same));
+      console.log((i ? ' '.repeat(head.length) : head) + String(a).padEnd(16) + '│ ' + (f1(am) + ' (' + ms(ar).map(f1).join(', ') + ')').padEnd(24) + pct.padStart(9) + ' │ ' + f1(obj).padStart(13) + ' │ ' + String(r0.near).padStart(4) + String(r0.far).padStart(5) + ' │ ' + (String(r0.meshTrees || 0) + ' · ' + (r0.meshTris || 0)).padStart(17) + ' │ ' + (String(r0.meshFar || 0) + ' · ' + (r0.meshFarTris || 0)).padStart(15) + ' │ ' + (i ? '' : same) + (ms(ar).length > 1 && Math.max(...ms(ar)) / Math.min(...ms(ar)) > 1.15 ? '  ** runs differ >15 %: heat step, palindrome does not cancel it **' : ''));
     });
   }
   if (d.drift) console.log('heat drift (first cell, traced, start → end): ' + f1(d.drift.first) + ' → ' + f1(d.drift.last) + ' ms (x' + d.drift.ratio + ')');

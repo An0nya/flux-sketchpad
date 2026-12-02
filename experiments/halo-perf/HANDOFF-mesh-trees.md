@@ -96,6 +96,18 @@ Grid too long for one run: split into (far x holes) and (shadows).
 - Look (OBSERVED, screenshots): card ~ identical to traced; lowmesh all broadleaf, crowns dark away from lamps, trunks brighter (no crown shading).
 - Mac far A/B (OBSERVED, 652x367): real frames floor-bound; objects stage at 30 m: 4x traced 12.5 / mesh 12.6 / card 6.5 / lowmesh 9.2;
   8x 21.0 / 17.8 / 10.3 / 11.7. File bench/flux-far-ab-mac-m4-2026-12-01.json.
+- 18 Pro Max far A/B (OBSERVED, 12-02, sim 880x494, 112 s, bench/flux-far-ab-18promax-2026-12-02.json), real frame ms:
+  | cell | traced | mesh | mesh + card | mesh + lowmesh |
+  |---|---|---|---|---|
+  | 4x/140 | 19.0 | 12.2 | 12.2 | 12.0 |
+  | 4x/30 | 16.9 | 11.7 | 11.1 | 11.3 |
+  | 8x/140 (cool half only*) | 34.3 | 16.8 | 15.5 | 15.0 |
+  | 8x/30 (hot, stable pairs) | 86.5 | 48.3 | **18.0** | 21.3 |
+  *the phone stepped into throttle at ~45 s mid-cell (traced 34 -> 91); second-half runs are not comparable. Reader now flags runs >15 % apart.
+- Card wins: at 8x/30 far cards take mesh from 48 to 18 ms (-63 %), lowmesh 21; elsewhere at the ~11-12 ms floor. Card also looks right; lowmesh doesn't.
+  DECISION candidate: far trees = card; drop lowmesh.
+- OBSERVED: the phone has two speeds about 2.5x apart (first traced 19.6, final heat check 48.3). The 12-01 mesh A/B ran mostly hot (its 4x traced ~50
+  = this run's hot 48): percentages in it are valid within-cell, absolutes are the hot state.
 - Next: step 3.2 leaf holes + depth-first pass.
 
 ## Next
