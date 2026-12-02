@@ -187,6 +187,9 @@
     if (D.resolveFeatures({ preset: 'pass', overrides: { studs: flags.rpm } }).studs) D.laneStuds(K, D.laneMarkings(p.lane, { us: p.us, broken: !!p.src.tiles.broken }), p.lane, p.us, dist - 10, dist + 300, dist);
     obs.push(...D.Models.actors(K.O, !!p.detailedModels));
     obs.push(...RF.DriveAnim.trafficObjects(p.src, RF.DriveAnim.trafficCars(p.src, dist, t), A, p));
+    // Test control (bench FURN_AB, 12-02), not a setting: globalThis.SL_HIDE_FURN 'furniture' drops the traced guardrail (beams, posts, their reflectors)
+    // and the street lamp poles and arms (the heads and their light stay); 'studs' drops the lane studs. Unset: nothing here runs.
+    if (globalThis.SL_HIDE_FURN) { const h = globalThis.SL_HIDE_FURN, n0 = obs.length, keep = obs.filter((ob) => h === 'studs' ? !(ob.mat === 'rpm-white' || ob.mat === 'rpm-yellow') : !(ob.cls === 'rail' || ob.cls === 'post' || (ob.cls === 'street-lamp' && !ob.emit))); obs.length = 0; obs.push(...keep); globalThis.SL_HIDE_N = n0 - obs.length; }
     const roots = new Map(obs.filter(ob => ob.treeId && ob.detail).map(ob => [ob.treeId,[ob.x,ob.y]]));
     // CR2: lamps of a car drawn as the GPU mesh follow its mount. Same gate as drive-three-objects.js (pass + detailed models; p.touge is set only with the GPU renderer).
     const carRoots = p.touge && p.detailedModels ? new Map(obs.filter(ob => ob.detailPart === 'car' && ob.detail).map(ob => [ob.modelId, ob.detail])) : null;

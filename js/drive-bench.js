@@ -256,6 +256,10 @@
   MESH_ARMS['receive off'] = Object.assign({}, MESH_ARMS.everything, { SL_SM_NORECV: true }); MESH_ARMS['receive on'] = Object.assign({}, MESH_ARMS.everything, { SL_SM_NORECV: false });
   const PASS_AB = { sample: 'mountain.json', startDist: 12250, densities: [1], dists: [140, 60], fix: { undergrowth: true, undergrowthSpread: true, oncoming: true, preceding: true, trafficBeams: true, trafficHalo: 16, trafficShadows: 'all', trafficShadowObjects: 'on', visibility: 800 }, order: ['traced', 'mesh', 'everything', 'everything', 'mesh', 'traced'] };
   const RECV_AB = { sample: 'mountain.json', startDist: 12000, densities: [1], dists: [60], fix: Object.assign({}, PASS_AB.fix, { visibility: null }), order: ['receive off', 'receive on', 'receive on', 'receive off', 'receive off', 'receive on'] };
+  // FURN_AB (12-02): what the traced pass furniture costs. Same scene as RECV_AB (everything on, clear air, pass from 12000 m), one test control, SL_HIDE_FURN
+  // (drive-touge.js): 'furniture' hides the guardrail and the lamp poles and arms, 'studs' hides the lane studs. The row's hidden = how many objects went.
+  MESH_ARMS['furniture on'] = Object.assign({}, MESH_ARMS.everything, { SL_HIDE_FURN: null }); MESH_ARMS['furniture off'] = Object.assign({}, MESH_ARMS.everything, { SL_HIDE_FURN: 'furniture' }); MESH_ARMS['studs off'] = Object.assign({}, MESH_ARMS.everything, { SL_HIDE_FURN: 'studs' });
+  const FURN_AB = Object.assign({}, RECV_AB, { order: ['furniture on', 'furniture off', 'studs off', 'studs off', 'furniture off', 'furniture on'] });
   const DETAIL_AB = { densities: [1, 4], dists: [140, 60], order: ['holes, depth first', 'detailed, lod', 'detailed, full', 'detailed, full', 'detailed, lod', 'holes, depth first'] };
   async function meshAB(cfg = {}) {
     const A = RF.DriveAnim && RF.DriveAnim._, V = A && A.V, ui = V && V.ui;
@@ -272,7 +276,7 @@
       B.step++; say('density ' + cell.density + 'x · ' + cell.dist + ' m · ' + arm);
       const ring = await A.timeFrame(c.stages + c.stageWarm, c.stageWarm, { real: c.real, realWarm: c.realWarm, fixedDt: c.fixedDt });
       const T = V.timeRun || {}, real = T.real ? { n: T.real.n, ms: r2(T.real.ms), p95: r2(T.real.p95), min: r2(T.real.min), max: r2(T.real.max) } : null, st = stageMeans(ring);
-      const row = { density: cell.density, dist: cell.dist, arm, real, stages: st, probe: st ? r2(mean(ring.map((q) => q.total))) : null, track: T.track, ...counts(), optHash: optHash(RF.DriveAnim.stateDump(ui).options), at: r2((performance.now() - B.t0) / 1000) };
+      const row = { density: cell.density, dist: cell.dist, arm, real, stages: st, probe: st ? r2(mean(ring.map((q) => q.total))) : null, track: T.track, ...counts(), hidden: globalThis.SL_HIDE_FURN ? globalThis.SL_HIDE_N : 0, optHash: optHash(RF.DriveAnim.stateDump(ui).options), at: r2((performance.now() - B.t0) / 1000) };
       out.rows.push(row);
       if (V.glFailed) throw new Error('the GPU renderer failed at density ' + cell.density + ' · ' + cell.dist + ' m (reload the page)');
       return row;
@@ -312,6 +316,7 @@
     finally {
       out.finished = new Date().toISOString(); out.seconds = r2((performance.now() - B.t0) / 1000);
       delete globalThis.SL_SM_NORECV;   // RECV_AB's switch
+      delete globalThis.SL_HIDE_FURN; delete globalThis.SL_HIDE_N;   // FURN_AB's switch
       try { RF.DriveAnim.loadState(ui, mine, (u, k, v) => set(k, v)); } catch (e) { out.restoreError = String(e); }
       B.running = false; B.phase = out.error ? 'failed: ' + out.error : 'mesh A/B done in ' + Math.round(out.seconds) + ' s, tap "save benchmark"';
       RF.DriveBench.last = out; if (A.perfLabel) A.perfLabel();
@@ -341,5 +346,5 @@
     const B = RF.DriveAnim && RF.DriveAnim._.V.benchRun; if (!B) return '';
     return 'Benchmark: ' + (B.running ? 'step ' + B.step + '/' + B.total + ' · ' + B.phase + ' (' + Math.round((performance.now() - B.t0) / 1000) + ' s)' : B.phase);
   }
-  RF.DriveBench = { clean: () => CLEAN, optHash: (o) => optHash(o), BENCH_VERSION, PROFILE, TIMEDEMO, SCENES, WET, SOAK_OFF, MESH_AB, MESH_AB_FIX, MESH_ARMS, FAR_AB, HOLES_AB, DETAIL_AB, UNDER_AB, LAMP_AB, COMBINED_AB, PASS_AB, RECV_AB, deviceInfo, FULL, run, soak, meshAB, save, text, fileName, last: null };
+  RF.DriveBench = { clean: () => CLEAN, optHash: (o) => optHash(o), BENCH_VERSION, PROFILE, TIMEDEMO, SCENES, WET, SOAK_OFF, MESH_AB, MESH_AB_FIX, MESH_ARMS, FAR_AB, HOLES_AB, DETAIL_AB, UNDER_AB, LAMP_AB, COMBINED_AB, PASS_AB, RECV_AB, FURN_AB, deviceInfo, FULL, run, soak, meshAB, save, text, fileName, last: null };
 })();
