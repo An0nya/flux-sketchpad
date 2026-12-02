@@ -284,3 +284,11 @@ mountain.json (meshAB cfg.sample), density 1, 140/60 m, traced/mesh/everything p
 halo). Mac smoke run (12 frames, not a measurement) completes: bench/pass-ab-mac-smoke-2026-12-02.json. lampMaps reads 0 in rows (pass lamps are two
 120 m stretches per 1.6 km lap; counts are one moment), so the A/B mostly times stretches without lamps. Rows don't record car shadow map count.
 NEXT: Anya runs pass A/B on the phone; then decouple car shadow maps from the halo.
+Pass A/B phone (18 Pro Max, bench/pass-ab-18promax-2026-12-02T19-07.json): heat step at ~30 s (x2.04), last 3 rows in the slow state. Cool rows:
+140 m traced 14.1 (15.3, 12.9) / mesh 15.4 / everything 14.9 ms; 60 m first leg traced 12.9 / mesh 14.2 / everything 13.9 (both everything runs).
+So everything on the pass ~ +1 ms over today at this spot (observed, single cool leg at 60 m). WEAK test: the timedemo drives only 34.6 m (one spot, no
+lamps: lampMaps 0, so the 'lamp shadows' stage is the objects update, see below); 'halo shadow maps' stage ~0-0.06 ms in every arm, car-map activity unknown
+(rows don't record map count).
+Inference (stage labels): 'crest map' reads 0 exactly when a 'lamp shadows' lap exists, and lamp shadows ~= the old crest map ms. Each lap bills everything
+since the previous lap; objectView.update runs early (SM1b / lamp maps) before those laps, so 'crest map' (and now 'lamp shadows') = mostly the objects
+update CPU (undergrowth generation etc.). Likely explains the earlier unexplained 'crest map higher with undergrowth'. Not verified by a split lap.
