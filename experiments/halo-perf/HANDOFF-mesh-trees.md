@@ -273,3 +273,7 @@ omEye/omF/omL/omU/omTan through carFromWorld, drops instances whose base is > 15
 SL_SM_NOMESH leaves them out. GOTCHA: traffic maps are cached by a key (eye, axes, objs.ver, test controls) - a toggle that isn't in the key reuses the old
 map; the test nudges SL_SM_OFFMAX to force a redraw. Verified: same paused moment with/without mesh casters differs 2130 px (0.9 %), bush shadows on the
 lit verge; pass today with traffic shadows vs 603efcc 0 px. Cost not measured yet (step 4 phone A/B).
+Finding (12-02, Anya asked): the oncoming-car shadow maps (road AND objects) are built inside halo.build (drive-three-halo.js ~845) from the halo's chosen
+lamps, and drive-three.js only calls the map path when D.haloN(p) > 0 = trafficBeams + traffic halo > 0 + finite visibility (fog). So no fog / halo off =
+no car shadows at all, though the beams still light the scene. Coupling by construction (the halo is where cars and beam axes are picked), not physics.
+Decoupling = open question for Anya (step 4 or later).
