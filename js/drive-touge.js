@@ -155,6 +155,12 @@
       K.tree(s - dist, 1.5 * p.lane + 6 + 3 * Math.sin(s), { h: 9 + 2 * Math.cos(s), id: 'pass-tree:' + s, conifer: PASS_CONIFER });
       if (s % 36 === 0) K.tree(s - dist, -p.lane / 2 - 15, { h: 11, id: 'pass-tree-drop:' + s, conifer: PASS_CONIFER });
     }
+    // Pass undergrowth (12-02, step 2): verge foliage in 300 m stretches of absolute route distance, each seeded by its index, so plants stay put as the car
+    // drives. Only with mesh trees + undergrowth on (the objects hook turns these lobes into plants on the terrain); otherwise nothing is built and no numbers drawn.
+    if (flags.veg !== false && p.meshTrees && p.undergrowth && D.vergeFoliage) for (let c = Math.floor((dist - 10) / 300); c * 300 < hi; c++) {
+      const vf = D.vergeFoliage({ Lw: p.lane, density: p.src.tiles.density || 1.5, foliageSeed: (0x5a17 + c * 2654435761) >>> 0, A: { at: (along, off) => { const q = K.at(c * 300 + along - dist, off); return { p: [q.x, q.y] }; } } }, { leafyFoliage: true });
+      for (const ob of vf) { ob.foliageId = ob.foliageId.replace(/^(-?1):/, '$1:c' + c + '_'); obs.push(ob); }   // the side stays first (undergrowth reads it)
+    }
     const deerOn = D.Models.deerEnabled(p), lampRGB = p.src.tiles.lamps === 'led' ? [1, .85, .66] : [1, .43, .10], lights = [];
     if (flags.animals !== false) for (const c of crestDeer(dist)) {
       // Behaviour on: the flat scenes' deer model, attention and bolt (tauOf is the activate clock; -1 = still grazing). Off: the original standing deer.

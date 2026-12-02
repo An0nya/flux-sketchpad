@@ -259,3 +259,10 @@ Gotcha found: on pass frames passShader tilts every traced object by a basis fro
 tint in ties, so pass cards/pieces leaned 35-45 deg. Fix: passShader gives the natural copy (declares treeFx) zero slope. Verified: 0 px off path /
 pass today / flat everything vs 11adc1a; all 8 mesh fragment programs carry passDepth on the pass and the flat ground test on flat (shaderSource hook).
 Not yet looked at: a frame with trees actually behind a crest (the test is verified by source, not by a picture).
+Anya 12-02 on step 1: "these look great"; the pass slopes are probably too steep to support trees like this (later detail, backlog). Step 2 go.
+Step 2 DONE: undergrowth on the pass. drive-touge.js builds verge foliage (RF.Drive.vergeFoliage) per 300 m stretch of absolute route distance, seeded by
+the stretch index, ids 'side:c<n>_i:lobe', only with meshTrees + undergrowth on. The hook runs D.Models.undergrowth on the pass with opt.groundZ (A.frame ->
+A.height); each piece rises to the terrain at its own spot and keeps gz (mesh list z, far undergrowth cards). Undermesh: z placement, flat-ground anchor +
+samples (passShader -> terrain test). Verified vs 964c0ed: flat off 0 px, pass today (undergrowth setting on) 0 px, flat everything+mesh undergrowth 4 px
+(the ground test clips grass bases at z = 0, expected); 10/10 mesh programs carry passDepth on the pass, the flat test on flat. Pass mesh arm: 476 plants, 118k tris.
+Not checked: plants staying put while driving (ids are stretch-seeded, not x/y, so they should).

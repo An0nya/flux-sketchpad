@@ -119,11 +119,13 @@ attribute float aSurf,aShade;attribute vec3 aTint;varying vec2 vUv;varying vec3 
 void main(){vec4 p=instanceMatrix*vec4(position,1);vUv=uv;vSurf=aSurf;vShade=aShade;vTint=aTint;worldPoint=p.xyz;worldNormal=mat3(instanceMatrix)*normal;
  vec3 q=carFromWorld*(p.xyz-eye);gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),(2.0*min(.99999,length(p.xyz-eye)/5000.0)-1.0)*q.x,q.x);}
 `;
+// pass (12-02): the flat-ground test the traced objects carry; passShader swaps it for the terrain-depth test on pass frames (same as drive-three-treemesh.js)
+const OCC = 'if(ray.z<0.0 && t>=-eye.z/ray.z)discard;', OCC_DECL = 'uniform float samples;';
 const varyings = 'varying vec2 vUv;varying vec3 worldPoint,worldNormal,vTint;varying float vSurf,vShade;';
 const fragment = lighting + `
-uniform sampler2D pic;uniform int maskMode;${varyings}
+uniform sampler2D pic;uniform int maskMode;${varyings}${OCC_DECL}
 void main(){int s=int(vSurf+.5);
- vec3 p=worldPoint,n=normalize(worldNormal),ray=normalize(p-eye);float t=length(p-eye);
+ vec3 p=worldPoint,n=normalize(worldNormal),ray=normalize(p-eye);float t=length(p-eye);${OCC}
  if(s!=${SURF.leaf}&&dot(n,ray)>0.0)n=-n;
  int id=s==${SURF.bark}?${BARK}:${LEAF};
  if(maskMode==2){gl_FragColor=vec4(float(id),0,p.z,0);return;}
@@ -137,7 +139,7 @@ void main(){int s=int(vSurf+.5);
  gl_FragColor=vec4(color,1);
 }`;
 // depth-only twin for textured plants: cut the leaf cards by the picture's alpha
-const depthFragment = lighting + `uniform sampler2D pic;${varyings}void main(){if(int(vSurf+.5)==${SURF.leaf}&&texture(pic,vUv).a<.5)discard;gl_FragColor=vec4(0);}`;
+const depthFragment = lighting + `uniform sampler2D pic;${varyings}${OCC_DECL}void main(){{vec3 ray=normalize(worldPoint-eye);float t=length(worldPoint-eye);${OCC}}if(int(vSurf+.5)==${SURF.leaf}&&texture(pic,vUv).a<.5)discard;gl_FragColor=vec4(0);}`;
 
 // One kind + variant: instanced mesh (+ depth twin when it has leaf cards). Per instance: matrix and tint (aTint).
 function plantPool(scene, uniforms, built, picture) {
@@ -158,7 +160,7 @@ function plantPool(scene, uniforms, built, picture) {
     update(list) {
       if (!list.length) { for (const m of [mesh, depth]) if (m) m.count = 0; return; }
       ensure(list.length);
-      list.forEach((q, i) => { position.set(q.x, q.y, 0); rotation.setFromAxisAngle(zAxis, q.yaw); scale.set(q.sx, q.sx, q.sz); matrix.compose(position, rotation, scale); mesh.setMatrixAt(i, matrix); tint.setXYZ(i, q.tint[0], q.tint[1], q.tint[2]); });
+      list.forEach((q, i) => { position.set(q.x, q.y, q.z || 0); rotation.setFromAxisAngle(zAxis, q.yaw); scale.set(q.sx, q.sx, q.sz); matrix.compose(position, rotation, scale); mesh.setMatrixAt(i, matrix); tint.setXYZ(i, q.tint[0], q.tint[1], q.tint[2]); });
       for (const m of [mesh, depth]) if (m) m.count = list.length; mesh.instanceMatrix.needsUpdate = true; tint.needsUpdate = true;
     },
     mask(on) { for (const l of locals) l.maskMode.value = on; },
@@ -169,19 +171,21 @@ function plantPool(scene, uniforms, built, picture) {
 
 const VARIANTS = 3, REF = { grass: .17, fern: .55, bushR: .55, bushH: .92 };
 export function underMeshes(scene, uniforms) {
+  const samplesU = { value: 1 }, U = () => ({ ...uniforms, samples: samplesU });   // samples: the terrain test (pass frames)
   let pools = null, pics = null;
   const state = { plants: 0, triangles: 0, byKind: {} };
   function build() {
     pics = { leaf: leafPicture(false), cluster: leafPicture(true) }; pools = {};
     for (let v = 0; v < VARIANTS; v++) {
-      pools['grass' + v] = plantPool(scene, uniforms, grassTuft(101 + v * 17), null);
-      pools['fern' + v] = plantPool(scene, uniforms, fern(211 + v * 23), null);
-      pools['bush' + v] = plantPool(scene, uniforms, bush(307 + v * 29, false), pics.leaf);
-      pools['bushcore' + v] = plantPool(scene, uniforms, bush(401 + v * 31, true), pics.cluster);
+      pools['grass' + v] = plantPool(scene, U(), grassTuft(101 + v * 17), null);
+      pools['fern' + v] = plantPool(scene, U(), fern(211 + v * 23), null);
+      pools['bush' + v] = plantPool(scene, U(), bush(307 + v * 29, false), pics.leaf);
+      pools['bushcore' + v] = plantPool(scene, U(), bush(401 + v * 31, true), pics.cluster);
     }
   }
   return {
     state,
+    samples(ss) { samplesU.value = ss; },
     // plants: [{kind 'bush'|'fern'|'grass', x, y, r (bush footprint) | s (fern/tuft top radius), H (bush height), yaw, tint, id, dist}]; near: m
     update(plants, on, near) {
       if (!on) plants = [];
@@ -190,8 +194,8 @@ export function underMeshes(scene, uniforms) {
       const lists = {}; for (const k in pools) lists[k] = [];
       for (const pl of plants) {
         const v = pl.id % VARIANTS;
-        if (pl.kind === 'bush') lists[(pl.dist < near ? 'bush' : 'bushcore') + v].push({ x: pl.x, y: pl.y, yaw: pl.yaw, sx: pl.r / REF.bushR, sz: pl.H / REF.bushH, tint: pl.tint });
-        else { const k = pl.s / (pl.kind === 'fern' ? REF.fern : REF.grass); lists[pl.kind + v].push({ x: pl.x, y: pl.y, yaw: pl.yaw, sx: k, sz: k, tint: pl.tint }); }
+        if (pl.kind === 'bush') lists[(pl.dist < near ? 'bush' : 'bushcore') + v].push({ x: pl.x, y: pl.y, z: pl.z, yaw: pl.yaw, sx: pl.r / REF.bushR, sz: pl.H / REF.bushH, tint: pl.tint });
+        else { const k = pl.s / (pl.kind === 'fern' ? REF.fern : REF.grass); lists[pl.kind + v].push({ x: pl.x, y: pl.y, z: pl.z, yaw: pl.yaw, sx: k, sz: k, tint: pl.tint }); }
       }
       let tris = 0; state.byKind = {};
       for (const k in pools) { pools[k].update(lists[k]); tris += lists[k].length * pools[k].triangles; const kind = k.replace(/\d$/, ''); state.byKind[kind] = (state.byKind[kind] || 0) + lists[k].length; }

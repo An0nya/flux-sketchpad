@@ -139,7 +139,9 @@
   // always; front-row plants past opt.cards m, with a 4 m dithered cross-fade (lod, like the trees' handover).
   function undergrowth(obs,eye,A,opt){
     const plants=new Map(),out=[],e=eye||[-2,.37],spread=!!(opt&&opt.spread),tanH=opt&&opt.tanH||1,cards=+(opt&&opt.cards)||0;
+    const gzAt=opt&&opt.groundZ;   // pass (12-02, optional): ground height at x, y; each piece rises to the terrain at its own spot and keeps it in gz
     const add=(ps,behind)=>{
+      if(gzAt)for(const pc of ps){const g=gzAt(pc.ntPlane[0],pc.ntPlane[1]);pc.z+=g;pc.ntPlane=[pc.ntPlane[0],pc.ntPlane[1],pc.ntPlane[2]+g,pc.ntPlane[3]];pc.gz=g;}
       if(!cards){out.push(...ps);return;}
       for(let i=0;i<ps.length;){let j=i+1;while(j<ps.length&&!ps[j].plant)j++;const unit=ps.slice(i,j);i=j;
         const f=behind?1:Math.max(0,Math.min(1,(Math.hypot(unit[0].ntPlane[0]-e[0],unit[0].ntPlane[1]-e[1])-(cards-4))/4));
@@ -186,6 +188,7 @@
     const row=c.row+stableId(pl.id+':card')%c.variants,ang=Math.atan2(e[1]-y,e[0]-x)-yaw,view=((Math.round(ang*4/Math.PI)%8)+8)%8,a=view*Math.PI/4+yaw;
     const ob={k:'impostor',natural:true,under:pl.kind,underCard:true,underId:unit[0].underId,x,y,z:rz,rx,rz,r:Math.hypot(rx,rz),nx:Math.cos(a),ny:Math.sin(a),nz:0,
       cardIndex:row*8+view,ntPlane:[0,0,row*8+view,7],ntTie:[...unit[0].ntTie.slice(0,3),1],mat:'foliage',bs:[x,y,rz,Math.hypot(rx,rz)]};
+    if(unit[0].gz){ob.z+=unit[0].gz;ob.bs[2]+=unit[0].gz;}   // pass: the plant's ground height (undergrowth opt.groundZ)
     if(unit[0].spread)ob.spread=true;if(lod)ob.lod=lod;return ob;
   }
   // JS twin of naturalFragment's underCut (same constants): true where a fern's or a tuft's funnel is cut away (between fronds / blades).
