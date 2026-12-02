@@ -327,3 +327,7 @@ Bench FURN_AB: RECV_AB scene, test switch SL_HIDE_FURN (drive-touge.js). 'furnit
 - `objects` stage: on 5.01 / 4.81, furniture off 4.53 / 4.42 (about -0.4 ms, both pairs agree), studs off 5.02 / 5.39 (no change).
 - Studs' -1 ms shows up in `crest map` (1.9 / 2.0 vs 2.7-3.0), a stage the studs have nothing to do with, and the studs rows are the two middle rows of the run -> treat as position/noise, not a stud cost (inference).
 - Reading: traced furniture costs ~0.3-0.4 ms on the Mac, mostly in the `objects` stage. Phone run pending.
+- Phone (18 Pro Max, 15 s run, same track hash every row): on 16.40 / 13.75, furniture off 15.47 / 13.52, studs off 14.25 / 12.95. Rows in run order: 16.40, 15.47, 14.25, 12.95, 13.52, 13.75 -> falls then rises; the first row looks like warm-up (min 14 vs 11-13 later).
+  `objects` stage: on 3.63 / 4.31, furniture off 3.13 / 4.06 (about -0.4 ms, same as the Mac).
+- Both devices: the middle rows are the fastest (Mac 10.62 / 10.92, phone 14.25 / 12.95), and the middle rows are the studs arm in this order. The stud "saving" is confounded with position in both runs; it needs a reordered run (studs at the ends) to say anything.
+- Reading: guardrail + lamp poles ~0.3-0.4 ms on both devices (objects stage; the total-ms pairs are too drift-heavy to read finer). Converting them to mesh is for looks / detail / shadows, not frame time.
