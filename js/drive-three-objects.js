@@ -345,7 +345,7 @@ export function objects(renderer, uniforms, onModelsReady) {
         // PROTOTYPE meshTrees: near trees (fade < .5) become one instanced mesh; their traced pieces are dropped. Cards: hard cut at
         // fade .5 instead of the 8 m dithered cross-fade (a card shows in full or not at all). Undergrowth cards are untouched.
         if(p.meshTrees){obs=[];for(const ob of detailed){
-            if(ob.detailPart==='analytic-tree'){if(ob.detail&&ob.lod&&ob.lod[0]<.5){const m=ob.detail;meshTreeList.push({x:m.x===undefined?ob.x:m.x,y:m.y===undefined?ob.y:m.y,h:m.h||9,yaw:m.yaw||0});}continue;}
+            if(ob.detailPart==='analytic-tree'){if(ob.detail&&ob.lod&&ob.lod[0]<.5){const m=ob.detail;{const tx=m.x===undefined?ob.x:m.x,ty=m.y===undefined?ob.y:m.y;meshTreeList.push({x:tx,y:ty,h:m.h||9,yaw:m.yaw||0,species:m.species,dist:Math.hypot(tx+2,ty-.37)});}}continue;}
             if(ob.k==='impostor'&&!ob.underCard&&ob.lod){if(ob.lod[0]<.5)continue;
               // meshFar (12-01): natural far cards leave the traced pass for a quad card or the low-detail mesh
               if(ob.natural&&(p.meshFar==='card'||p.meshFar==='lowmesh')){meshFarList.push({x:ob.x,y:ob.y,h:ob.ntTie[3]*9,yaw:ob.treeYaw,zc:ob.z,rx:ob.rx,rz:ob.rz,nx:ob.nx,ny:ob.ny,row:ob.cardIndex,tint:ob.ntTie});continue;}
@@ -353,7 +353,7 @@ export function objects(renderer, uniforms, onModelsReady) {
             obs.push(ob);}}
         else obs=detailed;
       }
-      const cars=obs.filter(ob=>ob.k==='mesh-car');models.update(p,cars,ss,p.detailedModels);tmesh.update(meshTreeList,!!p.meshTrees&&!p.touge,{mode:p.meshFar,trees:meshFarList,texture:naturalCard},p.meshHoles||'off');prototype.meshTrees=tmesh.state.trees;prototype.meshTreeTriangles=tmesh.state.triangles;prototype.meshFar=tmesh.state.far;prototype.meshFarTriangles=tmesh.state.farTriangles;obs=obs.filter(ob=>ob.k!=='mesh-car');
+      const cars=obs.filter(ob=>ob.k==='mesh-car');models.update(p,cars,ss,p.detailedModels);tmesh.update(meshTreeList,!!p.meshTrees&&!p.touge,{mode:p.meshFar,trees:meshFarList,texture:naturalCard},p.meshHoles||'off',p.meshDetail||'off');prototype.meshDetailReady=tmesh.state.detailReady;prototype.meshDetailFull=tmesh.state.detailFull;prototype.meshDetailError=tmesh.state.detailError;prototype.meshTrees=tmesh.state.trees;prototype.meshTreeTriangles=tmesh.state.triangles;prototype.meshFar=tmesh.state.far;prototype.meshFarTriangles=tmesh.state.farTriangles;obs=obs.filter(ob=>ob.k!=='mesh-car');
       const sdfs=obs.filter(ob=>ob.k==='sdf');
       if(!nodeData || nodeData.length<D.Models.MAX_NODES*12*Math.max(1,sdfs.length)){
         if(nodeTexture)nodeTexture.dispose();const capacity=Math.max(1,sdfs.length*2);nodeData=new Float32Array(D.Models.MAX_NODES*12*capacity);

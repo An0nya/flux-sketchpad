@@ -2408,6 +2408,16 @@
       tests: [],
       note: 'PROTOTYPE (proto/mesh-trees, 12-02), for mesh trees and meshFar card: cut-out holes in the leaves, fixed on the leaf (3D noise in the tree frame). prepass = a depth-only draw with the cut-outs first, then the colour draw with depth EQUAL and no discard (lighting once per visible pixel). discard = one pass with discard (measures what the pre-pass buys). No control yet: the holes A/B benchmark sets it.',
     },
+    {
+      id: 'meshDetail', kind: 'profile', type: 'enum', values: ['off', 'lod', 'full'],
+      default: 'off', label: 'detailed trees (prototype)',
+      control: null, where: 'more', query: null,
+      group: 'scenery', cost: 'per-frame-gpu',
+      owner: ['js/drive-three-treemesh.js', 'js/drive-tree-data.js', 'tools/bake-eztree.js'],
+      requires: [need('gpuOn')],
+      tests: [],
+      note: 'PROTOTYPE (proto/mesh-trees, 12-02), with meshTrees on: near trees draw as detailed trees baked from ez-tree (MIT; tools/bake-eztree.js), broadleaf as an oak, conifer as a pine: real branches with bark, leaf cards cut out depth first. lod = full detail within 20 m, middle detail (half the leaf cards) beyond; full = full detail for every near tree. The data (~1.7 MB) loads on first use. No control yet: the detailed trees A/B benchmark sets it.',
+    },
   ];
 
   // ---- functions (pure)

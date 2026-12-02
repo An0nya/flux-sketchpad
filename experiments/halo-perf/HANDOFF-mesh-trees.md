@@ -123,7 +123,25 @@ Grid too long for one run: split into (far x holes) and (shadows).
   4x/140 12.0 / 11.8 / 12.2 · 4x/30 11.4 / 10.9 / 11.9 · 8x/140 15.2 / 15.4 / 15.4 · 8x/30 15.0 / 14.6 / 15.1.
   Holes are free on this phone. Depth-first cuts the objects stage at 30 m (4x 8.5 -> 5.7, 8x 10.4 -> 8.3) but frames sit on a floor (~11 ms at 4x,
   ~15 at 8x) that tree pixels don't set. INFERRED: the floor is per-tree CPU/upload work or other stages; not measured. DECISION candidate: holes = prepass.
-- Next: step 3.3 undergrowth as meshes.
+- Next: step 3.3 undergrowth as meshes (after detailed trees, below).
+
+### Plan change 12-02 (Anya): detailed trees inserted before undergrowth
+Samples page (artifact https://claude.ai/artifact/7Ydq2cJ5RBooontCKZ9F1C, source in the session scratchpad only): real-blade grass tuft (105 tris),
+fern with real leaflets (448), single-leaf-card bush (620), cluster-card bush + dark core (338; Anya: good distance bushes), ez-tree presets.
+Anya likes the high-detail ones; trees should be branches + leaf cards with an LOD chain (full near, middle + core, flat card far). Undergrowth
+real fronds still wanted (Anya picked real fronds over carved funnels).
+
+### Step 3.2b detailed trees: BUILT (12-02), Mac-checked, waiting on the 18 Pro Max "detailed trees A/B" run
+- `tools/bake-eztree.js` (rerun to change species / levels; needs network once): ez-tree 1.1.0 (MIT) in headless Chromium -> `js/drive-tree-data.js`
+  (1.7 MB, generated, imported only when meshDetail is on). Oak Medium (broadleaf) and Pine Medium (conifer), full + mid (half the leaf cards,
+  single not crossed, half the branch sides/segments). Full oak 13.8k tris, mid 4.9k; full pine 19.9k, mid 4.8k. z up, 9 m, leaf normals bent from the crown centre.
+- Option `meshDetail` 'off' | 'lod' (full within 20 m, mid beyond) | 'full'. drive-three-treemesh.js detailPool: bark + leaf InstancedMeshes sharing
+  matrices, leaf depth twin (cut-out by the leaf picture's alpha, depth first, EQUAL). Colour = shade() x picture / picture average. Each tree turned by a
+  hash of its position. Gotcha: three already declares `uv` in ShaderMaterial vertex shaders (redeclaring kills the GPU renderer).
+- Look (OBSERVED, 2x density screenshots): real oaks with branches and leaf cards; at night the lamp picks out individual crowns. Pines not checked closely.
+- Mac A/B (OBSERVED, 652x367, floor-bound ~11 ms): objects stage today / lod / full: 1x/140 5.2 / 6.2 / 9.4 · 4x/140 9.7 / 12.7 / 17.4 (4.9M tris full)
+  · 4x/60 7.8 / 9.7 / 13.2. File bench/flux-detail-ab-mac-m4-2026-12-02.json. Button "detailed trees A/B" (DETAIL_AB: density 1/4 x 140/60 m).
+- Not done: wind sway (ez-tree's own shader), ash/aspen variety, conifer tint, a dark core for the mid level, middle detail for far.
 
 ## Next
 1. Anya: on each phone, load the t-junction state, Debug timings + GPU stages on, "Time this frame" with mesh trees off/on at forest tree

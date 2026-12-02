@@ -154,17 +154,92 @@ function cardPool(scene,uniforms){
     dispose(){drop();},
   };
 }
+// meshDetail (12-02): detailed trees baked from ez-tree (tools/bake-eztree.js -> js/drive-tree-data.js, loaded on first use).
+// Bark and leaves are separate instanced meshes sharing the instance matrices. Bark: shade() times its picture over the picture's average,
+// so the material's own albedo stays the drive's. Leaves: the leaf picture's alpha cuts them out, depth drawn first (the meshHoles path);
+// their normals are bent outward from the crown centre at bake time, so the shader never flips them toward the eye.
+const detailVertex=`invariant gl_Position;uniform vec3 eye;uniform float tanH;uniform vec2 size;uniform mat3 carFromWorld;
+varying vec2 vUv;varying vec3 worldPoint,worldNormal;   // uv: declared by three for ShaderMaterial
+void main(){vec4 p=instanceMatrix*vec4(position,1);vUv=uv;worldPoint=p.xyz;worldNormal=mat3(instanceMatrix)*normal;
+ vec3 q=carFromWorld*(p.xyz-eye);gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),(2.0*min(.99999,length(p.xyz-eye)/5000.0)-1.0)*q.x,q.x);}
+`;
+const detailFragment=(leaf,cut)=>lighting+`
+uniform sampler2D pic;uniform vec3 picAvg;uniform int maskMode;varying vec2 vUv;varying vec3 worldPoint,worldNormal;
+void main(){vec4 tx=texture(pic,vUv);${cut?'if(tx.a<.5)discard;':''}
+ vec3 p=worldPoint,n=normalize(worldNormal),ray=normalize(p-eye);float t=length(p-eye);
+ ${leaf?'':'if(dot(n,ray)>0.0)n=-n;'}int id=${leaf?LEAF:D.MAT_KEYS.indexOf('bark')};
+ if(maskMode==2){gl_FragColor=vec4(float(id),0,p.z,0);return;}
+ if(maskMode>0){gl_FragColor=vec4(0,0,0,1);return;}
+ vec3 color=shade(p,n,-ray,id)*clamp(tx.rgb/picAvg,0.0,3.0);
+ if(sigma>0.0){float T=exp(-sigma*t); color=color*T+vec3(ambient*0.012*(1.0+0.8*max(0.0,1.0-abs(ray.z)*8.0))*(1.0-T));}
+ if(scatterSteps>0) color+=inScatter(ray,t,scatterJitter());
+ if(haloOn>0) color+=haloScatter(t);
+ gl_FragColor=vec4(color,1);
+}`;
+const detailDepth=lighting+`uniform sampler2D pic;varying vec2 vUv;varying vec3 worldPoint,worldNormal;void main(){if(texture(pic,vUv).a<.5)discard;gl_FragColor=vec4(0);}`;
+const unb64=(s,T)=>{const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new T(u.buffer);};
+function detailGeometry(part){
+  const pos=unb64(part.pos,Int16Array),nrm=unb64(part.nrm,Int8Array),uv=unb64(part.uv,Int16Array),q=12/32767;
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(Float32Array.from(pos,v=>v*q),3));
+  g.setAttribute('normal',new T.Int8BufferAttribute(nrm,3,true));
+  g.setAttribute('uv',new T.Float32BufferAttribute(Float32Array.from(uv,v=>v/1024),2));
+  g.setIndex(new T.BufferAttribute(part.idx32?unb64(part.idx,Uint32Array):unb64(part.idx,Uint16Array),1));
+  return g;
+}
+// One species at one level: bark mesh + leaf mesh (+ leaf depth twin), sharing one instance-matrix buffer.
+function detailPool(scene,uniforms,tree,pictures){
+  const barkG=detailGeometry(tree.bark),leafG=detailGeometry(tree.leaves),perTree=tree.bark.triangles+tree.leaves.triangles;
+  const tex=(name,repeat)=>{const p=pictures[name],t=new T.TextureLoader().load(p.uri);t.wrapS=t.wrapT=repeat?T.RepeatWrapping:T.ClampToEdgeWrapping;t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;return {t,avg:new T.Vector3(...p.avg)};};
+  const bt=tex(tree.bark.picture,true),lt=tex(tree.leaves.picture,false);
+  let bark=null,leaf=null,depth=null,cap=0,locals=[];
+  function drop(){for(const m of [bark,leaf,depth])if(m){scene.remove(m);m.material.dispose();}bark=leaf=depth=null;}
+  function ensure(n){
+    if(bark&&cap>=n)return;cap=Math.max(32,n*2);drop();
+    const mk=(fs,pic,extra)=>{const local={...uniforms,maskMode:{value:0},pic:{value:pic.t},picAvg:{value:pic.avg}};locals.push(local);return new T.ShaderMaterial({uniforms:local,vertexShader:detailVertex,fragmentShader:fs,depthTest:true,side:T.DoubleSide,...extra});};
+    locals=[];
+    bark=new T.InstancedMesh(barkG,mk(detailFragment(false,false),bt,{depthWrite:true,depthFunc:T.LessDepth}),cap);
+    leaf=new T.InstancedMesh(leafG,mk(detailFragment(true,false),lt,{depthWrite:false,depthFunc:T.EqualDepth}),cap);leaf.instanceMatrix=bark.instanceMatrix;
+    depth=new T.InstancedMesh(leafG,mk(detailDepth,lt,{depthWrite:true,depthFunc:T.LessDepth,colorWrite:false}),cap);depth.instanceMatrix=bark.instanceMatrix;depth.renderOrder=-1;
+    for(const m of [bark,leaf,depth]){m.frustumCulled=false;scene.add(m);}
+  }
+  const matrix=new T.Matrix4(),rotation=new T.Quaternion(),scale=new T.Vector3(),position=new T.Vector3(),zAxis=new T.Vector3(0,0,1);
+  return {perTree,
+    update(trees){
+      if(!trees.length){for(const m of [bark,leaf,depth])if(m)m.count=0;return;}
+      ensure(trees.length);
+      // each tree turned by a fixed amount from its position, so neighbours aren't clones
+      trees.forEach((tr,i)=>{const k=(tr.h||9)/9,spin=(Math.abs(Math.sin(tr.x*12.9898+tr.y*78.233)*43758.5453)%1)*6.2832;position.set(tr.x,tr.y,0);rotation.setFromAxisAngle(zAxis,(tr.yaw||0)+spin);scale.set(k,k,k);matrix.compose(position,rotation,scale);bark.setMatrixAt(i,matrix);});
+      for(const m of [bark,leaf,depth])m.count=trees.length;bark.instanceMatrix.needsUpdate=true;
+    },
+    mask(on){for(const l of locals)l.maskMode.value=on;},
+    dispose(){drop();barkG.dispose();leafG.dispose();bt.t.dispose();lt.t.dispose();},
+  };
+}
+const DETAIL_NEAR=20;   // m: meshDetail 'lod' draws full detail inside this, middle detail beyond
 export function treeMeshes(scene,uniforms){
-  let near=null,low=null,cards=null,geoNear=null,geoLow=null;
-  const state={trees:0,triangles:0,perTree:0,far:0,farTriangles:0,perFarTree:0,farMode:'traced'};
+  let near=null,low=null,cards=null,geoNear=null,geoLow=null,detail=null,detailLoading=null,detailError=null;
+  const state={trees:0,triangles:0,perTree:0,far:0,farTriangles:0,perFarTree:0,farMode:'traced',detailReady:false,detailFull:0,detailError:null};
+  function loadDetail(){
+    if(detail||detailLoading||detailError)return;
+    detailLoading=import('./drive-tree-data.js').then(m=>{const d=m.default;detail={};for(const [k,tr] of Object.entries(d.trees))detail[k]=detailPool(scene,uniforms,tr,d.pictures);state.detailReady=true;detailLoading=null;})
+      .catch(e=>{detailError=String(e&&e.message||e);state.detailError=detailError;detailLoading=null;});
+  }
   return {
     state,
     // trees: [{x, y, h, yaw}] near; far: {mode, trees: [{x, y, h, yaw, zc, rx, rz, nx, ny, row, tint}], texture}; holes: meshHoles
-    update(trees,on,far,holes='off'){
+    update(trees,on,far,holes='off',detailMode='off'){
       if(!on){trees=[];far=null;}
+      // meshDetail: near trees go to the baked ez-tree pools (broadleaf -> oak, conifer -> pine); until the data has loaded they draw as before
+      let tris=null;
+      if(detailMode!=='off'&&trees.length)loadDetail();
+      if(detail){const b={};for(const k in detail)b[k]=[];
+        if(detailMode!=='off')for(const tr of trees){const sp=tr.species==='conifer'?'conifer':'broadleaf',lv=detailMode==='full'||tr.dist<DETAIL_NEAR?'full':'mid';b[sp+'-'+lv].push(tr);}
+        tris=0;let full=0;for(const k in detail){detail[k].update(b[k]);tris+=b[k].length*detail[k].perTree;if(k.endsWith('-full'))full+=b[k].length;}state.detailFull=full;
+        if(detailMode!=='off'){state.trees=trees.length;state.triangles=tris;trees=[];}}
       if(trees.length&&!near){geoNear=buildGeometry(2);state.perTree=geoNear.triangles;near=treePool(scene,uniforms,geoNear.geometry);}
       if(near)near.update(trees,holes);state.holes=holes;
-      state.trees=trees.length;state.triangles=trees.length*state.perTree;
+      if(!(detail&&detailMode!=='off')){state.trees=trees.length;state.triangles=trees.length*state.perTree;}
       const mode=far&&far.trees.length?far.mode:'traced';state.farMode=mode;
       if(mode==='lowmesh'&&!low){geoLow=buildGeometry(0,6);state.perFarTree=geoLow.triangles;low=treePool(scene,uniforms,geoLow.geometry);}
       if(mode==='card'&&!cards)cards=cardPool(scene,uniforms);
@@ -172,7 +247,7 @@ export function treeMeshes(scene,uniforms){
       if(cards)cards.update(mode==='card'?far.trees:[],far&&far.texture,holes);
       state.far=mode==='traced'?0:far.trees.length;state.farTriangles=mode==='lowmesh'?state.far*state.perFarTree:mode==='card'?state.far*2:0;
     },
-    mask(on){const m=typeof on==='number'?on:on?1:0;for(const x of [near,low,cards])if(x)x.mask(m);},
-    dispose(){for(const x of [near,low,cards])if(x)x.dispose();for(const g of [geoNear,geoLow])if(g)g.geometry.dispose();near=low=cards=geoNear=geoLow=null;},
+    mask(on){const m=typeof on==='number'?on:on?1:0;for(const x of [near,low,cards,...(detail?Object.values(detail):[])])if(x)x.mask(m);},
+    dispose(){for(const x of [near,low,cards,...(detail?Object.values(detail):[])])if(x)x.dispose();detail=null;for(const g of [geoNear,geoLow])if(g)g.geometry.dispose();near=low=cards=geoNear=geoLow=null;},
   };
 }
