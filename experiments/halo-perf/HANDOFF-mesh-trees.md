@@ -174,3 +174,7 @@ real fronds still wanted (Anya picked real fronds over carved funnels).
   Mesh bushes read looser and leafier than the traced round blobs; tufts show real blades. At night lamp-lit plants look leafy.
 - Mac A/B (OBSERVED, floor-bound): real ms traced / mesh 1x 11.3 / 10.9 · 4x 11.6 / 11.4; objects stage 7.1 / 6.2 · 11.4 / 11.8. File bench/flux-under-ab-mac-m4-2026-12-02.json.
   Button "undergrowth A/B" (UNDER_AB; meshAB now takes cfg.fix to override MESH_AB_FIX: undergrowth + spread on).
+- 18 Pro Max undergrowth A/B (OBSERVED, 12-02, 19 s, bench/flux-under-ab-18promax-2026-12-02.json), real ms traced / mesh: 1x 13.5 / 12.9 · 4x 15.3 / 14.6
+  (mesh ~5 % faster while drawing 245k triangles of real blades and leaves). Objects stage about equal.
+- OBSERVED, unexplained: the 'crest map' stage is 3.4-4.3 ms in this run (both arms) vs ~0.5-1.3 ms in every earlier run. The difference is undergrowth +
+  spread on. Not investigated; may be CPU-side undergrowth building landing in that timer.
