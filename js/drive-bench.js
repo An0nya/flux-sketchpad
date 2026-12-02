@@ -252,7 +252,10 @@
   const COMBINED_AB = { densities: [1, 4, 8], dists: [140, 60], fix: { undergrowth: true, undergrowthSpread: true }, order: ['traced', 'mesh', 'everything', 'everything', 'mesh', 'traced'] };
   // pass (12-02, step 4): the mountain pass sample, today vs plain mesh trees vs everything. Traffic, car shadows (with mesh casters, step 3) and the traffic halo
   // are on, with fog: the car shadow maps only run with the halo (drive-three.js haloN). Tree density does not reach the pass trees, so density 1 only.
+  // RECV_AB (12-02): what it costs for trees and objects to receive the car shadow maps. Everything on, clear air (the car maps run without the halo), one switch: the test control SL_SM_NORECV.
+  MESH_ARMS['receive off'] = Object.assign({}, MESH_ARMS.everything, { SL_SM_NORECV: true }); MESH_ARMS['receive on'] = Object.assign({}, MESH_ARMS.everything, { SL_SM_NORECV: false });
   const PASS_AB = { sample: 'mountain.json', startDist: 12250, densities: [1], dists: [140, 60], fix: { undergrowth: true, undergrowthSpread: true, oncoming: true, preceding: true, trafficBeams: true, trafficHalo: 16, trafficShadows: 'all', trafficShadowObjects: 'on', visibility: 800 }, order: ['traced', 'mesh', 'everything', 'everything', 'mesh', 'traced'] };
+  const RECV_AB = { sample: 'mountain.json', startDist: 12000, densities: [1], dists: [60], fix: Object.assign({}, PASS_AB.fix, { visibility: null }), order: ['receive off', 'receive on', 'receive on', 'receive off', 'receive off', 'receive on'] };
   const DETAIL_AB = { densities: [1, 4], dists: [140, 60], order: ['holes, depth first', 'detailed, lod', 'detailed, full', 'detailed, full', 'detailed, lod', 'holes, depth first'] };
   async function meshAB(cfg = {}) {
     const A = RF.DriveAnim && RF.DriveAnim._, V = A && A.V, ui = V && V.ui;
@@ -264,7 +267,7 @@
     const say = (phase) => { B.phase = phase; if (A.perfLabel) A.perfLabel(); };
     const mine = RF.DriveAnim.stateDump(ui);
     const out = { kind: 'flux-mesh-ab', version: BENCH_VERSION, mode: 'timedemo', timedemo: TIMEDEMO, started: new Date().toISOString(), url: location.href, profile: PROFILE, fix: FIX, cfg: c, rows: [], effective: null };
-    const counts = () => { A.frame(); const m = V.three.modelState ? V.three.modelState() : {}; return { near: m.nearTrees, far: m.farTrees, meshTrees: m.meshTrees, meshTris: m.meshTreeTriangles, meshFar: m.meshFar, meshFarTris: m.meshFarTriangles, detailFull: m.meshDetailFull, underMesh: m.meshUnder, underTris: m.meshUnderTriangles, underPieces: m.underPieces, lampMaps: V.three.lampState ? V.three.lampState().maps : null, carMaps: V.three.smState ? ((V.three.smState().cars || {}).maps || 0) : null }; };   // carMaps (12-02): traffic shadow maps drawn
+    const counts = () => { A.frame(); const m = V.three.modelState ? V.three.modelState() : {}; return { near: m.nearTrees, far: m.farTrees, meshTrees: m.meshTrees, meshTris: m.meshTreeTriangles, meshFar: m.meshFar, meshFarTris: m.meshFarTriangles, detailFull: m.meshDetailFull, underMesh: m.meshUnder, underTris: m.meshUnderTriangles, underPieces: m.underPieces, lampMaps: V.three.lampState ? V.three.lampState().maps : null, carMaps: V.three.smState ? ((V.three.smState().cars || {}).maps || 0) : null, recv: V.three.smState && V.three.smState().objRecv ? V.three.smState().objRecv.took : null }; };   // carMaps (12-02): traffic shadow maps drawn
     const timed = async (cell, arm) => {
       B.step++; say('density ' + cell.density + 'x · ' + cell.dist + ' m · ' + arm);
       const ring = await A.timeFrame(c.stages + c.stageWarm, c.stageWarm, { real: c.real, realWarm: c.realWarm, fixedDt: c.fixedDt });
@@ -287,7 +290,7 @@
         for (const dist of c.dists) {
           const cell = { density, dist }; await watch(() => set('treeDist', dist), c.settleToggle);
           // a quick look first: a traced cell slower than skipMs per frame would take minutes on the old phone, so it is recorded as skipped
-          const arm = async (name) => { await watch(() => { for (const [k, v] of Object.entries(MESH_ARMS[name])) if (ui.dvOpts[k] !== v) set(k, v); }, c.settleToggle);
+          const arm = async (name) => { await watch(() => { for (const [k, v] of Object.entries(MESH_ARMS[name])) { if (k.startsWith('SL_')) globalThis[k] = v; else if (ui.dvOpts[k] !== v) set(k, v); } }, c.settleToggle);
             // detailed trees load their data on first use: wait for it (up to 30 s) so no run times the stand-in trees
             if (MESH_ARMS[name].meshDetail && MESH_ARMS[name].meshDetail !== 'off') for (let i = 0; i < 120; i++) { A.frame(); const m = V.three.modelState(); if (m.meshDetailReady) break; if (m.meshDetailError) throw new Error('detailed trees: ' + m.meshDetailError); await new Promise((r) => setTimeout(r, 250)); } };
           await arm('traced');
@@ -308,6 +311,7 @@
     } catch (e) { out.error = String(e && e.message || e); }
     finally {
       out.finished = new Date().toISOString(); out.seconds = r2((performance.now() - B.t0) / 1000);
+      delete globalThis.SL_SM_NORECV;   // RECV_AB's switch
       try { RF.DriveAnim.loadState(ui, mine, (u, k, v) => set(k, v)); } catch (e) { out.restoreError = String(e); }
       B.running = false; B.phase = out.error ? 'failed: ' + out.error : 'mesh A/B done in ' + Math.round(out.seconds) + ' s, tap "save benchmark"';
       RF.DriveBench.last = out; if (A.perfLabel) A.perfLabel();
@@ -337,5 +341,5 @@
     const B = RF.DriveAnim && RF.DriveAnim._.V.benchRun; if (!B) return '';
     return 'Benchmark: ' + (B.running ? 'step ' + B.step + '/' + B.total + ' · ' + B.phase + ' (' + Math.round((performance.now() - B.t0) / 1000) + ' s)' : B.phase);
   }
-  RF.DriveBench = { clean: () => CLEAN, optHash: (o) => optHash(o), BENCH_VERSION, PROFILE, TIMEDEMO, SCENES, WET, SOAK_OFF, MESH_AB, MESH_AB_FIX, MESH_ARMS, FAR_AB, HOLES_AB, DETAIL_AB, UNDER_AB, LAMP_AB, COMBINED_AB, PASS_AB, deviceInfo, FULL, run, soak, meshAB, save, text, fileName, last: null };
+  RF.DriveBench = { clean: () => CLEAN, optHash: (o) => optHash(o), BENCH_VERSION, PROFILE, TIMEDEMO, SCENES, WET, SOAK_OFF, MESH_AB, MESH_AB_FIX, MESH_ARMS, FAR_AB, HOLES_AB, DETAIL_AB, UNDER_AB, LAMP_AB, COMBINED_AB, PASS_AB, RECV_AB, deviceInfo, FULL, run, soak, meshAB, save, text, fileName, last: null };
 })();
