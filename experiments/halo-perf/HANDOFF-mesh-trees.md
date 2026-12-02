@@ -254,3 +254,8 @@ pass-only today); 4 lamp shadows on the pass, then phone A/B pass everything vs 
 Decisions: keep the pass's sparse tree layout for now (forest = separate change). Species mix = our own per-scene setting (pass pine-heavy ~70 %), shaped
 so the endless cover axis can drive it later. Anya: the endless road (swarm-built) is WIP and quite broken; its goals are right, its implementation is not;
 do not build on its code. Note p.touge also covers elevated endless tiles, so pass work lights those up too (not a target to test against).
+Step 1 DONE (40f94a9): mesh trees on the pass. Gate: p.touge && p.meshTrees runs the tree chain in drive-three-objects.js (passTrees, gzOf, lz).
+Gotcha found: on pass frames passShader tilts every traced object by a basis from ties.x/ties.y (the pass slope in aTie); natural pieces keep their
+tint in ties, so pass cards/pieces leaned 35-45 deg. Fix: passShader gives the natural copy (declares treeFx) zero slope. Verified: 0 px off path /
+pass today / flat everything vs 11adc1a; all 8 mesh fragment programs carry passDepth on the pass and the flat ground test on flat (shaderSource hook).
+Not yet looked at: a frame with trees actually behind a crest (the test is verified by source, not by a picture).
