@@ -48,6 +48,7 @@ export function create(canvas, gl, onModelsReady) {
   renderer.setClearColor(0x000000, 1); renderer.setRenderTarget(null); renderer.resetState();
   renderer.outputColorSpace = T.LinearSRGBColorSpace; renderer.toneMapping = T.NoToneMapping;
   let failure = '', target, objectTarget, preTarget, beamRef, beamTexture, otherRef, otherTexture;
+  let frameTris = 0;   // FPS badge: triangles drawn last frame (render())
   // Test readback: a render target's depth texture as ray distance in metres (depth * 5000), RGBA Float32 (.x holds it).
   function readDepthMetres(rt) {
     const W = rt.width, H = rt.height;
@@ -476,6 +477,8 @@ export function create(canvas, gl, onModelsReady) {
     atlasState() { const n = u.nTraffic.value; return { on: atlasOn, beams: atlasPacked ? atlasPacked.count : 0, nTraffic: n, cars: litCars.slice(0, n), idx: Array.from({ length: n }, (_, i) => u.trafficBeamIdx.value[i >> 2].getComponent(i & 3)), tints: atlasPacked ? Array.from({ length: atlasPacked.count }, (_, i) => u.beamTint.value[i].toArray().slice(0, 3)) : [] }; },
     setProbe(pr) { probe = pr || null; halo.gst = probe; },   // GST: halo.gst, not halo.probe (that name is the existing haloProbe test hook)
     render(p, world, dist, destination, objectDestination, ss = 1) {
+      // FPS badge (12-02): every triangle the GPU drew last frame (maps, ground, objects, full-screen passes); three's per-call counters accumulate until here
+      frameTris = renderer.info.render.triangles; renderer.info.autoReset = false; renderer.info.reset();
       update(p, world, dist);
       const extras = !!(p.trafficBeams || p.lampPitch || p.pitch || p.afs || p.corneringLamps || p.yaw || p.cornerLeft || p.cornerRight); const tableOn = u.scatMode.value === 1; shading(mat, extras, false, tableOn); shading(pass.material, extras, true, tableOn, true, smOn(p) && (p.look || {}).trafficShadowRoad !== 'off'); shading(pass.skyMaterial, extras, true, tableOn);   // B10: the pass blends too (the banks are packed, see uniforms.mjs)
       u.scatUV.value.set(1 / p.w, 1 / p.h); u.haloUV.value.set(1 / p.w, 1 / p.h); if (tableOn) {
@@ -546,6 +549,7 @@ export function create(canvas, gl, onModelsReady) {
       return { mask, body: mask.map((b, i) => b & ~eyes[i]) };
     },
     lampState(probe) { return { ...lamps.state, define: lampSmD, probe: probe ? lamps.probe(0) : undefined }; },   // probe: read map 0 back (slow; debugging only)   // PROTOTYPE lampShadows
+    triangles() { return frameTris; },
     modelState() { return { ...objectView.prototype, ...objectView.models.state, memory:{...renderer.info.memory} }; },
     objectWork(p, ss=1) {
       renderer.resetState();objectView.mask(3);renderer.setRenderTarget(objectTarget);renderer.render(objectView.scene,objectView.camera);
