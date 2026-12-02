@@ -2707,6 +2707,21 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     pr.addEventListener('change', () => setDV(ui, 'powerlineReflectance', +pr.value)); bar.append(pr._box);
     // PROTOTYPE meshTrees: forest tree count multiplier (traced or mesh, so the two can be compared)
     const mtr = labelled(E('input', { type: 'range', min: 1, max: 8, step: 0.5, 'data-anim': 'mesh-tree-rate', 'aria-label': 'Forest tree density', title: 'PROTOTYPE: multiplies how many trees line the forest road, traced or mesh (1 = unchanged). Trees past the near-tree limit (128) become far cards.' }), 'forest tree density', (v) => v + '×'); mtr.addEventListener('change', () => setDV(ui, 'meshTreeRate', +mtr.value)); bar.append(mtr._box);
+    // PROTOTYPE controls (12-02): presets and one cycling button per prototype option (Prototype trees group, Scene tab)
+    { const PRE = { today: { meshTrees: false, meshFar: 'traced', meshHoles: 'off', meshDetail: 'off', meshUnder: false, lampShadows: 'off' },
+        mesh: { meshTrees: true, meshFar: 'traced', meshHoles: 'off', meshDetail: 'off', meshUnder: false, lampShadows: 'off' },
+        everything: { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod', meshUnder: true, lampShadows: '4' } };
+      // mesh and everything need natural trees with leafy foliage (the mesh trees replace those); they switch them on
+      const preset = (k) => () => { const o = info().o; if (k !== 'today') { if (!o.leafyFoliage && !o.detailedModels) setDV(ui, 'leafyFoliage', true); if (o.treeStyle !== 'natural') setDV(ui, 'treeStyle', 'natural'); } for (const [key, v] of Object.entries(PRE[k])) setDV(ui, key, v); };
+      btn('proto-today', 'PROTOTYPE preset: today\'s traced trees and undergrowth (every prototype off).', preset('today'), 'trees: today');
+      btn('proto-mesh', 'PROTOTYPE preset: near trees as plain mesh trees, everything else as today. Turns on natural trees and leafy foliage if off.', preset('mesh'), 'trees: mesh');
+      btn('proto-everything', 'PROTOTYPE preset: mesh trees + flat far cards + leaf holes (depth first) + detailed oaks and pines (full detail within the radius) + mesh undergrowth + 4 street lamp shadow maps. Turns on natural trees and leafy foliage if off; undergrowth itself stays your setting.', preset('everything'), 'trees: everything');
+      const cyc = (name, key, values, label, title) => btn(name, 'PROTOTYPE: ' + title + ' Tap to cycle: ' + values.join(' / ') + '.', () => { const v = info().o[key], i = values.indexOf(v === undefined ? values[0] : v); setDV(ui, key, values[(i + 1) % values.length]); }, label);
+      cyc('proto-far', 'meshFar', ['traced', 'card', 'lowmesh'], 'far trees', 'how trees past the 3D distance draw (needs mesh trees).');
+      cyc('proto-holes', 'meshHoles', ['off', 'prepass', 'discard'], 'leaf holes', 'cut-outs in the leaves of mesh trees and far cards; prepass = depth drawn first (needs mesh trees).');
+      cyc('proto-detail', 'meshDetail', ['off', 'lod', 'full'], 'detailed trees', 'ez-tree oaks and pines; lod = full detail within the radius slider (needs mesh trees).');
+      cyc('proto-under', 'meshUnder', [false, true], 'mesh undergrowth', 'grass blades, ferns, leaf-card bushes as meshes (needs mesh trees and undergrowth on).');
+      cyc('proto-lamps', 'lampShadows', ['off', '2', '4', '8'], 'lamp shadows', 'shadow maps for the nearest street lamps; mesh trees and plants cast (needs mesh trees).'); }
     // PROTOTYPE meshDetail: how far out near trees draw at full detail (lod mode)
     const mdn = labelled(E('input', { type: 'range', min: 0, max: 140, step: 5, 'data-anim': 'mesh-detail-near', 'aria-label': 'Full-detail tree radius', title: 'PROTOTYPE: with detailed trees in lod mode, trees nearer than this draw at full detail, the rest at middle detail (half the leaf cards).' }), 'full-detail trees within', (v) => v + ' m'); mdn.addEventListener('change', () => setDV(ui, 'meshDetailNear', +mdn.value)); bar.append(mdn._box);
     // random scenery: the seed (same seed = same road), how dense, and the US centre line (double solid yellow, or the broken line of a passing zone)
@@ -3163,7 +3178,15 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     ui.driveBar.querySelector('[data-anim="speed"]').value = o.speed; speedLabel(ui);
     for (const [k] of CLASSES) { const b = V.ui.driveBar.querySelector('[data-anim="c-' + k + '"]'); b.setAttribute('aria-pressed', String(!!o[k])); }
     { const sel = V.ui.driveBar.querySelector('[data-anim="powerlines"]'); if (sel) sel.value = o.powerlines === 'on' ? 'on' : 'off'; }
-    { const sl = V.ui.driveBar.querySelector('[data-anim="mesh-tree-rate"]'); if (sl) { sl.value = String(+o.meshTreeRate || 1); sl._show(); } } { const sl = V.ui.driveBar.querySelector('[data-anim="mesh-detail-near"]'); if (sl) { sl.value = String(o.meshDetailNear === undefined ? 20 : +o.meshDetailNear); sl._show(); } }   // PROTOTYPE meshTrees
+    { const sl = V.ui.driveBar.querySelector('[data-anim="mesh-tree-rate"]'); if (sl) { sl.value = String(+o.meshTreeRate || 1); sl._show(); } } { const sl = V.ui.driveBar.querySelector('[data-anim="mesh-detail-near"]'); if (sl) { sl.value = String(o.meshDetailNear === undefined ? 20 : +o.meshDetailNear); sl._show(); } }
+    { // PROTOTYPE controls: labels name the current setting; hidden without the GPU renderer; the add-ons grey out while mesh trees are off
+      const q = (n) => V.ui.driveBar.querySelector('[data-anim="' + n + '"]'), name = { traced: 'traced', card: 'card', lowmesh: 'low mesh', off: 'off', prepass: 'depth first', discard: 'discard', lod: 'lod', full: 'full', true: 'on', false: 'off' };
+      for (const [n, key, label] of [['proto-far', 'meshFar', 'far trees'], ['proto-holes', 'meshHoles', 'leaf holes'], ['proto-detail', 'meshDetail', 'detailed trees'], ['proto-under', 'meshUnder', 'mesh undergrowth'], ['proto-lamps', 'lampShadows', 'lamp shadows']]) {
+        const b = q(n); if (!b) continue; const v = o[key] === undefined ? '' : String(o[key]); b.textContent = label + ': ' + (name[v] || v); b.setAttribute('aria-pressed', String(!!o[key] && o[key] !== 'off' && o[key] !== 'traced')); b.disabled = !o.meshTrees; b.hidden = !o.gpuRenderer; }
+      const on = (k) => o.meshTrees === k.meshTrees && o.meshFar === k.meshFar && o.meshHoles === k.meshHoles && o.meshDetail === k.meshDetail && !!o.meshUnder === k.meshUnder && o.lampShadows === k.lampShadows;
+      for (const [n, k] of [['proto-today', { meshTrees: false, meshFar: 'traced', meshHoles: 'off', meshDetail: 'off', meshUnder: false, lampShadows: 'off' }], ['proto-mesh', { meshTrees: true, meshFar: 'traced', meshHoles: 'off', meshDetail: 'off', meshUnder: false, lampShadows: 'off' }], ['proto-everything', { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod', meshUnder: true, lampShadows: '4' }]]) {
+        const b = q(n); if (!b) continue; b.setAttribute('aria-pressed', String(on(k))); b.hidden = !o.gpuRenderer; }
+      for (const n of ['mesh-trees']) { const b = q(n); if (b) b.hidden = !o.gpuRenderer; } }   // PROTOTYPE meshTrees
     { const pv = Math.min(0.60, Math.max(0.02, o.powerlineReflectance === undefined ? 0.22 : +o.powerlineReflectance)), sl = V.ui.driveBar.querySelector('[data-anim="powerline-reflectance"]'); if (sl) { sl.value = String(pv); sl._show(); } }
     { const t = V.ui.driveBar.querySelector('[data-anim="traffic-density"]'); t.value = o.trafficDensity === undefined ? 1 : o.trafficDensity; t._show(); }
     { const g = Math.min(4, Math.max(0.25, +o.scatterGain || 1)); V.scatGainEl.value = Math.log2(g); V.scatGainEl._show(g); }

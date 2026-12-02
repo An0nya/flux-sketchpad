@@ -216,3 +216,10 @@ STEP 3 DONE (6/6). Next candidates: per-lamp caster culling (follows from the fi
   OBSERVED: pixel-identical shadows (0 px vs before), triangles per map 324k -> 47k (1x/60 m view). Mac 8x/140 lamp stage 8.9 -> 10.1 ms (the Mac was
   never vertex-bound here; the stage is mostly the early object update): the 18 Pro Max must confirm (re-run "everything A/B").
 - Anya 12-02: the 12 Pro Max is gone for good; phone budgets are set on the 18 Pro Max. She won't run max detail most of the time.
+
+### Controls (12-02, Anya asked: "no way to set the leafy mesh trees and drive them?")
+- Scene tab > Prototype trees group (drive-layout.js row): presets 'trees: today' / 'trees: mesh' / 'trees: everything' (mesh and everything switch on
+  natural trees + leafy foliage if off; undergrowth itself stays the user's), the old 'mesh trees' toggle (it existed since 0d645d1 but no layout row
+  named it, so it sat in Performance > other), cycling buttons far trees / leaf holes / detailed trees / mesh undergrowth / lamp shadows (labels show the
+  value, grey out while mesh trees are off, hidden without the GPU renderer), and the two sliders. Registry controls point at them.
+  OBSERVED in headless Chromium: presets set all six options, labels and pressed states follow, nothing unplaced, no console errors.
