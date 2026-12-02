@@ -331,3 +331,12 @@ Bench FURN_AB: RECV_AB scene, test switch SL_HIDE_FURN (drive-touge.js). 'furnit
   `objects` stage: on 3.63 / 4.31, furniture off 3.13 / 4.06 (about -0.4 ms, same as the Mac).
 - Both devices: the middle rows are the fastest (Mac 10.62 / 10.92, phone 14.25 / 12.95), and the middle rows are the studs arm in this order. The stud "saving" is confounded with position in both runs; it needs a reordered run (studs at the ends) to say anything.
 - Reading: guardrail + lamp poles ~0.3-0.4 ms on both devices (objects stage; the total-ms pairs are too drift-heavy to read finer). Converting them to mesh is for looks / detail / shadows, not frame time.
+
+## Mesh guardrail (option meshRail, 12-02, commit 06b1439)
+- Correction to an earlier claim: traced objects DO cast into the car shadow maps (SM1b, drive-three-objects.js ~258); only the street-lamp maps are mesh-only.
+- js/drive-three-railmesh.js: US style, one piece per 2 m post span: W-beam (cos profile, 31 cm, z .59-.90, 5 cm lap), wood spacer block, I-beam post (2 flanges + web, 30 cm into the ground), post bolt; variants plain / lap (8 splice bolts, every other piece) / dented (~1 in 17). ~168 tris per piece.
+- drive-touge.js world(): with p.touge && p.meshRail, pieces every 2 m at absolute route positions (frame: x to next post, z = surface normal from the off+1 point -> grade + bank), returned as world.rail. Traced beams/posts stay in world.objects with meshed:true (CPU glare / auto-high occlusion unchanged) and are filtered out of the draw in objects update(). Post reflectors stay traced, raised to z .98 (they sat inside the new beam).
+- Checks (Mac, pass at 12000 m): off = 0 px vs before. On: 159 pieces, 26,788 tris; car-map casters include rail-0/1/2 (75/76/8); lamp map casters 256 -> 415, map 0 caster texels 1,878 -> 5,379.
+- Look: beam alone is as bright as the traced rail (pixel-checked); bolt heads show. The bright bars under the beam are post webs facing along the road, catching our headlights; down a bend, 15 cm of post depth against foreshortened 2 m spacing fills ~40 % of the gap. Geometrically right; whether it LOOKS right is Anya's call.
+- Debug switch SL_RAIL_ONLY = 'beam' | 'block' | 'post' (read when the pools are first built, i.e. set before load).
+- Bench: RAIL_AB (button "guardrail A/B"), two arms, balanced order.
