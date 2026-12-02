@@ -246,3 +246,11 @@ NEXT (Anya 12-02): migrate mesh trees + undergrowth to the MOUNTAIN PASS scene. 
   (where does the pass store it? ob.z of the root piece, or the ribbon's height map).
 - Pass frames use passShader(source) on object materials and a world/car frame swap (p.touge: carFromWorld etc.); check the mesh shaders' world frame there.
 Open questions for Anya: same 'everything' set or trees first; pass tree species (conifer-heavy?); traffic-map casters in this step or after.
+
+## Pass migration (12-02, Anya approved)
+Order: 1 trees on the pass (classic -> natural -> mesh, holes/detail/far; car-frame vertex, passShader fragments, terrain-depth occlusion, ground z),
+look-and-tell; 2 undergrowth on the pass (generator walks the pass route, ground z); 3 mesh trees + plants cast into the oncoming-car traffic maps (SM1b,
+pass-only today); 4 lamp shadows on the pass, then phone A/B pass everything vs today.
+Decisions: keep the pass's sparse tree layout for now (forest = separate change). Species mix = our own per-scene setting (pass pine-heavy ~70 %), shaped
+so the endless cover axis can drive it later. Anya: the endless road (swarm-built) is WIP and quite broken; its goals are right, its implementation is not;
+do not build on its code. Note p.touge also covers elevated endless tiles, so pass work lights those up too (not a target to test against).
