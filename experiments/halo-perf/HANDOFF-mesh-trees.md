@@ -266,3 +266,10 @@ A.height); each piece rises to the terrain at its own spot and keeps gz (mesh li
 samples (passShader -> terrain test). Verified vs 964c0ed: flat off 0 px, pass today (undergrowth setting on) 0 px, flat everything+mesh undergrowth 4 px
 (the ground test clips grass bases at z = 0, expected); 10/10 mesh programs carry passDepth on the pass, the flat test on flat. Pass mesh arm: 476 plants, 118k tris.
 Not checked: plants staying put while driving (ids are stretch-seeded, not x/y, so they should).
+FPS badge (b83217c, Anya asked): '· 129k tris' = every triangle drawn last frame (three's info counters run for the whole frame: maps, ground, objects, passes).
+Step 3 DONE: mesh trees + mesh undergrowth cast into the oncoming-car traffic maps (SM1b). drive-three-objects.js meshMaps(): one InstancedMesh per
+caster (tmesh/umesh.casters(), the lamp-map list: mid-detail trees, ferns, bushes) in mapScene, sharing the pool's instance matrices; vertex projects with
+omEye/omF/omL/omU/omTan through carFromWorld, drops instances whose base is > 15 m behind the map eye; leaf cut as the lamp maps. Test control
+SL_SM_NOMESH leaves them out. GOTCHA: traffic maps are cached by a key (eye, axes, objs.ver, test controls) - a toggle that isn't in the key reuses the old
+map; the test nudges SL_SM_OFFMAX to force a redraw. Verified: same paused moment with/without mesh casters differs 2130 px (0.9 %), bush shadows on the
+lit verge; pass today with traffic shadows vs 603efcc 0 px. Cost not measured yet (step 4 phone A/B).

@@ -282,10 +282,27 @@ function mapText(source) {
   for (const [a, b] of swaps) { if (!s.includes(a)) throw Error('SM1b: object text changed near ' + a.slice(0, 40)); s = s.replace(a, b); }
   return s;
 }
+// Pass step 3 (12-02): mesh trees and mesh undergrowth cast into the traffic shadow maps too. Same caster list as the street-lamp maps (middle-detail trees,
+// ferns and bushes; leaves cut by their picture). The vertex projects into the map's view (eye and axes in the car frame, as the traced map rays above);
+// a tree whose base is well behind the map's eye is dropped. Writes distance / 5000 to colour and depth, as the traced casters do.
+const meshMapVertex = `uniform mat3 carFromWorld; uniform vec3 omEye, omF, omL, omU; uniform vec2 omTan; attribute float aSurf; varying vec2 vUv; varying float vSurf, vD;
+void main() { vec4 p = instanceMatrix * vec4(position, 1); vec3 v = carFromWorld * p.xyz - omEye, c = carFromWorld * (instanceMatrix * vec4(0, 0, 0, 1)).xyz - omEye;
+ vUv = uv; vSurf = aSurf; vD = length(v) / 5000.0; float x = dot(v, omF);
+ if (dot(c, omF) < -15.0) { gl_Position = vec4(2, 2, 2, 1); return; }
+ gl_Position = vec4(-dot(v, omL) / omTan.x, dot(v, omU) / omTan.y, (2.0 * min(.99999, vD) - 1.0) * x, x); }`;
+const meshMapFragment = `uniform sampler2D pic; uniform int cut; varying vec2 vUv; varying float vSurf, vD;
+void main() { if (cut == 1 && texture2D(pic, vUv).a < .5) discard; if (cut == 2 && int(vSurf + .5) == 1 && texture2D(pic, vUv).a < .5) discard; gl_FragColor = vec4(min(.99999, vD), 0, 0, 1); }`;
 export function objects(renderer, uniforms, onModelsReady) {
   const scene = new T.Scene(), camera = new T.Camera(), groups = new Map(), maps = new Map();
   const mapScene = new T.Scene(), omU = { omEye: { value: new T.Vector3() }, omEyeW: { value: new T.Vector3() }, omF: { value: new T.Vector3() }, omL: { value: new T.Vector3() }, omU: { value: new T.Vector3() }, omTan: { value: new T.Vector2(1, 1) }, omRes: { value: new T.Vector2(1, 1) }, omRow: { value: 0 } }; let ver = 0, lastHash = -1;   // SM1b
-  const models=modelMeshes(scene,uniforms,onModelsReady),tmesh=treeMeshes(scene,uniforms),umesh=underMeshes(scene,uniforms);let nodeTexture=null,nodeData=null,card=null,naturalCard=null,underCardTex=null;const naturalCards=new Map();const prototype={actors:0,nearTrees:0,farTrees:0,leafPrimitives:0,naturalPieces:0,underPieces:0,underCards:0,proxyPrimitives:0,proxyTriangles:0};
+  const models=modelMeshes(scene,uniforms,onModelsReady),tmesh=treeMeshes(scene,uniforms),umesh=underMeshes(scene,uniforms);
+  const meshMap=new Map();   // pass step 3: caster key -> instanced mesh in mapScene sharing the pool's instance matrices
+  function meshMaps(){const seen=new Set();for(const c of [...tmesh.casters(),...umesh.casters()]){seen.add(c.key);let m=meshMap.get(c.key);
+      if(!m||m.geometry!==c.geometry){if(m){mapScene.remove(m);m.material.dispose();}
+        m=new T.InstancedMesh(c.geometry,new T.ShaderMaterial({uniforms:{...omU,carFromWorld:uniforms.carFromWorld,pic:{value:c.pic||null},cut:{value:c.cut||0}},vertexShader:meshMapVertex,fragmentShader:meshMapFragment,depthTest:true,depthWrite:true,depthFunc:T.LessDepth,side:T.DoubleSide}),1);
+        m.frustumCulled=false;mapScene.add(m);meshMap.set(c.key,m);}
+      m.instanceMatrix=c.matrix;m.count=c.count;m.visible=c.count>0;}
+    for(const [k,m] of meshMap)if(!seen.has(k))m.visible=false;}let nodeTexture=null,nodeData=null,card=null,naturalCard=null,underCardTex=null;const naturalCards=new Map();const prototype={actors:0,nearTrees:0,farTrees:0,leafPrimitives:0,naturalPieces:0,underPieces:0,underCards:0,proxyPrimitives:0,proxyTriangles:0};
   const zero = new T.DataArrayTexture(new Uint8Array(6), 1, 1, 6); zero.format=T.RedFormat;zero.needsUpdate=true;
   const fields={aCenter:3,aShape:4,aPose:4,aBounds:4,aEmit:4,aPlane:4,aTie:4,aMat:3,aFlags:4};
   function materialMap(ob) {
@@ -414,6 +431,7 @@ export function objects(renderer, uniforms, onModelsReady) {
             g.mapMesh = new T.InstancedMesh(g.mesh.geometry, mat, g.capacity); g.mapMesh.frustumCulled = false; mapScene.add(g.mapMesh); }
           g.mapMesh.count = g.mesh.count;
         }
+        if(globalThis.SL_SM_NOMESH){for(const m of meshMap.values())m.visible=false;}else meshMaps();   // SL_SM_NOMESH: test control, mesh casters left out of the maps
       },
     },
     casterList(){return [...tmesh.casters(),...umesh.casters()];},   // PROTOTYPE lampShadows
@@ -427,6 +445,6 @@ export function objects(renderer, uniforms, onModelsReady) {
       for(const g of groups.values()){g.uniforms.maskMode.value=0;g.uniforms.preDepth.value=pre.texture;}
       for(const ob of keep)ob.visible=true;
     },
-    dispose(){models.dispose();tmesh.dispose();umesh.dispose();if(nodeTexture)nodeTexture.dispose();if(card)card.dispose();if(underCardTex)underCardTex.dispose();for(const c of naturalCards.values())c.dispose();naturalCards.clear();for(const g of groups.values())drop(g);for(const m of maps.values())m.tex.dispose();zero.dispose();groups.clear();maps.clear();},
+    dispose(){for(const m of meshMap.values()){mapScene.remove(m);m.material.dispose();}meshMap.clear();models.dispose();tmesh.dispose();umesh.dispose();if(nodeTexture)nodeTexture.dispose();if(card)card.dispose();if(underCardTex)underCardTex.dispose();for(const c of naturalCards.values())c.dispose();naturalCards.clear();for(const g of groups.values())drop(g);for(const m of maps.values())m.tex.dispose();zero.dispose();groups.clear();maps.clear();},
   };
 }
