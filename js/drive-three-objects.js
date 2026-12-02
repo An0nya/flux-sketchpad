@@ -353,7 +353,7 @@ export function objects(renderer, uniforms, onModelsReady) {
             obs.push(ob);}}
         else obs=detailed;
       }
-      const cars=obs.filter(ob=>ob.k==='mesh-car');models.update(p,cars,ss,p.detailedModels);tmesh.update(meshTreeList,!!p.meshTrees&&!p.touge,{mode:p.meshFar,trees:meshFarList,texture:naturalCard},p.meshHoles||'off',p.meshDetail||'off');prototype.meshDetailReady=tmesh.state.detailReady;prototype.meshDetailFull=tmesh.state.detailFull;prototype.meshDetailError=tmesh.state.detailError;prototype.meshTrees=tmesh.state.trees;prototype.meshTreeTriangles=tmesh.state.triangles;prototype.meshFar=tmesh.state.far;prototype.meshFarTriangles=tmesh.state.farTriangles;obs=obs.filter(ob=>ob.k!=='mesh-car');
+      const cars=obs.filter(ob=>ob.k==='mesh-car');models.update(p,cars,ss,p.detailedModels);tmesh.update(meshTreeList,!!p.meshTrees&&!p.touge,{mode:p.meshFar,trees:meshFarList,texture:naturalCard},p.meshHoles||'off',p.meshDetail||'off',p.meshDetailNear===undefined?20:+p.meshDetailNear);prototype.meshDetailReady=tmesh.state.detailReady;prototype.meshDetailFull=tmesh.state.detailFull;prototype.meshDetailError=tmesh.state.detailError;prototype.meshTrees=tmesh.state.trees;prototype.meshTreeTriangles=tmesh.state.triangles;prototype.meshFar=tmesh.state.far;prototype.meshFarTriangles=tmesh.state.farTriangles;obs=obs.filter(ob=>ob.k!=='mesh-car');
       const sdfs=obs.filter(ob=>ob.k==='sdf');
       if(!nodeData || nodeData.length<D.Models.MAX_NODES*12*Math.max(1,sdfs.length)){
         if(nodeTexture)nodeTexture.dispose();const capacity=Math.max(1,sdfs.length*2);nodeData=new Float32Array(D.Models.MAX_NODES*12*capacity);

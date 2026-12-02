@@ -216,7 +216,7 @@ function detailPool(scene,uniforms,tree,pictures){
     dispose(){drop();barkG.dispose();leafG.dispose();bt.t.dispose();lt.t.dispose();},
   };
 }
-const DETAIL_NEAR=20;   // m: meshDetail 'lod' draws full detail inside this, middle detail beyond
+const DETAIL_NEAR=20;   // m: default for meshDetailNear (meshDetail 'lod' draws full detail inside it, middle detail beyond)
 export function treeMeshes(scene,uniforms){
   let near=null,low=null,cards=null,geoNear=null,geoLow=null,detail=null,detailLoading=null,detailError=null;
   const state={trees:0,triangles:0,perTree:0,far:0,farTriangles:0,perFarTree:0,farMode:'traced',detailReady:false,detailFull:0,detailError:null};
@@ -228,13 +228,13 @@ export function treeMeshes(scene,uniforms){
   return {
     state,
     // trees: [{x, y, h, yaw}] near; far: {mode, trees: [{x, y, h, yaw, zc, rx, rz, nx, ny, row, tint}], texture}; holes: meshHoles
-    update(trees,on,far,holes='off',detailMode='off'){
+    update(trees,on,far,holes='off',detailMode='off',detailNear=DETAIL_NEAR){
       if(!on){trees=[];far=null;}
       // meshDetail: near trees go to the baked ez-tree pools (broadleaf -> oak, conifer -> pine); until the data has loaded they draw as before
       let tris=null;
       if(detailMode!=='off'&&trees.length)loadDetail();
       if(detail){const b={};for(const k in detail)b[k]=[];
-        if(detailMode!=='off')for(const tr of trees){const sp=tr.species==='conifer'?'conifer':'broadleaf',lv=detailMode==='full'||tr.dist<DETAIL_NEAR?'full':'mid';b[sp+'-'+lv].push(tr);}
+        if(detailMode!=='off')for(const tr of trees){const sp=tr.species==='conifer'?'conifer':'broadleaf',lv=detailMode==='full'||tr.dist<detailNear?'full':'mid';b[sp+'-'+lv].push(tr);}
         tris=0;let full=0;for(const k in detail){detail[k].update(b[k]);tris+=b[k].length*detail[k].perTree;if(k.endsWith('-full'))full+=b[k].length;}state.detailFull=full;
         if(detailMode!=='off'){state.trees=trees.length;state.triangles=tris;trees=[];}}
       if(trees.length&&!near){geoNear=buildGeometry(2);state.perTree=geoNear.triangles;near=treePool(scene,uniforms,geoNear.geometry);}

@@ -56,6 +56,7 @@ const EXEMPT = {
   meshTrees:       'GPU-only per-frame; in V.p, read each frame by the object pass update() (proto/mesh-trees 11-30)',
   meshFar:         'GPU-only per-frame; in V.p, read each frame by the object pass update() (proto/mesh-trees 12-01)',
   meshHoles:       'GPU-only per-frame; in V.p, read each frame by the object pass update() (proto/mesh-trees 12-02)',
+  meshDetailNear:  'GPU-only per-frame; in V.p, read each frame by the object pass update() (proto/mesh-trees 12-02)',
   meshDetail:      'GPU-only per-frame; in V.p, read each frame by the object pass update() (proto/mesh-trees 12-02)',
   lampClass:       'GPU-only free; in V.p',
   lampRoad:        'GPU-only per-frame; in V.p',

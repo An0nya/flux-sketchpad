@@ -2418,6 +2418,16 @@
       tests: [],
       note: 'PROTOTYPE (proto/mesh-trees, 12-02), with meshTrees on: near trees draw as detailed trees baked from ez-tree (MIT; tools/bake-eztree.js), broadleaf as an oak, conifer as a pine: real branches with bark, leaf cards cut out depth first. lod = full detail within 20 m, middle detail (half the leaf cards) beyond; full = full detail for every near tree. The data (~1.7 MB) loads on first use. No control yet: the detailed trees A/B benchmark sets it.',
     },
+    {
+      id: 'meshDetailNear', kind: 'profile', type: 'number', values: { min: 0, max: 140, step: 5 },
+      default: 20, label: 'full-detail trees within (m, prototype)',
+      control: '[data-anim="mesh-detail-near"]', where: 'more', query: null,
+      group: 'scenery', cost: 'per-frame-gpu',
+      owner: ['js/drive-three-treemesh.js'],
+      requires: [need('gpuOn')],
+      tests: [],
+      note: 'PROTOTYPE (proto/mesh-trees, 12-02), with meshDetail lod: near trees closer than this draw at full detail, the rest at middle detail. 18 Pro Max: full detail was free up to ~1.7M triangles, 4.9M cost +11 ms.',
+    },
   ];
 
   // ---- functions (pure)
