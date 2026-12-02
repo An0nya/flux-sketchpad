@@ -194,3 +194,12 @@ middle-detail trees in the maps; 512 maps (she rarely uses 2048).
   fall on trunks behind trunks, branches and the verge; the road barely changes. Debug read-back: lampState(true).probe.
 - Mac A/B (OBSERVED, floor-bound real ~11-12 ms): stage sum off / 2 / 4: 1x 11.1 / 11.7 / 12.3 · 4x 16.6 / 18.5 / 19.7. The objects stage DROPS with maps
   on only because the object update moves into the new 'lamp shadows' timer (bookkeeping, not a saving). File bench/flux-lamp-ab-mac-m4-2026-12-02.json.
+- 18 Pro Max lamp shadows A/B (OBSERVED, 12-02, 27 s, bench/flux-lamp-ab-18promax-2026-12-02.json), real ms off / 2 / 4 maps:
+  1x 9.6 / 10.2 / 9.9 · 4x 11.9 / 12.2 / 12.3. Shadow maps are near free on this phone (+0.3-0.6 ms, about the run-to-run spread).
+
+### Step 3.5 combined run: preset COMBINED_AB, button "everything A/B" (12-02)
+Arms: traced (today) / mesh (step 2: plain mesh trees, traced far cards) / everything (mesh trees + flat far cards + holes depth first + detailed lod +
+mesh undergrowth + 4 lamp shadow maps). Undergrowth + spread on for all. Density 1 / 4 / 8 x 3D trees within 140 / 60 m. Heat check at the end.
+- Mac combined A/B (OBSERVED, 83 s, drift x1.04, bench/flux-all-ab-mac-m4-2026-12-02.json), real ms traced / mesh / everything:
+  1x/140 10.8 / 11.2 / 12.0 · 1x/60 11.4 / 11.2 / 11.4 · 4x/140 14.5 / 11.9 / 11.4 · 4x/60 13.2 / 11.8 / 11.8 · 8x/140 26.3 / 17.7 / 16.8 · 8x/60 21.2 / 17.7 / 15.7.
+  Everything on is never slower than plain mesh trees past 1x, while drawing detailed trees, real undergrowth and 4 shadow maps. Waiting on the 18 Pro Max run.

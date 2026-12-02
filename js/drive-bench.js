@@ -236,7 +236,8 @@
     'holes, depth first': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'off', meshUnder: false, lampShadows: 'off' }, 'holes, discard': { meshTrees: true, meshFar: 'card', meshHoles: 'discard', meshDetail: 'off', meshUnder: false, lampShadows: 'off' },
     'detailed, lod': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod', meshUnder: false, lampShadows: 'off' }, 'detailed, full': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'full', meshUnder: false, lampShadows: 'off' },
     'traced undergrowth': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod', meshUnder: false, lampShadows: 'off' }, 'mesh undergrowth': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod', meshUnder: true, lampShadows: 'off' } ,
-    'lamp shadows off': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod', meshUnder: true, lampShadows: 'off' }, 'lamp shadows 2': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod', meshUnder: true, lampShadows: '2' }, 'lamp shadows 4': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod', meshUnder: true, lampShadows: '4' } };
+    'lamp shadows off': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod', meshUnder: true, lampShadows: 'off' }, 'lamp shadows 2': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod', meshUnder: true, lampShadows: '2' }, 'lamp shadows 4': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod', meshUnder: true, lampShadows: '4' } ,
+    everything: { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod', meshUnder: true, lampShadows: '4' } };
   const MESH_AB = { densities: [1, 2, 4, 8], dists: [140, 60, 30], order: ['traced', 'mesh', 'mesh', 'traced'], real: 60, realWarm: 30, stages: 16, stageWarm: 4, skipMs: 400 };
   // FAR-AB (12-01, step 3.1): far trees traced card vs quad card vs low-detail mesh, near trees mesh in all three mesh arms
   const FAR_AB = { densities: [4, 8], dists: [140, 30], order: ['traced', 'mesh', 'mesh + card', 'mesh + lowmesh', 'mesh + lowmesh', 'mesh + card', 'mesh', 'traced'] };
@@ -247,6 +248,8 @@
   const UNDER_AB = { densities: [1, 4], dists: [60], fix: { undergrowth: true, undergrowthSpread: true }, order: ['traced undergrowth', 'mesh undergrowth', 'mesh undergrowth', 'traced undergrowth'] };
   // lamp shadows (12-02): street lamp shadow maps off / 2 / 4, with detailed trees and mesh undergrowth (the casters) on
   const LAMP_AB = { densities: [1, 4], dists: [60], fix: { undergrowth: true, undergrowthSpread: true }, order: ['lamp shadows off', 'lamp shadows 2', 'lamp shadows 4', 'lamp shadows 4', 'lamp shadows 2', 'lamp shadows off'] };
+  // everything (12-02, step 3.5): today's traced scene vs plain mesh trees vs every prototype on, undergrowth + spread on throughout
+  const COMBINED_AB = { densities: [1, 4, 8], dists: [140, 60], fix: { undergrowth: true, undergrowthSpread: true }, order: ['traced', 'mesh', 'everything', 'everything', 'mesh', 'traced'] };
   const DETAIL_AB = { densities: [1, 4], dists: [140, 60], order: ['holes, depth first', 'detailed, lod', 'detailed, full', 'detailed, full', 'detailed, lod', 'holes, depth first'] };
   async function meshAB(cfg = {}) {
     const A = RF.DriveAnim && RF.DriveAnim._, V = A && A.V, ui = V && V.ui;
@@ -330,5 +333,5 @@
     const B = RF.DriveAnim && RF.DriveAnim._.V.benchRun; if (!B) return '';
     return 'Benchmark: ' + (B.running ? 'step ' + B.step + '/' + B.total + ' · ' + B.phase + ' (' + Math.round((performance.now() - B.t0) / 1000) + ' s)' : B.phase);
   }
-  RF.DriveBench = { clean: () => CLEAN, optHash: (o) => optHash(o), BENCH_VERSION, PROFILE, TIMEDEMO, SCENES, WET, SOAK_OFF, MESH_AB, MESH_AB_FIX, MESH_ARMS, FAR_AB, HOLES_AB, DETAIL_AB, UNDER_AB, LAMP_AB, deviceInfo, FULL, run, soak, meshAB, save, text, fileName, last: null };
+  RF.DriveBench = { clean: () => CLEAN, optHash: (o) => optHash(o), BENCH_VERSION, PROFILE, TIMEDEMO, SCENES, WET, SOAK_OFF, MESH_AB, MESH_AB_FIX, MESH_ARMS, FAR_AB, HOLES_AB, DETAIL_AB, UNDER_AB, LAMP_AB, COMBINED_AB, deviceInfo, FULL, run, soak, meshAB, save, text, fileName, last: null };
 })();
