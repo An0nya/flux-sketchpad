@@ -119,6 +119,10 @@ Grid too long for one run: split into (far x holes) and (shadows).
   faces of the leaf clumps. At night the crowns are near black, so holes barely show (0.25 % pixels changed at the default exposure).
 - Mac holes A/B (OBSERVED, 652x367, floor-bound): all three within ~1 ms of each other in every cell. File bench/flux-holes-ab-mac-m4-2026-12-02.json.
   Button "leaf holes A/B" (`RF.DriveBench.HOLES_AB`): mesh + card vs holes depth-first vs holes discard, density 4/8 x 140/30 m.
+- 18 Pro Max holes A/B (OBSERVED, 12-02, 49 s, no stepped runs, bench/flux-holes-ab-18promax-2026-12-02.json), real ms none / depth first / discard:
+  4x/140 12.0 / 11.8 / 12.2 · 4x/30 11.4 / 10.9 / 11.9 · 8x/140 15.2 / 15.4 / 15.4 · 8x/30 15.0 / 14.6 / 15.1.
+  Holes are free on this phone. Depth-first cuts the objects stage at 30 m (4x 8.5 -> 5.7, 8x 10.4 -> 8.3) but frames sit on a floor (~11 ms at 4x,
+  ~15 at 8x) that tree pixels don't set. INFERRED: the floor is per-tree CPU/upload work or other stages; not measured. DECISION candidate: holes = prepass.
 - Next: step 3.3 undergrowth as meshes.
 
 ## Next
