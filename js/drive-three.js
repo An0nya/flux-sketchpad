@@ -502,8 +502,8 @@ export function create(canvas, gl, onModelsReady) {
       let sm = null, objDone = false; if (smOn(p) && !p.airHold && D.haloN(p)) { ribbon(); const oc = objectDestination && p.look.trafficShadowObjects !== 'off'; if (oc) { objectView.update(p, world.objects, ss, world.A || p.A); objDone = true; }   // SM1b: this frame's instances, before the maps
         sm = { render: (list, res) => trafficMaps.render(pass.geometry, u.carFromWorld.value, pass.geomVer, list, res, oc ? objectView.casters : null) }; }
       // PROTOTYPE lampShadows: maps for the nearest street lamps, from this frame's mesh trees and plants (so the object update runs first), before the road is drawn
-      const lsN = !p.touge && objectDestination && p.meshTrees && p.lampShadows && p.lampShadows !== 'off' ? +p.lampShadows : 0;
-      if (lsN) { if (!objDone) { objectView.update(p, world.objects, ss, world.A || p.A); objDone = true; } lampSmD = lamps.render(world.lights || [], p.eye || D.eyeFor(), lsN, objectView.casterList(), u); if (probe) probe.lap('lamp shadows'); }
+      const lsN = objectDestination && p.meshTrees && p.lampShadows && p.lampShadows !== 'off' ? +p.lampShadows : 0;
+      if (lsN) { if (!objDone) { objectView.update(p, world.objects, ss, world.A || p.A); objDone = true; } lampSmD = lamps.render(world.lights || [], p.eye || D.eyeFor(), lsN, objectView.casterList(), u, !!p.touge); if (probe) probe.lap('lamp shadows'); }
       else if (lampSmD) { lamps.clear(u); lampSmD = false; }
       if (probe) probe.lap('crest map');   // GST: everything since the last lap (prep when the air table is off) up to the halo build
       if (!p.airHold) halo.build(p, world, occ, sm); else { u.haloOn.value = 0; halo.cone = null; halo.smCars = null; }

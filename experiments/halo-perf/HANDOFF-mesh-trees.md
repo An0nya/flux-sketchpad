@@ -277,3 +277,10 @@ Finding (12-02, Anya asked): the oncoming-car shadow maps (road AND objects) are
 lamps, and drive-three.js only calls the map path when D.haloN(p) > 0 = trafficBeams + traffic halo > 0 + finite visibility (fog). So no fog / halo off =
 no car shadows at all, though the beams still light the scene. Coupling by construction (the halo is where cars and beam axes are picked), not physics.
 Decoupling = open question for Anya (step 4 or later).
+Anya 12-02: decouple car shadow maps from the halo RIGHT AFTER step 4 (she missed it because the pass was bare).
+Step 4 (part 1) DONE: lamp shadows on the pass (drive-three.js lsN no longer !p.touge; lampsm render(..., pass) picks lamps by lampStreet on the pass, the
+3 m head test on flat). Pass 12300 m: 2 maps, 3393 caster texels, a slope tree's branch shadows in the lamp light. PASS_AB preset + 'pass A/B' button:
+mountain.json (meshAB cfg.sample), density 1, 140/60 m, traced/mesh/everything palindrome, traffic + car shadows + halo + fog 800 on (the car maps need the
+halo). Mac smoke run (12 frames, not a measurement) completes: bench/pass-ab-mac-smoke-2026-12-02.json. lampMaps reads 0 in rows (pass lamps are two
+120 m stretches per 1.6 km lap; counts are one moment), so the A/B mostly times stretches without lamps. Rows don't record car shadow map count.
+NEXT: Anya runs pass A/B on the phone; then decouple car shadow maps from the halo.

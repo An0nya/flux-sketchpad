@@ -250,6 +250,9 @@
   const LAMP_AB = { densities: [1, 4], dists: [60], fix: { undergrowth: true, undergrowthSpread: true }, order: ['lamp shadows off', 'lamp shadows 2', 'lamp shadows 4', 'lamp shadows 4', 'lamp shadows 2', 'lamp shadows off'] };
   // everything (12-02, step 3.5): today's traced scene vs plain mesh trees vs every prototype on, undergrowth + spread on throughout
   const COMBINED_AB = { densities: [1, 4, 8], dists: [140, 60], fix: { undergrowth: true, undergrowthSpread: true }, order: ['traced', 'mesh', 'everything', 'everything', 'mesh', 'traced'] };
+  // pass (12-02, step 4): the mountain pass sample, today vs plain mesh trees vs everything. Traffic, car shadows (with mesh casters, step 3) and the traffic halo
+  // are on, with fog: the car shadow maps only run with the halo (drive-three.js haloN). Tree density does not reach the pass trees, so density 1 only.
+  const PASS_AB = { sample: 'mountain.json', densities: [1], dists: [140, 60], fix: { undergrowth: true, undergrowthSpread: true, oncoming: true, preceding: true, trafficBeams: true, trafficHalo: 16, trafficShadows: 'all', trafficShadowObjects: 'on', visibility: 800 }, order: ['traced', 'mesh', 'everything', 'everything', 'mesh', 'traced'] };
   const DETAIL_AB = { densities: [1, 4], dists: [140, 60], order: ['holes, depth first', 'detailed, lod', 'detailed, full', 'detailed, full', 'detailed, lod', 'holes, depth first'] };
   async function meshAB(cfg = {}) {
     const A = RF.DriveAnim && RF.DriveAnim._, V = A && A.V, ui = V && V.ui;
@@ -272,9 +275,9 @@
       return row;
     };
     try {
-      say('loading forest'); const d = await fetchSave('forest.json');
+      const sample = c.sample || 'forest.json'; say('loading ' + sample); const d = await fetchSave(sample);
       d.options = Object.assign({}, d.options, PROFILE, FIX, { speed: TIMEDEMO.speed }, MESH_ARMS.traced);
-      let msg; await watch(() => { msg = RF.DriveAnim.loadState(ui, d, (u, k, v) => set(k, v)); }, c.settleLoad); if (!/^Loaded/.test(msg)) throw new Error('forest: ' + msg);
+      let msg; await watch(() => { msg = RF.DriveAnim.loadState(ui, d, (u, k, v) => set(k, v)); }, c.settleLoad); if (!/^Loaded/.test(msg)) throw new Error(sample + ': ' + msg);
       for (const [k, v] of Object.entries(FIX)) if (ui.dvOpts[k] !== v) set(k, v);   // loadState may coerce treeNear to its enum
       say('warm-up'); await A.timeFrame(0, 0, { real: c.real, realWarm: c.realWarm, fixedDt: c.fixedDt });   // not recorded
       out.effective = { hash: optHash(RF.DriveAnim.stateDump(ui).options), options: RF.DriveAnim.stateDump(ui).options };
@@ -333,5 +336,5 @@
     const B = RF.DriveAnim && RF.DriveAnim._.V.benchRun; if (!B) return '';
     return 'Benchmark: ' + (B.running ? 'step ' + B.step + '/' + B.total + ' · ' + B.phase + ' (' + Math.round((performance.now() - B.t0) / 1000) + ' s)' : B.phase);
   }
-  RF.DriveBench = { clean: () => CLEAN, optHash: (o) => optHash(o), BENCH_VERSION, PROFILE, TIMEDEMO, SCENES, WET, SOAK_OFF, MESH_AB, MESH_AB_FIX, MESH_ARMS, FAR_AB, HOLES_AB, DETAIL_AB, UNDER_AB, LAMP_AB, COMBINED_AB, deviceInfo, FULL, run, soak, meshAB, save, text, fileName, last: null };
+  RF.DriveBench = { clean: () => CLEAN, optHash: (o) => optHash(o), BENCH_VERSION, PROFILE, TIMEDEMO, SCENES, WET, SOAK_OFF, MESH_AB, MESH_AB_FIX, MESH_ARMS, FAR_AB, HOLES_AB, DETAIL_AB, UNDER_AB, LAMP_AB, COMBINED_AB, PASS_AB, deviceInfo, FULL, run, soak, meshAB, save, text, fileName, last: null };
 })();

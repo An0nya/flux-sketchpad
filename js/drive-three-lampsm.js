@@ -43,10 +43,11 @@ export function lampShadows(renderer) {
   return {
     state,
     // lights: world.lights (the uniform order); eye: [x, y, z]; count: how many lamps; u: the shared uniforms. Returns true when any map was drawn.
-    render(lights, eye, count, casters, u) {
+    // pass (12-02): heads sit at terrain height, so the pass picks its street lamps by their lampStreet marker instead of the 3 m test (flat frames keep the test)
+    render(lights, eye, count, casters, u, pass = false) {
       // the nearest street lamps (heads above 3 m) to a point 15 m ahead of the eye: the road in view, not the lamp just passed
       const ax = eye[0] + 15, ay = eye[1];
-      const pick = lights.map((q, i) => ({ q, i, r: Math.hypot(q.x - ax, q.y - ay) })).filter((o) => o.q.z > 3).sort((a, b) => a.r - b.r).slice(0, Math.min(count, LSM_MAX));
+      const pick = lights.map((q, i) => ({ q, i, r: Math.hypot(q.x - ax, q.y - ay) })).filter((o) => (pass ? !!o.q.lampStreet : o.q.z > 3)).sort((a, b) => a.r - b.r).slice(0, Math.min(count, LSM_MAX));
       for (let i = 0; i < 16; i++) u.lsmOf.value[i].set(0, 0, 0, 0);
       maps = pick.length; state.maps = maps; if (!maps) return false;
       if (!target || target.height !== res * maps) { if (target) target.dispose(); target = new T.WebGLRenderTarget(res, res * maps, { type: T.FloatType, format: T.RedFormat, depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); }
