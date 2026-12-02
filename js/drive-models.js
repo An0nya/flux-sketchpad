@@ -87,7 +87,9 @@
   // Which species and shape variant a tree id gets. Birches stay broadleaf.
   function naturalKind(o){
     const id=String(o.id||'tree'),roll=stableId(id+':species')%100;let acc=0,sp=SPECIES[0];
-    for(const s of SPECIES){acc+=s.share;if(roll<acc){sp=s;break;}}
+    // o.conifer (12-02, optional): the scene's conifer share in percent (the pass asks for 70); unset keeps the table's shares
+    if(typeof o.conifer==='number')sp=roll<o.conifer?SPECIES[1]:SPECIES[0];
+    else for(const s of SPECIES){acc+=s.share;if(roll<acc){sp=s;break;}}
     if(o.birch)sp=SPECIES[0];
     const v=stableId(id)%sp.variants;return {species:sp,variant:v,cardRow:sp.row+v};
   }

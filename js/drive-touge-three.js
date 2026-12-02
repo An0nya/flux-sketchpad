@@ -43,8 +43,11 @@ export function passShader(source, vertex = false) {
   s = rep(s, 'n=vec3(0,0,1), v=-ray;', 'n=vec3(0,0,1), v=-ray; ray=worldFromCar*ray; v=-ray;', true);
   s = rep(s, 'if(ray.z<0.0 && t>=-eye.z/ray.z)discard;', 'if(t/5000.0>texture2D(passDepth,gl_FragCoord.xy/(size*samples)).r+0.000002)discard;', true);
   // In pass mode aTie carries surface gradients for rigid car/rail primitives (old tie ranks are unused).
+  // 12-02: the natural tree copy (it declares treeFx) keeps its foliage tint in ties, not a slope; trees stand vertical on a grade, so its basis gets zero slope.
+  // Every other program keeps this text exactly.
+  const tie = s.includes('uniform vec3 treeFx;') ? ['0.0', '0.0'] : ['ties.x', 'ties.y'];
   s = rep(s, 'vec3 o=eye-center; float ca=', `vec3 o=eye-center;
- vec3 bx=normalize(vec3(1,0,ties.x)), by=normalize(vec3(-ties.x*ties.y,1,ties.y)), bz=normalize(cross(bx,by)); by=cross(bz,bx);
+ vec3 bx=normalize(vec3(1,0,${tie[0]})), by=normalize(vec3(-${tie[0]}*${tie[1]},1,${tie[1]})), bz=normalize(cross(bx,by)); by=cross(bz,bx);
  mat3 basis=mat3(bx,by,bz); vec3 originalRay=ray;
  o=vec3(dot(o,bx),dot(o,by),dot(o,bz)); ray=vec3(dot(ray,bx),dot(ray,by),dot(ray,bz));
  float ca=`, true);

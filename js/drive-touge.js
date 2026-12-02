@@ -149,10 +149,11 @@
         }
       }
     }
+    const PASS_CONIFER = 70;   // natural / mesh trees on the pass: conifer share in percent (12-02, Anya: more pines up here); the classic tree ignores it
     const treeStep=18/Math.max(.5,Math.min(3,p.src.tiles.density || 1.5)/1.5);
     if (flags.veg !== false) for (let s = Math.floor((dist - 10) / treeStep) * treeStep; s < hi; s += treeStep) {
-      K.tree(s - dist, 1.5 * p.lane + 6 + 3 * Math.sin(s), { h: 9 + 2 * Math.cos(s), id: 'pass-tree:' + s });
-      if (s % 36 === 0) K.tree(s - dist, -p.lane / 2 - 15, { h: 11, id: 'pass-tree-drop:' + s });
+      K.tree(s - dist, 1.5 * p.lane + 6 + 3 * Math.sin(s), { h: 9 + 2 * Math.cos(s), id: 'pass-tree:' + s, conifer: PASS_CONIFER });
+      if (s % 36 === 0) K.tree(s - dist, -p.lane / 2 - 15, { h: 11, id: 'pass-tree-drop:' + s, conifer: PASS_CONIFER });
     }
     const deerOn = D.Models.deerEnabled(p), lampRGB = p.src.tiles.lamps === 'led' ? [1, .85, .66] : [1, .43, .10], lights = [];
     if (flags.animals !== false) for (const c of crestDeer(dist)) {

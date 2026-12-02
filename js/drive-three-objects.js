@@ -322,15 +322,18 @@ export function objects(renderer, uniforms, onModelsReady) {
       prototype.actors=prototype.nearTrees=prototype.farTrees=prototype.leafPrimitives=prototype.naturalPieces=prototype.underPieces=prototype.underCards=0;
       // Pass: only the car swap runs (the pass world already built its deer and trees; leafy foliage stays off on the pass).
       if(p.touge && p.detailedModels){models.load();obs=models.adapt(obs,p);}
-      if((p.detailedModels || p.leafyFoliage) && !p.touge){
-        if(p.detailedModels){models.load();obs=models.adapt(D.Models.actors(obs,true),p);}
-        else obs=obs.flatMap(ob=>ob.detailPart==='tree'?(ob.detail?D.Models.tree(ob.detail):[]):[ob]);
+      // pass (12-02): with mesh trees on, the pass trees take the same chain (natural trees, LOD, mesh / far cards). Each tree record carries its ground
+      // height in detail.z (drive-touge.js lift); pieces built here from a record start at z = 0 and are raised by it (lz). Undergrowth stays off on the pass (step 2).
+      const passTrees=!!(p.touge&&p.meshTrees),gzOf=m=>passTrees?(m.z||0):0,lz=(pcs,gz)=>{if(gz)for(const pc of pcs){if(pc.z!==undefined)pc.z+=gz;if(pc.z0!==undefined){pc.z0+=gz;pc.z1+=gz;}if(pc.ntPlane)pc.ntPlane=[pc.ntPlane[0],pc.ntPlane[1],pc.ntPlane[2]+gz,pc.ntPlane[3]];}return pcs;};
+      if((p.detailedModels || p.leafyFoliage) && (!p.touge || passTrees)){
+        if(p.detailedModels){if(!p.touge){models.load();obs=models.adapt(D.Models.actors(obs,true),p);}}   // pass: the world already built and lifted its actors, and the car swap ran above
+        else obs=obs.flatMap(ob=>ob.detailPart==='tree'?(ob.detail?(passTrees?lz(D.Models.tree(ob.detail),gzOf(ob.detail)):D.Models.tree(ob.detail)):[]):[ob]);
         if(!card)card=bakeTree();
         // treeStyle 'natural': each classic tree becomes a natural one at its root's spot (same id, height, birch).
         const natural=p.treeStyle==='natural';
-        if(natural){const fx={wedges:!!p.treeWedges,see:!!p.treeSeeThrough},fk=+fx.wedges+2*fx.see;if(!naturalCards.has(fk))naturalCards.set(fk,bakeNaturalTrees(fx));naturalCard=naturalCards.get(fk);obs=obs.flatMap(ob=>ob.detailPart!=='analytic-tree'?[ob]:ob.detail?((x,y)=>D.Models.naturalTree({...ob.detail,x,y},undefined,D.Models.roadYaw(arc,x,y)))(ob.detail.x===undefined?ob.x:ob.detail.x,ob.detail.y===undefined?ob.y:ob.detail.y):[]);}
+        if(natural){const fx={wedges:!!p.treeWedges,see:!!p.treeSeeThrough},fk=+fx.wedges+2*fx.see;if(!naturalCards.has(fk))naturalCards.set(fk,bakeNaturalTrees(fx));naturalCard=naturalCards.get(fk);obs=obs.flatMap(ob=>ob.detailPart!=='analytic-tree'?[ob]:ob.detail?((x,y)=>passTrees?lz(D.Models.naturalTree({...ob.detail,x,y},undefined,D.Models.roadYaw(arc,x,y)),gzOf(ob.detail)):D.Models.naturalTree({...ob.detail,x,y},undefined,D.Models.roadYaw(arc,x,y)))(ob.detail.x===undefined?ob.x:ob.detail.x,ob.detail.y===undefined?ob.y:ob.detail.y):[]);}
         // undergrowth: bushes become mini natural crowns, verge plants a bush / fern / grass mix (D.Models.undergrowth); never tree roots
-        if(p.undergrowth){const cards=+p.underCards||0;if(cards&&!underCardTex)underCardTex=bakeUnderCards();obs=D.Models.undergrowth(obs,p.eye,arc,{spread:!!p.undergrowthSpread,tanH:Math.tan((p.hfov||90)*Math.PI/360),cards});}
+        if(p.undergrowth&&!p.touge){const cards=+p.underCards||0;if(cards&&!underCardTex)underCardTex=bakeUnderCards();obs=D.Models.undergrowth(obs,p.eye,arc,{spread:!!p.undergrowthSpread,tanH:Math.tan((p.hfov||90)*Math.PI/360),cards});}
         const roots=obs.filter(ob=>ob.detailPart==='analytic-tree'&&ob.detail),ranges=roots.map(ob=>Math.hypot(ob.x+2,ob.y-.37)).sort((a,b)=>a-b),cutoff=Math.min(D.Models.TREE_DISTANCE,+p.treeDist||Infinity,ranges[p.treeNear===undefined?D.Models.TREE_COUNT:+p.treeNear]||Infinity),detailed=[];
         const fades=new Map(roots.map(ob=>[ob.treeId,Math.max(0,Math.min(1,(Math.hypot(ob.x+2,ob.y-.37)-(cutoff-8))/8))]));
         for(const ob of obs){
@@ -338,7 +341,7 @@ export function objects(renderer, uniforms, onModelsReady) {
             const fade=fades.get(ob.treeId);if(fade<1)detailed.push({...ob,lod:[fade,1]});
             if(ob.detail){const m=ob.detail,h=m.h||9;
               if(fade<1)prototype.nearTrees++;
-              if(fade>0){const angle=Math.atan2(.37-m.y,-2-m.x)-(m.yaw||0),view=((Math.round(angle*8/(2*Math.PI))%8)+8)%8,a=view*Math.PI/4+(m.yaw||0);if(m.cardRow!==undefined){const zc=h*D.Models.CARD_H/18,rx=h*D.Models.CARD_W/18;detailed.push({k:'impostor',natural:true,x:m.x,y:m.y,z:zc,rx,rz:zc,r:Math.hypot(rx,zc),nx:Math.cos(a),ny:Math.sin(a),nz:0,cardIndex:m.cardRow*8+view,birch:m.birch,lod:[fade,-1],mat:'foliage',ntTie:[...m.tint,h/9],treeYaw:m.yaw||0,bs:[m.x,m.y,zc,Math.hypot(rx,zc)]});prototype.farTrees++;}else{detailed.push({k:'impostor',x:m.x,y:m.y,z:h*.5,rx:h*.4,rz:h*.5,r:h*.75,nx:Math.cos(a),ny:Math.sin(a),nz:0,cardIndex:m.variant*8+view,birch:m.birch,lod:[fade,-1],mat:'foliage',bs:[m.x,m.y,h*.5,h*.75]});prototype.farTrees++;}}
+              if(fade>0){const gz=gzOf(m),angle=Math.atan2(.37-m.y,-2-m.x)-(m.yaw||0),view=((Math.round(angle*8/(2*Math.PI))%8)+8)%8,a=view*Math.PI/4+(m.yaw||0);if(m.cardRow!==undefined){const zc=h*D.Models.CARD_H/18,rx=h*D.Models.CARD_W/18;detailed.push({k:'impostor',natural:true,x:m.x,y:m.y,z:zc+gz,rx,rz:zc,r:Math.hypot(rx,zc),...(gz?{gz}:{}),nx:Math.cos(a),ny:Math.sin(a),nz:0,cardIndex:m.cardRow*8+view,birch:m.birch,lod:[fade,-1],mat:'foliage',ntTie:[...m.tint,h/9],treeYaw:m.yaw||0,bs:[m.x,m.y,zc+gz,Math.hypot(rx,zc)]});prototype.farTrees++;}else{detailed.push({k:'impostor',x:m.x,y:m.y,z:h*.5+gz,rx:h*.4,rz:h*.5,r:h*.75,nx:Math.cos(a),ny:Math.sin(a),nz:0,cardIndex:m.variant*8+view,birch:m.birch,lod:[fade,-1],mat:'foliage',bs:[m.x,m.y,h*.5+gz,h*.75]});prototype.farTrees++;}}
             }continue;
           }
           if(ob.k==='sdf' && ob.cls!=='veg')prototype.actors++;detailed.push(ob);
@@ -350,15 +353,15 @@ export function objects(renderer, uniforms, onModelsReady) {
             if(p.meshUnder&&ob.under&&!ob.underCard){if(ob.plant){const pl=ob.plant,x=ob.ntPlane[0],y=ob.ntPlane[1];let h=0;for(const ch of String(pl.id))h=(h*31+ch.charCodeAt(0))>>>0;
               meshUnderList.push({kind:pl.kind,x,y,r:pl.r,H:pl.H,s:pl.s,yaw:ob.yaw||0,tint:ob.ntTie.slice(0,3),id:h,dist:Math.hypot(x+2,y-.37)});}continue;}
             if(ob.detailPart==='analytic-tree'){if(ob.detail&&ob.lod&&ob.lod[0]<.5){const m=ob.detail;{const tx=m.x===undefined?ob.x:m.x,ty=m.y===undefined?ob.y:m.y;let sid=0;for(const ch of String(m.id===undefined?ob.treeId:m.id))sid=(sid*31+ch.charCodeAt(0))>>>0;   // stable per tree: the world moves under the eye, so never seed from x, y
-              meshTreeList.push({x:tx,y:ty,h:m.h||9,yaw:m.yaw||0,species:m.species,dist:Math.hypot(tx+2,ty-.37),seed:sid});}}continue;}
+              meshTreeList.push({x:tx,y:ty,z:gzOf(m),h:m.h||9,yaw:m.yaw||0,species:m.species,dist:Math.hypot(tx+2,ty-.37),seed:sid});}}continue;}
             if(ob.k==='impostor'&&!ob.underCard&&ob.lod){if(ob.lod[0]<.5)continue;
               // meshFar (12-01): natural far cards leave the traced pass for a quad card or the low-detail mesh
-              if(ob.natural&&(p.meshFar==='card'||p.meshFar==='lowmesh')){meshFarList.push({x:ob.x,y:ob.y,h:ob.ntTie[3]*9,yaw:ob.treeYaw,zc:ob.z,rx:ob.rx,rz:ob.rz,nx:ob.nx,ny:ob.ny,row:ob.cardIndex,tint:ob.ntTie});continue;}
+              if(ob.natural&&(p.meshFar==='card'||p.meshFar==='lowmesh')){meshFarList.push({x:ob.x,y:ob.y,z:ob.gz||0,h:ob.ntTie[3]*9,yaw:ob.treeYaw,zc:ob.z,rx:ob.rx,rz:ob.rz,nx:ob.nx,ny:ob.ny,row:ob.cardIndex,tint:ob.ntTie});continue;}
               obs.push({...ob,lod:[1,-1]});continue;}
             obs.push(ob);}}
         else obs=detailed;
       }
-      const cars=obs.filter(ob=>ob.k==='mesh-car');models.update(p,cars,ss,p.detailedModels);tmesh.update(meshTreeList,!!p.meshTrees&&!p.touge,{mode:p.meshFar,trees:meshFarList,texture:naturalCard},p.meshHoles||'off',p.meshDetail||'off',p.meshDetailNear===undefined?20:+p.meshDetailNear);umesh.update(meshUnderList,!!p.meshUnder&&!!p.meshTrees&&!p.touge,p.meshDetailNear===undefined?20:+p.meshDetailNear);prototype.meshUnder=umesh.state.plants;prototype.meshUnderTriangles=umesh.state.triangles;prototype.meshUnderKinds=umesh.state.byKind;prototype.meshDetailReady=tmesh.state.detailReady;prototype.meshDetailFull=tmesh.state.detailFull;prototype.meshDetailError=tmesh.state.detailError;prototype.meshTrees=tmesh.state.trees;prototype.meshTreeTriangles=tmesh.state.triangles;prototype.meshFar=tmesh.state.far;prototype.meshFarTriangles=tmesh.state.farTriangles;obs=obs.filter(ob=>ob.k!=='mesh-car');
+      const cars=obs.filter(ob=>ob.k==='mesh-car');models.update(p,cars,ss,p.detailedModels);tmesh.samples(ss);tmesh.update(meshTreeList,!!p.meshTrees,{mode:p.meshFar,trees:meshFarList,texture:naturalCard},p.meshHoles||'off',p.meshDetail||'off',p.meshDetailNear===undefined?20:+p.meshDetailNear);umesh.update(meshUnderList,!!p.meshUnder&&!!p.meshTrees&&!p.touge,p.meshDetailNear===undefined?20:+p.meshDetailNear);prototype.meshUnder=umesh.state.plants;prototype.meshUnderTriangles=umesh.state.triangles;prototype.meshUnderKinds=umesh.state.byKind;prototype.meshDetailReady=tmesh.state.detailReady;prototype.meshDetailFull=tmesh.state.detailFull;prototype.meshDetailError=tmesh.state.detailError;prototype.meshTrees=tmesh.state.trees;prototype.meshTreeTriangles=tmesh.state.triangles;prototype.meshFar=tmesh.state.far;prototype.meshFarTriangles=tmesh.state.farTriangles;obs=obs.filter(ob=>ob.k!=='mesh-car');
       const sdfs=obs.filter(ob=>ob.k==='sdf');
       if(!nodeData || nodeData.length<D.Models.MAX_NODES*12*Math.max(1,sdfs.length)){
         if(nodeTexture)nodeTexture.dispose();const capacity=Math.max(1,sdfs.length*2);nodeData=new Float32Array(D.Models.MAX_NODES*12*capacity);
