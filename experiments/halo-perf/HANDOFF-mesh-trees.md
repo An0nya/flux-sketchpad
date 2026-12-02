@@ -203,3 +203,10 @@ mesh undergrowth + 4 lamp shadow maps). Undergrowth + spread on for all. Density
 - Mac combined A/B (OBSERVED, 83 s, drift x1.04, bench/flux-all-ab-mac-m4-2026-12-02.json), real ms traced / mesh / everything:
   1x/140 10.8 / 11.2 / 12.0 · 1x/60 11.4 / 11.2 / 11.4 · 4x/140 14.5 / 11.9 / 11.4 · 4x/60 13.2 / 11.8 / 11.8 · 8x/140 26.3 / 17.7 / 16.8 · 8x/60 21.2 / 17.7 / 15.7.
   Everything on is never slower than plain mesh trees past 1x, while drawing detailed trees, real undergrowth and 4 shadow maps. Waiting on the 18 Pro Max run.
+- 18 Pro Max combined A/B (OBSERVED, 12-02, 162 s, drift x1.37, phone on a gel pack; bench/flux-all-ab-18promax-2026-12-02.json), real ms traced / mesh / everything:
+  1x/140 13.2 / 12.8 / 12.8 · 1x/60 12.3 / 12.5 / 11.8 · 4x/140 20.8 / 15.3 / 17.9 · 4x/60 33.7* / 28.7 / 27.9 · 8x/140 92.4 / 39.1 / **71.3** · 8x/60 92.9 / 44.1 / 41.7.
+  *4x/60: the phone stepped into its hot state mid-cell (traced 19.1 then 48.3); mesh/everything there ran hot (~28 ms) and agree with each other.
+  FINDING: everything ties or beats mesh except where many near trees meet the lamp maps: 8x/140 'lamp shadows' stage 35.6 ms (4x/140: 10.4).
+  INFERRED cause: every map draws EVERY near tree's caster geometry (634 trees x ~5k tris x 4 maps ~ 12M triangles of vertex work); the per-lamp cull
+  in the vertex shader only stops rasterising. Fix: per-map CPU instance lists (only trees within the lamp's footprint, ~20-40 per map).
+STEP 3 DONE (6/6). Next candidates: per-lamp caster culling (follows from the finding); then the real-conversion decisions (see Next).
