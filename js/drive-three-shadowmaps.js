@@ -24,6 +24,9 @@ bool smLit(int m, vec3 P) {
 // metres of grazing road. Normal offset (Holbert 2011): the point is first lifted off its surface by SM_NO texel footprints at its distance, so a texel holding the next face over at a crease
 // (road edge -> verge -> bank) no longer reads as a blocker (the sawtooth). smSoft (option trafficShadowSoft): 0 one texel, 1 a 2 x 2 bilinear PCF (percentage-closer filtering), 2 a 3 x 3 tent.
 export const SM_NO = 1.5;
+// SM4 (12-02): objects (SM_SLOPE, set by drive-three.js smRoadText) add a slope-scaled bias: K x the texel's world size at the receiver x tan(angle between light and normal), tan capped at 10.
+// Objects meet the light near edge-on (a far oncoming car, a post face across the road), where the receiver-plane test shadows its own surface. The road keeps the fixed 0.15 m.
+export const SM_SLOPE_K = 3.0;
 export const SM_ROAD = `uniform vec4 smOf[16]; uniform int smSoft;   // smOf: per traffic lamp, its map index + 1 (0 = no map)
 float smTap(int m, vec3 v, vec3 N, ivec2 c) {
   vec2 nd = (vec2(c) + 0.5) / smRes * 2.0 - 1.0;
@@ -31,7 +34,12 @@ float smTap(int m, vec3 v, vec3 N, ivec2 c) {
   vec3 sr = normalize(smF[m] - nd.x * smP[m].x * smL[m] + nd.y * smP[m].y * smU[m]);
   float den = dot(sr, N); if (abs(den) < 1e-6) return 0.0;
   float ex = dot(v, N) / den;
-  return ex > 0.0 && ex > dm * ${SM_DEPTH.toFixed(1)} + 0.15 ? 1.0 : 0.0;
+#ifdef SM_SLOPE
+  float ca = abs(den), bias = 0.15 + ex * 2.0 * max(smP[m].x / smRes.x, smP[m].y / smRes.y) * min(sqrt(max(1.0 - ca * ca, 0.0)) / max(ca, 1e-3), 10.0) * ${SM_SLOPE_K.toFixed(2)};
+#else
+  float bias = 0.15;
+#endif
+  return ex > 0.0 && ex > dm * ${SM_DEPTH.toFixed(1)} + bias ? 1.0 : 0.0;
 }
 float smRoadF(int i, vec3 pw, vec3 nw) {
   int m = int(smOf[i >> 2][i & 3] + 0.5) - 1; if (m < 0) return 0.0;
