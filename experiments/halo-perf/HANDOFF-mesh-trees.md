@@ -223,3 +223,8 @@ STEP 3 DONE (6/6). Next candidates: per-lamp caster culling (follows from the fi
   named it, so it sat in Performance > other), cycling buttons far trees / leaf holes / detailed trees / mesh undergrowth / lamp shadows (labels show the
   value, grey out while mesh trees are off, hidden without the GPU renderer), and the two sliders. Registry controls point at them.
   OBSERVED in headless Chromium: presets set all six options, labels and pressed states follow, nothing unplaced, no console errors.
+- 18 Pro Max combined A/B after culling (OBSERVED, 12-02, 147 s, drift x1.62, bench/flux-all-ab-18promax-culled-2026-12-02.json; built at df8e62a),
+  real ms traced / mesh / everything: 1x/140 10.9 / 10.2 / 10.5 · 1x/60 10.2 / 10.3 / 9.9 · 4x/140 19.6 / 12.8 / 13.4 · 4x/60 33.4* / 21.5* / 24.7 ·
+  8x/140 92.4 / 38.9 / 56.7 · 8x/60 94.5 / 44.1 / 35.3. *heat step inside the cell (traced 18.3 -> 48.4, mesh 14.3 -> 28.6).
+  Culling: 8x/140 everything 71.3 -> 56.7 ms, lamp stage 35.6 -> 18.1 ms. Still +18 ms over plain mesh there: at 8x many trees sit under each lamp.
+  Next lever if wanted (THEORY): a cheaper shadow-only tree (~1k tris) for the maps, or fewer maps at high density. Anya: max detail is not her usual setting.
