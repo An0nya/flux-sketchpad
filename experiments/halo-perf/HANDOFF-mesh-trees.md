@@ -148,7 +148,7 @@ real fronds still wanted (Anya picked real fronds over carved funnels).
 - Option `meshDetailNear` (bb76b6c, Anya: "parametrize it"): full-detail radius slider 0-140 m, default 20. Also sets the bush split for meshUnder.
 - Not done: wind sway (ez-tree's own shader), ash/aspen variety, conifer tint, a dark core for the mid level, middle detail for far.
 
-## Next
+## Next (STALE: early 12-02, superseded by the Backlog at the end)
 1. Anya: on each phone, load the t-junction state, Debug timings + GPU stages on, "Time this frame" with mesh trees off/on at forest tree
    density 1x and 4x (optionally undergrowth off). Compare the **objects** stage.
 2. If objects stays flat on the phone: profile what the objects stage spends on besides near trees (far cards, undergrowth, SDF actors,
@@ -343,3 +343,21 @@ Bench FURN_AB: RECV_AB scene, test switch SL_HIDE_FURN (drive-touge.js). 'furnit
 - RAIL_AB, Mac (same track hash every row): traced 11.53 / 11.66 / 11.77 (11.65), mesh 10.77 / 11.67 / 11.49 (11.31) ms. `scene` 4.01 / 3.98 / 4.05 vs 4.03 / 4.01 / 3.91; `objects` 4.96 / 4.78 / 4.92 vs 4.97 / 4.92 / 4.32. Mesh rail (159 pieces, 26.8k tris) costs nothing measurable on the Mac; the -0.3 ms is inside the noise. Phone run pending.
 - RAIL_AB, phone (18 Pro Max, 18 s, same track hash every row): traced 18.43 / 16.18 / 16.25 (16.95), mesh 18.40 / 17.42 / 16.47 (17.43) ms, +0.5 ms but the pairs disagree (0.0, +1.2, +0.2). `scene` 7.00 / 5.88 / 6.19 vs 6.00 / 6.56 / 7.44 (+0.3), `objects` 3.69 / 3.50 / 3.88 vs 3.38 / 3.94 / 4.19 (+0.15).
   The phone was in a slower state than on earlier runs: `crest map` 5.0-6.1 ms throughout (1.1-3.0 on the furniture and recv runs), totals 16-18 vs 13-16. Reading: mesh rail costs somewhere between 0 and ~0.5 ms on the phone; a cooler rerun would narrow it.
+
+## Backlog (12-02 late, before compaction). Nothing here is approved; ask Anya first.
+Where we are: pass meshes = trees, undergrowth, guardrail (meshRail) all built, benched Mac + phone. Car shadows decoupled from the halo; objects receive them.
+Open from the guardrail:
+- Anya to judge the look on the phone, esp. the bright post-web bars under the beam (fix options: darker galvanized post material, narrower posts).
+- Optional: a cool-phone RAIL_AB rerun (the 23:07 run was in a slow state, crest map 5-6 ms).
+- European-style rail variant (C/sigma post, rail almost straight on); the pass reads European.
+Next mesh candidates (Anya: frame time + detail; mesh where possible, traced only for sub-pixel things):
+- Lamp poles + arms as meshes (traced today; cheap but no lamp-map shadows).
+- New detail that only makes sense as mesh: rock outcrops, cliff faces on the uphill side, retaining walls.
+- Stay traced: lane studs, post reflectors, lamp lenses (sub-pixel coverage path, drive-three-objects.js:78).
+Bench hygiene:
+- FURN_AB's 3-arm order puts 'studs off' in the middle on both devices -> confounded; rerun with studs at the ends if anyone cares (they stay traced anyway).
+Older items:
+- Rename the "objects cast traffic shadows" label (it now covers receiving too; check frozen tests).
+- Explain the SL_SM_NOOBJCAST full-frame 15 % change (inside the receive check the switch behaves).
+- Maybe promote experiments/halo-perf/recv-check.cjs into the test suite.
+- Pass slopes too steep for trees; a pass forest; a cheaper shadow-only tree; wind sway; ash and aspen species.
