@@ -349,7 +349,8 @@ export function objects(renderer, uniforms, onModelsReady) {
             // meshUnder (12-02): undergrowth plants leave the traced pass; the first piece of each plant carries its record (ob.plant). Cards stay traced.
             if(p.meshUnder&&ob.under&&!ob.underCard){if(ob.plant){const pl=ob.plant,x=ob.ntPlane[0],y=ob.ntPlane[1];let h=0;for(const ch of String(pl.id))h=(h*31+ch.charCodeAt(0))>>>0;
               meshUnderList.push({kind:pl.kind,x,y,r:pl.r,H:pl.H,s:pl.s,yaw:ob.yaw||0,tint:ob.ntTie.slice(0,3),id:h,dist:Math.hypot(x+2,y-.37)});}continue;}
-            if(ob.detailPart==='analytic-tree'){if(ob.detail&&ob.lod&&ob.lod[0]<.5){const m=ob.detail;{const tx=m.x===undefined?ob.x:m.x,ty=m.y===undefined?ob.y:m.y;meshTreeList.push({x:tx,y:ty,h:m.h||9,yaw:m.yaw||0,species:m.species,dist:Math.hypot(tx+2,ty-.37)});}}continue;}
+            if(ob.detailPart==='analytic-tree'){if(ob.detail&&ob.lod&&ob.lod[0]<.5){const m=ob.detail;{const tx=m.x===undefined?ob.x:m.x,ty=m.y===undefined?ob.y:m.y;let sid=0;for(const ch of String(m.id===undefined?ob.treeId:m.id))sid=(sid*31+ch.charCodeAt(0))>>>0;   // stable per tree: the world moves under the eye, so never seed from x, y
+              meshTreeList.push({x:tx,y:ty,h:m.h||9,yaw:m.yaw||0,species:m.species,dist:Math.hypot(tx+2,ty-.37),seed:sid});}}continue;}
             if(ob.k==='impostor'&&!ob.underCard&&ob.lod){if(ob.lod[0]<.5)continue;
               // meshFar (12-01): natural far cards leave the traced pass for a quad card or the low-detail mesh
               if(ob.natural&&(p.meshFar==='card'||p.meshFar==='lowmesh')){meshFarList.push({x:ob.x,y:ob.y,h:ob.ntTie[3]*9,yaw:ob.treeYaw,zc:ob.z,rx:ob.rx,rz:ob.rz,nx:ob.nx,ny:ob.ny,row:ob.cardIndex,tint:ob.ntTie});continue;}

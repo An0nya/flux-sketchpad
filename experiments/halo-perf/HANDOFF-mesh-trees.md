@@ -228,3 +228,9 @@ STEP 3 DONE (6/6). Next candidates: per-lamp caster culling (follows from the fi
   8x/140 92.4 / 38.9 / 56.7 · 8x/60 94.5 / 44.1 / 35.3. *heat step inside the cell (traced 18.3 -> 48.4, mesh 14.3 -> 28.6).
   Culling: 8x/140 everything 71.3 -> 56.7 ms, lamp stage 35.6 -> 18.1 ms. Still +18 ms over plain mesh there: at 8x many trees sit under each lamp.
   Next lever if wanted (THEORY): a cheaper shadow-only tree (~1k tris) for the maps, or fewer maps at high density. Anya: max detail is not her usual setting.
+
+### Bug fix 12-02: detailed trees spun while driving (Anya: "spin like possessed demons")
+- detailPool turned each tree by a hash of its x, y. The drive moves the world under a fixed eye, so x, y change every frame -> a new random turn every
+  frame. drive-models.js line ~113 already warns ("never from its position"). Fix: objects hook passes seed = hash of the tree id (m.id / ob.treeId),
+  treemesh spins by seed. Undergrowth was already seeded by plant id. OBSERVED: three daylight frames while driving show the trees steady.
+- Also bit: an inline // comment inside a one-line forEach swallowed the rest of the line -> 'missing ) after argument list' -> GPU renderer fell back.

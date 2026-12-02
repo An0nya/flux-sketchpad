@@ -209,8 +209,8 @@ function detailPool(scene,uniforms,tree,pictures){
     update(trees){
       if(!trees.length){for(const m of [bark,leaf,depth])if(m)m.count=0;return;}
       ensure(trees.length);
-      // each tree turned by a fixed amount from its position, so neighbours aren't clones
-      trees.forEach((tr,i)=>{const k=(tr.h||9)/9,spin=(Math.abs(Math.sin(tr.x*12.9898+tr.y*78.233)*43758.5453)%1)*6.2832;position.set(tr.x,tr.y,0);rotation.setFromAxisAngle(zAxis,(tr.yaw||0)+spin);scale.set(k,k,k);matrix.compose(position,rotation,scale);bark.setMatrixAt(i,matrix);});
+      // each tree turned by a fixed amount from its id, so neighbours aren't clones (12-02 fix: seeding from x, y spun every tree every frame, because the world moves under the eye)
+      trees.forEach((tr,i)=>{const k=(tr.h||9)/9,spin=((tr.seed||0)%997)/997*6.2832;position.set(tr.x,tr.y,0);rotation.setFromAxisAngle(zAxis,(tr.yaw||0)+spin);scale.set(k,k,k);matrix.compose(position,rotation,scale);bark.setMatrixAt(i,matrix);});
       for(const m of [bark,leaf,depth])m.count=trees.length;bark.instanceMatrix.needsUpdate=true;
     },
     mask(on){for(const l of locals)l.maskMode.value=on;},
