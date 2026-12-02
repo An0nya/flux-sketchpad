@@ -3,6 +3,7 @@ import * as T from '../vendor/three/three.module.min.js';
 import { sdf } from './drive-models-glsl.js';
 import { modelMeshes, bakeTree, bakeNaturalTrees, bakeUnderCards } from './drive-three-models.js';
 import { treeMeshes } from './drive-three-treemesh.js';   // PROTOTYPE meshTrees (proto/mesh-trees)
+import { underMeshes } from './drive-three-undermesh.js';   // PROTOTYPE meshUnder (proto/mesh-trees)
 import { ground } from './drive-three-shaders.js';
 import { passShader } from './drive-touge-three.js';
 const D = globalThis.RF.Drive;
@@ -284,7 +285,7 @@ function mapText(source) {
 export function objects(renderer, uniforms, onModelsReady) {
   const scene = new T.Scene(), camera = new T.Camera(), groups = new Map(), maps = new Map();
   const mapScene = new T.Scene(), omU = { omEye: { value: new T.Vector3() }, omEyeW: { value: new T.Vector3() }, omF: { value: new T.Vector3() }, omL: { value: new T.Vector3() }, omU: { value: new T.Vector3() }, omTan: { value: new T.Vector2(1, 1) }, omRes: { value: new T.Vector2(1, 1) }, omRow: { value: 0 } }; let ver = 0, lastHash = -1;   // SM1b
-  const models=modelMeshes(scene,uniforms,onModelsReady),tmesh=treeMeshes(scene,uniforms);let nodeTexture=null,nodeData=null,card=null,naturalCard=null,underCardTex=null;const naturalCards=new Map();const prototype={actors:0,nearTrees:0,farTrees:0,leafPrimitives:0,naturalPieces:0,underPieces:0,underCards:0,proxyPrimitives:0,proxyTriangles:0};
+  const models=modelMeshes(scene,uniforms,onModelsReady),tmesh=treeMeshes(scene,uniforms),umesh=underMeshes(scene,uniforms);let nodeTexture=null,nodeData=null,card=null,naturalCard=null,underCardTex=null;const naturalCards=new Map();const prototype={actors:0,nearTrees:0,farTrees:0,leafPrimitives:0,naturalPieces:0,underPieces:0,underCards:0,proxyPrimitives:0,proxyTriangles:0};
   const zero = new T.DataArrayTexture(new Uint8Array(6), 1, 1, 6); zero.format=T.RedFormat;zero.needsUpdate=true;
   const fields={aCenter:3,aShape:4,aPose:4,aBounds:4,aEmit:4,aPlane:4,aTie:4,aMat:3,aFlags:4};
   function materialMap(ob) {
@@ -317,7 +318,7 @@ export function objects(renderer, uniforms, onModelsReady) {
   return {
     scene,camera,
     update(p,obs,ss,arc) {
-      const meshTreeList=[],meshFarList=[];
+      const meshTreeList=[],meshFarList=[],meshUnderList=[];
       prototype.actors=prototype.nearTrees=prototype.farTrees=prototype.leafPrimitives=prototype.naturalPieces=prototype.underPieces=prototype.underCards=0;
       // Pass: only the car swap runs (the pass world already built its deer and trees; leafy foliage stays off on the pass).
       if(p.touge && p.detailedModels){models.load();obs=models.adapt(obs,p);}
@@ -345,6 +346,9 @@ export function objects(renderer, uniforms, onModelsReady) {
         // PROTOTYPE meshTrees: near trees (fade < .5) become one instanced mesh; their traced pieces are dropped. Cards: hard cut at
         // fade .5 instead of the 8 m dithered cross-fade (a card shows in full or not at all). Undergrowth cards are untouched.
         if(p.meshTrees){obs=[];for(const ob of detailed){
+            // meshUnder (12-02): undergrowth plants leave the traced pass; the first piece of each plant carries its record (ob.plant). Cards stay traced.
+            if(p.meshUnder&&ob.under&&!ob.underCard){if(ob.plant){const pl=ob.plant,x=ob.ntPlane[0],y=ob.ntPlane[1];let h=0;for(const ch of String(pl.id))h=(h*31+ch.charCodeAt(0))>>>0;
+              meshUnderList.push({kind:pl.kind,x,y,r:pl.r,H:pl.H,s:pl.s,yaw:ob.yaw||0,tint:ob.ntTie.slice(0,3),id:h,dist:Math.hypot(x+2,y-.37)});}continue;}
             if(ob.detailPart==='analytic-tree'){if(ob.detail&&ob.lod&&ob.lod[0]<.5){const m=ob.detail;{const tx=m.x===undefined?ob.x:m.x,ty=m.y===undefined?ob.y:m.y;meshTreeList.push({x:tx,y:ty,h:m.h||9,yaw:m.yaw||0,species:m.species,dist:Math.hypot(tx+2,ty-.37)});}}continue;}
             if(ob.k==='impostor'&&!ob.underCard&&ob.lod){if(ob.lod[0]<.5)continue;
               // meshFar (12-01): natural far cards leave the traced pass for a quad card or the low-detail mesh
@@ -353,7 +357,7 @@ export function objects(renderer, uniforms, onModelsReady) {
             obs.push(ob);}}
         else obs=detailed;
       }
-      const cars=obs.filter(ob=>ob.k==='mesh-car');models.update(p,cars,ss,p.detailedModels);tmesh.update(meshTreeList,!!p.meshTrees&&!p.touge,{mode:p.meshFar,trees:meshFarList,texture:naturalCard},p.meshHoles||'off',p.meshDetail||'off',p.meshDetailNear===undefined?20:+p.meshDetailNear);prototype.meshDetailReady=tmesh.state.detailReady;prototype.meshDetailFull=tmesh.state.detailFull;prototype.meshDetailError=tmesh.state.detailError;prototype.meshTrees=tmesh.state.trees;prototype.meshTreeTriangles=tmesh.state.triangles;prototype.meshFar=tmesh.state.far;prototype.meshFarTriangles=tmesh.state.farTriangles;obs=obs.filter(ob=>ob.k!=='mesh-car');
+      const cars=obs.filter(ob=>ob.k==='mesh-car');models.update(p,cars,ss,p.detailedModels);tmesh.update(meshTreeList,!!p.meshTrees&&!p.touge,{mode:p.meshFar,trees:meshFarList,texture:naturalCard},p.meshHoles||'off',p.meshDetail||'off',p.meshDetailNear===undefined?20:+p.meshDetailNear);umesh.update(meshUnderList,!!p.meshUnder&&!!p.meshTrees&&!p.touge,p.meshDetailNear===undefined?20:+p.meshDetailNear);prototype.meshUnder=umesh.state.plants;prototype.meshUnderTriangles=umesh.state.triangles;prototype.meshUnderKinds=umesh.state.byKind;prototype.meshDetailReady=tmesh.state.detailReady;prototype.meshDetailFull=tmesh.state.detailFull;prototype.meshDetailError=tmesh.state.detailError;prototype.meshTrees=tmesh.state.trees;prototype.meshTreeTriangles=tmesh.state.triangles;prototype.meshFar=tmesh.state.far;prototype.meshFarTriangles=tmesh.state.farTriangles;obs=obs.filter(ob=>ob.k!=='mesh-car');
       const sdfs=obs.filter(ob=>ob.k==='sdf');
       if(!nodeData || nodeData.length<D.Models.MAX_NODES*12*Math.max(1,sdfs.length)){
         if(nodeTexture)nodeTexture.dispose();const capacity=Math.max(1,sdfs.length*2);nodeData=new Float32Array(D.Models.MAX_NODES*12*capacity);
@@ -408,7 +412,7 @@ export function objects(renderer, uniforms, onModelsReady) {
         }
       },
     },
-    mask(on){models.mask(on);tmesh.mask(on);for(const g of groups.values())g.uniforms.maskMode.value=typeof on==='number'?on:on?1:0;},
+    mask(on){models.mask(on);tmesh.mask(on);umesh.mask(typeof on==='number'?on:on?1:0);for(const g of groups.values())g.uniforms.maskMode.value=typeof on==='number'?on:on?1:0;},
     // shadeOnce pass A: depth of the nearest object per pixel into pre (cleared to 1 = nothing); mesh cars hidden meanwhile. Then pass B reads it.
     prepass(renderer,pre){
       const keep=[],mine=new Set([...groups.values()].map(g=>g.mesh));
@@ -418,6 +422,6 @@ export function objects(renderer, uniforms, onModelsReady) {
       for(const g of groups.values()){g.uniforms.maskMode.value=0;g.uniforms.preDepth.value=pre.texture;}
       for(const ob of keep)ob.visible=true;
     },
-    dispose(){models.dispose();tmesh.dispose();if(nodeTexture)nodeTexture.dispose();if(card)card.dispose();if(underCardTex)underCardTex.dispose();for(const c of naturalCards.values())c.dispose();naturalCards.clear();for(const g of groups.values())drop(g);for(const m of maps.values())m.tex.dispose();zero.dispose();groups.clear();maps.clear();},
+    dispose(){models.dispose();tmesh.dispose();umesh.dispose();if(nodeTexture)nodeTexture.dispose();if(card)card.dispose();if(underCardTex)underCardTex.dispose();for(const c of naturalCards.values())c.dispose();naturalCards.clear();for(const g of groups.values())drop(g);for(const m of maps.values())m.tex.dispose();zero.dispose();groups.clear();maps.clear();},
   };
 }

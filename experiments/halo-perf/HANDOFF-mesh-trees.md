@@ -145,6 +145,7 @@ real fronds still wanted (Anya picked real fronds over carved funnels).
   1x/140 9.4 / 9.7 / 9.6 · 1x/60 8.9 / 9.0 / 9.2 · 4x/140 11.5 / 11.4 / **22.3** (4.9M tris) · 4x/60 11.0 / 11.5 / 11.8 (1.7M tris).
   lod is free on this phone (1.7M tris at 4x/140, floor-bound). Full detail is free up to ~1.7M tris; 4.9M costs +11 ms. INFERRED: roughly 3-4 ms per
   million triangles past ~2M; the 20 m full-detail radius could grow. Not tested: 12 Pro Max (expected to hit the budget much sooner).
+- Option `meshDetailNear` (bb76b6c, Anya: "parametrize it"): full-detail radius slider 0-140 m, default 20. Also sets the bush split for meshUnder.
 - Not done: wind sway (ez-tree's own shader), ash/aspen variety, conifer tint, a dark core for the mid level, middle detail for far.
 
 ## Next
@@ -162,3 +163,14 @@ real fronds still wanted (Anya picked real fronds over carved funnels).
 - GPU work through `GPU_LOCK_WHO=... node tools/gpu-lock.js run "<label>" -- <cmd>`. Serve: `python3 tests/serve.py <port>`.
 - Another session works in `~/Projects/flux-hdr-spike` (halo-perf): don't edit or commit there. Never `commit -a`.
 - The Browser pane is not signed in to claude.ai (can't open artifacts there); headless Chromium with `--use-angle=metal` gets the real M4.
+
+### Step 3.3 undergrowth as meshes: BUILT (12-02), Mac-checked, waiting on the 18 Pro Max "undergrowth A/B" run
+- Option `meshUnder` (bool, needs meshTrees + undergrowth). js/drive-three-undermesh.js: geometry generated once from the samples page code, 3 variants per
+  kind: grass tuft (15 blades, 105 tris), fern (7 fronds, real leaflets, 448), bush single-leaf cards (280 cards on twigs, ~620) within meshDetailNear,
+  cluster bush (104 twig cards + dark core, ~338) beyond (Anya's default). Leaf pictures drawn on a canvas at startup; leaf cards depth first.
+- Hook: in the meshTrees loop, pieces with ob.under (not cards) are dropped; the first piece of each plant (ob.plant) gives kind, size, place, yaw, tint.
+  Undergrowth cards (underCards) stay traced; with underCards on, the cross-fade band may double-draw (not handled).
+- Look (OBSERVED, 1x/60 m screenshots): 932 plants (410 tufts, 205 ferns, 317 bushes, 308 of them cored) replace 1430 traced pieces, 245k tris.
+  Mesh bushes read looser and leafier than the traced round blobs; tufts show real blades. At night lamp-lit plants look leafy.
+- Mac A/B (OBSERVED, floor-bound): real ms traced / mesh 1x 11.3 / 10.9 · 4x 11.6 / 11.4; objects stage 7.1 / 6.2 · 11.4 / 11.8. File bench/flux-under-ab-mac-m4-2026-12-02.json.
+  Button "undergrowth A/B" (UNDER_AB; meshAB now takes cfg.fix to override MESH_AB_FIX: undergrowth + spread on).

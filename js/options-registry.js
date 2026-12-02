@@ -2428,6 +2428,16 @@
       tests: [],
       note: 'PROTOTYPE (proto/mesh-trees, 12-02), with meshDetail lod: near trees closer than this draw at full detail, the rest at middle detail. 18 Pro Max: full detail was free up to ~1.7M triangles, 4.9M cost +11 ms.',
     },
+    {
+      id: 'meshUnder', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'mesh undergrowth (prototype)',
+      control: null, where: 'more', query: null,
+      group: 'scenery', cost: 'per-frame-gpu',
+      owner: ['js/drive-three-undermesh.js', 'js/drive-three-objects.js'],
+      requires: [need('gpuOn')],
+      tests: [],
+      note: 'PROTOTYPE (proto/mesh-trees, 12-02), with meshTrees and undergrowth on: undergrowth plants draw as instanced meshes instead of traced pieces. Grass tufts as real blades, ferns as fronds with real leaflets, bushes as single-leaf cards within meshDetailNear and twig cards round a dark core beyond. Undergrowth cards (underCards) stay traced. No control yet: the undergrowth A/B benchmark sets it.',
+    },
   ];
 
   // ---- functions (pure)
