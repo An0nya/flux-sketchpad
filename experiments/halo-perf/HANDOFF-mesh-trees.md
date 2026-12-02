@@ -320,3 +320,10 @@ update CPU (undergrowth generation etc.). Likely explains the earlier unexplaine
 - RECV_AB (button "recv A/B", `RF.DriveBench.RECV_AB`): everything on, clear air, from 12000 m, 60 m trees; arms `receive off/on` via SL_SM_NORECV (bench arms may now carry `SL_*` test globals; cleared in finally). Rows carry `recv` (object programs rewritten).
 - RECV_AB on the Mac (full length, `bench/recv-ab-mac-2026-12-02.json`): receive off 11.31 / 11.67 / 11.02 ms, on 11.16 / 10.06 / 11.13 (means 11.33 vs 10.78). No measurable cost on the Mac; run-to-run noise ~±0.8 ms. The switch took (recv 0 vs 57 programs). Phone run pending (link pinned to 5de87da).
 - RECV_AB on the 18 Pro Max (`bench/recv-ab-18promax-2026-12-02T21-19.json`, 26 s, no heat step: all rows 12.9-13.6 ms; same track hash every row): receive off 13.62 / 13.32 / 12.85 (mean 13.26), on 13.28 / 13.20 / 13.43 (mean 13.30). Cost +0.04 ms, i.e. none measurable. `scene` stage off 6.38/6.63/6.81 vs on 6.75/6.81/6.94 (maybe +0.2 ms, inside noise). Switch took (recv 0 vs 57). Scope: clear air, 4 car maps, 4 near mesh trees, 502 mesh plants, 1 lamp map. Step 2 DONE.
+
+## Furniture A/B (12-02, commit e3b8cd6), Mac
+Bench FURN_AB: RECV_AB scene, test switch SL_HIDE_FURN (drive-touge.js). 'furniture' hides 82 objects (guardrail beams/posts/reflectors + lamp poles/arms), 'studs' hides 51 lane studs. Same track hash every row.
+- real ms: on 12.24 / 11.27 (11.76), furniture off 11.96 / 10.95 (11.46), studs off 10.62 / 10.92 (10.77).
+- `objects` stage: on 5.01 / 4.81, furniture off 4.53 / 4.42 (about -0.4 ms, both pairs agree), studs off 5.02 / 5.39 (no change).
+- Studs' -1 ms shows up in `crest map` (1.9 / 2.0 vs 2.7-3.0), a stage the studs have nothing to do with, and the studs rows are the two middle rows of the run -> treat as position/noise, not a stud cost (inference).
+- Reading: traced furniture costs ~0.3-0.4 ms on the Mac, mostly in the `objects` stage. Phone run pending.
