@@ -4,7 +4,8 @@ import { sdf } from './drive-models-glsl.js';
 import { modelMeshes, bakeTree, bakeNaturalTrees, bakeUnderCards } from './drive-three-models.js';
 import { treeMeshes } from './drive-three-treemesh.js';   // PROTOTYPE meshTrees (proto/mesh-trees)
 import { underMeshes } from './drive-three-undermesh.js';
-import { railMeshes } from './drive-three-railmesh.js';   // PROTOTYPE meshRail (proto/mesh-trees)   // PROTOTYPE meshUnder (proto/mesh-trees)
+import { railMeshes } from './drive-three-railmesh.js';   // PROTOTYPE meshLamps / meshSigns (proto/mesh-trees 12-02)
+import { furnMeshes } from './drive-three-furnmesh.js';   // PROTOTYPE meshRail (proto/mesh-trees)   // PROTOTYPE meshUnder (proto/mesh-trees)
 import { ground } from './drive-three-shaders.js';
 import { passShader } from './drive-touge-three.js';
 const D = globalThis.RF.Drive;
@@ -296,9 +297,9 @@ void main() { if (cut == 1 && texture2D(pic, vUv).a < .5) discard; if (cut == 2 
 export function objects(renderer, uniforms, onModelsReady) {
   const scene = new T.Scene(), camera = new T.Camera(), groups = new Map(), maps = new Map();
   const mapScene = new T.Scene(), omU = { omEye: { value: new T.Vector3() }, omEyeW: { value: new T.Vector3() }, omF: { value: new T.Vector3() }, omL: { value: new T.Vector3() }, omU: { value: new T.Vector3() }, omTan: { value: new T.Vector2(1, 1) }, omRes: { value: new T.Vector2(1, 1) }, omRow: { value: 0 } }; let ver = 0, lastHash = -1;   // SM1b
-  const models=modelMeshes(scene,uniforms,onModelsReady),tmesh=treeMeshes(scene,uniforms),umesh=underMeshes(scene,uniforms),rmesh=railMeshes(scene,uniforms);
+  const models=modelMeshes(scene,uniforms,onModelsReady),tmesh=treeMeshes(scene,uniforms),umesh=underMeshes(scene,uniforms),rmesh=railMeshes(scene,uniforms),fmesh=furnMeshes(scene,uniforms);
   const meshMap=new Map();   // pass step 3: caster key -> instanced mesh in mapScene sharing the pool's instance matrices
-  function meshMaps(){const seen=new Set();for(const c of [...tmesh.casters(),...umesh.casters(),...rmesh.casters()]){seen.add(c.key);let m=meshMap.get(c.key);
+  function meshMaps(){const seen=new Set();for(const c of [...tmesh.casters(),...umesh.casters(),...rmesh.casters(),...fmesh.casters()]){seen.add(c.key);let m=meshMap.get(c.key);
       if(!m||m.geometry!==c.geometry){if(m){mapScene.remove(m);m.material.dispose();}
         m=new T.InstancedMesh(c.geometry,new T.ShaderMaterial({uniforms:{...omU,carFromWorld:uniforms.carFromWorld,pic:{value:c.pic||null},cut:{value:c.cut||0}},vertexShader:meshMapVertex,fragmentShader:meshMapFragment,depthTest:true,depthWrite:true,depthFunc:T.LessDepth,side:T.DoubleSide}),1);
         m.frustumCulled=false;mapScene.add(m);meshMap.set(c.key,m);}
@@ -335,10 +336,10 @@ export function objects(renderer, uniforms, onModelsReady) {
   }
   return {
     scene,camera,
-    update(p,obs,ss,arc,rail) {
+    update(p,obs,ss,arc,rail,furn) {
       const meshTreeList=[],meshFarList=[],meshUnderList=[];
       // PROTOTYPE meshRail (12-02): the traced beams and posts the mesh rail replaces leave the draw (they stay in the world for the CPU users)
-      const railOn=!!(p.touge&&p.meshRail&&rail);if(railOn)obs=obs.filter(ob=>!ob.meshed);
+      const railOn=!!(p.touge&&p.meshRail&&rail),furnOn=!!(p.touge&&(p.meshLamps||p.meshSigns)&&furn);if(railOn||furnOn)obs=obs.filter(ob=>!ob.meshed);   /* furnOn: lamp poles / signs (meshLamps, meshSigns) */
       prototype.actors=prototype.nearTrees=prototype.farTrees=prototype.leafPrimitives=prototype.naturalPieces=prototype.underPieces=prototype.underCards=0;
       // Pass: only the car swap runs (the pass world already built its deer and trees; leafy foliage stays off on the pass).
       if(p.touge && p.detailedModels){models.load();obs=models.adapt(obs,p);}
@@ -381,7 +382,7 @@ export function objects(renderer, uniforms, onModelsReady) {
             obs.push(ob);}}
         else obs=detailed;
       }
-      const cars=obs.filter(ob=>ob.k==='mesh-car');models.update(p,cars,ss,p.detailedModels);tmesh.samples(ss);tmesh.update(meshTreeList,!!p.meshTrees,{mode:p.meshFar,trees:meshFarList,texture:naturalCard},p.meshHoles||'off',p.meshDetail||'off',p.meshDetailNear===undefined?20:+p.meshDetailNear);rmesh.samples(ss);rmesh.update(railOn?rail:[]);umesh.samples(ss);umesh.update(meshUnderList,!!p.meshUnder&&!!p.meshTrees,p.meshDetailNear===undefined?20:+p.meshDetailNear);prototype.meshUnder=umesh.state.plants;prototype.meshUnderTriangles=umesh.state.triangles;prototype.meshUnderKinds=umesh.state.byKind;prototype.meshDetailReady=tmesh.state.detailReady;prototype.meshDetailFull=tmesh.state.detailFull;prototype.meshDetailError=tmesh.state.detailError;prototype.meshTrees=tmesh.state.trees;prototype.meshTreeTriangles=tmesh.state.triangles;prototype.meshFar=tmesh.state.far;prototype.meshFarTriangles=tmesh.state.farTriangles;obs=obs.filter(ob=>ob.k!=='mesh-car');
+      const cars=obs.filter(ob=>ob.k==='mesh-car');models.update(p,cars,ss,p.detailedModels);tmesh.samples(ss);tmesh.update(meshTreeList,!!p.meshTrees,{mode:p.meshFar,trees:meshFarList,texture:naturalCard},p.meshHoles||'off',p.meshDetail||'off',p.meshDetailNear===undefined?20:+p.meshDetailNear);rmesh.samples(ss);rmesh.update(railOn?rail:[]);fmesh.samples(ss);fmesh.update(furnOn?furn:[]);umesh.samples(ss);umesh.update(meshUnderList,!!p.meshUnder&&!!p.meshTrees,p.meshDetailNear===undefined?20:+p.meshDetailNear);prototype.meshUnder=umesh.state.plants;prototype.meshUnderTriangles=umesh.state.triangles;prototype.meshUnderKinds=umesh.state.byKind;prototype.meshDetailReady=tmesh.state.detailReady;prototype.meshDetailFull=tmesh.state.detailFull;prototype.meshDetailError=tmesh.state.detailError;prototype.meshTrees=tmesh.state.trees;prototype.meshTreeTriangles=tmesh.state.triangles;prototype.meshFar=tmesh.state.far;prototype.meshFarTriangles=tmesh.state.farTriangles;obs=obs.filter(ob=>ob.k!=='mesh-car');
       const sdfs=obs.filter(ob=>ob.k==='sdf');
       if(!nodeData || nodeData.length<D.Models.MAX_NODES*12*Math.max(1,sdfs.length)){
         if(nodeTexture)nodeTexture.dispose();const capacity=Math.max(1,sdfs.length*2);nodeData=new Float32Array(D.Models.MAX_NODES*12*capacity);
@@ -421,7 +422,7 @@ export function objects(renderer, uniforms, onModelsReady) {
       prototype.proxyPrimitives=count;prototype.proxyTriangles=count*2;
       return count;
     },
-    prototype,models,rail:rmesh.state,
+    prototype,models,rail:rmesh.state,furn:fmesh.state,
     mapCasters(){return [...meshMap].filter(([,m])=>m.visible).map(([k,m])=>k+':'+m.count);},   // test hook: mesh casters in the last car-map render
     // SM1b: the casters for one map. view: eye and axes in the car frame (cfw: carFromWorld), row: the map's first row in the stacked target.
     casters: {
@@ -438,8 +439,8 @@ export function objects(renderer, uniforms, onModelsReady) {
         if(globalThis.SL_SM_NOMESH){for(const m of meshMap.values())m.visible=false;}else meshMaps();   // SL_SM_NOMESH: test control, mesh casters left out of the maps
       },
     },
-    casterList(){return [...tmesh.casters(),...umesh.casters(),...rmesh.casters()];},   // PROTOTYPE lampShadows
-    mask(on){models.mask(on);tmesh.mask(on);umesh.mask(typeof on==='number'?on:on?1:0);rmesh.mask(typeof on==='number'?on:on?1:0);for(const g of groups.values())g.uniforms.maskMode.value=typeof on==='number'?on:on?1:0;},
+    casterList(){return [...tmesh.casters(),...umesh.casters(),...rmesh.casters(),...fmesh.casters()];},   // PROTOTYPE lampShadows
+    mask(on){models.mask(on);tmesh.mask(on);umesh.mask(typeof on==='number'?on:on?1:0);rmesh.mask(typeof on==='number'?on:on?1:0);fmesh.mask(typeof on==='number'?on:on?1:0);for(const g of groups.values())g.uniforms.maskMode.value=typeof on==='number'?on:on?1:0;},
     // shadeOnce pass A: depth of the nearest object per pixel into pre (cleared to 1 = nothing); mesh cars hidden meanwhile. Then pass B reads it.
     prepass(renderer,pre){
       const keep=[],mine=new Set([...groups.values()].map(g=>g.mesh));
@@ -449,6 +450,6 @@ export function objects(renderer, uniforms, onModelsReady) {
       for(const g of groups.values()){g.uniforms.maskMode.value=0;g.uniforms.preDepth.value=pre.texture;}
       for(const ob of keep)ob.visible=true;
     },
-    dispose(){for(const m of meshMap.values()){mapScene.remove(m);m.material.dispose();}meshMap.clear();models.dispose();tmesh.dispose();umesh.dispose();rmesh.dispose();if(nodeTexture)nodeTexture.dispose();if(card)card.dispose();if(underCardTex)underCardTex.dispose();for(const c of naturalCards.values())c.dispose();naturalCards.clear();for(const g of groups.values())drop(g);for(const m of maps.values())m.tex.dispose();zero.dispose();groups.clear();maps.clear();},
+    dispose(){for(const m of meshMap.values()){mapScene.remove(m);m.material.dispose();}meshMap.clear();models.dispose();tmesh.dispose();umesh.dispose();rmesh.dispose();fmesh.dispose();if(nodeTexture)nodeTexture.dispose();if(card)card.dispose();if(underCardTex)underCardTex.dispose();for(const c of naturalCards.values())c.dispose();naturalCards.clear();for(const g of groups.values())drop(g);for(const m of maps.values())m.tex.dispose();zero.dispose();groups.clear();maps.clear();},
   };
 }

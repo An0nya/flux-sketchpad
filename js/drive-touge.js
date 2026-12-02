@@ -122,7 +122,7 @@
     // has no .height, so it still takes the fallback — hand-built test p's are unchanged.
     const A = (p.A && p.A.height) ? p.A : route(dist, p.lane, !!p.mountainPass), K = D.kit({ Lw: p.lane, A, rand: D.rng(701) }), obs = [], flags = p.src.tiles.flags, pass = !!p.mountainPass;   // pass=false (elevatedView on a flat/tile road): no pass furniture; the route itself is the caller's when supplied
     const lo = Math.floor((dist - 10) / 8) * 8, hi = dist + 300;
-    const meshRail = pass && !!p.touge && !!p.meshRail, rail = [], railEu = meshRail && (globalThis.SL_RAIL_STYLE ? globalThis.SL_RAIL_STYLE === 'eu' : !p.us);   /* railEu: the European rail (lower beam), from the drive's US / ECE flag; SL_RAIL_STYLE: test override */   // PROTOTYPE meshRail: GPU renderer only (p.touge); off: nothing below changes
+    const meshRail = pass && !!p.touge && !!p.meshRail, rail = [], styleEu = globalThis.SL_RAIL_STYLE ? globalThis.SL_RAIL_STYLE === 'eu' : !p.us, railEu = meshRail && styleEu;   /* styleEu: European rail (lower beam) and signs, from the drive's US / ECE flag; SL_RAIL_STYLE 'us' | 'eu': test override */   // PROTOTYPE meshRail: GPU renderer only (p.touge); off: nothing below changes
     for (let s = lo; pass && s <= hi; s += 8) {   // pass furniture only on the pass (elevatedView reuses the pipeline flat)
       const rel = s - dist, off = -p.lane / 2 - 1.2;
       // Short W-beam proxies follow the tangent; reflector plates face both approaches.
@@ -177,10 +177,15 @@
       const att = deerOn ? D.Models.deerAttention(seedOf(p) + ':' + c.id, tauOf ? tauOf('@' + c.id) : -1) : null, bolting = !!att && att.state === 'bolt', d = bolting ? Math.max(0, att.elapsed - att.bolt) * 3.8 : 0;
       K.deer(c.rel, .35 + c.side * d, deerOn ? { id: c.id, attention: att, normal: A.touge ? A.surface(c.rel, .35 + c.side * d).normal : undefined, face: bolting ? -1 : 1, motion: D.Models.locomotion('deer', d, 3.8, bolting, 'bound') } : { id: c.id });
     }
+    // PROTOTYPE meshLamps / meshSigns (12-02): pole + arm and the warning signs as meshes (drive-three-furnmesh.js). The traced parts they replace stay
+    // here marked meshed (the CPU glare / AHB users read them); the GPU object pass drops them. Off: no records, nothing marked.
+    const meshLamps = pass && !!p.touge && !!p.meshLamps, meshSigns = pass && !!p.touge && !!p.meshSigns, furn = [], lampMeshed = meshLamps ? { meshed: true } : {};
     if (p.src.tiles.lamps !== 'off') for (const c of lampSpots(dist, seedOf(p))) {
       const b = c.side < 0 ? -p.lane / 2 - 1 : 1.5 * p.lane + 1, head = b - c.side * .8, pole = K.at(c.rel, b), hd = K.at(c.rel, head), mid = K.at(c.rel, (b + head) / 2);
-      obs.push({ k: 'cyl', x: pole.x, y: pole.y, r: .065, z0: 0, z1: 7, mat: 'pole', cls: 'street-lamp' });
-      obs.push({ k: 'box', x: mid.x, y: mid.y, hx: .08, hy: Math.abs(b - head) / 2, z0: 6.9, z1: 7, yaw: mid.yaw, mat: 'pole', cls: 'street-lamp' });
+      obs.push({ k: 'cyl', x: pole.x, y: pole.y, r: .065, z0: 0, z1: 7, mat: 'pole', cls: 'street-lamp', ...lampMeshed });
+      obs.push({ k: 'box', x: mid.x, y: mid.y, hx: .08, hy: Math.abs(b - head) / 2, z0: 6.9, z1: 7, yaw: mid.yaw, mat: 'pole', cls: 'street-lamp', ...lampMeshed });
+      if (meshLamps) { const g0 = A.height(c.rel, b), g1 = A.height(c.rel, head), y = [(hd.x - pole.x) / .8, (hd.y - pole.y) / .8, (g1 - g0) / .8], L = Math.hypot(y[0], y[1]);
+        furn.push({ key: 'lamp', o: [pole.x, pole.y, g0], x: [y[1] / L, -y[0] / L, 0], y, z: [0, 0, 1] }); }   // y: pole base to the ground under the head (sheared), x = y cross z
       // E2 part 2: the head OBJECT carries its street side (world, horizontal: the arm direction, as the flat heads get from roadSide in drive-anim.js move()), so the lamp cone
       // can draw (lampsOf needs ob.street). It stays off the `lights` entry below, which keeps lampStreet: setting `street` there would switch on the pass lampRoad path.
       const street = [c.side * Math.sin(hd.yaw), -c.side * Math.cos(hd.yaw)];
@@ -190,7 +195,10 @@
     for(let k=Math.floor((dist-80)/200);k<=Math.floor((dist+240)/200);k++){
       const rel=k*200+65-dist;if(rel< -10 || rel>300)continue;
       if(flags.obstacle)K.obstacle(rel+5,-.4);
-      if(flags.signs!==false)K.sign(rel,1.5*p.lane+1,'yellow');
+      if(flags.signs!==false){const n0=K.O.length;K.sign(rel,1.5*p.lane+1,'yellow');
+        if(meshSigns){for(let i=n0;i<K.O.length;i++)K.O[i].meshed=true;   /* the traced post and board: CPU users only */
+          let best=0;for(let d=20;d<=200;d+=10){const kk=RF.DriveAnim.curvatureAt({tiles:{mountain:true}},dist+rel+d);if(Math.abs(kk)>Math.abs(best))best=kk;}   /* the sharpest curvature in the next 200 m sets the arrow */
+          const q=K.at(rel,1.5*p.lane+1),c=Math.cos(q.yaw),sn=Math.sin(q.yaw);furn.push({key:'sign-'+(styleEu?'eu':'us')+'-'+(best>0?'L':'R'),o:[q.x,q.y,A.height(rel,1.5*p.lane+1)],x:[c,sn,0],y:[-sn,c,0],z:[0,0,1]});}}
     }
     // SB1: lane studs on the pass, on the same centre and edge lines as the flat scenes. Absolute route positions (the pattern does not shift with the car);
     // they go through lift() with the other pass objects, so they follow the grade and the bank like the posts do.
@@ -209,6 +217,7 @@
     const marks = D.laneMarkings(p.lane, { us: p.us, broken: !!p.src.tiles.broken });
     const out = { A, objects: placed, markings: marks.map(m => m.pat ? { ...m, pat: { ...m.pat, s0: m.pat.s0 - dist, s1: m.pat.s1 - dist } } : m), crossings: [], lights };
     if (meshRail) out.rail = rail;
+    if (meshLamps || meshSigns) out.furn = furn;
     return out;
   }
   const dot=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0);

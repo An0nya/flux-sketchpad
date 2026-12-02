@@ -93,6 +93,8 @@
     'asphalt-old': { name: 'old asphalt', rho: [0.13, 0.13, 0.13], gloss: { a: 0.55, F0: 0.02 }, wet: { rho: [0.07, 0.07, 0.07], gloss: { a: 0.12, F0: 0.02 } }, streak: true, s: 0.22 },
     'concrete-road': { name: 'concrete road', rho: [0.27, 0.27, 0.26], gloss: { a: 0.60, F0: 0.02 }, wet: { rho: [0.19, 0.19, 0.18], gloss: { a: 0.15, F0: 0.02 } }, streak: true, s: 0.30 },
     'tar-snake': { name: 'tar crack seal', rho: [0.05, 0.05, 0.05], gloss: { a: 0.30, F0: 0.02 }, wet: { rho: [0.03, 0.03, 0.03], gloss: { a: 0.06, F0: 0.02 } }, streak: true, s: 0.50 },
+    // PROTOTYPE meshSigns (12-02): red sign sheeting for the EU warning-triangle border (mesh signs only). Appended so no id above moves. Tuning: about a fifth of white, as red sheeting runs in the tables.
+    'sign-red': { name: 'sign (red sheeting)', rho: [0.30, 0.03, 0.03], retro: [55, 7, 7] },
   };
   const MAT_KEYS = Object.keys(MAT_DEF), MAT_ID = {};
   MAT_KEYS.forEach((k, i) => { MAT_ID[k] = i; });

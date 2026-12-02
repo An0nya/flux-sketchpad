@@ -2456,7 +2456,27 @@
       owner: ['js/drive-three-railmesh.js', 'js/drive-touge.js', 'js/drive-three-objects.js'],
       requires: [need('gpuOn')],
       tests: [],
-      note: 'PROTOTYPE (proto/mesh-trees, 12-02), mountain pass only: the guardrail draws as instanced US-style mesh pieces (W-beam, wood spacer block, steel I-beam post, bolts; one piece per 2 m post span, lap-joint and dented variants) instead of traced boxes. The traced beams and posts stay in the world for the CPU glare and occlusion users; the post reflectors stay traced, raised onto the beam top. Casts into the car and street-lamp shadow maps. Control: Scene > Prototype trees (12-02).',
+      note: 'PROTOTYPE (proto/mesh-trees, 12-02), mountain pass only: the guardrail draws as instanced US-style mesh pieces (W-beam, wood spacer block, steel I-beam post, bolts; one piece per 2 m post span, lap-joint and dented variants) instead of traced boxes. The traced beams and posts stay in the world for the CPU glare and occlusion users; the post reflectors stay traced, raised onto the beam top. Casts into the car and street-lamp shadow maps. Style follows the US / ECE flag: US (wood blocks, I-beam posts, top 0.9 m) or EU (lower beam, steel spacer, C-section posts, top 0.75 m; 12-02). Control: Scene > Prototype trees (12-02).',
+    },
+    {
+      id: 'meshLamps', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'mesh lamp poles (prototype)',
+      control: '[data-anim="proto-lampmesh"]', where: 'more', query: null,
+      group: 'scenery', cost: 'per-frame-gpu',
+      owner: ['js/drive-three-furnmesh.js', 'js/drive-touge.js', 'js/drive-three-objects.js'],
+      requires: [need('gpuOn')],
+      tests: [],
+      note: 'PROTOTYPE (proto/mesh-trees, 12-02), mountain pass only: street-lamp poles draw as instanced meshes (tapered pole, base plate, curved arm, cobra-head housing) instead of a traced cylinder and box. The glowing lens stays traced. The traced pole and arm stay in the world for the CPU users. Casts into the car and street-lamp shadow maps (the housing sits above the light, so a lamp does not shadow its own road). Control: Scene > Prototype trees (12-02).',
+    },
+    {
+      id: 'meshSigns', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'mesh warning signs (prototype)',
+      control: '[data-anim="proto-signmesh"]', where: 'more', query: null,
+      group: 'scenery', cost: 'per-frame-gpu',
+      owner: ['js/drive-three-furnmesh.js', 'js/drive-touge.js', 'js/drive-three-objects.js'],
+      requires: [need('gpuOn')],
+      tests: [],
+      note: 'PROTOTYPE (proto/mesh-trees, 12-02), mountain pass only: the warning signs draw as meshes, US yellow diamond or EU red-bordered triangle (following the US / ECE flag), with a curve arrow pointing the way of the next bend. The traced board stays in the world for the CPU glare users. Control: Scene > Prototype trees (12-02).',
     },
   ];
 

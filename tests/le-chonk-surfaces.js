@@ -6,8 +6,8 @@ let fails = 0, n = 0; const ok = (name, cond, detail) => { n++; console.log((con
 
 // 1. MAT_DEF appends: ids of all pre-existing materials unmoved, new entries carry s in [0,1] and wet looks
 const keys = D.MAT_KEYS, id = D.MAT_DEF && Object.fromEntries(keys.map((k, i) => [k, i]));
-ok('MAT_DEF has the four new road surfaces appended at the END', keys.slice(-4).join(',') === 'asphalt-fresh,asphalt-old,concrete-road,tar-snake', keys.slice(-4));
-ok('asphalt keeps id 0 (existing ids unmoved)', id.asphalt === 0 && id['marker-red'] === keys.length - 5, { asphalt: id.asphalt });
+ok('MAT_DEF has the four new road surfaces appended after marker-red, in order (later materials go after them: sign-red, 12-02)', keys.slice(keys.indexOf('marker-red') + 1, keys.indexOf('marker-red') + 5).join(',') === 'asphalt-fresh,asphalt-old,concrete-road,tar-snake', keys.slice(-5));
+ok('asphalt keeps id 0 (existing ids unmoved)', id.asphalt === 0 && id['marker-red'] === keys.indexOf('asphalt-fresh') - 1 && id['marker-red'] === 47,   /* 47: marker-red's id as of 12-02; sign-red (12-02) went after tar-snake */ { asphalt: id.asphalt });
 const NEW = ['asphalt-fresh', 'asphalt-old', 'concrete-road', 'tar-snake'];
 ok('new surfaces carry s in (0,1] and a wet look', NEW.every((k) => D.MAT_DEF[k].s > 0 && D.MAT_DEF[k].s <= 1 && D.MAT_DEF[k].wet), NEW.map((k) => D.MAT_DEF[k].s));
 ok('spec values: fresh s=0.35, old s=0.22, concrete s=0.30, tar s=0.50', D.MAT_DEF['asphalt-fresh'].s === 0.35 && D.MAT_DEF['asphalt-old'].s === 0.22 && D.MAT_DEF['concrete-road'].s === 0.30 && D.MAT_DEF['tar-snake'].s === 0.50);
