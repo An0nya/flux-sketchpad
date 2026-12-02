@@ -2448,6 +2448,16 @@
       tests: [],
       note: 'PROTOTYPE (proto/mesh-trees, 12-02), flat scenes with meshTrees on: a 512 x 512 shadow map for each of the nearest N street lamps (looking down, 140 degrees wide). Casters: mesh trees (middle detail) and mesh undergrowth (ferns, bushes), leaf cards cut out; traced objects receive but do not cast. Everything lit by shade() receives (road, trees shadow each other). Not on the pass (oncoming headlamp maps there are trafficShadows). Control: Scene > Prototype trees (12-02).',
     },
+    {
+      id: 'meshRail', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'mesh guardrail (prototype)',
+      control: '[data-anim="proto-rail"]', where: 'more', query: null,
+      group: 'scenery', cost: 'per-frame-gpu',
+      owner: ['js/drive-three-railmesh.js', 'js/drive-touge.js', 'js/drive-three-objects.js'],
+      requires: [need('gpuOn')],
+      tests: [],
+      note: 'PROTOTYPE (proto/mesh-trees, 12-02), mountain pass only: the guardrail draws as instanced US-style mesh pieces (W-beam, wood spacer block, steel I-beam post, bolts; one piece per 2 m post span, lap-joint and dented variants) instead of traced boxes. The traced beams and posts stay in the world for the CPU glare and occlusion users; the post reflectors stay traced, raised onto the beam top. Casts into the car and street-lamp shadow maps. Control: Scene > Prototype trees (12-02).',
+    },
   ];
 
   // ---- functions (pure)

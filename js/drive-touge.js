@@ -122,13 +122,23 @@
     // has no .height, so it still takes the fallback — hand-built test p's are unchanged.
     const A = (p.A && p.A.height) ? p.A : route(dist, p.lane, !!p.mountainPass), K = D.kit({ Lw: p.lane, A, rand: D.rng(701) }), obs = [], flags = p.src.tiles.flags, pass = !!p.mountainPass;   // pass=false (elevatedView on a flat/tile road): no pass furniture; the route itself is the caller's when supplied
     const lo = Math.floor((dist - 10) / 8) * 8, hi = dist + 300;
+    const meshRail = pass && !!p.touge && !!p.meshRail, rail = [];   // PROTOTYPE meshRail: GPU renderer only (p.touge); off: nothing below changes
     for (let s = lo; pass && s <= hi; s += 8) {   // pass furniture only on the pass (elevatedView reuses the pipeline flat)
       const rel = s - dist, off = -p.lane / 2 - 1.2;
       // Short W-beam proxies follow the tangent; reflector plates face both approaches.
       const q = A.at(rel, off), yaw = Math.atan2(q.t[1], q.t[0]);
-      obs.push({ k: 'box', x: q.p[0], y: q.p[1], z0: .62, z1: .9, hx: 4.05, hy: .065, yaw, mat: 'sign-back', cls: 'rail' });
-      obs.push({ k: 'cyl', x: q.p[0], y: q.p[1], z0: 0, z1: .83, r: .06, mat: 'sign-back', cls: 'rail' });
-      if (flags.posts !== false) for (const face of [-1, 1]) obs.push({ k: 'disc', x: q.p[0] + face * .08 * q.t[0], y: q.p[1] + face * .08 * q.t[1], z: .86, r: .065, nx: face * q.t[0], ny: face * q.t[1], nz: 0, mat: 'reflector-white', sub: true, cls: 'post' });
+      obs.push({ k: 'box', x: q.p[0], y: q.p[1], z0: .62, z1: .9, hx: 4.05, hy: .065, yaw, mat: 'sign-back', cls: 'rail', ...(meshRail ? { meshed: true } : {}) });   // meshed: drawn as the mesh rail, kept for the CPU glare / occlusion users
+      obs.push({ k: 'cyl', x: q.p[0], y: q.p[1], z0: 0, z1: .83, r: .06, mat: 'sign-back', cls: 'rail', ...(meshRail ? { meshed: true } : {}) });
+      if (flags.posts !== false) for (const face of [-1, 1]) obs.push({ k: 'disc', x: q.p[0] + face * .08 * q.t[0], y: q.p[1] + face * .08 * q.t[1], z: .86, r: .065, nx: face * q.t[0], ny: face * q.t[1], nz: 0, mat: 'reflector-white', sub: true, cls: 'post', ...(meshRail ? { z: .98 } : {}) });
+    }
+    // PROTOTYPE meshRail (12-02): the mesh guardrail's pieces, one per 2 m post span at absolute route positions (they stay put as the car drives).
+    // Each record is the piece's frame on the pass: origin on the ground at the beam line, x toward the next post (grade), z the surface normal (bank).
+    if (meshRail) for (let S = Math.floor((dist - 12) / 2) * 2; S <= hi + 4; S += 2) {
+      const r = S - dist, off = -p.lane / 2 - 1.2, P = (rr, oo) => { const q = A.at(rr, oo); return [q.p[0], q.p[1], A.height(rr, oo)]; };
+      const o = P(r, off), xa = P(r + 2, off), ya = P(r, off + 1), sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], unit = (a) => { const L = Math.hypot(...a); return a.map((v) => v / L); };
+      const cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], x = unit(sub(xa, o)), z = unit(cr(x, sub(ya, o))), y = cr(z, x);
+      const n = Math.round(S / 2), h = Math.imul(n ^ 0x9e3779b9, 2654435761) >>> 0;
+      rail.push({ o, x, y, z, variant: h % 17 === 0 ? 2 : n % 2 === 0 ? 1 : 0 });
     }
     // POWERLINES on the pass (opt-in, default off: nothing below runs). Poles sit at absolute route positions every 60 m (same pattern as the
     // open road), on the reflector side of the road. Each pole and each wire end takes the road height at its own position, so the wires follow
@@ -197,7 +207,9 @@
     if(A.touge)trafficLight(placed,A,p);
     // Edge lines and the centre line, as the flat scenes draw them (US: double solid or broken yellow; EU: dashed). Pattern positions follow the car like the flat markings do.
     const marks = D.laneMarkings(p.lane, { us: p.us, broken: !!p.src.tiles.broken });
-    return { A, objects: placed, markings: marks.map(m => m.pat ? { ...m, pat: { ...m.pat, s0: m.pat.s0 - dist, s1: m.pat.s1 - dist } } : m), crossings: [], lights };
+    const out = { A, objects: placed, markings: marks.map(m => m.pat ? { ...m, pat: { ...m.pat, s0: m.pat.s0 - dist, s1: m.pat.s1 - dist } } : m), crossings: [], lights };
+    if (meshRail) out.rail = rail;
+    return out;
   }
   const dot=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
   const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];

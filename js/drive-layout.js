@@ -22,7 +22,7 @@
     ['lighting', 'glare', 'Power lines', [an('powerline-reflectance')]],
     ['scene', null, 'Weather and air', [dv('wetness'), dv('wetnessSlider'), dv('weather'), dv('visibility'), dv('distantLights')]],
     ['scene', null, 'Objects', [an('enable-all'), ...C(['posts', 'signs', 'people', 'animals', 'veg', 'obstacle', 'rpm']), an('detailed-models'), an('leafy-foliage'), an('tree-style'), an('tree-wedges'), an('tree-see-through'), an('tree-translucency'), an('tree-dist'), an('undergrowth'), an('undergrowth-spread'), an('under-cards'), an('ground-grass'), an('shade-once'), an('deer-behaviour'), an('powerlines'), an('reflective-clothing')]],
-    ['scene', null, 'Prototype trees', [an('proto-today'), an('proto-mesh'), an('proto-everything'), an('mesh-trees'), an('proto-far'), an('proto-holes'), an('proto-detail'), an('proto-under'), an('proto-lamps'), an('mesh-tree-rate'), an('mesh-detail-near')]],
+    ['scene', null, 'Prototype trees', [an('proto-today'), an('proto-mesh'), an('proto-everything'), an('mesh-trees'), an('proto-far'), an('proto-holes'), an('proto-detail'), an('proto-under'), an('proto-lamps'), an('proto-rail'), an('mesh-tree-rate'), an('mesh-detail-near')]],
     ['scene', null, 'Road', [dv('shape'), an('tiles'), an('tile-status'), ...C(['wild']), an('seed'), an('dice'), an('density'), an('cline'), ...C(['tex'])]],
     ['scene', null, 'Traffic', [an('traffic-logic'), an('gap'), an('traffic-density'), an('traffic-range'), an('flashes'), an('reset-flashes'), dv('signalConesOn'), dv('crossSignals'), dv('signalLight')]],   // frenchie: signalConesOn lives with traffic
     ['scene', null, 'Our car', [an('afs'), an('cornering-lamps'), an('lamp-pitch')]],
@@ -37,7 +37,7 @@
     ['scene', null, 'Prototype: cabin and drift (needs testing)', [an('cabinView'), an('cabinStyle'), an('cabinLight'), an('cabinFovFrame'), an('cabinDigitalRedesign'), an('cabinWetnessSlider'), an('cabinMirror'), an('cabinGaugeLight'), '.cabin-zoom', '.cabin-offset', an('driftMode'), an('driftDynamics'), an('driftAfs'), an('driftCabin')]],
     ['lighting', 'glare', 'Prototype: extras (needs testing)', [dv('wetVeil'), dv('trafficMarkers')]],
     ['details', null, '', [an('scene-details'), an('scene-details-panel'), an('endless-details-panel')]],
-    ['timings', null, '', [an('debug-timings'), an('gpu-stages'), an('time-frame'), an('benchmark'), an('timedemo'), an('soak'), an('mesh-ab'), an('far-ab'), an('holes-ab'), an('detail-ab'), an('under-ab'), an('lamp-ab'), an('all-ab'), an('pass-ab'), an('recv-ab'), an('furn-ab'), an('bench-device'), an('bench-save'), an('perf-readout')]],
+    ['timings', null, '', [an('debug-timings'), an('gpu-stages'), an('time-frame'), an('benchmark'), an('timedemo'), an('soak'), an('mesh-ab'), an('far-ab'), an('holes-ab'), an('detail-ab'), an('under-ab'), an('lamp-ab'), an('all-ab'), an('pass-ab'), an('recv-ab'), an('furn-ab'), an('rail-ab'), an('bench-device'), an('bench-save'), an('perf-readout')]],
   ];
   const TOP = [dv('scene'), an('play'), '[data-game=toggle]'];
   const STRIP = [an('traffic-beams'), dv('oncoming'), dv('preceding'), '|', an('high-beam'), '|', '.drive-speed', '|', dv('glare'), dv('ev')];
