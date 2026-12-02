@@ -292,3 +292,12 @@ lamps: lampMaps 0, so the 'lamp shadows' stage is the objects update, see below)
 Inference (stage labels): 'crest map' reads 0 exactly when a 'lamp shadows' lap exists, and lamp shadows ~= the old crest map ms. Each lap bills everything
 since the previous lap; objectView.update runs early (SM1b / lamp maps) before those laps, so 'crest map' (and now 'lamp shadows') = mostly the objects
 update CPU (undergrowth generation etc.). Likely explains the earlier unexplained 'crest map higher with undergrowth'. Not verified by a split lap.
+
+## Car shadows decoupled from the halo (12-02, step 1 of 2: decouple, then trees receive)
+- `halo.carMaps(p, world, sm)` (drive-three-halo.js) now makes the traffic shadow maps, lifted out of `build()`; drive-three.js calls it before the halo, gated on `smOn(p) && !airHold` only (no `haloN`). `build()` takes the result (`smPre`). Halo on: same sources, ranking and cap, so the same maps. Halo off: nearest HALO_MAXL (16) lamps.
+- Known cost: with the halo on, trafficSources + toCarFrame run twice per frame (CPU). Not measured on its own; `car shadow maps` stage is ~0.2 ms on the Mac smoke.
+- Receivers unchanged: the road (SM3) and the halo only. Trees, guardrails and cars don't check the car maps yet (grep of the object/tree shaders, not tested visually). Step 2 adds that.
+- Verified (Mac, mountain.json at its pose, fixed frames, baseline = f0b8ca2 worktree): halo on 0 px; shadows off 0 px; halo off with fog and clear air: base 0 car maps, new 3; 1200 / 1721 px change, all darker (0 brighter): verge plants shadow the oncoming car's light on the verge behind them.
+- Bench: rows carry `carMaps`; new stages `objects` (the early objectView.update) and `car shadow maps` (the old `halo shadow maps` lap is gone); `startDist` config, PASS_AB starts at 12250 m (3 lamp maps, 2 car maps).
+- Stage-label inference CONFIRMED on the Mac (shortened run, 4 stage frames, noise-level timing): `objects` 2.6–6 ms, `lamp shadows` itself 0.33–0.4, `crest map` ~2.4 steady across arms. The old "crest map higher with undergrowth" was the objects update.
+- Pass A/B still runs in fog (visibility 800, halo on); it doesn't measure the clear-air case.

@@ -814,10 +814,39 @@ export function haloPass(renderer, u) {
     ms: 0,         // table pass wall time (1-pixel readback sync), only when globalThis.SL_HALO_TIMING is set (test hook)
     get table() { return rt; }, get cumTable() { return cumRt; }, get tab() { return tab; },   // BRIEF J: cumTable = the table the lookup reads (test hook haloTableBytes)
     // Build the table for this frame and point the lookup at it. Call before the ground pass. Off: haloOn 0, nothing drawn.
-    build(p, world, occ = null, sm = null) {
+    // CSD (12-02, was inside build): the traffic shadow maps, one per oncoming car, nearest first (drive-three-shadowmaps.js), whether or not the halo runs, so the road (and
+    // receivers) keep a car's shadows in clear air. Eye = the midpoint of the car's lamps, axes = its beam's, field = the beam's non-zero extent + 2 deg (at most 60 H, 35 V).
+    // The lamps are the halo's (same sources, ranking and cap) while the halo is on, so its maps are the ones it made before; halo off: the nearest HALO_MAXL lamps.
+    // sm (drive-three.js) renders them; returns car id -> map index (null = no maps). Off (sm null, trafficShadows off, flat frames): nothing runs.
+    carMaps(p, world, sm) {
+      halo.sm = null; halo.smCars = null;
+      const look = p.look || {};
+      const smK = p.touge && sm && look.trafficShadows && look.trafficShadows !== 'off' ? (look.trafficShadows === 'all' ? SM_MAX : Math.min(SM_MAX, Math.max(0, Math.round(+look.trafficShadows) || 0))) : 0;
+      if (!smK) return null;
+      const eye = p.eye || [-2, 0.37, 1.2], traffic = toCarFrame(D.trafficSources(world.objects, eye, p, world.A), u.carFromWorld.value, world.A, look.wetBouncePlane === true);
+      if (!traffic.length) return null;
+      const atlas = !!D.trafficAtlasPool(p, traffic), legacy = atlas ? null : D.trafficBeam(p), N = D.haloN(p) || HALO_MAXL;
+      const ranked = traffic.map((L, i) => ({ L, i, d: Math.hypot(L.x - eye[0], L.y - eye[1], L.z - eye[2]) })).sort((a, b) => a.d - b.d || a.i - b.i).slice(0, Math.min(N, HALO_MAXL));
+      const used = [];
+      for (const { L } of ranked) { const idx = atlas ? (L.idx !== undefined ? L.idx : D.trafficPickIndexOf(p, L.car)) : 0; if (atlas && idx < 0) continue; used.push({ L, idx }); }
+      const smRes = SM_RES[look.shadowRes] || SM_RES['1024x512'], smCap = Math.max(1, Math.floor((renderer.capabilities.maxTextureSize || 4096) / smRes[1]));   // the maps stack vertically in one texture: never taller than the GPU allows (fewer maps, nearest kept)
+      const cars = [];
+      for (const q of used) { const id = q.L.car; if (id === undefined || cars.some((c) => c.id === id)) continue; if (cars.length >= Math.min(smK, smCap)) break; cars.push({ id, lamps: used.filter((o) => o.L.car === id) }); }
+      const DG = Math.PI / 180, list = cars.map((c) => {
+        const n = c.lamps.length, at = [0, 1, 2].map((k) => c.lamps.reduce((a, o) => a + [o.L.x, o.L.y, o.L.z][k], 0) / n), b = basisOf(c.lamps[0]);
+        let hd = 0, vd = 0; for (const o of c.lamps) { const ext = beamExtentOf(o.idx, legacy); if (ext) { hd = Math.max(hd, Math.abs(ext.e.h[0]), Math.abs(ext.e.h[1])); vd = Math.max(vd, Math.abs(ext.e.v[0]), Math.abs(ext.e.v[1])); } }
+        hd = Math.min(60, hd + 2); vd = Math.min(35, vd + 2);
+        return { eye: at, f: b.f, l: b.l, u: b.u, tanH: Math.tan(hd * DG), tanV: Math.min(1.2, Math.tan(vd * DG) / Math.cos(hd * DG)) };   // tanV / cos H: an elevation at the edge azimuth sits higher on a flat map
+      });
+      if (!list.length) return null;
+      sm.render(list, smRes); const smCars = new Map(cars.map((c, i) => [c.id, i]));
+      halo.sm = { cars: [...smCars.keys()], maps: smCars.size }; halo.smCars = smCars;
+      return smCars;
+    },
+    build(p, world, occ = null, smPre = null) {   // smPre (CSD 12-02): car id -> map index from carMaps(), drawn before this; null = no maps
       farSt.seq++;   // FS: a build count, so a build that returns early breaks the far-lamp history
       u.haloTaaN.value = 0; halo.taa = null; halo.fine = null;   // TAA: a build that returns early leaves the single-table lookup (and the history gap resets it next time)
-      halo.cone = null; halo.sm = null; halo.smCars = null;   // CP, SM
+      halo.cone = null;   // CP (halo.sm / smCars belong to carMaps, CSD 12-02)
       halo.drawn = 0; halo.lamps = []; halo.passes = 0; u.haloOn.value = 0; halo.sources = null; halo.cull = null; halo.cross = 0;
       u.haloPolarOn.value = 0; u.haloPolarOn2.value = 0; u.haloBandOn.value = 0; halo.msPolar = 0; halo.polar = null; halo.polars = []; halo.occ = false; halo.jit = false; halo.blur = 0; halo.dblur = 0;   // HDX6, HDX7; E2: crest occlusion used this frame
       globalThis.HALO_WB_PLANE = (p.look && p.look.wetBounce === true && +p.look.wetness > 0 && p.look.wetBouncePlane === true) ? 1 : 0;   // frenchie (crest v11): set BEFORE any early return so the variant key always sees it
@@ -840,25 +869,8 @@ export function haloPass(renderer, u) {
         const tn = atlas ? u.beamTint.value[idx] : null;
         used.push({ L, idx, tint: [tn ? tn.x : 1, tn ? tn.y : 1, tn ? tn.z : 1] });
       }
-      // SM (option trafficShadows, pass frames): one depth map per car, nearest cars first (drive-three-shadowmaps.js). Eye = the midpoint of the car's lamps here, axes = its beam's,
-      // field = the beam's non-zero extent + 2 deg (at most 60 H, 35 V). sm (drive-three.js) renders them; smCars: car id -> map index. Off: nothing runs, the texts are the old ones.
-      const smK = p.touge && sm && look.trafficShadows && look.trafficShadows !== 'off' ? (look.trafficShadows === 'all' ? SM_MAX : Math.min(SM_MAX, Math.max(0, Math.round(+look.trafficShadows) || 0))) : 0;
-      const smRes = SM_RES[look.shadowRes] || SM_RES['1024x512'], smCap = Math.max(1, Math.floor((renderer.capabilities.maxTextureSize || 4096) / smRes[1]));   // the maps stack vertically in one texture: never taller than the GPU allows (fewer maps, nearest kept)
-      let smCars = null;
       if (halo.gst) halo.gst.lap('halo prep');   // GST: lamp choice, culling plan, uniforms (CPU), since the last lap
-      if (smK) {
-        const cars = [];
-        for (const q of used) { const id = q.L.car; if (id === undefined || cars.some((c) => c.id === id)) continue; if (cars.length >= Math.min(smK, smCap)) break; cars.push({ id, lamps: used.filter((o) => o.L.car === id) }); }
-        const DG = Math.PI / 180, list = cars.map((c) => {
-          const n = c.lamps.length, at = [0, 1, 2].map((k) => c.lamps.reduce((a, o) => a + [o.L.x, o.L.y, o.L.z][k], 0) / n), b = basisOf(c.lamps[0]);
-          let hd = 0, vd = 0; for (const o of c.lamps) { const ext = beamExtentOf(o.idx, legacy); if (ext) { hd = Math.max(hd, Math.abs(ext.e.h[0]), Math.abs(ext.e.h[1])); vd = Math.max(vd, Math.abs(ext.e.v[0]), Math.abs(ext.e.v[1])); } }
-          hd = Math.min(60, hd + 2); vd = Math.min(35, vd + 2);
-          return { eye: at, f: b.f, l: b.l, u: b.u, tanH: Math.tan(hd * DG), tanV: Math.min(1.2, Math.tan(vd * DG) / Math.cos(hd * DG)) };   // tanV / cos H: an elevation at the edge azimuth sits higher on a flat map
-        });
-        if (list.length) { sm.render(list, smRes); smCars = new Map(cars.map((c, i) => [c.id, i])); }
-        if (halo.gst) halo.gst.lap('halo shadow maps');
-      }
-      halo.sm = smCars ? { cars: [...smCars.keys()], maps: smCars.size } : null; halo.smCars = smCars;
+      const smCars = smPre;   // CSD (12-02): the car maps are made by carMaps(), before the halo, whether or not the halo runs
       const useSm = !!smCars, smOf = (q) => (smCars && q.L.car !== undefined && smCars.has(q.L.car) ? smCars.get(q.L.car) : -1);
       const nRule = used.length;   // AT: the table-size rule counts every lamp, the cone pass's too, so a hand-over cannot flip the resolution mid-bend
       // CP (option haloConePass 1 | 2): the nearest lamps whose beam we see side-on go to the cone pass (drive-three-beamcone.js) with share w = smoothstep over the angle between the beam

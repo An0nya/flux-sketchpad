@@ -252,7 +252,7 @@
   const COMBINED_AB = { densities: [1, 4, 8], dists: [140, 60], fix: { undergrowth: true, undergrowthSpread: true }, order: ['traced', 'mesh', 'everything', 'everything', 'mesh', 'traced'] };
   // pass (12-02, step 4): the mountain pass sample, today vs plain mesh trees vs everything. Traffic, car shadows (with mesh casters, step 3) and the traffic halo
   // are on, with fog: the car shadow maps only run with the halo (drive-three.js haloN). Tree density does not reach the pass trees, so density 1 only.
-  const PASS_AB = { sample: 'mountain.json', densities: [1], dists: [140, 60], fix: { undergrowth: true, undergrowthSpread: true, oncoming: true, preceding: true, trafficBeams: true, trafficHalo: 16, trafficShadows: 'all', trafficShadowObjects: 'on', visibility: 800 }, order: ['traced', 'mesh', 'everything', 'everything', 'mesh', 'traced'] };
+  const PASS_AB = { sample: 'mountain.json', startDist: 12250, densities: [1], dists: [140, 60], fix: { undergrowth: true, undergrowthSpread: true, oncoming: true, preceding: true, trafficBeams: true, trafficHalo: 16, trafficShadows: 'all', trafficShadowObjects: 'on', visibility: 800 }, order: ['traced', 'mesh', 'everything', 'everything', 'mesh', 'traced'] };
   const DETAIL_AB = { densities: [1, 4], dists: [140, 60], order: ['holes, depth first', 'detailed, lod', 'detailed, full', 'detailed, full', 'detailed, lod', 'holes, depth first'] };
   async function meshAB(cfg = {}) {
     const A = RF.DriveAnim && RF.DriveAnim._, V = A && A.V, ui = V && V.ui;
@@ -264,7 +264,7 @@
     const say = (phase) => { B.phase = phase; if (A.perfLabel) A.perfLabel(); };
     const mine = RF.DriveAnim.stateDump(ui);
     const out = { kind: 'flux-mesh-ab', version: BENCH_VERSION, mode: 'timedemo', timedemo: TIMEDEMO, started: new Date().toISOString(), url: location.href, profile: PROFILE, fix: FIX, cfg: c, rows: [], effective: null };
-    const counts = () => { A.frame(); const m = V.three.modelState ? V.three.modelState() : {}; return { near: m.nearTrees, far: m.farTrees, meshTrees: m.meshTrees, meshTris: m.meshTreeTriangles, meshFar: m.meshFar, meshFarTris: m.meshFarTriangles, detailFull: m.meshDetailFull, underMesh: m.meshUnder, underTris: m.meshUnderTriangles, underPieces: m.underPieces, lampMaps: V.three.lampState ? V.three.lampState().maps : null }; };
+    const counts = () => { A.frame(); const m = V.three.modelState ? V.three.modelState() : {}; return { near: m.nearTrees, far: m.farTrees, meshTrees: m.meshTrees, meshTris: m.meshTreeTriangles, meshFar: m.meshFar, meshFarTris: m.meshFarTriangles, detailFull: m.meshDetailFull, underMesh: m.meshUnder, underTris: m.meshUnderTriangles, underPieces: m.underPieces, lampMaps: V.three.lampState ? V.three.lampState().maps : null, carMaps: V.three.smState ? ((V.three.smState().cars || {}).maps || 0) : null }; };   // carMaps (12-02): traffic shadow maps drawn
     const timed = async (cell, arm) => {
       B.step++; say('density ' + cell.density + 'x · ' + cell.dist + ' m · ' + arm);
       const ring = await A.timeFrame(c.stages + c.stageWarm, c.stageWarm, { real: c.real, realWarm: c.realWarm, fixedDt: c.fixedDt });
@@ -276,6 +276,7 @@
     };
     try {
       const sample = c.sample || 'forest.json'; say('loading ' + sample); const d = await fetchSave(sample);
+      if (c.startDist) { d.pose = Object.assign({}, d.pose, { dist: c.startDist, total: c.startDist }); if (d.where) d.where.dist = c.startDist; }   // startDist (12-02): start somewhere other than the save's pose
       d.options = Object.assign({}, d.options, PROFILE, FIX, { speed: TIMEDEMO.speed }, MESH_ARMS.traced);
       let msg; await watch(() => { msg = RF.DriveAnim.loadState(ui, d, (u, k, v) => set(k, v)); }, c.settleLoad); if (!/^Loaded/.test(msg)) throw new Error(sample + ': ' + msg);
       for (const [k, v] of Object.entries(FIX)) if (ui.dvOpts[k] !== v) set(k, v);   // loadState may coerce treeNear to its enum
