@@ -2438,6 +2438,16 @@
       tests: [],
       note: 'PROTOTYPE (proto/mesh-trees, 12-02), with meshTrees and undergrowth on: undergrowth plants draw as instanced meshes instead of traced pieces. Grass tufts as real blades, ferns as fronds with real leaflets, bushes as single-leaf cards within meshDetailNear and twig cards round a dark core beyond. Undergrowth cards (underCards) stay traced. No control yet: the undergrowth A/B benchmark sets it.',
     },
+    {
+      id: 'lampShadows', kind: 'profile', type: 'enum', values: ['off', '2', '4', '8'],
+      default: 'off', label: 'street lamp shadows (prototype)',
+      control: null, where: 'more', query: null,
+      group: 'street-lamps', cost: 'per-frame-gpu',
+      owner: ['js/drive-three-lampsm.js', 'js/drive-three-shaders.js', 'js/drive-three.js'],
+      requires: [need('gpuOn')],
+      tests: [],
+      note: 'PROTOTYPE (proto/mesh-trees, 12-02), flat scenes with meshTrees on: a 512 x 512 shadow map for each of the nearest N street lamps (looking down, 140 degrees wide). Casters: mesh trees (middle detail) and mesh undergrowth (ferns, bushes), leaf cards cut out; traced objects receive but do not cast. Everything lit by shade() receives (road, trees shadow each other). Not on the pass (oncoming headlamp maps there are trafficShadows). No control yet: the lamp shadows A/B benchmark sets it.',
+    },
   ];
 
   // ---- functions (pure)

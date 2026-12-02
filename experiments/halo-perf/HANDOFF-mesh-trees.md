@@ -178,3 +178,19 @@ real fronds still wanted (Anya picked real fronds over carved funnels).
   (mesh ~5 % faster while drawing 245k triangles of real blades and leaves). Objects stage about equal.
 - OBSERVED, unexplained: the 'crest map' stage is 3.4-4.3 ms in this run (both arms) vs ~0.5-1.3 ms in every earlier run. The difference is undergrowth +
   spread on. Not investigated; may be CPU-side undergrowth building landing in that timer.
+
+### Step 3.4 street lamp shadow maps: BUILT (12-02), Mac-checked, waiting on the 18 Pro Max "lamp shadows A/B" run
+Agreed with Anya 12-02: casters = mesh trees + mesh plants only (traced things receive, don't cast); pass headlamps deferred (needs mesh trees on the pass);
+middle-detail trees in the maps; 512 maps (she rarely uses 2048).
+- Option `lampShadows` 'off' | '2' | '4' | '8' (flat frames, meshTrees on). js/drive-three-lampsm.js: one 512^2 map per lamp (nearest to a point 15 m ahead,
+  heads above 3 m), looking straight down, half angle 70 deg; maps stacked in one R32F target, colour = distance / 100 m, depth keeps nearest. Casters: pools'
+  own instance matrices with middle-detail geometry (treemesh casters(), undermesh casters(): ferns + bushes, not grass), leaf cards cut by picture;
+  instances beyond lamp height x tan + 6 m dropped in the vertex shader.
+- Receivers: LAMPSM #ifdef block in drive-three-shaders.js before shade(): lsmLit(i, p, n), 2x2 bilinear PCF, normal offset 0.06 + 1.2 % r, bias
+  0.12 + 1.2 % r; multiplies `fl` in the one street-lamp loop. drive-three.js: uniforms lsmTex/lsmOf/lsmL/lsmRes, define synced in shading() (lampSmD),
+  maps drawn after an early objectView.update and before the road. Off: define unset, shader text identical after the preprocessor.
+- GOTCHA (cost an hour-ish): renderer.autoClear clears the WHOLE target on every render(), so map N wiped maps 0..N-1. Off while drawing maps.
+- Look (OBSERVED, night, 1x/60 m): works but subtle in this view: 0.5 % of pixels change. Lamps stand at the roadside with trees behind them, so shadows
+  fall on trunks behind trunks, branches and the verge; the road barely changes. Debug read-back: lampState(true).probe.
+- Mac A/B (OBSERVED, floor-bound real ~11-12 ms): stage sum off / 2 / 4: 1x 11.1 / 11.7 / 12.3 · 4x 16.6 / 18.5 / 19.7. The objects stage DROPS with maps
+  on only because the object update moves into the new 'lamp shadows' timer (bookkeeping, not a saving). File bench/flux-lamp-ab-mac-m4-2026-12-02.json.

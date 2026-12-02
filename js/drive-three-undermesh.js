@@ -162,6 +162,7 @@ function plantPool(scene, uniforms, built, picture) {
       for (const m of [mesh, depth]) if (m) m.count = list.length; mesh.instanceMatrix.needsUpdate = true; tint.needsUpdate = true;
     },
     mask(on) { for (const l of locals) l.maskMode.value = on; },
+    part() { return mesh ? { geometry: g, matrix: mesh.instanceMatrix, count: mesh.count, pic: picture } : null; },   // lampShadows casters
     dispose() { drop(); g.dispose(); },
   };
 }
@@ -197,6 +198,8 @@ export function underMeshes(scene, uniforms) {
       state.plants = plants.length; state.triangles = tris;
     },
     mask(on) { if (pools) for (const k in pools) pools[k].mask(on); },
+    // lampShadows casters: ferns and bushes (grass tufts are too small to matter); bush leaf cards cut by their picture (aSurf 1 only)
+    casters() { const out = []; if (pools) for (const k in pools) { if (k.startsWith('grass')) continue; const q = pools[k].part(); if (q && q.count) out.push({ key: 'under-' + k, geometry: q.geometry, matrix: q.matrix, count: q.count, pic: q.pic, cut: q.pic ? 2 : 0 }); } return out; },
     dispose() { if (pools) for (const k in pools) pools[k].dispose(); if (pics) { pics.leaf.dispose(); pics.cluster.dispose(); } pools = pics = null; },
   };
 }

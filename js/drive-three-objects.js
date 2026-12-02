@@ -412,6 +412,7 @@ export function objects(renderer, uniforms, onModelsReady) {
         }
       },
     },
+    casterList(){return [...tmesh.casters(),...umesh.casters()];},   // PROTOTYPE lampShadows
     mask(on){models.mask(on);tmesh.mask(on);umesh.mask(typeof on==='number'?on:on?1:0);for(const g of groups.values())g.uniforms.maskMode.value=typeof on==='number'?on:on?1:0;},
     // shadeOnce pass A: depth of the nearest object per pixel into pre (cleared to 1 = nothing); mesh cars hidden meanwhile. Then pass B reads it.
     prepass(renderer,pre){

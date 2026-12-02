@@ -123,6 +123,7 @@ function treePool(scene,uniforms,geometry){
       mesh.count=trees.length;mesh.instanceMatrix.needsUpdate=true;if(depth)depth.count=trees.length;
     },
     mask(on){if(local)local.maskMode.value=on;},
+    part(){return mesh?{geometry,matrix:mesh.instanceMatrix,count:mesh.count}:null;},   // lampShadows casters
     dispose(){drop();},
   };
 }
@@ -213,6 +214,7 @@ function detailPool(scene,uniforms,tree,pictures){
       for(const m of [bark,leaf,depth])m.count=trees.length;bark.instanceMatrix.needsUpdate=true;
     },
     mask(on){for(const l of locals)l.maskMode.value=on;},
+    part(){return {barkG,leafG,pic:lt.t,matrix:bark?bark.instanceMatrix:null,count:bark?bark.count:0};},   // lampShadows casters
     dispose(){drop();barkG.dispose();leafG.dispose();bt.t.dispose();lt.t.dispose();},
   };
 }
@@ -248,6 +250,11 @@ export function treeMeshes(scene,uniforms){
       state.far=mode==='traced'?0:far.trees.length;state.farTriangles=mode==='lowmesh'?state.far*state.perFarTree:mode==='card'?state.far*2:0;
     },
     mask(on){const m=typeof on==='number'?on:on?1:0;for(const x of [near,low,cards,...(detail?Object.values(detail):[])])if(x)x.mask(m);},
+    // lampShadows casters: near mesh trees as drawn; detailed trees with their species' middle-detail geometry (bark solid, leaves cut by the picture)
+    casters(){const out=[];const q=near&&near.part();if(q&&q.count)out.push({key:'tree-near',geometry:q.geometry,matrix:q.matrix,count:q.count,cut:0});
+      if(detail)for(const k in detail){const d=detail[k].part();if(!d.matrix||!d.count)continue;const mid=detail[k.replace('-full','-mid')].part();
+        out.push({key:'tree-'+k+'-bark',geometry:mid.barkG,matrix:d.matrix,count:d.count,cut:0},{key:'tree-'+k+'-leaf',geometry:mid.leafG,matrix:d.matrix,count:d.count,pic:mid.pic,cut:1});}
+      return out;},
     dispose(){for(const x of [near,low,cards,...(detail?Object.values(detail):[])])if(x)x.dispose();detail=null;for(const g of [geoNear,geoLow])if(g)g.geometry.dispose();near=low=cards=geoNear=geoLow=null;},
   };
 }

@@ -232,10 +232,11 @@
     shadeOnce: true, treeNear: 9999,   // treeNear off-enum on purpose (setDV does not validate); the user's own value is loaded back afterwards
   };
   // arms: name -> the options it sets; order: the arm names per cell, a palindrome so a steady drift cancels in each arm's mean.
-  const MESH_ARMS = { traced: { meshTrees: false, meshFar: 'traced', meshHoles: 'off', meshDetail: 'off', meshUnder: false }, mesh: { meshTrees: true, meshFar: 'traced', meshHoles: 'off', meshDetail: 'off', meshUnder: false }, 'mesh + card': { meshTrees: true, meshFar: 'card', meshHoles: 'off', meshDetail: 'off', meshUnder: false }, 'mesh + lowmesh': { meshTrees: true, meshFar: 'lowmesh', meshHoles: 'off', meshDetail: 'off', meshUnder: false },
-    'holes, depth first': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'off', meshUnder: false }, 'holes, discard': { meshTrees: true, meshFar: 'card', meshHoles: 'discard', meshDetail: 'off', meshUnder: false },
-    'detailed, lod': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod', meshUnder: false }, 'detailed, full': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'full', meshUnder: false },
-    'traced undergrowth': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod', meshUnder: false }, 'mesh undergrowth': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod', meshUnder: true } };
+  const MESH_ARMS = { traced: { meshTrees: false, meshFar: 'traced', meshHoles: 'off', meshDetail: 'off', meshUnder: false, lampShadows: 'off' }, mesh: { meshTrees: true, meshFar: 'traced', meshHoles: 'off', meshDetail: 'off', meshUnder: false, lampShadows: 'off' }, 'mesh + card': { meshTrees: true, meshFar: 'card', meshHoles: 'off', meshDetail: 'off', meshUnder: false, lampShadows: 'off' }, 'mesh + lowmesh': { meshTrees: true, meshFar: 'lowmesh', meshHoles: 'off', meshDetail: 'off', meshUnder: false, lampShadows: 'off' },
+    'holes, depth first': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'off', meshUnder: false, lampShadows: 'off' }, 'holes, discard': { meshTrees: true, meshFar: 'card', meshHoles: 'discard', meshDetail: 'off', meshUnder: false, lampShadows: 'off' },
+    'detailed, lod': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod', meshUnder: false, lampShadows: 'off' }, 'detailed, full': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'full', meshUnder: false, lampShadows: 'off' },
+    'traced undergrowth': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod', meshUnder: false, lampShadows: 'off' }, 'mesh undergrowth': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod', meshUnder: true, lampShadows: 'off' } ,
+    'lamp shadows off': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod', meshUnder: true, lampShadows: 'off' }, 'lamp shadows 2': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod', meshUnder: true, lampShadows: '2' }, 'lamp shadows 4': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod', meshUnder: true, lampShadows: '4' } };
   const MESH_AB = { densities: [1, 2, 4, 8], dists: [140, 60, 30], order: ['traced', 'mesh', 'mesh', 'traced'], real: 60, realWarm: 30, stages: 16, stageWarm: 4, skipMs: 400 };
   // FAR-AB (12-01, step 3.1): far trees traced card vs quad card vs low-detail mesh, near trees mesh in all three mesh arms
   const FAR_AB = { densities: [4, 8], dists: [140, 30], order: ['traced', 'mesh', 'mesh + card', 'mesh + lowmesh', 'mesh + lowmesh', 'mesh + card', 'mesh', 'traced'] };
@@ -244,6 +245,8 @@
   // detailed trees (12-02): ez-tree oak / pine near trees vs today's mesh tree, both with flat far cards and depth-first cut-outs
   // undergrowth (12-02): traced vs mesh plants, undergrowth + spread on, detailed trees (lod) underneath
   const UNDER_AB = { densities: [1, 4], dists: [60], fix: { undergrowth: true, undergrowthSpread: true }, order: ['traced undergrowth', 'mesh undergrowth', 'mesh undergrowth', 'traced undergrowth'] };
+  // lamp shadows (12-02): street lamp shadow maps off / 2 / 4, with detailed trees and mesh undergrowth (the casters) on
+  const LAMP_AB = { densities: [1, 4], dists: [60], fix: { undergrowth: true, undergrowthSpread: true }, order: ['lamp shadows off', 'lamp shadows 2', 'lamp shadows 4', 'lamp shadows 4', 'lamp shadows 2', 'lamp shadows off'] };
   const DETAIL_AB = { densities: [1, 4], dists: [140, 60], order: ['holes, depth first', 'detailed, lod', 'detailed, full', 'detailed, full', 'detailed, lod', 'holes, depth first'] };
   async function meshAB(cfg = {}) {
     const A = RF.DriveAnim && RF.DriveAnim._, V = A && A.V, ui = V && V.ui;
@@ -255,7 +258,7 @@
     const say = (phase) => { B.phase = phase; if (A.perfLabel) A.perfLabel(); };
     const mine = RF.DriveAnim.stateDump(ui);
     const out = { kind: 'flux-mesh-ab', version: BENCH_VERSION, mode: 'timedemo', timedemo: TIMEDEMO, started: new Date().toISOString(), url: location.href, profile: PROFILE, fix: FIX, cfg: c, rows: [], effective: null };
-    const counts = () => { A.frame(); const m = V.three.modelState ? V.three.modelState() : {}; return { near: m.nearTrees, far: m.farTrees, meshTrees: m.meshTrees, meshTris: m.meshTreeTriangles, meshFar: m.meshFar, meshFarTris: m.meshFarTriangles, detailFull: m.meshDetailFull, underMesh: m.meshUnder, underTris: m.meshUnderTriangles, underPieces: m.underPieces }; };
+    const counts = () => { A.frame(); const m = V.three.modelState ? V.three.modelState() : {}; return { near: m.nearTrees, far: m.farTrees, meshTrees: m.meshTrees, meshTris: m.meshTreeTriangles, meshFar: m.meshFar, meshFarTris: m.meshFarTriangles, detailFull: m.meshDetailFull, underMesh: m.meshUnder, underTris: m.meshUnderTriangles, underPieces: m.underPieces, lampMaps: V.three.lampState ? V.three.lampState().maps : null }; };
     const timed = async (cell, arm) => {
       B.step++; say('density ' + cell.density + 'x · ' + cell.dist + ' m · ' + arm);
       const ring = await A.timeFrame(c.stages + c.stageWarm, c.stageWarm, { real: c.real, realWarm: c.realWarm, fixedDt: c.fixedDt });
@@ -327,5 +330,5 @@
     const B = RF.DriveAnim && RF.DriveAnim._.V.benchRun; if (!B) return '';
     return 'Benchmark: ' + (B.running ? 'step ' + B.step + '/' + B.total + ' · ' + B.phase + ' (' + Math.round((performance.now() - B.t0) / 1000) + ' s)' : B.phase);
   }
-  RF.DriveBench = { clean: () => CLEAN, optHash: (o) => optHash(o), BENCH_VERSION, PROFILE, TIMEDEMO, SCENES, WET, SOAK_OFF, MESH_AB, MESH_AB_FIX, MESH_ARMS, FAR_AB, HOLES_AB, DETAIL_AB, UNDER_AB, deviceInfo, FULL, run, soak, meshAB, save, text, fileName, last: null };
+  RF.DriveBench = { clean: () => CLEAN, optHash: (o) => optHash(o), BENCH_VERSION, PROFILE, TIMEDEMO, SCENES, WET, SOAK_OFF, MESH_AB, MESH_AB_FIX, MESH_ARMS, FAR_AB, HOLES_AB, DETAIL_AB, UNDER_AB, LAMP_AB, deviceInfo, FULL, run, soak, meshAB, save, text, fileName, last: null };
 })();

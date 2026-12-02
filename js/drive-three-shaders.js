@@ -336,11 +336,30 @@ float wetGGX(vec3 d,vec3 v,vec3 n) {
   float G=1.0/(1.0+Lv+Ll), VoH=dot(v,h), F=0.02+0.98*pow(1.0-max(0.0,VoH),5.0);
   return D*F*G/(4.0*NoV*rr*rr);
 }
+#ifdef LAMPSM
+// PROTOTYPE lampShadows (proto/mesh-trees 12-02, js/drive-three-lampsm.js): street lamp i lit fraction at p (normal n) from its map, 2 x 2 bilinear PCF.
+// lsmOf: per light index, its map + 1 (0 = no map); lsmL: map lamp position + tan of its half angle. Normal offset + distance bias against self-shadowing.
+uniform sampler2D lsmTex; uniform vec4 lsmOf[16], lsmL[8]; uniform float lsmRes;
+float lsmLit(int i, vec3 p, vec3 n) {
+  int m = int(lsmOf[i >> 2][i & 3] + 0.5) - 1; if (m < 0) return 1.0;
+  vec3 v = p - lsmL[m].xyz; float r0 = length(v); v += n * (0.06 + 0.012 * r0); float d = -v.z; if (d <= 0.05) return 1.0;
+  vec2 uv = v.xy / (d * lsmL[m].w) * 0.5 + 0.5; if (uv.x < 0.0 || uv.y < 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return 1.0;
+  int R = int(lsmRes); vec2 f = uv * lsmRes - 0.5; ivec2 c = ivec2(floor(f)); vec2 w = fract(f); float rr = length(v), s = 0.0;
+  for (int k = 0; k < 4; k++) { ivec2 o = ivec2(k & 1, k >> 1), q = clamp(c + o, ivec2(0), ivec2(R - 1));
+    float dm = texelFetch(lsmTex, q + ivec2(0, m * R), 0).r * 100.0, lit = rr <= dm + 0.12 + 0.012 * rr ? 1.0 : 0.0;
+    s += lit * (o.x == 1 ? w.x : 1.0 - w.x) * (o.y == 1 ? w.y : 1.0 - w.y); }
+  return s;
+}
+#endif
 vec3 shade(vec3 p,vec3 n,vec3 v,int id) {
   vec3 rho=texelFetch(materials,ivec2(id,0),0).rgb, retro=texelFetch(materials,ivec2(id,1),0).rgb;
   vec4 gloss=texelFetch(materials,ivec2(id,2),0); vec3 r=rho*ambient*(0.5+0.5*n.z)/PI;
   float NoV=dot(n,v);
-  for(int i=0;i<64;i++) { if(i>=nLight) break; vec3 d=light[i].xyz-p; float r2=dot(d,d); float fl=lampRoadOn==1 ? lampRoadF(-d,lightStreet[i]) : 1.0; if(d.z>0.0 && r2>=0.01) r+=rho*lightRGB[i]*light[i].w*fl*max(0.0,dot(d,n))/(PI*r2*sqrt(r2))*fogT(sqrt(r2)); }
+  for(int i=0;i<64;i++) { if(i>=nLight) break; vec3 d=light[i].xyz-p; float r2=dot(d,d); float fl=lampRoadOn==1 ? lampRoadF(-d,lightStreet[i]) : 1.0;
+#ifdef LAMPSM
+  fl*=lsmLit(i,p,n);
+#endif
+  if(d.z>0.0 && r2>=0.01) r+=rho*lightRGB[i]*light[i].w*fl*max(0.0,dot(d,n))/(PI*r2*sqrt(r2))*fogT(sqrt(r2)); }
 #ifdef SIGLIGHT
   for(int i=0;i<8;i++) { if(i>=nSig) break; vec3 d=sigL[i].xyz-p; float r2=dot(d,d); if(r2<0.01) continue; float rr=sqrt(r2), th=acos(clamp(dot(-d/rr,sigN[i]),-1.0,1.0)); r+=rho*sigRGB[i]*sigL[i].w*exp(-th*th*7.295)*max(0.0,dot(d,n))/(PI*r2*rr)*fogT(rr); }   // 7.295 = 1 / (2 x (15 deg in rad)^2). The wet-road streak already exists: lit signal discs are in the reflection list via surfaceSources
 #endif
