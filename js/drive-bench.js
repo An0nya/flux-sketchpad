@@ -232,10 +232,13 @@
     shadeOnce: true, treeNear: 9999,   // treeNear off-enum on purpose (setDV does not validate); the user's own value is loaded back afterwards
   };
   // arms: name -> the options it sets; order: the arm names per cell, a palindrome so a steady drift cancels in each arm's mean.
-  const MESH_ARMS = { traced: { meshTrees: false, meshFar: 'traced' }, mesh: { meshTrees: true, meshFar: 'traced' }, 'mesh + card': { meshTrees: true, meshFar: 'card' }, 'mesh + lowmesh': { meshTrees: true, meshFar: 'lowmesh' } };
+  const MESH_ARMS = { traced: { meshTrees: false, meshFar: 'traced', meshHoles: 'off' }, mesh: { meshTrees: true, meshFar: 'traced', meshHoles: 'off' }, 'mesh + card': { meshTrees: true, meshFar: 'card', meshHoles: 'off' }, 'mesh + lowmesh': { meshTrees: true, meshFar: 'lowmesh', meshHoles: 'off' },
+    'holes, depth first': { meshTrees: true, meshFar: 'card', meshHoles: 'prepass' }, 'holes, discard': { meshTrees: true, meshFar: 'card', meshHoles: 'discard' } };
   const MESH_AB = { densities: [1, 2, 4, 8], dists: [140, 60, 30], order: ['traced', 'mesh', 'mesh', 'traced'], real: 60, realWarm: 30, stages: 16, stageWarm: 4, skipMs: 400 };
   // FAR-AB (12-01, step 3.1): far trees traced card vs quad card vs low-detail mesh, near trees mesh in all three mesh arms
   const FAR_AB = { densities: [4, 8], dists: [140, 30], order: ['traced', 'mesh', 'mesh + card', 'mesh + lowmesh', 'mesh + lowmesh', 'mesh + card', 'mesh', 'traced'] };
+  // leaf holes (12-02): near mesh trees + far quad cards, holes off / depth drawn first / discard only
+  const HOLES_AB = { densities: [4, 8], dists: [140, 30], order: ['mesh + card', 'holes, depth first', 'holes, discard', 'holes, discard', 'holes, depth first', 'mesh + card'] };
   async function meshAB(cfg = {}) {
     const A = RF.DriveAnim && RF.DriveAnim._, V = A && A.V, ui = V && V.ui;
     if (!V || !V.three || !V.three.setProbe) return { error: 'The mesh A/B needs the GPU renderer running.' };
@@ -316,5 +319,5 @@
     const B = RF.DriveAnim && RF.DriveAnim._.V.benchRun; if (!B) return '';
     return 'Benchmark: ' + (B.running ? 'step ' + B.step + '/' + B.total + ' · ' + B.phase + ' (' + Math.round((performance.now() - B.t0) / 1000) + ' s)' : B.phase);
   }
-  RF.DriveBench = { clean: () => CLEAN, optHash: (o) => optHash(o), BENCH_VERSION, PROFILE, TIMEDEMO, SCENES, WET, SOAK_OFF, MESH_AB, MESH_AB_FIX, MESH_ARMS, FAR_AB, deviceInfo, FULL, run, soak, meshAB, save, text, fileName, last: null };
+  RF.DriveBench = { clean: () => CLEAN, optHash: (o) => optHash(o), BENCH_VERSION, PROFILE, TIMEDEMO, SCENES, WET, SOAK_OFF, MESH_AB, MESH_AB_FIX, MESH_ARMS, FAR_AB, HOLES_AB, deviceInfo, FULL, run, soak, meshAB, save, text, fileName, last: null };
 })();

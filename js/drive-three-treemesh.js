@@ -3,20 +3,33 @@
    conifers included, draws this one shape. Lighting is the same shade() the ground and the mesh cars use.
    The point of the prototype is the depth: the vertex shader writes the project's depth (distance / 5000, as the pass ribbon's depthZ does)
    and the fragment shader never writes gl_FragDepth or discards, so the GPU can reject hidden pixels before shading them.
-   Not done (prototype): leaf holes, crown shading, translucency, species and variants, the 8 m card cross-fade, traffic shadows. */
+   meshHoles (12-02): leaf holes fixed on the leaf (3D noise in the tree's own coordinates). 'prepass' = a depth-only draw with the cut-outs
+   first, then the colour draw with depth EQUAL and no discard, so lighting runs once per visible pixel; 'discard' = one pass with discard (the slow
+   way, kept to measure what the pre-pass buys). Holes show the inside of the leaf clumps and whatever is behind.
+   Not done (prototype): crown shading, translucency, species and variants, the 8 m card cross-fade, traffic shadows. */
 import * as T from '../vendor/three/three.module.min.js';
 import { ground } from './drive-three-shaders.js';
 const D=globalThis.RF.Drive;
 const lighting=ground.slice(0,ground.indexOf('vec4 roadFrame'));
-const vertex=`uniform vec3 eye;uniform float tanH;uniform vec2 size;uniform mat3 carFromWorld;
-attribute float surfaceId;varying float modelId;varying vec3 worldPoint,worldNormal;
-void main(){vec4 p=instanceMatrix*vec4(position,1);modelId=surfaceId;worldPoint=p.xyz;worldNormal=mat3(instanceMatrix)*normal;
+const vertex=`invariant gl_Position;uniform vec3 eye;uniform float tanH;uniform vec2 size;uniform mat3 carFromWorld;
+attribute float surfaceId;varying float modelId;varying vec3 worldPoint,worldNormal,holeP;
+void main(){vec4 p=instanceMatrix*vec4(position,1);holeP=position+vec3(fract(instanceMatrix[3].xy*.1234)*64.0,0);modelId=surfaceId;worldPoint=p.xyz;worldNormal=mat3(instanceMatrix)*normal;
  vec3 q=carFromWorld*(p.xyz-eye);gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),(2.0*min(.99999,length(p.xyz-eye)/5000.0)-1.0)*q.x,q.x);}
 `;
-const fragment=lighting+`
-varying float modelId;varying vec3 worldPoint,worldNormal;uniform int maskMode;
+const LEAF=D.MAT_KEYS.indexOf('foliage');
+// Leaf holes: two octaves of 3D value noise, cut where low. q is in metres in the tree's (or card's) own frame, so holes stay on the leaf.
+const holeGlsl=`float hh3(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+float hvn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
+ return mix(mix(mix(hh3(i),hh3(i+vec3(1,0,0)),f.x),mix(hh3(i+vec3(0,1,0)),hh3(i+vec3(1,1,0)),f.x),f.y),
+            mix(mix(hh3(i+vec3(0,0,1)),hh3(i+vec3(1,0,1)),f.x),mix(hh3(i+vec3(0,1,1)),hh3(i+vec3(1,1,1)),f.x),f.y),f.z);}
+bool leafHole(vec3 q){return hvn(q*2.6)*.65+hvn(q*6.7+17.0)*.35<HOLE_CUT;}
+`;
+const HOLE_CUT='0.40';
+// holes: 'off' | 'prepass' (colour draw: no discard, depth EQUAL) | 'discard' (colour draw cuts its own holes)
+const fragmentFor=(holes)=>lighting+'#define HOLE_CUT '+HOLE_CUT+'\n'+holeGlsl+`
+varying float modelId;varying vec3 worldPoint,worldNormal,holeP;uniform int maskMode;
 void main(){vec3 p=worldPoint,n=normalize(worldNormal),ray=normalize(p-eye);float t=length(p-eye);
- if(dot(n,ray)>0.0)n=-n;int id=int(modelId+.5);
+ if(dot(n,ray)>0.0)n=-n;int id=int(modelId+.5);${holes==='discard'?'if(id=='+LEAF+'&&leafHole(holeP))discard;':''}
  if(maskMode==2){gl_FragColor=vec4(float(id),0,p.z,0);return;}
  if(maskMode>0){gl_FragColor=vec4(0,0,0,1);return;}
  vec3 color=shade(p,n,-ray,id);
@@ -25,19 +38,23 @@ void main(){vec3 p=worldPoint,n=normalize(worldNormal),ray=normalize(p-eye);floa
  if(haloOn>0) color+=haloScatter(t);
  gl_FragColor=vec4(color,1);
 }`;
+// depth-only fragments carry the lighting prefix unused: drive-three.js shading() patches every scene ShaderMaterial and checks for it
+const depthFragment=lighting+'#define HOLE_CUT '+HOLE_CUT+'\n'+holeGlsl+`varying float modelId;varying vec3 worldPoint,worldNormal,holeP;
+void main(){if(int(modelId+.5)==${LEAF}&&leafHole(holeP))discard;gl_FragColor=vec4(0);}`;
 
 // meshFar 'card' (12-01): a far tree as a 2-triangle quad facing one of the 8 baked views, with the traced card's own texels
 // (xy = normal offsets, w = material + 1 with AO in the fraction; the depth offset z is ignored). Alpha cut by discard.
-const cardVertex=`uniform vec3 eye;uniform float tanH;uniform vec2 size;uniform mat3 carFromWorld;
-attribute vec4 aC;attribute vec4 aD;attribute vec3 aT;varying vec2 vUv;varying vec3 worldPoint,cardN,tint;varying float row;
+const cardVertex=`invariant gl_Position;uniform vec3 eye;uniform float tanH;uniform vec2 size;uniform mat3 carFromWorld;
+attribute vec4 aC;attribute vec4 aD;attribute vec3 aT;varying vec2 vUv;varying vec3 worldPoint,cardN,tint,holeP;varying float row;
 void main(){vec3 nn=vec3(aD.y,aD.z,0.0),tg=vec3(-nn.y,nn.x,0.0);vec3 p=aC.xyz+tg*position.x*aC.w+vec3(0,0,position.y*aD.x);
+ holeP=vec3(position.x*aC.w,0,position.y*aD.x)+vec3(fract(aC.xy*.1234)*64.0,0);
  vUv=position.xy*.5+.5;worldPoint=p;cardN=nn;row=aD.w;tint=aT;
  vec3 q=carFromWorld*(p-eye);gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),(2.0*min(.99999,length(p-eye)/5000.0)-1.0)*q.x,q.x);}
 `;
-const cardFragment=()=>lighting+`
-uniform sampler2D treeCard;uniform float cardRows;uniform int maskMode;varying vec2 vUv;varying vec3 worldPoint,cardN,tint;varying float row;
-void main(){vec4 card=texture(treeCard,vec2(vUv.x,(vUv.y+row)/cardRows));if(card.w<.5)discard;
- int id=int(floor(card.w)-1.0+.5);float ao=fract(card.w)/0.9;vec3 tg=vec3(-cardN.y,cardN.x,0.0);
+const cardFragment=(holes='off')=>lighting+'#define HOLE_CUT '+HOLE_CUT+'\n'+holeGlsl+`
+uniform sampler2D treeCard;uniform float cardRows;uniform int maskMode;varying vec2 vUv;varying vec3 worldPoint,cardN,tint,holeP;varying float row;
+void main(){vec4 card=texture(treeCard,vec2(vUv.x,(vUv.y+row)/cardRows));${holes==='prepass'?'':'if(card.w<.5)discard;'}
+ int id=int(floor(card.w)-1.0+.5);${holes==='discard'?'if(id=='+LEAF+'&&leafHole(holeP))discard;':''}float ao=fract(card.w)/0.9;vec3 tg=vec3(-cardN.y,cardN.x,0.0);
  vec3 n=normalize(cardN*sqrt(max(0.0,1.0-dot(card.xy,card.xy)))+tg*card.x+vec3(0,0,card.y));
  vec3 p=worldPoint,ray=normalize(p-eye);float t=length(p-eye);if(dot(n,ray)>0.0)n=-n;
  if(maskMode==2){gl_FragColor=vec4(float(id),0,p.z,0);return;}
@@ -48,6 +65,16 @@ void main(){vec4 card=texture(treeCard,vec2(vUv.x,(vUv.y+row)/cardRows));if(card
  if(haloOn>0) color+=haloScatter(t);
  gl_FragColor=vec4(color,1);
 }`;
+const cardDepthFragment=lighting+'#define HOLE_CUT '+HOLE_CUT+'\n'+holeGlsl+`uniform sampler2D treeCard;uniform float cardRows;varying vec2 vUv;varying vec3 worldPoint,cardN,tint,holeP;varying float row;
+void main(){vec4 card=texture(treeCard,vec2(vUv.x,(vUv.y+row)/cardRows));if(card.w<.5)discard;
+ if(int(floor(card.w)-1.0+.5)==${LEAF}&&leafHole(holeP))discard;gl_FragColor=vec4(0);}`;
+// Colour + optional depth-only materials for a holes mode.
+function materials(local,vs,fs,dfs,holes){
+  const pre=holes==='prepass';
+  const colour=new T.ShaderMaterial({uniforms:local,vertexShader:vs,fragmentShader:fs,depthTest:true,depthWrite:!pre,depthFunc:pre?T.EqualDepth:T.LessDepth,side:T.DoubleSide});
+  const depth=pre?new T.ShaderMaterial({uniforms:local,vertexShader:vs,fragmentShader:dfs,depthTest:true,depthWrite:true,depthFunc:T.LessDepth,colorWrite:false,side:T.DoubleSide}):null;
+  return {colour,depth};
+}
 // One broadleaf at the origin, 9 m tall, yaw 0, as triangles. sphereLevel 2 = 320 triangles per leaf cluster.
 function buildGeometry(sphereLevel,sides=10){
   const pieces=D.Models.naturalTree({x:0,y:0,h:9,id:'mesh-tree'},{species:D.Models.SPECIES[0],variant:0,cardRow:0},0);
@@ -77,51 +104,54 @@ function buildGeometry(sphereLevel,sides=10){
 }
 // An instanced pool of one geometry (near trees, or the low-detail far trees).
 function treePool(scene,uniforms,geometry){
-  let mesh=null,local=null;const matrix=new T.Matrix4(),rotation=new T.Quaternion(),scale=new T.Vector3(),position=new T.Vector3(),zAxis=new T.Vector3(0,0,1);
-  function ensure(n){
-    if(mesh && mesh.instanceMatrix.count>=n)return;
-    const cap=Math.max(64,n*2);
-    if(mesh){scene.remove(mesh);mesh.dispose();mesh.material.dispose();}
+  let mesh=null,depth=null,local=null,mode='off';const matrix=new T.Matrix4(),rotation=new T.Quaternion(),scale=new T.Vector3(),position=new T.Vector3(),zAxis=new T.Vector3(0,0,1);
+  function drop(){if(mesh){scene.remove(mesh);mesh.dispose();mesh.material.dispose();}if(depth){scene.remove(depth);depth.material.dispose();}mesh=depth=null;}
+  function ensure(n,holes){
+    if(mesh && mesh.instanceMatrix.count>=n && holes===mode)return;
+    const cap=Math.max(64,n*2);drop();mode=holes;
     local={...uniforms,maskMode:{value:local?local.maskMode.value:0}};
-    const material=new T.ShaderMaterial({uniforms:local,vertexShader:vertex,fragmentShader:fragment,depthTest:true,depthWrite:true,depthFunc:T.LessDepth,side:T.DoubleSide});
-    mesh=new T.InstancedMesh(geometry,material,cap);mesh.frustumCulled=false;scene.add(mesh);
+    const m=materials(local,vertex,fragmentFor(holes),depthFragment,holes);
+    mesh=new T.InstancedMesh(geometry,m.colour,cap);mesh.frustumCulled=false;scene.add(mesh);
+    // depth-only twin drawn first (renderOrder -1), sharing the instance matrices
+    if(m.depth){depth=new T.InstancedMesh(geometry,m.depth,1);depth.instanceMatrix=mesh.instanceMatrix;depth.frustumCulled=false;depth.renderOrder=-1;scene.add(depth);}
   }
   return {
-    update(trees){
-      if(!trees.length){if(mesh)mesh.count=0;return;}
-      ensure(trees.length);
+    update(trees,holes='off'){
+      if(!trees.length){if(mesh)mesh.count=0;if(depth)depth.count=0;return;}
+      ensure(trees.length,holes);
       trees.forEach((tr,i)=>{const k=(tr.h||9)/9;position.set(tr.x,tr.y,0);rotation.setFromAxisAngle(zAxis,tr.yaw||0);scale.set(k,k,k);matrix.compose(position,rotation,scale);mesh.setMatrixAt(i,matrix);});
-      mesh.count=trees.length;mesh.instanceMatrix.needsUpdate=true;
+      mesh.count=trees.length;mesh.instanceMatrix.needsUpdate=true;if(depth)depth.count=trees.length;
     },
     mask(on){if(local)local.maskMode.value=on;},
-    dispose(){if(mesh){scene.remove(mesh);mesh.dispose();mesh.material.dispose();}mesh=null;},
+    dispose(){drop();},
   };
 }
 // meshFar 'card': one quad per far tree; per-instance centre + half width, half height + facing + atlas row, tint.
 function cardPool(scene,uniforms){
-  let mesh=null,geo=null,local=null,cap=0,aC,aD,aT;
-  function ensure(n){
-    if(mesh && cap>=n)return;
-    cap=Math.max(256,n*2);
-    if(mesh){scene.remove(mesh);geo.dispose();mesh.material.dispose();}
+  let mesh=null,depth=null,geo=null,local=null,cap=0,aC,aD,aT,mode='off';
+  function drop(){if(mesh){scene.remove(mesh);geo.dispose();mesh.material.dispose();}if(depth){scene.remove(depth);depth.material.dispose();}mesh=depth=null;}
+  function ensure(n,holes){
+    if(mesh && cap>=n && holes===mode)return;
+    cap=Math.max(256,n*2);drop();mode=holes;
     geo=new T.InstancedBufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0, 1,-1,0, 1,1,0, -1,1,0],3));geo.setIndex([0,1,2,0,2,3]);
     aC=new T.InstancedBufferAttribute(new Float32Array(cap*4),4);aD=new T.InstancedBufferAttribute(new Float32Array(cap*4),4);aT=new T.InstancedBufferAttribute(new Float32Array(cap*3),3);
     geo.setAttribute('aC',aC);geo.setAttribute('aD',aD);geo.setAttribute('aT',aT);
     local={...uniforms,maskMode:{value:local?local.maskMode.value:0},treeCard:{value:null},cardRows:{value:D.Models.NATURAL_ROWS*8}};
-    const material=new T.ShaderMaterial({uniforms:local,vertexShader:cardVertex,fragmentShader:cardFragment(),depthTest:true,depthWrite:true,depthFunc:T.LessDepth,side:T.DoubleSide});
-    mesh=new T.Mesh(geo,material);mesh.frustumCulled=false;scene.add(mesh);
+    const m=materials(local,cardVertex,cardFragment(holes),cardDepthFragment,holes);
+    mesh=new T.Mesh(geo,m.colour);mesh.frustumCulled=false;scene.add(mesh);
+    if(m.depth){depth=new T.Mesh(geo,m.depth);depth.frustumCulled=false;depth.renderOrder=-1;scene.add(depth);}
   }
   return {
-    update(cards,texture){
+    update(cards,texture,holes='off'){
       if(!cards.length||!texture){if(geo)geo.instanceCount=0;return;}
-      ensure(cards.length);local.treeCard.value=texture;
+      ensure(cards.length,holes);local.treeCard.value=texture;
       const c=aC.array,d=aD.array,t=aT.array;
       cards.forEach((q,i)=>{c.set([q.x,q.y,q.zc,q.rx],i*4);d.set([q.rz,q.nx,q.ny,q.row],i*4);t.set([q.tint[0],q.tint[1],q.tint[2]],i*3);});
       aC.needsUpdate=aD.needsUpdate=aT.needsUpdate=true;geo.instanceCount=cards.length;
     },
     mask(on){if(local)local.maskMode.value=on;},
-    dispose(){if(mesh){scene.remove(mesh);geo.dispose();mesh.material.dispose();}mesh=null;},
+    dispose(){drop();},
   };
 }
 export function treeMeshes(scene,uniforms){
@@ -129,17 +159,17 @@ export function treeMeshes(scene,uniforms){
   const state={trees:0,triangles:0,perTree:0,far:0,farTriangles:0,perFarTree:0,farMode:'traced'};
   return {
     state,
-    // trees: [{x, y, h, yaw}] near; far: {mode, trees: [{x, y, h, yaw, zc, rx, rz, nx, ny, row, tint}], texture}
-    update(trees,on,far){
+    // trees: [{x, y, h, yaw}] near; far: {mode, trees: [{x, y, h, yaw, zc, rx, rz, nx, ny, row, tint}], texture}; holes: meshHoles
+    update(trees,on,far,holes='off'){
       if(!on){trees=[];far=null;}
       if(trees.length&&!near){geoNear=buildGeometry(2);state.perTree=geoNear.triangles;near=treePool(scene,uniforms,geoNear.geometry);}
-      if(near)near.update(trees);
+      if(near)near.update(trees,holes);state.holes=holes;
       state.trees=trees.length;state.triangles=trees.length*state.perTree;
       const mode=far&&far.trees.length?far.mode:'traced';state.farMode=mode;
       if(mode==='lowmesh'&&!low){geoLow=buildGeometry(0,6);state.perFarTree=geoLow.triangles;low=treePool(scene,uniforms,geoLow.geometry);}
       if(mode==='card'&&!cards)cards=cardPool(scene,uniforms);
       if(low)low.update(mode==='lowmesh'?far.trees:[]);
-      if(cards)cards.update(mode==='card'?far.trees:[],far&&far.texture);
+      if(cards)cards.update(mode==='card'?far.trees:[],far&&far.texture,holes);
       state.far=mode==='traced'?0:far.trees.length;state.farTriangles=mode==='lowmesh'?state.far*state.perFarTree:mode==='card'?state.far*2:0;
     },
     mask(on){const m=typeof on==='number'?on:on?1:0;for(const x of [near,low,cards])if(x)x.mask(m);},

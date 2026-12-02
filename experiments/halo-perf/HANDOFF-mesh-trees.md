@@ -108,7 +108,18 @@ Grid too long for one run: split into (far x holes) and (shadows).
   DECISION candidate: far trees = card; drop lowmesh.
 - OBSERVED: the phone has two speeds about 2.5x apart (first traced 19.6, final heat check 48.3). The 12-01 mesh A/B ran mostly hot (its 4x traced ~50
   = this run's hot 48): percentages in it are valid within-cell, absolutes are the hot state.
-- Next: step 3.2 leaf holes + depth-first pass.
+
+### Step 3.2 leaf holes: BUILT (12-02), Mac-checked, waiting on the 18 Pro Max "leaf holes A/B" run
+- Option `meshHoles` 'off' | 'prepass' | 'discard' (drive-three-treemesh.js). Holes fixed on the leaf (Anya's pick): 2-octave 3D value noise in the tree's
+  own frame (cards: the card's own metres), cut where < 0.40, leaves only. prepass = depth-only twin mesh (renderOrder -1, colorWrite off, cut-outs) then
+  the colour mesh with depth EQUAL, no discard (cards also drop their alpha discard). discard = colour pass cuts its own holes (the slow way, for comparison).
+- `invariant gl_Position` in both vertex shaders so EQUAL matches. Depth-only fragments carry the unused lighting prefix: drive-three.js shading() patches
+  every scene ShaderMaterial and throws 'P2 shared shading prefix changed' otherwise (that fallback bit once).
+- OBSERVED: prepass and discard give identical pixels (EQUAL is exact). Look (daylight shot): branches show through crowns; holes reveal the bright inside
+  faces of the leaf clumps. At night the crowns are near black, so holes barely show (0.25 % pixels changed at the default exposure).
+- Mac holes A/B (OBSERVED, 652x367, floor-bound): all three within ~1 ms of each other in every cell. File bench/flux-holes-ab-mac-m4-2026-12-02.json.
+  Button "leaf holes A/B" (`RF.DriveBench.HOLES_AB`): mesh + card vs holes depth-first vs holes discard, density 4/8 x 140/30 m.
+- Next: step 3.3 undergrowth as meshes.
 
 ## Next
 1. Anya: on each phone, load the t-junction state, Debug timings + GPU stages on, "Time this frame" with mesh trees off/on at forest tree

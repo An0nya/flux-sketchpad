@@ -2398,6 +2398,16 @@
       tests: [],
       note: 'PROTOTYPE (proto/mesh-trees, 12-01), with meshTrees on and natural trees: how the far trees (past the 3D distance) draw. traced = today (a traced card per tree). card = a 2-triangle quad with the same baked picture (normal, material, AO in the texels), alpha cut, depth from the vertices. lowmesh = the mesh broadleaf at low detail (~300 triangles). No control yet: the mesh A/B benchmark sets it.',
     },
+    {
+      id: 'meshHoles', kind: 'profile', type: 'enum', values: ['off', 'prepass', 'discard'],
+      default: 'off', label: 'leaf holes (prototype)',
+      control: null, where: 'more', query: null,
+      group: 'scenery', cost: 'per-frame-gpu',
+      owner: ['js/drive-three-treemesh.js'],
+      requires: [need('gpuOn')],
+      tests: [],
+      note: 'PROTOTYPE (proto/mesh-trees, 12-02), for mesh trees and meshFar card: cut-out holes in the leaves, fixed on the leaf (3D noise in the tree frame). prepass = a depth-only draw with the cut-outs first, then the colour draw with depth EQUAL and no discard (lighting once per visible pixel). discard = one pass with discard (measures what the pre-pass buys). No control yet: the holes A/B benchmark sets it.',
+    },
   ];
 
   // ---- functions (pure)
