@@ -210,3 +210,9 @@ mesh undergrowth + 4 lamp shadow maps). Undergrowth + spread on for all. Density
   INFERRED cause: every map draws EVERY near tree's caster geometry (634 trees x ~5k tris x 4 maps ~ 12M triangles of vertex work); the per-lamp cull
   in the vertex shader only stops rasterising. Fix: per-map CPU instance lists (only trees within the lamp's footprint, ~20-40 per map).
 STEP 3 DONE (6/6). Next candidates: per-lamp caster culling (follows from the finding); then the real-conversion decisions (see Next).
+
+### Lamp-map caster culling (12-02)
+- drive-three-lampsm.js: each caster mesh owns its instance buffer; per map the CPU copies in only instances within the lamp footprint + 6 m.
+  OBSERVED: pixel-identical shadows (0 px vs before), triangles per map 324k -> 47k (1x/60 m view). Mac 8x/140 lamp stage 8.9 -> 10.1 ms (the Mac was
+  never vertex-bound here; the stage is mostly the early object update): the 18 Pro Max must confirm (re-run "everything A/B").
+- Anya 12-02: the 12 Pro Max is gone for good; phone budgets are set on the 18 Pro Max. She won't run max detail most of the time.

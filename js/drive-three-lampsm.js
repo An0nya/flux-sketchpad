@@ -3,7 +3,7 @@
    float red target (map m = rows m*res .. (m+1)*res-1), colour = distance from the lamp / LSM_DEPTH, cleared to 1 = nothing in the way; the depth
    buffer keeps the nearest caster. Casters: the instanced mesh trees and mesh undergrowth only (traced objects receive but don't cast), drawn with
    their own instance matrices and cheaper geometry (middle-detail trees); leaf cards cut by their picture. Instances farther than the lamp's ground
-   footprint + 6 m from it are dropped in the vertex shader. Receivers: everything that calls shade() (road, traced objects, meshes) through the
+   footprint + 6 m from it are left out of that map (CPU, per map, 12-02; the vertex shader keeps the test as a backstop). Receivers: everything that calls shade() (road, traced objects, meshes) through the
    LAMPSM block in drive-three-shaders.js, which multiplies a lamp's light by lsmLit(i, p, n). Off: nothing here is built, and the LAMPSM define is unset
    (the shader text is the old one after the preprocessor). */
 import * as T from '../vendor/three/three.module.min.js';
@@ -27,15 +27,18 @@ export function lampShadows(renderer) {
     const seen = new Set(); let tris = 0, n = 0;
     for (const c of casters) {
       seen.add(c.key); let m = meshes.get(c.key);
-      if (!m || m.geometry !== c.geometry || m.instanceMatrix !== c.matrix) {
+      if (!m || m.geometry !== c.geometry) {
         if (m) { scene.remove(m); m.material.dispose(); }
         const mat = new T.ShaderMaterial({ uniforms: { lsmLamp: lampU, lsmCull: cullU, pic: { value: c.pic || null }, cut: { value: c.cut || 0 } }, vertexShader: vertex, fragmentShader: fragment, side: T.DoubleSide, depthTest: true, depthWrite: true });
-        m = new T.InstancedMesh(c.geometry, mat, 1); m.instanceMatrix = c.matrix; m.frustumCulled = false; scene.add(m); meshes.set(c.key, m);
+        m = new T.InstancedMesh(c.geometry, mat, 64); m.frustumCulled = false; scene.add(m); meshes.set(c.key, m);
       }
-      m.count = c.count; m.visible = c.count > 0; tris += c.count * (c.geometry.index ? c.geometry.index.count / 3 : 0); n += c.count;
+      // per-map culling (12-02): each map gets its own copy of only the instances under its lamp (see render); the pool's matrices are the source
+      m.userData.src = c.matrix; m.userData.srcCount = c.count; m.userData.perTri = c.geometry.index ? c.geometry.index.count / 3 : 0;
+      if (m.instanceMatrix.count < c.count) { m.instanceMatrix = new T.InstancedBufferAttribute(new Float32Array(Math.max(64, c.count * 2) * 16), 16); }
+      n += c.count;
     }
     for (const [k, m] of meshes) if (!seen.has(k)) { scene.remove(m); m.material.dispose(); meshes.delete(k); }
-    state.casters = n; state.trianglesPerMap = tris;
+    state.casters = n;
   }
   return {
     state,
@@ -51,11 +54,20 @@ export function lampShadows(renderer) {
       const tan = Math.tan(LSM_HALF), keepColor = new T.Color(), keepAlpha = renderer.getClearAlpha(); renderer.getClearColor(keepColor);
       const keepAuto = renderer.autoClear; renderer.autoClear = false;   // render() would otherwise clear the whole target per map
       renderer.setRenderTarget(target); renderer.setClearColor(0xffffff, 1); renderer.clear(true, true, false);
+      let drawn = 0;
       pick.forEach(({ q, i }, m) => {
         lampU.value.set(q.x, q.y, q.z, tan); cullU.value = q.z * tan + 6;
+        // copy in only the instances whose base is within the lamp's footprint + 6 m (the vertex shader keeps the same test as a backstop)
+        const r2 = cullU.value * cullU.value;
+        for (const mesh of meshes.values()) {
+          const src = mesh.userData.src.array, dst = mesh.instanceMatrix.array; let k = 0;
+          for (let j = 0; j < mesh.userData.srcCount; j++) { const dx = src[j * 16 + 12] - q.x, dy = src[j * 16 + 13] - q.y; if (dx * dx + dy * dy <= r2) { for (let e = 0; e < 16; e++) dst[k * 16 + e] = src[j * 16 + e]; k++; } }
+          mesh.count = k; mesh.visible = k > 0; mesh.instanceMatrix.needsUpdate = true; drawn += k * mesh.userData.perTri;
+        }
         target.viewport.set(0, m * res, res, res); renderer.setRenderTarget(target); renderer.render(scene, camera);
         u.lsmL.value[m].set(q.x, q.y, q.z, tan); u.lsmOf.value[i >> 2].setComponent(i & 3, m + 1);
       });
+      state.trianglesPerMap = Math.round(drawn / maps);
       target.viewport.set(0, 0, res, res * maps);
       renderer.autoClear = keepAuto; renderer.setClearColor(keepColor, keepAlpha); renderer.setRenderTarget(null);
       u.lsmTex.value = target.texture; u.lsmRes.value = res;
