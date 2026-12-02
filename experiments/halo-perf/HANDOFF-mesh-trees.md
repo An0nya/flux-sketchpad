@@ -234,3 +234,15 @@ STEP 3 DONE (6/6). Next candidates: per-lamp caster culling (follows from the fi
   frame. drive-models.js line ~113 already warns ("never from its position"). Fix: objects hook passes seed = hash of the tree id (m.id / ob.treeId),
   treemesh spins by seed. Undergrowth was already seeded by plant id. OBSERVED: three daylight frames while driving show the trees steady.
 - Also bit: an inline // comment inside a one-line forEach swallowed the rest of the line -> 'missing ) after argument list' -> GPU renderer fell back.
+
+## RESUME HERE (12-02, before compaction)
+State: step 3 DONE. Branch proto/mesh-trees @ 792ab98 pushed. Anya: "this looks amazing". Controls: Scene > Prototype trees (presets today/mesh/everything).
+Mode: exploring. Phone = 18 Pro Max only (12 Pro Max gone for good).
+NEXT (Anya 12-02): migrate mesh trees + undergrowth to the MOUNTAIN PASS scene. Not started; ask before building. Known facts to check first:
+- Every prototype is off on the pass: objects hook `tmesh.update(..., !!p.meshTrees && !p.touge, ...)`, lamp shadows `!p.touge`; the pass draws its own
+  world (pass.scene, ribbon, town) and its trees are traced proxies that ALSO cast into the oncoming-car traffic maps (drive-three-shadowmaps.js SM1b,
+  objectView.casters). Mesh trees must draw into those maps (the deferred 'oncoming headlamp shadows' item).
+- Instances are placed at z = 0 (treePool/detailPool/plantPool position.set(x, y, 0)); the pass has terrain height, so trees/plants need their ground z
+  (where does the pass store it? ob.z of the root piece, or the ribbon's height map).
+- Pass frames use passShader(source) on object materials and a world/car frame swap (p.touge: carFromWorld etc.); check the mesh shaders' world frame there.
+Open questions for Anya: same 'everything' set or trees first; pass tree species (conifer-heavy?); traffic-map casters in this step or after.
