@@ -141,6 +141,10 @@ real fronds still wanted (Anya picked real fronds over carved funnels).
 - Look (OBSERVED, 2x density screenshots): real oaks with branches and leaf cards; at night the lamp picks out individual crowns. Pines not checked closely.
 - Mac A/B (OBSERVED, 652x367, floor-bound ~11 ms): objects stage today / lod / full: 1x/140 5.2 / 6.2 / 9.4 · 4x/140 9.7 / 12.7 / 17.4 (4.9M tris full)
   · 4x/60 7.8 / 9.7 / 13.2. File bench/flux-detail-ab-mac-m4-2026-12-02.json. Button "detailed trees A/B" (DETAIL_AB: density 1/4 x 140/60 m).
+- 18 Pro Max detailed A/B (OBSERVED, 12-02, 42 s, no stepped runs, bench/flux-detail-ab-18promax-2026-12-02.json), real ms today / lod / full:
+  1x/140 9.4 / 9.7 / 9.6 · 1x/60 8.9 / 9.0 / 9.2 · 4x/140 11.5 / 11.4 / **22.3** (4.9M tris) · 4x/60 11.0 / 11.5 / 11.8 (1.7M tris).
+  lod is free on this phone (1.7M tris at 4x/140, floor-bound). Full detail is free up to ~1.7M tris; 4.9M costs +11 ms. INFERRED: roughly 3-4 ms per
+  million triangles past ~2M; the 20 m full-detail radius could grow. Not tested: 12 Pro Max (expected to hit the budget much sooner).
 - Not done: wind sway (ez-tree's own shader), ash/aspen variety, conifer tint, a dark core for the mid level, middle detail for far.
 
 ## Next
