@@ -75,12 +75,29 @@ Advisory speed: v² = g · R · (e + f_demand), at the criterion for that speed 
 ## Germany (StVO)
 
 - § 40 (2): outside built-up areas, warning signs stand "im Allgemeinen 150 bis 250 m vor den Gefahrstellen". A much shorter distance may be shown on a plate under the sign.
-- Anlage 1 lists Zeichen 103 Kurve and Zeichen 105 Doppelkurve. It gives no selection rule.
-- NOT yet sourced:
-  - when 103 vs 105 is used, and the curve severity that warrants either (that's VwV-StVO, not read);
-  - Zeichen 625 (Richtungstafel, the red-white chevron board) and its spacing;
-  - when a binding Zeichen 274 limit is put at a curve.
-- Germany has no advisory plate: a speed sign there is a binding limit.
+- Anlage 1 lists Zeichen 103 Kurve and Zeichen 105 Doppelkurve.
+- VwV-StVO (https://www.verwaltungsvorschriften-im-internet.de/bsvwvbund_26012001_S3236420014.htm), read 12-02:
+  - Zu 103/105, I: the signs only where the need for a considerable speed reduction in a bend is not recognisable in time
+    "obwohl Richtungstafeln aufgestellt sind". So the chevron boards come first, and the sign only on top of them.
+  - II: only the catalogue variants of 103/105. "Eine nähere Darstellung des Kurvenverlaufs auf den Zeichen ist unzulässig", so there is no German hairpin sign.
+  - III: more than two dangerous bends get one Doppelkurve sign with a plate giving the stretch's length, and no sign at each bend.
+  - Zu § 43 Abs. 3 Anlage 4, II (Rn. 6): Richtungstafeln only where the driver cannot see the road ahead in time, or the bend is clearly tighter than the road before it leads you to expect.
+  - Zu §§ 39-43, 13a: sign bottom "in der Regel 2 m" above the road. 13b: lateral clearance outside built-up areas 1.50 m.
+- Still NOT sourced: Richtungstafel spacing in a bend, and when a binding 274 limit goes up at a bend. Germany has no advisory plate.
+
+### Defaults used for Germany (Anya 12-02: "fill in some defaults, we'll get back to it")
+- Posted 70 km/h (45 mph = 72 km/h, rounded down to a multiple of 10).
+- Advisory: the same ball-bank physics in km/h, rounded down to 10.
+- Richtungstafeln at a gap of 30 km/h or more. Spacing and size are the US chevron ones.
+- Zeichen 103 at a gap of 40 km/h or more, with a 274 at the advisory speed below it on the same post.
+- Doppelkurve (105) when signed bends are under 183 m apart (the US reverse-curve distance).
+
+## Heights and offsets used
+- US: plaque bottom 1.22 m and sign bottom 1.73 m. MUTCD 2A.15: rural minimum 5 ft, and a plaque below another sign may be 1 ft less. Chevron bottom 1.22 m (2C.08, at least 4 ft).
+- DE: 274 bottom 2.0 m, triangle above it at 2.65 m.
+- Both: post 1.9 m off the lane edge, behind the guardrail. The German rule is 1.50 m; MUTCD 2A.16 is not read.
+- Chevrons on the outside of the bend: across the oncoming lane for right bends.
+- Chevrons face a driver 25 m back along the road (2C.08: "approximately a right angle to approaching traffic"). The 25 m is a default.
 
 ## The pass, worked (posted 45 mph)
 

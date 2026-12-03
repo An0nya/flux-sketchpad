@@ -27,6 +27,71 @@
     const fade = Math.max(0, Math.min(1, (u - 15) / 35, (185 - u) / 35));
     return -Math.sign(q.curvature) * .06 * fade * fade * (3 - 2 * fade);
   }
+  // ---------- curve warning sign planner (meshSigns, 12-02). The rules and where each number comes from: experiments/halo-perf/sign-rules.md.
+  // signPlan(postedMph, region) -> { posted, unit, bends, items } over one PERIOD in station s (the bends of tiles 0..7), direction of travel only;
+  //   item: { s, side: 'right' | 'outside', kind: 'sign' | 'chevron', key, plate, dir, bend }   (dir 1 = left bend, -1 = right)
+  // US = MUTCD 11th ed: Table 2C-4 (devices by speed differential), 2C.07 (which sign), 2C-3 (advance distance), 2C-5 (chevron spacing),
+  // 2C-6 (plaque); advisory speed by the 2C.59 ball-bank criteria through TTI 0-5439-1's ball-bank / friction relation.
+  // EU = Germany: StVO 40 (150 to 250 m before), VwV zu Zeichen 103/105 and zu Richtungstafeln (boards first, the sign only on top of them).
+  // The VwV gives no numbers, so the km/h gaps below are DEFAULTS (Anya 12-02: fill in, revisit later).
+  // The sim's own speed (drive-anim speedLimit) is NOT tied to any of this: the car can and does break these limits.
+  const MPH = 0.44704, FT = 0.3048, GRAV = 9.81, BANK = .06;
+  const fDemand = (mph) => mph <= 20 ? .258 : mph <= 30 ? .226 : .194;   // 16 / 14 / 12 deg ball-bank as side friction demand (sign-rules.md)
+  // largest speed (a multiple of step, mph or km/h) at or below posted that the bend allows; null = no reduction needed
+  function advisory(R, posted, step, toMph) {
+    for (let v = Math.floor(posted / step) * step; v >= step; v -= step) if (v * toMph * MPH <= Math.sqrt(GRAV * R * (BANK + fDemand(v * toMph)))) return v >= posted ? null : v;
+    return step;
+  }
+  // MUTCD Table 2C-3 Condition B (ft): rows by posted mph, columns advisory 0, 10, 20 ...; 0 = N/A (footnote 5: up to 100 ft before the bend; we use 100)
+  const ADVANCE = { 20: [115, 0], 25: [155, 0, 0], 30: [200, 0, 0], 35: [250, 0, 0, 0], 40: [305, 100, 100, 0], 45: [360, 125, 100, 100, 0], 50: [425, 200, 175, 125, 100],
+    55: [495, 275, 225, 200, 125, 0], 60: [570, 350, 325, 275, 200, 100], 65: [645, 450, 400, 350, 275, 200, 100], 70: [730, 525, 500, 450, 375, 275, 150],
+    75: [820, 625, 600, 550, 475, 375, 250, 100], 80: [910, 725, 700, 625, 550, 450, 350, 200], 85: [1010, 825, 800, 750, 675, 575, 450, 300, 150] };
+  function advanceFt(posted, adv) { const rows = Object.keys(ADVANCE).map(Number).filter((r) => r <= posted), row = ADVANCE[rows.length ? Math.max(...rows) : 20]; return row[Math.min(row.length - 1, Math.floor(adv / 10))] || 100; }
+  const chevronFt = (Rft) => Rft < 200 ? 40 : Rft <= 400 ? 80 : Rft <= 700 ? 120 : Rft <= 1250 ? 160 : 200;   // Table 2C-5, by radius
+  const REVERSE_M = 600 * FT;   // 2C.07: bends less than 600 ft apart share one sign (also the EU Doppelkurve default)
+  function bendsOf() {
+    const out = [];
+    for (let k = 0; k < PERIOD / 200; k++) { const q = tile(0, k); if (q.curvature) out.push({ s0: k * 200 + 50, s1: k * 200 + 150, dir: Math.sign(q.curvature), R: 1 / Math.abs(q.curvature), turn: 100 * Math.abs(q.curvature) * 180 / Math.PI }); }
+    return out;
+  }
+  // signed bends grouped into runs: consecutive (wrapping round the period) bends less than REVERSE_M apart
+  function runs(list) {
+    if (!list.length) return [];
+    const gap = (a, b) => ((b.s0 - a.s1) % PERIOD + PERIOD) % PERIOD, out = [];
+    const start = list.findIndex((b, i) => gap(list[(i - 1 + list.length) % list.length], b) >= REVERSE_M); if (start < 0) return [list];
+    let cur = [];
+    for (let n = 0; n < list.length; n++) { const b = list[(start + n) % list.length]; if (cur.length && gap(cur[cur.length - 1], b) >= REVERSE_M) { out.push(cur); cur = []; } cur.push(b); }
+    out.push(cur); return out;
+  }
+  const planCache = new Map();
+  function signPlan(postedMph = 45, region = 'us') {
+    const id = postedMph + region; if (planCache.has(id)) return planCache.get(id);
+    const eu = region === 'eu', posted = eu ? Math.floor(postedMph * 1.609344 / 10) * 10 : postedMph, step = eu ? 10 : 5, toMph = eu ? 1 / 1.609344 : 1, items = [];
+    const bends = bendsOf().map((b, i) => { const adv = advisory(b.R, posted, step, toMph); return { ...b, i, adv, diff: adv === null ? 0 : posted - adv }; });
+    const LRof = (b) => b.dir > 0 ? 'L' : 'R';
+    for (const b of bends) {   // chevrons: US Table 2C-4 at 20 mph or more (2C.07 para 9: also with a hairpin sign); EU default 30 km/h or more. Outside of the bend, from its start.
+      if (!(eu ? b.diff >= 30 : b.diff >= 20 || b.turn >= 135 && b.diff >= 10)) continue;
+      const sp = chevronFt(b.R / FT) * FT;
+      for (let s = b.s0; s <= b.s1 + 1e-6; s += sp) items.push({ s, side: 'outside', kind: 'chevron', key: (eu ? 'de-625-' : 'w-chev-') + LRof(b), plate: null, dir: b.dir, bend: b.i });
+    }
+    const sign = (b, key, adv) => {
+      const lead = eu ? 150 : advanceFt(posted, adv) * FT;   // StVO 40: 150 to 250 m (we use 150); MUTCD Table 2C-3
+      const plate = eu ? 'de-274-' + adv : (posted - adv >= 10 ? 'w-plate-' + adv : null);   // Table 2C-6: recommended at 10, required at 15; EU: a binding 274 limit (default)
+      items.push({ s: ((b.s0 - lead) % PERIOD + PERIOD) % PERIOD, side: 'right', kind: 'sign', key, plate, dir: b.dir, bend: b.i });
+    };
+    const single = (b) => eu ? 'de-103-' + LRof(b) : b.turn >= 135 ? 'w-hairpin-' + LRof(b) : (b.adv <= 30 ? 'w-turn-' : 'w-curve-') + LRof(b);   // 2C.07: turn at 30 mph or less; hairpin at 135 deg or more
+    // advance signs: US differential 10 mph or more (5 mph: the pass has markings, Chart B); EU default 40 km/h or more (the sign only where the boards are not enough)
+    for (const run of runs(bends.filter((b) => eu ? b.diff >= 40 : b.diff >= 10))) {
+      const b = run[0], adv = Math.min(...run.map((q) => q.adv));
+      if (run.length === 1) sign(b, single(b), b.adv);
+      else if (eu) sign(b, 'de-105-' + LRof(b), adv);   // VwV: two or more dangerous bends: Doppelkurve (more than two: + a length plate, not drawn)
+      else if (run.length >= 3) sign(b, 'w-winding-' + LRof(b), adv);   // 2C.07 para 5
+      else if (run[1].dir !== b.dir) sign(b, (adv <= 30 ? 'w-rturn-' : 'w-rcurve-') + LRof(b), adv);   // 2C.07 para 3
+      else for (const q of run) sign(q, single(q), q.adv);   // two the same way: each its own sign
+    }
+    const out = { posted, unit: eu ? 'km/h' : 'mph', bends, items: items.sort((a, b) => a.s - b.s) };
+    planCache.set(id, out); return out;
+  }
   function terrain(s, off, lane) {
     const z = profile(s).z + bank(s) * off, right = -lane / 2 - 2.2, left = 1.5 * lane + 2.2;
     return z + (off < right ? Math.max(-32, (off - right) * 3) : off > left ? Math.min(32, (off - left) * .9) : 0);
@@ -195,10 +260,24 @@
     for(let k=Math.floor((dist-80)/200);k<=Math.floor((dist+240)/200);k++){
       const rel=k*200+65-dist;if(rel< -10 || rel>300)continue;
       if(flags.obstacle)K.obstacle(rel+5,-.4);
-      if(flags.signs!==false){const n0=K.O.length;K.sign(rel,1.5*p.lane+1,'yellow');
-        if(meshSigns){for(let i=n0;i<K.O.length;i++)K.O[i].meshed=true;   /* the traced post and board: CPU users only */
-          let best=0;for(let d=20;d<=200;d+=10){const kk=RF.DriveAnim.curvatureAt({tiles:{mountain:true}},dist+rel+d);if(Math.abs(kk)>Math.abs(best))best=kk;}   /* the sharpest curvature in the next 200 m sets the arrow */
-          const q=K.at(rel,1.5*p.lane+1),c=Math.cos(q.yaw),sn=Math.sin(q.yaw);furn.push({key:'sign-'+(styleEu?'eu':'us')+'-'+(best>0?'L':'R'),o:[q.x,q.y,A.height(rel,1.5*p.lane+1)],x:[c,sn,0],y:[-sn,c,0],z:[0,0,1]});}}
+      if(flags.signs!==false && !meshSigns)K.sign(rel,1.5*p.lane+1,'yellow');   // traced signs: every 200 m on the far side, as always (meshSigns off: unchanged)
+    }
+    // meshSigns (12-02): the curve signs from signPlan (MUTCD at 45 mph, or Germany at 70 km/h, by the drive's US / ECE flag), on the right
+    // 1.9 m off the lane edge; chevrons on the outside of the bend. Each mesh piece keeps a traced stand-in (post + board, meshed: CPU glare
+    // and auto-high-beam only) at the same spot, so those see signs where they are drawn. The old every-200 m signs are not placed.
+    if(meshSigns && flags.signs!==false){
+      const plan=signPlan(45,styleEu?'eu':'us'),lap=Math.floor(dist/PERIOD),right=-p.lane/2-1.9,left=1.5*p.lane+1;
+      for(let L=lap-1;L<=lap+1;L++)for(const it of plan.items){
+        const rel=L*PERIOD+it.s-dist;if(rel< -10 || rel>300)continue;
+        const off=it.side==='right'||it.dir>0?right:left,q=K.at(rel,off),g=A.height(rel,off);
+        let fx=Math.cos(q.yaw),fy=Math.sin(q.yaw);   /* frame x: the board faces -x */
+        if(it.kind==='chevron'){const b=K.at(rel-25,0),dx=q.x-b.x,dy=q.y-b.y,n=Math.hypot(dx,dy);fx=dx/n;fy=dy/n;}   /* square to a driver 25 m back (2C.08: about a right angle to approaching traffic) */
+        const fr={o:[q.x,q.y,g],x:[fx,fy,0],y:[-fy,fx,0],z:[0,0,1]};
+        furn.push({key:it.key,...fr});if(it.plate)furn.push({key:it.plate,...fr});
+        const eu=it.key.startsWith('de-'),zc=it.kind==='chevron'?1.53:eu?2.91:2.27,hw=it.kind==='chevron'?.23:eu?.45:.54,yaw=Math.atan2(fy,fx);
+        K.add({k:'cyl',x:q.x,y:q.y,r:.035,z0:0,z1:zc+.2,mat:'sign-back',meshed:true});
+        K.add({k:'box',x:q.x-.07*fx,y:q.y-.07*fy,z0:zc-hw,z1:zc+hw,hx:.02,hy:hw,yaw,mat:eu?'sign-white':'sign-yellow',meshed:true});
+      }
     }
     // SB1: lane studs on the pass, on the same centre and edge lines as the flat scenes. Absolute route positions (the pattern does not shift with the car);
     // they go through lift() with the other pass objects, so they follow the grade and the bank like the posts do.
@@ -285,5 +364,5 @@
     }
     return { x, y, a };
   }
-  RF.Touge = { elevate, absPose, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
+  RF.Touge = { signPlan, elevate, absPose, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
 })(typeof self !== 'undefined' ? self : globalThis);

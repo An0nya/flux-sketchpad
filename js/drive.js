@@ -94,7 +94,11 @@
     'concrete-road': { name: 'concrete road', rho: [0.27, 0.27, 0.26], gloss: { a: 0.60, F0: 0.02 }, wet: { rho: [0.19, 0.19, 0.18], gloss: { a: 0.15, F0: 0.02 } }, streak: true, s: 0.30 },
     'tar-snake': { name: 'tar crack seal', rho: [0.05, 0.05, 0.05], gloss: { a: 0.30, F0: 0.02 }, wet: { rho: [0.03, 0.03, 0.03], gloss: { a: 0.06, F0: 0.02 } }, streak: true, s: 0.50 },
     // PROTOTYPE meshSigns (12-02): red sign sheeting for the EU warning-triangle border (mesh signs only). Appended so no id above moves. Tuning: about a fifth of white, as red sheeting runs in the tables.
-    'sign-red': { name: 'sign (red sheeting)', rho: [0.30, 0.03, 0.03], retro: [55, 7, 7] },
+    'sign-red': { name: 'sign (red sheeting)', rho: [0.30, 0.03, 0.03], retro: { rl: 275, rgb: [1, 0.1273, 0.1273] } },   // = [55, 7, 7] at the default R_L 200; scales with the marking R_L (Anya 12-02: signs fade with the markings)
+    // meshSigns (12-02): the mesh signs' own yellow and white sheeting, on the marking R_L (Anya 12-02). At the default R_L 200 they equal
+    // sign-yellow [170, 125, 8] and sign-white [250, 250, 250]; the traced signs keep those fixed rows, so the off path never moves. Appended.
+    'msign-yellow': { name: 'mesh sign (yellow sheeting)', rho: [0.5, 0.4, 0.05], retro: { rl: 850, rgb: [1, 0.7353, 0.0471] } },
+    'msign-white': { name: 'mesh sign (white sheeting)', rho: [0.5, 0.5, 0.5], retro: { rl: 1250, rgb: [1, 1, 1] } },
   };
   const MAT_KEYS = Object.keys(MAT_DEF), MAT_ID = {};
   MAT_KEYS.forEach((k, i) => { MAT_ID[k] = i; });

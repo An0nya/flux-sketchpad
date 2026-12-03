@@ -29,6 +29,17 @@ function run(RF, ok) {
   ok('TG grade braking matches gravity plus tyre friction',near(m.v,v-a*dt)&&near(m.dx,v*dt-a*dt*dt/2));
   const src=A.source('road',3.5,false,{},{}),pass=A.source('road',3.5,false,{}, {mountainPass:true});
   ok('TG old source has no pass/tile state; pass explicitly selected',!src.tiles&&pass.tiles.mountain===true);
+  // SP (meshSigns, 12-02): the sign plan pinned to the hand-worked table in experiments/halo-perf/sign-rules.md
+  const us=P.signPlan(45,'us'),eu=P.signPlan(45,'eu'),signs=(pl)=>pl.items.filter(i=>i.kind==='sign').map(i=>[+i.s.toFixed(1),i.key,i.plate].join(' '));
+  ok('SP advisory speeds: 20/40/20/none mph, 30/60/30/none km/h at 70',JSON.stringify(us.bends.map(b=>b.adv))==='[20,40,20,null]'&&eu.posted===70&&JSON.stringify(eu.bends.map(b=>b.adv))==='[30,60,30,null]');
+  ok('SP US: hairpin signs 100 ft before the two tight bends, 20 MPH plaques, nothing for the 150 m and 250 m bends',JSON.stringify(signs(us))===JSON.stringify(['619.5 w-hairpin-L w-plate-20','1219.5 w-hairpin-R w-plate-20']));
+  ok('SP DE: Kurve 150 m before, with a 30 limit',JSON.stringify(signs(eu))===JSON.stringify(['500 de-103-L de-274-30','1100 de-103-R de-274-30']));
+  const chev=us.items.filter(i=>i.kind==='chevron');
+  ok('SP chevrons: 9 per tight bend at 40 ft from the start of the curve, on the outside',chev.length===18&&near(chev[1].s-chev[0].s,40*.3048)&&chev.every(i=>i.key===(i.dir>0?'w-chev-L':'w-chev-R')));
+  // the selection rules at another speed: at 60 mph the 150 m bend (40 mph) is a 20 mph gap, and it is 100 m after the 30 m hairpin: one Reverse Turn
+  // sign (2C.07 para 3, opposite bends under 600 ft apart) with the lower advisory speed, chevrons in both bends, no sign of its own
+  const fast=P.signPlan(60,'us'),fs=fast.items.filter(i=>i.kind==='sign');
+  ok('SP 60 mph: hairpin + 150 m bend share one Reverse Turn sign (20 MPH), chevrons in both',fs.some(i=>i.key==='w-rturn-L'&&i.plate==='w-plate-20'&&i.bend===0)&&!fs.some(i=>i.bend===1)&&fast.items.some(i=>i.kind==='chevron'&&i.bend===1));
 }
 module.exports={run};
 if(require.main===module){let fails=0;run(require('./load.js').load(),(n,c)=>{console.log((c?'[PASS] ':'[FAIL] ')+n);if(!c)fails++;});console.log(fails?fails+' FAILED':'all TG Node checks passed');process.exitCode=fails?1:0;}
