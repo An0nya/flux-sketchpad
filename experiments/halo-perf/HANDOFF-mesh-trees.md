@@ -390,3 +390,7 @@ For Anya's look check: EU rail, lamp silhouettes + pole shadow line on the hill,
 - FURN_AB rerun, phone (12-03 00:15, normal state). Totals: furniture on 14.05 / 12.82 (13.44), off 13.40 / 13.12 (13.26), studs off 12.27 / 12.50 (12.39) ms.
   `objects`: on 4.00 / 4.06, furniture off 3.44 / 3.81 (about -0.4, as before), studs off 3.94 / 4.38 (no change). The studs rows are again the fastest in total, but the
   saving is in `crest map` (2.06 / 2.00 vs 2.56-3.13 elsewhere), a stage the studs don't touch: the middle-row confound again, same as both 12-02 runs. Studs: no measurable cost.
+- KIT_AB, phone (18 Pro Max, 12-03 00:57, d0d7bc1, normal state; mesh arm: US rail 159 / 26,788 tris, furniture 3 pieces / 446 tris = 1 lamp + 2 US signs). Same track hash every row.
+  Totals traced 13.95 / 13.67 / 13.95 (13.86), mesh 12.77 / 12.77 / 12.77 (12.77) ms; pairs -1.2, -0.9, -1.2, all the same way. p95 15 vs 14.
+  `objects` traced 4.94 / 4.81 / 4.81 (4.85), mesh 3.75 / 3.81 / 3.75 (3.77): -1.1 ms, which is the whole total difference. `scene` (GPU draw) no change.
+  Reading: on the phone, rail + lamps + signs as meshes save about 1 ms per frame, all of it CPU time in the traced-object update. Matches the Mac objects stage (-1.3).
