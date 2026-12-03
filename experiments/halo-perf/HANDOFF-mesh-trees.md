@@ -457,3 +457,11 @@ Older items:
 - This is the first transparent mesh in the object pass. It blends colour only; the target's alpha is left as it was.
 - The poles moved 2 m behind the rail; the traced version stood on the rail line. The traced path is unchanged with the option off (A/B 0 px).
 - Pole shapes are from memory. The EU concrete pole is a default; German rural distribution lines are often underground. Not phone-checked.
+
+## 12-03: NEXT, step 4 of 4: terrain detail (Anya's asks, not started; plan with her before building)
+- Uphill side (left): variable slopes instead of one smooth incline, with trees growing from the flatter sections.
+- Some stretches, on either side, where the flat roadside area extends past the guardrail instead of dropping off right away.
+- Also on the table: rock outcrops or cut faces, retaining walls where the road cuts in, and variation in the ground surface.
+- Bridge / skyway: Anya says that is an endless-road thing, not for now.
+- Where the shape lives now: drive-touge.js `terrain(s, off, lane)`. Flat to right = -lane/2 - 2.2 and left = 1.5*lane + 2.2; then slope 3 down on the right (capped at -32) and 0.9 up on the left (capped at +32). Pass trees: world() places them at fixed offsets (left 1.5*lane + 6 + 3 sin s; right drop -lane/2 - 15). The new delineators (left posts) and the pole line (-lane/2 - 3.2) sit on that flat strip and must stay on ground.
+- Keep the off path byte-identical (an option, at the end of the registry), as with the other prototypes.
