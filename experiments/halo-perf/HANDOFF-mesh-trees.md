@@ -384,3 +384,6 @@ For Anya's look check: EU rail, lamp silhouettes + pole shadow line on the hill,
 - KIT_AB, Mac (bench/kit-ab-mac-2026-12-02.json; mesh arm: EU rail 159 pieces / 30,604 tris, furniture 3 pieces / 438 tris = 1 lamp + 2 signs in view):
   totals traced 13.25 / 10.90 / 10.58 (11.58), mesh 12.06 / 10.22 / 11.71 (11.33) ms; pairs -1.2, -0.7, +1.1 -> no total difference measurable.
   `objects` stage traced 6.23 / 6.66 / 6.07 (6.32), mesh 5.46 / 4.73 / 4.94 (5.04): -1.3 ms, every pair the same way (CPU: fewer traced objects to bucket).
+- RAIL_AB rerun, phone (18 Pro Max, 12-03 00:10, commit d0d7bc1; Anya ran "guardrail A/B", not the new KIT_AB). Phone in a normal state this time (`crest map` 2.75-2.94 ms vs 5-6 on the 23:07 run).
+  Same track hash every row. Totals traced 14.02 / 13.12 / 12.93 (13.36), mesh 13.48 / 12.70 / 12.78 (12.99) ms; pairs -0.5, -0.4, -0.2, all the same way. `objects` traced 4.19 / 3.81 / 4.06, mesh 4.13 / 3.88 / 4.13 (no change).
+  Reading: the mesh guardrail costs nothing on the phone; the earlier +0.5 was the slow state. railTris 26,788 = the US rail, so the phone's beam design is not an ECE preset (the Mac bench scene is).
