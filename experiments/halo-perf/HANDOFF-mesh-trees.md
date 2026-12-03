@@ -433,3 +433,9 @@ Older items:
   - Cause: the kit shader's vertex depth (t/5000 at the corners, blended across the triangle). It runs deep on big boards seen at an angle, about 6 mm at 23 m, and the sign layers are 3–5 mm apart.
   - Reproduced on the Mac at the same 23.5 m; at 32 m it didn't show.
   - Fixed with gl_FragDepth = min(.99999, t/5000) in drive-three-kitmesh.js, the traced objects' own convention. The rail and lamps get it too.
+
+## 12-02: GPU fallback when starting with wetBounce on (8bd6012)
+- Symptom (Anya's phone): "GPU drive unavailable (inScatter/surface markers changed (wetBounce))" when a saved state with wetBounce on loads.
+- Cause: update() spliced wetBounce into the ground quad before shading() saved its "clean" base, so shading() spliced it a second time and the marker guard threw. Pre-existing since the 11-02 VM import.
+- Fix: update() hands its composed variant to shading() as the base; shading() skips the wet splice when the base has it. A mid-drive flip produces the same shader text as before; shimmer and grass now survive a shading() rebuild.
+- Suite: the same failures as 3b4a024 (option-plumbing, control-map, beam-atlas/touge pins, jsdom, registry-controls), none new. Phone-confirmed 12-02, along with the sign depth fix and digit legibility.
