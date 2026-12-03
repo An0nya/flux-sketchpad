@@ -394,3 +394,21 @@ For Anya's look check: EU rail, lamp silhouettes + pole shadow line on the hill,
   Totals traced 13.95 / 13.67 / 13.95 (13.86), mesh 12.77 / 12.77 / 12.77 (12.77) ms; pairs -1.2, -0.9, -1.2, all the same way. p95 15 vs 14.
   `objects` traced 4.94 / 4.81 / 4.81 (4.85), mesh 3.75 / 3.81 / 3.75 (3.77): -1.1 ms, which is the whole total difference. `scene` (GPU draw) no change.
   Reading: on the phone, rail + lamps + signs as meshes save about 1 ms per frame, all of it CPU time in the traced-object update. Matches the Mac objects stage (-1.3).
+
+## Backlog (12-03 early, before compaction). Supersedes the 12-02 late list. Nothing here is approved; ask Anya first.
+Where we are: pass meshes = trees, undergrowth, guardrail (US + EU), lamp poles, warning signs. Phone KIT_AB: meshes save ~1.1 ms/frame (CPU objects stage); rail alone costs nothing on a normal-state phone.
+Done since the 12-02 list: EU rail; lamp poles; signs; cool-phone RAIL_AB rerun; FURN_AB rerun (studs = run-order confound again, no measurable cost).
+Open, from this stretch:
+- Anya's look check on the phone: the EU rail (needs an ECE beam design; her phone runs a US one), lamp arm/housing as dark silhouettes, pole shadow line on the lit hillside, sign arrow legibility (~17 px at bench res).
+- Defaults Claude chose, Anya to confirm or change: rail/sign style follows the beam design's US/ECE flag; arrow = sharpest bend in 200 m (straight -> R); no chevrons.
+- Possible: a road-region option separate from the beam regulation, if pairing them annoys.
+Next mesh candidates (Anya: frame time + detail; mesh wherever not sub-pixel):
+- Powerline poles (traced cylinders today; wires are thin, probably stay traced or become lines).
+- Rock outcrops, cliff faces on the uphill side, retaining walls (new detail).
+- Chevron boards on tight bends; delineator posts as meshes (their reflectors stay traced).
+- Stay traced: lane studs, post reflectors, lamp lenses.
+Older items:
+- Rename the "objects cast traffic shadows" label (it covers receiving too; check frozen tests).
+- Explain the SL_SM_NOOBJCAST full-frame 15 % change.
+- Maybe promote experiments/halo-perf/recv-check.cjs into the test suite.
+- Pass slopes too steep for trees; a pass forest; a cheaper shadow-only tree; wind sway; ash and aspen.
