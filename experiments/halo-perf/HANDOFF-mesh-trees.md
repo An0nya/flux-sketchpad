@@ -504,3 +504,20 @@ Checks:
 Browser gate: HB-high-dip-gpu is NOT CLEAN (3 fails), and it fails the same with this work stashed (f47440e), so it predates terrainDetail. Not investigated. The rest of the browser gate was not rerun cleanly: the first run overlapped GPU captures and edits and was stopped.
 Seen and not fixed (observed; also in the plain terrain): a grey-green sheet floats in the sky ahead around 440 m, which looks like the far leg's uphill slab at the hairpin. Not investigated.
 Tuning values throughout (slopes, bench widths, odds, colours), none of them survey data.
+
+## 12-03: halo-perf merged into proto/mesh-trees (3a5ce4c, tests 17a9b68)
+- Direction: halo-perf INTO this branch (this worktree), so halo-perf can fast-forward with nothing to resolve. That last step is
+  Anya's, in ~/Projects/flux-hdr-spike (`git fetch && git merge --ff-only origin/proto/mesh-trees`).
+- 8 conflicts, all both-sides additions, resolved as unions. One silent interaction: c584686's strict offProgram (tests/esm.js) did
+  not know halo-perf's new defines or its `#if/#elif defined()`; fixed and re-pinned (see 17a9b68).
+- OBSERVED, Mac, mountain.json, fixed 30-step drive: merged vs halo-perf 0 px at 60 and 880 m, plain and wet, with
+  trafficShadowObjects off. With it on (default) the merged frame differs from halo-perf by 0.25-0.78 % px (max 19/255): bisected
+  to 622b2a4 (objects receive car shadows, 12-02, recorded above), not the merge. merged == pre-merge branch: 0 px.
+- Gate --full on the merge: 21 of 259 not clean. 19 fail on halo-perf alone too (pinned frame hashes, options-docs out of date,
+  halo-taa registry order, B4b layout, HB-high-dip-gpu). The other 2 were sampler text counts seeing lsmTex inside #ifdef LAMPSM;
+  the counters now skip that block (max 13).
+- OPEN (found, not fixed): lampShadows is documented as flat-scene only, but lsN in drive-three.js does not check the scene. With
+  meshTrees + lampShadows on the pass, the pass object programs (lit+table, lit+atlas+table) link 14 samplers: under the 16
+  hardware limit, 1 over the 13 budget.
+- OPEN: phone check of the merged ground shader against the iPhone uniform limit (PACK 3b47157 fit it under; terrainDetail adds no
+  uniforms, lamp shadows add lsmOf[16]+lsmL[8]+lsmRes inside #ifdef LAMPSM). Anya is checking.
