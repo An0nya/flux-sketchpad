@@ -126,7 +126,23 @@ function sign(key) {
   return B.finish();
 }
 
-const build = (key) => key === 'lamp' ? lamp() : sign(key);
+// ---------- delineators (meshDelineators, 12-02): the posts and rail brackets only. The reflectors are traced sub-pixel discs placed on these faces by
+// drive-touge.js world() (a 4 to 8 cm element is under a pixel at most distances and the mesh rasteriser drops it). Frame: x along the road (faces at -x
+// toward the approach and +x the other way: two-way road), y to the left, z up; origin on the ground at the post. Rules: sign-rules.md "Delineators".
+const PLAST = MAT('wall-light'), BAND = MAT('tyre');
+function delineator(key) {
+  const B = shapeBuilder();
+  if (key === 'delin-us') B.box(-0.03, 0.03, -0.04, 0.04, -0.3, 1.45, PLAST);   // MUTCD 3G.04: reflector bottom about 4 ft up; plastic post, 30 cm in the ground
+  else if (key === 'delin-de') {   // Leitpfosten (from memory, unverified): white post about 1 m, a black band near the top carrying the reflectors
+    B.box(-0.05, 0.05, -0.06, 0.06, -0.3, 0.75, PLAST); B.box(-0.05, 0.05, -0.06, 0.06, 0.75, 0.97, BAND); B.box(-0.05, 0.05, -0.06, 0.06, 0.97, 1.0, PLAST);
+  } else {   // drail-us / drail-eu: a bracket on top of the rail's spacer (the rail record's frame: y toward the road), reaching above the beam top
+    const eu = key === 'drail-eu', yc = eu ? -0.105 : -0.145;
+    if (eu) { B.box(-0.04, 0.04, yc - 0.035, yc + 0.035, 0.72, 0.8, PLAST); B.box(-0.04, 0.04, yc - 0.035, yc + 0.035, 0.8, 1.0, BAND); }   // a short Leitpfosten-style cap
+    else B.box(-0.006, 0.006, yc - 0.04, yc + 0.04, 0.91, 1.17, BACK);   // a flat steel bracket
+  }
+  return B.finish();
+}
+const build = (key) => key === 'lamp' ? lamp() : key.startsWith('delin-') || key.startsWith('drail-') ? delineator(key) : sign(key);
 export const furnGeometry = build;   // test hook: the geometry of one key
 // records: [{ key, o, x, y, z }] (drive-touge.js world().furn); caster keys furn-lamp, furn-sign-...
 export function furnMeshes(scene, uniforms) { return kitMeshes(scene, uniforms, build, [['lamp']], 'furn-'); }

@@ -92,6 +92,36 @@
     const out = { posted, unit: eu ? 'km/h' : 'mph', bends, items: items.sort((a, b) => a.s - b.s) };
     planCache.set(id, out); return out;
   }
+  // ---------- delineator planner (meshDelineators, 12-02). Rules and sources: experiments/halo-perf/sign-rules.md, "Delineators".
+  // delineatorPlan(region) -> { region, tangent, bends, stations } over one PERIOD; station { s, bend } (bend = index into bends while inside one, else null).
+  // The same stations serve both sides (left posts, and the reflectors on the guardrail). US = MUTCD 3G.04 + Table 3G-1: in a bend S = 3 sqrt(R - 50) ft
+  // (20 to 300 ft); leaving and approaching a bend the gaps are 2S, 3S, 6S; straights 200 ft (the dense end of 200-530 ft, 3G.04 para 7 allows closer with
+  // continuous delineation). EU = DEFAULTS, not German sources: 50 m on straights (Swiss VSS practice, Thurgau 241.402), bends from the Swiss radius table
+  // (second-hand, unverified), the same 2S / 3S / 6S lead.
+  const SWISS_DELIN = [[25, 3], [50, 5], [75, 7], [100, 10], [200, 15], [300, 20], [400, 30], [500, 40], [600, 50]];   // radius m -> spacing m (DEFAULT, unverified)
+  function curveSpacing(R, eu) {
+    if (!eu) return Math.min(300, Math.max(20, 3 * Math.sqrt(Math.max(0, R / FT - 50)))) * FT;
+    const T = SWISS_DELIN, i = T.findIndex(([r]) => r >= R); if (i < 0) return T[T.length - 1][1]; if (i === 0) return T[0][1];
+    const [r0, a] = T[i - 1], [r1, b] = T[i]; return a + (b - a) * (R - r0) / (r1 - r0);
+  }
+  const delinCache = new Map();
+  function delineatorPlan(region = 'us') {
+    if (delinCache.has(region)) return delinCache.get(region);
+    const eu = region === 'eu', T = eu ? 50 : 200 * FT, LEAD = [2, 3, 6];
+    const bends = bendsOf().map((b, i) => ({ ...b, i, S: Math.min(T, curveSpacing(b.R, eu)) })), st = [];
+    for (const b of bends) { const n = Math.max(1, Math.round((b.s1 - b.s0) / b.S)); for (let k = 0; k <= n; k++) st.push({ s: b.s0 + (b.s1 - b.s0) * k / n, bend: b.i }); }
+    // each gap between a bend's end and the next bend's start (wrapping): the lead-out of one and the lead-in of the other meet at the middle, then the straight is filled
+    for (let j = 0; j < bends.length; j++) {
+      const A = bends[j], B = bends[(j + 1) % bends.length], a = A.s1, b = B.s0 + (B.s0 <= A.s1 ? PERIOD : 0), mid = (a + b) / 2, seq = [a];
+      // each bend keeps its first lead station (2S) whatever the gap, so it is always announced from both directions; the later ones split at the middle
+      let s = a; LEAD.forEach((m, k) => { s += Math.min(T, m * A.S); if (s < mid || k === 0 && s < b - Math.min(T, 2 * B.S)) seq.push(s); });
+      const ins = []; s = b; LEAD.forEach((m, k) => { s -= Math.min(T, m * B.S); if (s >= mid || k === 0 && s > a + Math.min(T, 2 * A.S)) ins.push(s); });
+      seq.push(...ins.reverse(), b);
+      for (let k = 0; k + 1 < seq.length; k++) { const g = seq[k + 1] - seq[k], n = Math.ceil(g / T - 1e-9); for (let q = 1; q < n; q++) st.push({ s: (seq[k] + g * q / n) % PERIOD, bend: null }); if (k > 0) st.push({ s: seq[k] % PERIOD, bend: null }); }
+    }
+    const out = { region, tangent: T, bends, stations: st.sort((x, y) => x.s - y.s) };
+    delinCache.set(region, out); return out;
+  }
   function terrain(s, off, lane) {
     const z = profile(s).z + bank(s) * off, right = -lane / 2 - 2.2, left = 1.5 * lane + 2.2;
     return z + (off < right ? Math.max(-32, (off - right) * 3) : off > left ? Math.min(32, (off - left) * .9) : 0);
@@ -187,6 +217,7 @@
     // has no .height, so it still takes the fallback — hand-built test p's are unchanged.
     const A = (p.A && p.A.height) ? p.A : route(dist, p.lane, !!p.mountainPass), K = D.kit({ Lw: p.lane, A, rand: D.rng(701) }), obs = [], flags = p.src.tiles.flags, pass = !!p.mountainPass;   // pass=false (elevatedView on a flat/tile road): no pass furniture; the route itself is the caller's when supplied
     const lo = Math.floor((dist - 10) / 8) * 8, hi = dist + 300;
+    const meshDelin = pass && !!p.touge && !!p.meshDelineators;   // PROTOTYPE meshDelineators (12-02): planner delineators; with meshRail too, the rail's reflectors move onto the planner and onto the mesh
     const meshRail = pass && !!p.touge && !!p.meshRail, rail = [], styleEu = globalThis.SL_RAIL_STYLE ? globalThis.SL_RAIL_STYLE === 'eu' : !p.us, railEu = meshRail && styleEu;   /* styleEu: European rail (lower beam) and signs, from the drive's US / ECE flag; SL_RAIL_STYLE 'us' | 'eu': test override */   // PROTOTYPE meshRail: GPU renderer only (p.touge); off: nothing below changes
     for (let s = lo; pass && s <= hi; s += 8) {   // pass furniture only on the pass (elevatedView reuses the pipeline flat)
       const rel = s - dist, off = -p.lane / 2 - 1.2;
@@ -194,7 +225,7 @@
       const q = A.at(rel, off), yaw = Math.atan2(q.t[1], q.t[0]);
       obs.push({ k: 'box', x: q.p[0], y: q.p[1], z0: .62, z1: .9, hx: 4.05, hy: .065, yaw, mat: 'sign-back', cls: 'rail', ...(meshRail ? { meshed: true } : {}) });   // meshed: drawn as the mesh rail, kept for the CPU glare / occlusion users
       obs.push({ k: 'cyl', x: q.p[0], y: q.p[1], z0: 0, z1: .83, r: .06, mat: 'sign-back', cls: 'rail', ...(meshRail ? { meshed: true } : {}) });
-      if (flags.posts !== false) for (const face of [-1, 1]) obs.push({ k: 'disc', x: q.p[0] + face * .08 * q.t[0], y: q.p[1] + face * .08 * q.t[1], z: .86, r: .065, nx: face * q.t[0], ny: face * q.t[1], nz: 0, mat: 'reflector-white', sub: true, cls: 'post', ...(meshRail ? { z: railEu ? .83 : .98 } : {}) });   // mesh rail: the reflectors sit on top of the beam (US top .9, EU top .75)
+      if (flags.posts !== false && !(meshRail && meshDelin)) for (const face of [-1, 1]) obs.push({ k: 'disc', x: q.p[0] + face * .08 * q.t[0], y: q.p[1] + face * .08 * q.t[1], z: .86, r: .065, nx: face * q.t[0], ny: face * q.t[1], nz: 0, mat: 'reflector-white', sub: true, cls: 'post', ...(meshRail ? { z: railEu ? .83 : .98 } : {}) });   // mesh rail: the reflectors sit on top of the beam (US top .9, EU top .75)
     }
     // PROTOTYPE meshRail (12-02): the mesh guardrail's pieces, one per 2 m post span at absolute route positions (they stay put as the car drives).
     // Each record is the piece's frame on the pass: origin on the ground at the beam line, x toward the next post (grade), z the surface normal (bank).
@@ -279,6 +310,36 @@
         K.add({k:'box',x:q.x-.07*fx,y:q.y-.07*fy,z0:zc-hw,z1:zc+hw,hx:.02,hy:hw,yaw,mat:eu?'sign-white':'sign-yellow',meshed:true});
       }
     }
+    // meshDelineators (12-02): delineatorPlan stations (MUTCD 3G at 45 mph, or the German defaults, by the US / ECE flag). Left side: a post at each station,
+    // except in a bend whose chevrons stand on the left (3G.03 para 5: chevrons instead of delineators). Rail side, only with the mesh rail: a bracket on top of
+    // the rail at the post nearest each station, its reflector above the beam, so nothing in front of it hides it (the old traced discs sat behind the beam and
+    // lit the wet road anyway: halo-perf NOTES 11-30 #6). Posts and brackets are meshes; the REFLECTORS are traced sub-pixel discs on their faces (sub: true,
+    // as the lane studs): a 4 to 8 cm element is under a pixel at most distances, and the mesh rasteriser drops it (12-02: mesh reflectors lit 21 pixels
+    // in a frame with 47 of them, boosted 1000x). Disc radius = the element's area. Material mreflector-white: on the marking R_L.
+    if(meshDelin && flags.posts!==false){
+      const eu=styleEu,plan=delineatorPlan(eu?'eu':'us'),sp=signPlan(45,eu?'eu':'us'),chevLeft=new Set(sp.items.filter(it=>it.kind==='chevron'&&it.dir<0).map(it=>it.bend));
+      const lap=Math.floor(dist/PERIOD),left=1.5*p.lane+(eu?.6:.9),railOff=-p.lane/2-1.2,seen=new Set();
+      // reflector faces [face (-1 toward the approach, +1 the other way), height, radius]; the face plane is t m from the piece's centre line
+      const POST=eu?[[-1,.82,.03],[-1,.92,.03],[1,.86,.048]]:[[-1,1.32,.07],[1,1.32,.07]],RAIL=railEu?[[-1,.9,.045],[1,.86,.028],[1,.94,.028]]:[[-1,1.08,.06],[1,1.08,.06]];
+      const refl=(x,y,fx,fy,t,faces,z0=0)=>{for(const [f,z,r] of faces)K.add({k:'disc',x:x+f*t*fx,y:y+f*t*fy,z:z0+z,r,nx:f*fx,ny:f*fy,nz:0,sub:true,mat:'mreflector-white',cls:'post'});};
+      for(let L=lap-1;L<=lap+1;L++)for(const st of plan.stations){
+        const rel=L*PERIOD+st.s-dist;if(rel< -10 || rel>300)continue;
+        if(!(st.bend!==null && chevLeft.has(st.bend))){
+          const q=K.at(rel,left),g=A.height(rel,left),fx=Math.cos(q.yaw),fy=Math.sin(q.yaw);
+          furn.push({key:eu?'delin-de':'delin-us',o:[q.x,q.y,g],x:[fx,fy,0],y:[-fy,fx,0],z:[0,0,1]});
+          K.add({k:'cyl',x:q.x,y:q.y,r:.05,z0:0,z1:eu?1:1.45,mat:'sign-back',cls:'post',meshed:true});refl(q.x,q.y,fx,fy,eu?.052:.032,POST);
+        }
+        if(meshRail){
+          const S=Math.round((L*PERIOD+st.s)/2)*2;if(seen.has(S))continue;seen.add(S);
+          const r=S-dist,P=(rr,oo)=>{const q=A.at(rr,oo);return [q.p[0],q.p[1],A.height(rr,oo)];},o=P(r,railOff),xa=P(r+2,railOff),ya=P(r,railOff+1);
+          const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],unit=(a)=>{const n=Math.hypot(...a);return a.map(v=>v/n);},cr=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+          const x=unit(sub(xa,o)),z=unit(cr(x,sub(ya,o))),y=cr(z,x);   /* the rail record's own frame (x along, y toward the road, z the surface normal) */
+          furn.push({key:railEu?'drail-eu':'drail-us',o,x,y,z});
+          const yc=railEu?-.105:-.145,hx=Math.hypot(x[0],x[1]);
+          refl(o[0]+yc*y[0],o[1]+yc*y[1],x[0]/hx,x[1]/hx,railEu?.042:.008,RAIL);
+        }
+      }
+    }
     // SB1: lane studs on the pass, on the same centre and edge lines as the flat scenes. Absolute route positions (the pattern does not shift with the car);
     // they go through lift() with the other pass objects, so they follow the grade and the bank like the posts do.
     if (D.resolveFeatures({ preset: 'pass', overrides: { studs: flags.rpm } }).studs) D.laneStuds(K, D.laneMarkings(p.lane, { us: p.us, broken: !!p.src.tiles.broken }), p.lane, p.us, dist - 10, dist + 300, dist);
@@ -296,7 +357,7 @@
     const marks = D.laneMarkings(p.lane, { us: p.us, broken: !!p.src.tiles.broken });
     const out = { A, objects: placed, markings: marks.map(m => m.pat ? { ...m, pat: { ...m.pat, s0: m.pat.s0 - dist, s1: m.pat.s1 - dist } } : m), crossings: [], lights };
     if (meshRail) out.rail = rail;
-    if (meshLamps || meshSigns) out.furn = furn;
+    if (meshLamps || meshSigns || meshDelin) out.furn = furn;
     return out;
   }
   const dot=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
@@ -364,5 +425,5 @@
     }
     return { x, y, a };
   }
-  RF.Touge = { signPlan, elevate, absPose, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
+  RF.Touge = { signPlan, delineatorPlan, elevate, absPose, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
 })(typeof self !== 'undefined' ? self : globalThis);

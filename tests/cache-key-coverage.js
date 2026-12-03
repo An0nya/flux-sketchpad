@@ -61,6 +61,7 @@ const EXEMPT = {
   meshRail:        'GPU-only per-frame; in V.p, read each frame by the pass world (drive-touge.js) and the object pass update() (proto/mesh-trees 12-02)',
   meshLamps:       'GPU-only per-frame; in V.p, read each frame by the pass world (drive-touge.js) and the object pass update() (proto/mesh-trees 12-02)',
   meshSigns:       'GPU-only per-frame; in V.p, read each frame by the pass world (drive-touge.js) and the object pass update() (proto/mesh-trees 12-02)',
+  meshDelineators: 'GPU-only per-frame; in V.p, read each frame by the pass world (drive-touge.js) and the object pass update() (proto/mesh-trees 12-02)',
   meshDetailNear:  'GPU-only per-frame; in V.p, read each frame by the object pass update() (proto/mesh-trees 12-02)',
   meshDetail:      'GPU-only per-frame; in V.p, read each frame by the object pass update() (proto/mesh-trees 12-02)',
   lampClass:       'GPU-only free; in V.p',

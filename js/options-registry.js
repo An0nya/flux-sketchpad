@@ -2478,6 +2478,16 @@
       tests: [],
       note: 'PROTOTYPE (proto/mesh-trees, 12-02), mountain pass only: the warning signs draw as meshes, US yellow diamond or EU red-bordered triangle (following the US / ECE flag), with a curve arrow pointing the way of the next bend. The traced board stays in the world for the CPU glare users. Control: Scene > Prototype trees (12-02).',
     },
+    {
+      id: 'meshDelineators', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'mesh delineators (prototype)',
+      control: '[data-anim="proto-delinmesh"]', where: 'more', query: null,
+      group: 'scenery', cost: 'per-frame-gpu',
+      owner: ['js/drive-three-furnmesh.js', 'js/drive-touge.js', 'js/drive-three-objects.js'],
+      requires: [need('gpuOn')],
+      tests: [],
+      note: 'PROTOTYPE (proto/mesh-trees, 12-02), mountain pass only: delineator posts on the left, spaced by the MUTCD 3G rules (US) or German defaults (EU, following the US / ECE flag): closer in bends, stepped spacing into and out of them. With the mesh guardrail on, the rail reflectors move onto brackets above the beam at the same spacing (they used to sit behind the beam). Reflectors fade with the marking R_L. Needs road posts on. Control: Scene > Prototype trees (12-02).',
+    },
   ];
 
   // ---- functions (pure)

@@ -148,3 +148,14 @@ The kinds are: straight ×3, 30L, 150R, straight, 40R, 250L.
   - Its radius table is in VSS 40 822 Table 1, which isn't online.
 - A search summary (second-hand, Kanton Schwyz D18 01, PDF refused with 403) gave: R 25 → 3 m, 50 → 5, 75 → 7, 100 → 10, 200 → 15, 300 → 20, 400 → 30, 500 → 40, ≥600 → 50. Not verified.
 - From memory, unverified: white post with a black band. The right-hand post carries a rectangular reflector, the left-hand post two round ones. On a guardrail they ride on the rail.
+
+## What meshDelineators does with these rules (12-03)
+- One station list for both sides, from `delineatorPlan` in drive-touge.js.
+  - US straights: 200 ft, the dense end of 3G.04's 200–530 ft; ¶07 allows closer spacing with continuous delineation. EU straights: 50 m.
+  - In bends: S. Leaving and approaching a bend: 2S, 3S, 6S, each capped at the straight spacing.
+  - Where two bends are close, the lead stations meet at the middle of the gap. Each bend always keeps its first one (2S), so every bend is announced from both directions. That can leave one short gap at the seam, e.g. 8 m between the 40 m and 250 m bends.
+- Left side: posts. None inside a bend whose chevrons stand on the left (3G.03 ¶05, "instead of").
+- Rail side, with the mesh rail only: a bracket on the spacer at the rail post nearest each station, with the reflector above the beam. This replaces the old traced discs that sat behind the beam (halo-perf NOTES 11-30 #6).
+- The reflectors are traced sub-pixel discs with the same area as the element, not mesh faces.
+  - A 4–8 cm element is under a pixel at most distances, and the mesh rasteriser drops it. Measured 12-02: with 47 mesh reflectors in frame, boosting them 1000x lit only 21 pixels, while 40 cm test plates lit fine.
+  - Material `mreflector-white` sits on the marking R_L; at R_L 200 it equals the old fixed 600.

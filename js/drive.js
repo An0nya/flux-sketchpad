@@ -99,6 +99,8 @@
     // sign-yellow [170, 125, 8] and sign-white [250, 250, 250]; the traced signs keep those fixed rows, so the off path never moves. Appended.
     'msign-yellow': { name: 'mesh sign (yellow sheeting)', rho: [0.5, 0.4, 0.05], retro: { rl: 850, rgb: [1, 0.7353, 0.0471] } },
     'msign-white': { name: 'mesh sign (white sheeting)', rho: [0.5, 0.5, 0.5], retro: { rl: 1250, rgb: [1, 1, 1] } },
+    // PROTOTYPE meshDelineators (12-02): delineator reflectors on the marking R_L, like the mesh signs. At the default R_L 200 this is reflector-white's fixed [600, 600, 600]. Appended.
+    'mreflector-white': { name: 'mesh delineator reflector', rho: [0.4, 0.4, 0.4], retro: { rl: 3000, rgb: [1, 1, 1] } },
   };
   const MAT_KEYS = Object.keys(MAT_DEF), MAT_ID = {};
   MAT_KEYS.forEach((k, i) => { MAT_ID[k] = i; });

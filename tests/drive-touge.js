@@ -40,6 +40,27 @@ function run(RF, ok) {
   // sign (2C.07 para 3, opposite bends under 600 ft apart) with the lower advisory speed, chevrons in both bends, no sign of its own
   const fast=P.signPlan(60,'us'),fs=fast.items.filter(i=>i.kind==='sign');
   ok('SP 60 mph: hairpin + 150 m bend share one Reverse Turn sign (20 MPH), chevrons in both',fs.some(i=>i.key==='w-rturn-L'&&i.plate==='w-plate-20'&&i.bend===0)&&!fs.some(i=>i.bend===1)&&fast.items.some(i=>i.kind==='chevron'&&i.bend===1));
+  // DL (meshDelineators, 12-02): the delineator plan against MUTCD 3G.04 / Table 3G-1 (sign-rules.md "Delineators"); EU = the documented defaults
+  { const FT=.3048,gaps=(pl)=>pl.stations.map((x,i)=>((pl.stations[(i+1)%pl.stations.length].s-x.s)%1600+1600)%1600);
+    const us=P.delineatorPlan('us'),eu=P.delineatorPlan('eu'),g=gaps(us),ge=gaps(eu);
+    const Sus=(R)=>Math.max(20,3*Math.sqrt(R/FT-50))*FT;
+    const inBend=(pl,G)=>pl.bends.every(b=>pl.stations.every((x,i)=>x.bend!==b.i||x.s>=b.s1-1e-6||Math.abs(G[i]-b.S)/b.S<.05));
+    ok('DL US bend spacing S = 3 sqrt(R - 50) ft within 5% (6.3 / 19.2 / 8.2 / 25.4 m), 20 ft minimum',us.bends.every(b=>near(b.S,Sus(b.R),1e-9))&&inBend(us,g)&&near(us.bends[0].S,6.36,.01));
+    ok('DL leaving a bend: the first two gaps are 2S and 3S, capped at the straight spacing (all four bends)',us.bends.every(b=>{const i=us.stations.findIndex(x=>near(x.s,b.s1,1e-6));return Math.abs(g[i]-2*b.S)<1e-6&&Math.abs(g[(i+1)%g.length]-Math.min(us.tangent,3*b.S))<1e-6;}));   // capped at the straight spacing
+    ok('DL approaching a bend: the last gap before it is 2S, even where the next bend is close',us.bends.every(b=>{const i=us.stations.findIndex(x=>near(x.s,b.s0,1e-6));const j=(i-1+us.stations.length)%us.stations.length;return Math.abs(g[j]-2*b.S)<1e-6;}));
+    ok('DL straights: no gap over 200 ft (US) / 50 m (EU), stations at both ends of every bend',Math.max(...g)<=200*FT+1e-6&&Math.max(...ge)<=50+1e-6&&[us,eu].every(pl=>pl.bends.every(b=>pl.stations.some(x=>near(x.s,b.s0,1e-6))&&pl.stations.some(x=>near(x.s,b.s1,1e-6)))));
+    ok('DL EU defaults: Swiss table in bends (30 m -> 3.4 m, 150 m -> 12.5 m), inside 5%',near(eu.bends[0].S,3.4,1e-9)&&near(eu.bends[1].S,12.5,1e-9)&&inBend(eu,ge));
+    // the world: on, the left posts (none in the 40 m right bend, whose chevrons stand on the left) and, with the mesh rail, the rail reflectors move onto the plan
+    const src=A.source('road',3.5,true,{people:false,animals:false,signs:true,posts:true,veg:false,obstacle:false,rpm:false},{mountainPass:true,streetLamps:'sodium',seed:7}),lut={data:new Float32Array(4)};
+    const base={src,lane:3.5,touge:true,mountainPass:true,us:true,lut,lowLut:lut},W=(o,d)=>P.world({...base,...o},d,0);
+    const off=W({meshRail:true},1200),on=W({meshRail:true,meshDelineators:true},1200),onNoRail=W({meshDelineators:true},1200),plain=W({},1200);
+    const nOf=(w,f)=>w.objects.filter(f).length,traced=(ob)=>ob.mat==='reflector-white'&&ob.cls==='post',mrefl=(ob)=>ob.mat==='mreflector-white';
+    ok('DL off: no delineator pieces, the traced rail reflectors as before',!(off.furn||[]).some(q=>/^d(elin|rail)-/.test(q.key))&&nOf(off,mrefl)===0&&nOf(off,traced)===nOf(plain,traced)&&nOf(plain,traced)>0);
+    ok('DL on + mesh rail: rail reflectors on brackets above the beam (the old behind-the-beam discs gone), left posts; reflectors are traced sub-pixel discs on the marking R_L',on.furn.some(q=>q.key==='drail-us')&&on.furn.some(q=>q.key==='delin-us')&&nOf(on,traced)===0&&nOf(on,mrefl)>0);
+    ok('DL on without the mesh rail: the traced rail discs stay, no brackets',nOf(onNoRail,traced)===nOf(plain,traced)&&!onNoRail.furn.some(q=>q.key==='drail-us')&&onNoRail.furn.some(q=>q.key==='delin-us'));
+    const hp=W({meshRail:true,meshDelineators:true},1240),lp=hp.furn.filter(q=>q.key==='delin-us').length,rp=hp.furn.filter(q=>q.key==='drail-us').length;
+    ok('DL no left posts inside the 40 m right bend (chevrons on the left), rail reflectors still there',(()=>{const A2=P.route(1240,3.5,true);return hp.furn.filter(q=>q.key==='delin-us').every(q=>{let best=1e9,sb=0;for(let s=-10;s<=300;s+=.5){const a=A2.at(s,1.5*3.5+.9);const d=Math.hypot(a.p[0]-q.o[0],a.p[1]-q.o[1]);if(d<best){best=d;sb=s+1240;}}return !(sb>1250+.5&&sb<1350-.5);})&&rp>lp;})(),{left:lp,rail:rp});
+  }
 }
 module.exports={run};
 if(require.main===module){let fails=0;run(require('./load.js').load(),(n,c)=>{console.log((c?'[PASS] ':'[FAIL] ')+n);if(!c)fails++;});console.log(fails?fails+' FAILED':'all TG Node checks passed');process.exitCode=fails?1:0;}
