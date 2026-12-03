@@ -25,5 +25,11 @@ ok('CPU: on with nothing in the way = off, byte for byte', same(f0, f1));
 const w0 = rgb(frame([wall], false)), w1 = rgb(frame([wall], true));
 let darker = 0, brighter = 0; for (let i = 0; i < w0.length; i++) { if (w1[i] < w0[i]) darker += w0[i] - w1[i]; if (w1[i] > w0[i]) brighter++; }
 ok('CPU: wall blocking the light path, on removes the streak (darker, never brighter)', darker > 0 && brighter === 0, { darker, brighter });
+// 4. REFLOCC (12-01): a reflector disc inside a guardrail box (as the pass builds them) streaks with blocked streaks off, not with it on; one in the open streaks either way
+{ const lut = D.lutFrom(() => 20000), base = { eye: [-2, 0.37, 1.2], lamps: [[0, -0.7, 0.65], [0, 0.7, 0.65]], lut, lane: 3.5 };
+  const rail = { k: 'box', x: 20, y: -3, z0: 0.62, z1: 0.9, hx: 4.05, hy: 0.065, yaw: 0, mat: 'sign-back', cls: 'rail' }, inRail = { k: 'disc', x: 19.92, y: -3, z: 0.86, r: 0.065, nx: -1, ny: 0, nz: 0, mat: 'reflector-white', cls: 'post' };
+  const open = { k: 'disc', x: 30, y: 3, z: 0.86, r: 0.065, nx: -1, ny: 0, nz: 0, mat: 'reflector-white', cls: 'post' };
+  const n = (on) => D.surfaceSources([rail, inRail, open], Object.assign({}, base, { look: { wet: true, wetSheen: true, RL: 0.2, ambient: 0, streakOcclusion: on } })).length;
+  ok('reflector inside the guardrail: streaks with blocked streaks off, not with it on; the open one stays', n(false) === 2 && n(true) === 1, { off: n(false), on: n(true) }); }
 console.log(fails ? 'streak-occlusion: ' + fails + ' FAILED' : 'all streak-occlusion checks passed');
 process.exit(fails ? 1 : 0);

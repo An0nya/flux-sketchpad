@@ -66,6 +66,8 @@ const EXEMPT = {
   terrainDetail:   'GPU-only per-frame; in V.p, read each frame by the pass route (RF.Touge.route), the ribbon update and the pass world (proto/mesh-trees 12-03)',
   meshDetailNear:  'GPU-only per-frame; in V.p, read each frame by the object pass update() (proto/mesh-trees 12-02)',
   meshDetail:      'GPU-only per-frame; in V.p, read each frame by the object pass update() (proto/mesh-trees 12-02)',
+  wetGlareFlat:    'per-frame glare sources on the pass (glareOpts, RIBBONGLARE fallback)',
+  wetGlareEllipse: 'per-frame glare sources (glareOpts, GLAREELL)',
   lampClass:       'GPU-only free; in V.p',
   lampRoad:        'GPU-only per-frame; in V.p',
   scatterCycleFade:'GPU-only recompile; in V.p.look',

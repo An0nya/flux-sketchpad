@@ -26,9 +26,54 @@ uniform vec2 reflStreet[64];
 #else
 #define SPAT(i,q) 1.0
 #endif
+#ifdef RETROCONE
+// RETROCONE (option retroStreakCone, 12-01): a retroreflector's streak share fades with the angle off its return cone (drive.js render retroK). Wraps SPAT, so both streak loops get it.
+uniform vec4 reflRetro4[16], retroP;   /* PACK (12-01, iPhone hit MAX_FRAGMENT_UNIFORM_VECTORS 1024): 64 shares four to a slot; cone, wetness */
+#define retroCone retroP.x
+#define retroW retroP.y
+#ifdef STREAKPAT
+#define SPATB(i,q) (dot(reflStreet[i],reflStreet[i])>0.0 ? lampRoadF(q,reflStreet[i]) : 1.0)
+#else
+#define SPATB(i,q) 1.0
+#endif
+#undef SPAT
+#define SPAT(i,q) (SPATB(i,q)*retroK(i,q))
+#endif
 #ifdef WETTUNE
 // WETTUNE (options wetAlong / wetAcross / wetTail, 11-30): the wet streak's along / across roughness and tail shape (wetBeck 1 = Beckmann). Not defined = the shipped constants.
 uniform vec2 wetAB; uniform float wetBeck;
+#endif
+#ifdef DRYSTREAK
+// DRYGRAZE (option dryStreaks, 12-01): the dry road's own lobe on the other lights' streaks (drive.js dryLobeOf / dryGGX): isotropic GGX, roughness dryA x sqrt(mean cosine), weight dryK.
+uniform vec4 dryP;   /* PACK: K, A, S in one slot */
+#define dryK dryP.x
+#define dryA dryP.y
+#define dryS dryP.z
+#endif
+#ifdef WETRIPPLE
+// WETRIPPLE (option wetRipple, 12-01): bands of deeper and shallower water across the road; surface() sets wrK (streak weight) and wrA (roughness scale) per point (wrSet). Not defined = the shipped text.
+uniform vec4 wrP; float wrK=1.0, wrA=1.0; vec3 wwT=vec3(0.0);
+#define wrAmt wrP.x
+#define wrS wrP.y
+#define wwAmt wrP.z
+/* PACK: amount, size, wobble in one slot. RIPSIZE: wrS cell scale; WOBBLE: wwT = the film normal's tilt across the road */
+#endif
+#ifdef WETPATCH
+// WETPATCH (option wetPatches, 11-30): a patchy water film on the road band (drive.js wetPatchAt). surface() sets these only around the road band's shade() call:
+// wpOn = use the local material (dry -> wet asphalt rho / gloss at wpL), wpK = local / road water on the streaks, wpA = film roughness scale. Not defined = the shipped text.
+uniform float wpW; uniform vec3 wpRho0, wpRho1; uniform vec2 wpG0, wpG1;
+bool wpOn=false; float wpL=0.0, wpK=1.0, wpA=1.0;
+#define WETK (wetness*wpK)
+#else
+#define WETK wetness
+#endif
+#ifdef WETRIPPLE
+#undef WETK
+#ifdef WETPATCH
+#define WETK (wetness*wpK*wrK)
+#else
+#define WETK (wetness*wrK)
+#endif
 #endif
 #ifdef SIGLIGHT
 // SIGLIGHT (option signalLight, 11-30): lit signal heads as lights. sigL = position + peak cd, sigN = face normal, beam exp(-th^2 / 2 sigma^2), sigma 15 deg
@@ -311,6 +356,18 @@ float wetLobe(vec3 d,vec3 v) {
 }
 // Anisotropic GGX wet sheen (look.wetModel 'ggx'); the same math as wetGGX in js/drive.js. Returns f*cos/r^2 per candela.
 // d = point -> light (unnormalised), v = point -> eye (unit), n = surface normal. Tangent T follows the view direction horizontal part.
+#ifdef RETROCONE
+float retroK(int i,vec3 q) { float f=reflRetro4[i/4][i%4]; if(f<=0.0) return 1.0; vec3 s=reflection[i].xyz, b=normalize(q); float best=0.0;
+  for(int j=0;j<2;j++) { if(j>=nLamp) break; float an=acos(clamp(dot(normalize(lamp[j]-s),b),-1.0,1.0))/retroCone; best=max(best,exp(-an*an));
+    vec3 m=vec3(lamp[j].xy,-lamp[j].z)-s; float ml=length(m); an=acos(clamp(dot(m/ml,b),-1.0,1.0))/retroCone; best=max(best,retroW*(0.02+0.98*pow(1.0-min(1.0,-m.z/ml),5.0))*exp(-an*an)); }
+  return 1.0-f+f*best; }
+#endif
+#ifdef DRYSTREAK
+float dryGGX(vec3 d,vec3 v,vec3 n) { float rr=length(d); vec3 l=d/rr, h=normalize(l+v); float NoV=dot(n,v), NoL=dot(n,l); if(NoV<=0.0 || NoL<=0.0 || n.z<=0.7) return 0.0;
+  float a=max(0.1,dryA*sqrt(0.5*(NoV+NoL))), a2=a*a, hn=dot(h,n), e=hn*hn*(a2-1.0)+1.0, D=a2/(PI*e*e);
+  float Lv=(sqrt(1.0+a2*(1.0-NoV*NoV)/(NoV*NoV))-1.0)*0.5, Ll=(sqrt(1.0+a2*(1.0-NoL*NoL)/(NoL*NoL))-1.0)*0.5;
+  float G=1.0/(1.0+Lv+Ll), F=0.02+0.98*pow(1.0-max(0.0,dot(v,h)),5.0), q=NoL/dryS; return exp(-q*q)*D*F*G/(4.0*NoV*rr*rr); }
+#endif
 float wetGGX(vec3 d,vec3 v,vec3 n) {
   float rr=length(d); vec3 l=d/rr, h=normalize(l+v);
   float NoV=dot(n,v), NoL=dot(n,l);
@@ -318,8 +375,17 @@ float wetGGX(vec3 d,vec3 v,vec3 n) {
   if(n.z<=0.7) return 0.0;   // GGXV (10-29): no water film on faces steeper than ~45 deg (box and kerb sides); the CPU sheen is road-plane only (drive.js nz === 1). Sloped pass road keeps it
 #ifdef WETTUNE
   float a=wetAB.x, b=wetAB.y;
+#elif defined(WETPATCH) || defined(WETRIPPLE)
+  float a=0.25, b=0.05;
 #else
   const float a=0.25, b=0.05;
+#endif
+#ifdef WETPATCH
+  a*=wpA; b*=wpA;
+#endif
+#ifdef WETRIPPLE
+  a*=wrA; b*=wrA;
+  if(wwAmt>0.0) { n=normalize(n+wwT); NoV=dot(n,v); NoL=dot(n,l); if(NoV<=0.0 || NoL<=0.0) return 0.0; }   /* WOBBLE */
 #endif
   vec3 pt=v-n*NoV; vec3 t=length(pt)>1e-6 ? normalize(pt) : vec3(1.0,0.0,0.0), bt=cross(n,t);
   float ht=dot(h,t), hb=dot(h,bt), hn=dot(h,n);
@@ -353,7 +419,11 @@ float lsmLit(int i, vec3 p, vec3 n) {
 #endif
 vec3 shade(vec3 p,vec3 n,vec3 v,int id) {
   vec3 rho=texelFetch(materials,ivec2(id,0),0).rgb, retro=texelFetch(materials,ivec2(id,1),0).rgb;
-  vec4 gloss=texelFetch(materials,ivec2(id,2),0); vec3 r=rho*ambient*(0.5+0.5*n.z)/PI;
+  vec4 gloss=texelFetch(materials,ivec2(id,2),0);
+#ifdef WETPATCH
+  if(wpOn) { rho=mix(wpRho0,wpRho1,wpL); gloss.x=exp(mix(log(wpG0.x),log(wpG1.x),wpL)); gloss.y=mix(wpG0.y,wpG1.y,wpL); }
+#endif
+  vec3 r=rho*ambient*(0.5+0.5*n.z)/PI;
   float NoV=dot(n,v);
   for(int i=0;i<64;i++) { if(i>=nLight) break; vec3 d=light[i].xyz-p; float r2=dot(d,d); float fl=lampRoadOn==1 ? lampRoadF(-d,lightStreet[i]) : 1.0;
 #ifdef LAMPSM
@@ -364,10 +434,13 @@ vec3 shade(vec3 p,vec3 n,vec3 v,int id) {
   for(int i=0;i<8;i++) { if(i>=nSig) break; vec3 d=sigL[i].xyz-p; float r2=dot(d,d); if(r2<0.01) continue; float rr=sqrt(r2), th=acos(clamp(dot(-d/rr,sigN[i]),-1.0,1.0)); r+=rho*sigRGB[i]*sigL[i].w*exp(-th*th*7.295)*max(0.0,dot(d,n))/(PI*r2*rr)*fogT(rr); }   // 7.295 = 1 / (2 x (15 deg in rad)^2). The wet-road streak already exists: lit signal discs are in the reflection list via surfaceSources
 #endif
   // wet sheen: 0 asphalt, 4 concrete, 5 white paint, 6 yellow paint (the order of MAT_DEF in drive.js; SB2 adds the paint ids, drive.js SHEEN_IDS)
-  if(sheen>0.0 && (id==0||id==4||id==5||id==6)) for(int i=0;i<64;i++) { if(i>=nReflection) break; r+=wetness*reflection[i].w*(wetModel>0.5 ? wetGGX(reflection[i].xyz-p,v,n) : wetLobe(reflection[i].xyz-p,v))*fogT(length(reflection[i].xyz-p))*reflectionRGB[i]*SPAT(i,p-reflection[i].xyz); }
+  if(sheen>0.0 && (id==0||id==4||id==5||id==6)) for(int i=0;i<64;i++) { if(i>=nReflection) break; r+=WETK*reflection[i].w*(wetModel>0.5 ? wetGGX(reflection[i].xyz-p,v,n) : wetLobe(reflection[i].xyz-p,v))*fogT(length(reflection[i].xyz-p))*reflectionRGB[i]*SPAT(i,p-reflection[i].xyz); }
+#ifdef DRYSTREAK
+  if(dryK>0.0 && sheen>0.0 && (id==0||id==4||id==5||id==6)) for(int i=0;i<64;i++) { if(i>=nReflection) break; r+=dryK*reflection[i].w*dryGGX(reflection[i].xyz-p,v,n)*fogT(length(reflection[i].xyz-p))*reflectionRGB[i]*SPAT(i,p-reflection[i].xyz); }
+#endif
   for(int i=0;i<2;i++) { if(i>=nLamp) break; vec3 d=p-lamp[i]; float r2=dot(d,d), rr=sqrt(r2), NoL=-dot(d,n)/rr; if(NoL<=0.0) continue;
     float I=intensity(d); I*=fogT(rr); if(I<=0.0) continue;
-    if(sheen>0.0 && (id==0||id==5||id==6)) r+=vec3(wetness*I*(wetModel>0.5 ? wetGGX(-d,v,n) : wetLobe(-d,v)));
+    if(sheen>0.0 && (id==0||id==5||id==6)) r+=vec3(WETK*I*(wetModel>0.5 ? wetGGX(-d,v,n) : wetLobe(-d,v)));
     float Ep=I/r2; r+=rho*Ep*NoL/PI + retro*Ep;
     if(gloss.x>0.0 && NoV>0.0) { vec3 l=-d/rr, h=normalize(l+v); float NoH=dot(n,h), VoH=dot(v,h), a2=gloss.x*gloss.x, den=NoH*NoH*(a2-1.0)+1.0;
       float D=a2/(PI*den*den), F=gloss.y+(1.0-gloss.y)*pow(1.0-max(0.0,VoH),5.0), k=gloss.x/2.0;
@@ -417,6 +490,9 @@ vec4 roadFrame(vec2 p) {
 }
 // B14: marks is read only by surface() (ground and ribbon mains), so it is declared here, outside the shared prefix: object, mesh-car and table programs do not link it.
 uniform sampler2D marks;
+#ifdef MARKFADE
+uniform float markFadeMean;
+#endif
 uniform int roadId;   // §road-surfaces: the road band's material id (0 = asphalt, default; le-chonk sets it from look.roadMat)
 uniform int surfKind;   // §road-surfaces s2 (le-chonk): 0=stock asphalt, 1=fresh, 2=old, 3=concrete, 4=tar-snake; set with roadId, no MAT ids in GLSL
 float surfH(float n) { return fract(sin(n * 127.1) * 43758.5453); }   // cheap cell hash
@@ -429,14 +505,42 @@ vec3 surfTex(vec3 base, float s, float off, int kind) {   // §road-surfaces s2:
   if (kind == 2) { float aa = fwidth(n2); r *= 1.0 - 0.4 * smoothstep(0.72 + aa, 0.9, n2); }   // old-asphalt cracks: coarse noise threshold
   return r;
 }
+#if defined(MARKFADE) || defined(WETPATCH) || defined(WETRIPPLE)
+// MARKCOND faded (option markingCondition, 11-30): the paint's coverage, patches of bare asphalt. Twin of markCover in drive.js (same noise, same thresholds);
+// s is world arc length (s+distance), a footprint longer than ~0.3 m sees the mean coverage. Not defined = the shipped text.
+float mfH(vec2 c) { c=mod(c,1024.0); return fract(sin(c.x*127.1+c.y*311.7)*43758.5453); }
+float mfN(vec2 q) { vec2 i=floor(q), f=fract(q); f=f*f*(3.0-2.0*f); float lo=mix(mfH(i),mfH(i+vec2(1,0)),f.x); return mix(lo,mix(mfH(i+vec2(0,1)),mfH(i+vec2(1,1)),f.x),f.y); }
+#endif
+#ifdef MARKFADE
+float markCover(float s,float off,float hl) { float n=0.65*mfN(vec2(s/0.5,off/0.08))+0.35*mfN(vec2(s/0.15+17.0,off/0.03+17.0)); float c=smoothstep(0.38,0.52,n); return c+(markFadeMean-c)*smoothstep(0.15,0.6,hl); }
+#endif
+#ifdef WETRIPPLE
+// WETRIPPLE: twin of rippleAt in drive.js (s = world arc length, hl = along-road footprint)
+void wrSet(float s,float off,float hl,vec2 nm) { float L0=4.0*wrS, L1=1.2*wrS, f0=1.0-smoothstep(0.3*L0,L0,hl), f1=1.0-smoothstep(0.3*L1,L1,hl);
+  float c=clamp(3.3*(0.6*f0*(mfN(vec2(s/L0+13.0,off/(12.0*wrS)+13.0))-0.5)+0.4*f1*(mfN(vec2(s/L1+71.0,off/(5.0*wrS)+71.0))-0.5)),-1.0,1.0);
+  wrK=1.0+wrAmt*c; wrA=exp(-0.7*wrAmt*c);
+  if(wwAmt>0.0) { float W0=3.0*wrS, g=1.0-smoothstep(0.3*W0,W0,hl), th=wwAmt*0.03*clamp(3.3*g*(mfN(vec2(s/W0+37.0,off/40.0+37.0))-0.5),-1.0,1.0); wwT=vec3(nm*tan(th),0.0); } }
+#endif
+#ifdef WETPATCH
+// WETPATCH: twin of wetPatchAt in drive.js (s = world arc length). Sets wpL, wpA, wpK for the road band's shade() call.
+void wpSet(float s,float off) { float drain=min(1.0,abs(off-lane/2.0)/lane), d=min(min(abs(off+0.85),abs(off-0.85)),min(abs(off-lane+0.85),abs(off-lane-0.85))), rut=exp(-(d/0.3)*(d/0.3));
+  float q=0.7*mfN(vec2(s/3.0,off/1.6))+0.3*mfN(vec2(s+31.0,off/0.6+31.0))+0.12*rut+0.08*drain, P=smoothstep(0.675,0.735,q)*wpW, damp=min(1.0,wpW*(0.75+0.15*drain+0.15*rut));
+  wpL=damp+(1.0-damp)*P; wpA=1.0-0.65*P; wpK=wpL/wpW; wpOn=true; }
+#endif
 vec3 surface(vec3 p,vec3 v,float t,float sinB) {
   vec4 f=roadFrame(p.xy); float s=f.x, off=f.y; vec2 normal=vec2(-f.w,f.z);
   float hw=max(t*tanH/size.x,1e-4), hl=hw/max(sinB,0.003), hh=max(length(v.xy),1e-12);
   float ho=length(vec2(hw*dot(normal,vec2(-v.y,v.x))/hh,hl*dot(normal,v.xy)/hh));
   float rest=1.0; vec3 r=vec3(0), n=vec3(0,0,1);
+#ifdef WETRIPPLE
+  wrSet(s+distance,off,hl,normal);
+#endif
   for(int i=0;i<128;i++) { if(i>=nMark) break; vec4 m=texelFetch(marks,ivec2(i,0),0), pat=texelFetch(marks,ivec2(i,1),0); bool cut=false;
     if(m.w>0.0) for(int j=0;j<16;j++) { if(j>=nSkip) break; if(s>skip[j].x && s<skip[j].y) cut=true; }
     if(cut) continue; float c=coverage(off,ho,m.x,m.y)*longitudinal(s,hl,pat); if(c<=0.0) continue;
+#ifdef MARKFADE
+    if(int(m.z)==5||int(m.z)==6) { c*=markCover(s+distance,off,hl); if(c<=0.0) continue; }
+#endif
     r+=c*shade(p,n,v,int(m.z)); rest-=c;
   }
   float e0=-lane/2.0, e1=1.5*lane;
@@ -444,7 +548,11 @@ vec3 surface(vec3 p,vec3 v,float t,float sinB) {
   for(int i=0;i<64;i++) { if(i>=nCross) break; vec4 c=crossing[i]; float a=longitudinal(s,hl,vec4(c.x,c.y,1e9,c.y-c.x))*coverage(off,ho,c.z,c.w); if(a>0.0) { r+=a*rest*shade(p,n,v,0); rest*=1.0-a; } }
   if(rest>0.0) {
     if(roadId>0) r+=rest*coverage(off,ho,e0,e1)*surfTex(shade(p,n,v,roadId),s,off,surfKind);   // §road-surfaces s2: procedural surface texture, roadId>0 only
+#ifdef WETPATCH
+    else { wpSet(s+distance,off); r+=rest*coverage(off,ho,e0,e1)*shade(p,n,v,roadId); wpOn=false; wpK=1.0; wpA=1.0; }   // WETPATCH: the road band with its local water film
+#else
     else r+=rest*coverage(off,ho,e0,e1)*shade(p,n,v,roadId);   // stock asphalt (roadId 0): the shipped s1 call, expression unchanged (GPU FP codegen is hash-sensitive)
+#endif
     r+=rest*(coverage(off,ho,e0-vergeWidth,e0)+coverage(off,ho,e1,e1+vergeWidth))*shade(p,n,v,int(verge.x));
     r+=rest*(coverage(off,ho,-1e9,e0-vergeWidth)+coverage(off,ho,e1+vergeWidth,1e9))*shade(p,n,v,int(verge.y));
   }
@@ -568,7 +676,8 @@ export function withMaterialIds(source, sheenIds, streakIds) {
   const SHEEN = 'if(sheen>0.0 && (id==0||id==4||id==5||id==6))', STREAK = 'if(sheen>0.0 && (id==0||id==5||id==6))';
   if (source.split(SHEEN).length !== 2 || source.split(STREAK).length !== 2) throw Error('sheen/streak id gates changed (withMaterialIds)');
   const list = (ids) => 'if(sheen>0.0 && (' + ids.map((i) => 'id==' + i).join('||') + '))';
-  return source.replace(SHEEN, list(sheenIds)).replace(STREAK, list(streakIds));
+  const DRYG = 'if(dryK>0.0 && sheen>0.0 && (id==0||id==4||id==5||id==6))';   // DRYGRAZE: the dry lobe's loop takes the sheen ids too (absent unless DRYSTREAK text is present)
+  return source.replace(SHEEN, list(sheenIds)).replace(STREAK, list(streakIds)).replace(DRYG, 'if(dryK>0.0 && sheen>0.0 && (' + sheenIds.map((i) => 'id==' + i).join('||') + '))');
 }
 export function withWetBounce(source) {
   const DECL = 'vec3 inScatter(vec3 dir,float sEnd,float jit) {';

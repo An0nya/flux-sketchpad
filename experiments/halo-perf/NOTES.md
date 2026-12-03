@@ -1211,3 +1211,232 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
   saw as "glare miscalculated". With wetVeilStreak on the dot is gone and the wet glare spreads along the streaks. The shipped wetVeil path is unchanged (option off).
 - Harness: VSTR uses expMode fixed: Anya's state is adapt, which re-settled by <=2 levels after a veil change and broke "off again == off".
 - My slip: a `//` comment appended to the one-line veilAt function commented out its tail; drive.js failed to load (caught by the GPU run, fixed with /* */).
+
+## MARKCOND (11-30): options markingCondition (new / worn / faded) and markingWet (off / standard / reflective), defaults = shipped
+- Sources (11-30 lookup). OBSERVED in the SIST EN 1436:2018 sample (Tables 1-2): white on asphalt Qd Q2..Q5 >= 100..200 mcd/m2/lx; beta B2..B5 >= 0.30..0.60;
+  yellow beta B1..B3 >= 0.20..0.40. From search extracts only (not the official text): dry R_L R2..R5 >= 100/150/200/300; wet RW1..4 25/35/50/75 (RW5 100, RW6 150 in
+  some editions); in rain RR1..3 25/35/50. FHWA (search snippets, pages 403'd): 100 a common "acceptable" level (90 % of drivers); proposed minimums 50, 100 at >= 70 mph.
+- Model (the levels are a choice, Anya approved 11-30): the paint's daylight contrast over dry asphalt kept x0.71 worn (white 0.35) / x0.43 faded (white 0.25),
+  yellow the same share. R_L x0.5 worn (200 -> 100). Faded: area-mean R_L x0.2 (200 -> 40) with the paint gone in patches: markCover = 2-octave value noise
+  (0.5 x 0.08 m, 0.15 x 0.03 m cells), paint above ~0.45, mean coverage 0.61 (MARK_FADE_MEAN), so the paint itself keeps 0.2 / 0.61. A footprint longer than ~0.3 m
+  sees the mean (no shimmer far away). CPU and GPU (GPU behind the MARKFADE define; mask on world s = s + distance).
+- markingWet: R_L x (1 - (1 - keep) x wetness), keep 0.2 standard (dry R4 -> about RW2), 0.6 wet-reflective. Daylight reflectance unchanged: no source found.
+  It rides on materials(), so both renderers get it with no shader change.
+- OBSERVED (tests/marking-condition.js, CPU frame under the low beam, dry): total light new 149776, worn 117049, faded 94981. Wet 1.0, sheen off: off 121919,
+  standard 72032 - the markings carry most of a dark road's lit area.
+
+## WETPATCH (11-30): option wetPatches (patchy wet road), default off
+- Recipe: Lagarde 2013 "physically based wet surfaces" (wetness map; pooled water darkens and smooths toward a mirror, drained spots return toward dry).
+- Field D.wetPatchAt(s, off, Lw, W) -> [local wetness, film roughness scale]: puddles = 2-octave value noise (cells 3 x 1.6 m, 1 x 0.6 m) + 0.12 rut + 0.08 drain,
+  threshold 0.675 (OBSERVED cover 23.7 % past midpoint, target 25 %, Anya's pick 11-30). Ruts: lane centre +-0.85 m, 0.3 m wide. Crown: drier at the centre line.
+  Damp (non-puddle) wetness = W x (0.75 + 0.15 drain + 0.15 rut), capped 1; puddles fill toward 1 and scale the film roughness to 0.35.
+- Local wetness drives the asphalt rho/gloss (the shipped wetMaterial blend), and the streak weight (x local / road wetness); roughness scale on both GGX alphas.
+  Markings keep the road wetness. Stock asphalt only. Wet glare (wetVeil / wetVeilStreak) ignores the patches (Anya: fine for now).
+- CPU: the ground cache is off while on (per-point material). GPU: WETPATCH define; streak weights via the WETK macro (gate texts unchanged).
+- OBSERVED (tests/wet-patches.js, W = 1): local wetness 0.754..1, ruts 0.979 vs lane centre 0.859, crown 0.786 vs edges 0.924.
+  Streak row-to-row variation (lamp 40 m ahead, 8 m up): 0.051 off, 0.193 on - the streak breaks into pieces.
+
+## RIBBON AUDIT (11-30, step 6): wet bounce, bounce plane and wet glare on the pass ribbon. Diagnosis only, nothing changed.
+- Probe: experiments/halo-perf/ribbon-mirror-probe.js. Pass route (T.route, lane 3.5), car every 37 m over one lap (44 poses); a lamp 8 m over the left verge
+  at 25 / 50 / 90 m ahead. "Truth" = the road point (road band + 1.5 m verges) with the best specular alignment (half vector vs the ribbon normal), grid
+  0.25 m then refined to 2 mm. Errors are angles between the glare direction the code emits and eye -> that point. 132 cases.
+- OBSERVED: an exact mirror point (alignment < 0.2 deg) exists on the road band in only 47 of 132 cases; the rest best-align at 0.2-15 deg (curvature /
+  bank put the ideal reflection off the band). The veil emits its mirror point regardless (no existence or visibility check).
+- OBSERVED, the 47 exact cases: shipped flat mirror (the car's own road plane) median 0.24 deg, p90 1.24, max 1.5. CPU plane branch (wetBouncePlane, glare
+  path) median 1.11, p90 21.1, max 30.9. The GPU's plane law (mirror about the road plane under the LAMP) median 1.78, p90 4.06, max 8.1.
+- INFERRED (why): for an elevated lamp the reflection happens near the viewer (flat road: at eyeH / (eyeH + lampH) of the way, 5 m for a lamp 40 m out),
+  so the car's own plane is the right plane and the plane under the lamp is the wrong one. Ladder A mirrors about the wrong plane for the veil.
+- OBSERVED in code (drive.js mirrorOf, plane branch): the plane distance is d = z * n_z, i.e. the road under the lamp is assumed at height 0 in the car
+  frame; on the pass it is not (heights change by metres within 100 m). n is built as [-grade, -bank, 1] in x/y, not along the road tangent (the GPU uses
+  A.surface().normal and A.height, correctly for its law). INFERRED: this height error is the 21-31 deg tail.
+- Wet bounce (own lamps), by code reading only: one mirror image per lamp in one plane (z = 0 = the car's plane, or with wetBouncePlane the plane under
+  the lamp = under the car, nearly the same). The beam's road hit points that feed the bounce are 10-60 m ahead, on other planes over a crest or valley,
+  so neither mirror is right there - matching Anya's "doesn't quite succeed on complex geometry". Also no same-side check: a surface below the mirror plane
+  (road beyond a crest) can take light from the image lamp, which no real reflection supplies. Not measured.
+- Wet glare follows the streak (step 3, streakGlare): casts its eye rays onto the plane z = 0 of the car frame, so on the pass it is the flat-road streak.
+- Established patterns for a fix: the image-source method (acoustics / radio propagation): one mirror image per planar facet, each validated (the reflection
+  point must lie inside its facet and be visible). For the veil: solve for the true mirror point on the ribbon (Newton on (s, off) from the flat guess),
+  keep it only if on the road and visible; or make streakGlare march its eye rays onto the ribbon surface with the local normal (then it matches the drawn streak).
+
+## HANDOFF (11-30, before compaction): next = rework wet glare AND wet bounce on the ribbon (Anya: "I don't trust the implementation of either, you can rework it")
+- Plan steps 1-5 done and pushed (3570e7b WETTUNE .. ed2bbc7 WETPATCH); step 6 audit d52d650 (section above). Branch halo-perf, worktree ~/Projects/flux-hdr-spike.
+- Rework scope (ask Anya before building each, as always; she approves fast):
+  a) wet glare: true mirror point on the ribbon (Newton on (s, off) from the flat guess; keep only if on the road band and visible from the eye,
+     Fresnel at the real incidence), and/or streakGlare marching its eye rays onto the ribbon height field with the local normal. Check against
+     ribbon-mirror-probe.js (truth) and the step-3 "glare total = drawn streak" check, now on the pass.
+  b) wet bounce: image-source method - the road ahead split into a few planar facets, one image per lamp per facet, light accepted only where the
+     reflection point falls inside that facet (and on the lamp's side of it). Shader + CPU twins; withWetBounce / withBouncePlane are the current text.
+  New behaviour behind new options (default off, END of registry, frozen list), or replace wetBouncePlane? Ask Anya: she said rework is fine.
+- Harness: servers 8983 = $SP/snap (rsync worktree), 8982 = $SP/head (git archive HEAD); GPU tests via tools/gpu-lock.js, scatter 0, expMode fixed.
+  The wet-patches test parses drive-three*.js as ES modules: a // comment pasted mid-line broke the GPU twice (steps 3 and 5) - use /* */.
+- Known failing at HEAD, not ours: beam-atlas, frenchie-touge-anchors (shader hash pins), t3-ui-jsdom (jsdom missing).
+
+## RIBBONGLARE (11-30, step 6a): the wet glare on the pass, reworked. Option wetGlareFlat (default off) = the old flat glare as a fallback (Anya: "change the default, leave the old ones as a fallback").
+- Code: drive-touge.js ribbonGlare (world frame: mirror(), line()), handed to D.glareSources as opts.ribbon only on an elevated route with wetVeil on and wetGlareFlat off;
+  drive.js mirrorOf ribbon branch + streakGlareRibbon. Flat scenes never get opts.ribbon: unchanged (bytes, node test 1).
+- Mirror point: Newton on (s, off) from the flat mirror; residual = the half vector's two tangent-plane components; kept if < 0.2 deg, on the road band, terrain hides
+  neither leg. Weight: cd x cos(view axis) / (unfolded path)^2 x Fresnel at the real incidence x wetness. Curvature focusing ignored (THEORY: small, road radii >> distances).
+- Streak: per row (48), one road point under the source's azimuth read off the ribbon (height, normal, offset, lateral direction); rows hidden behind nearer road dropped
+  (horizon test on depression); row re-centred on its best-aligned azimuth (bank / curve); eye rays meet that point's tangent plane, per-ray road-band test; law in the plane's frame.
+- AUDIT CORRECTION (OBSERVED): the step-6 probe's "truth" grid (0.25 m) was too coarse near the car (alignment changes ~3 deg per 0.5 m there). With a 4 cm grid,
+  120 of 132 cases have an exact mirror point, not 47. The audit's error table for the exact cases is therefore on the wrong subset; the corrected numbers are below.
+- OBSERVED (ribbon-glare-check.js, 132 cases, fine reference): new mirror direction error median 0.053 deg, p90 0.12, max 0.32 (old flat: 0.18 / 0.96 / 1.40).
+  Emitted where no real reflection exists: new 0, old 8. "Missed" 2: both converge 6-7 cm onto the verge (the reference was clamped to the band edge): correct to drop.
+- OBSERVED, streak vs brute-force surface integral (converged: 5 cm = 1 cm grids; must start behind the car origin, s = -1, to match the streak's ray range):
+  first build was 8-13 % low (an s > 0 cut, whole-row band decisions); after per-ray band test: 25 m -1 %, 90 m -5 % at the default 48 x 15 grid, -1 % at 192 x 61
+  (so the 5 % is the default grid's resolution, shared with the shipped flat streak). Node test cases on the pass: 0.996 / 1.007 / 0.997.
+  The old flat streak sits 3-13 % ABOVE the brute force (INFERRED: it counts the verge under the lamp, where nothing glistens).
+- Cost (OBSERVED, node, M4): ribbon streak ~0.3-0.4 ms per lamp; mirror point a few tens of us.
+- Tests: tests/ribbon-glare.js (node, in all.js + gate NODE), tests/regress/RGL-ribbon-glare.js (GPU: fallback = HEAD bytes, ribbon differs, veil off = HEAD).
+- Lesson repeated a third time: a // comment pasted mid-line cut a statement (in the check script this time). Use /* */ inside one-liners.
+- Later fixes, found on the real pass scenery (in-page scan, state-pass.json): (1) sources below the car's plane were refused (a lamp 200 m down the mountain);
+  the start guess now uses the source's height over its OWN road. (2) mirror points between the eye (s = -2) and the car origin were refused by an s > 0.5 cut
+  (the same mistake as the streak's s > 0 cut); now s > -1.5. (3) a second Newton start on the source's own stretch of road (switchbacks below).
+  OBSERVED after: lamps 10-90 m ahead all find their point; the far switchback lamps (dist 844/858) still get none, and a brute search of the whole road band
+  (s -1.5..320, 0.1 m) agrees: best alignment 5.5-8.9 deg, all at the band edge, i.e. no road reflection exists; the old flat mirror emitted spurious glare for them.
+- Limit: streakGlareRibbon still refuses sources below the car's plane (z <= 0) and places its rows by the flat-road depression law; a far downhill lamp gets no streak glare.
+- GPU check (RGL-ribbon-glare.js, 11-30, done): state-pass.json's own street lamps give no glare ahead in view at any pose I tried (the in-page scan that
+  picked dist 886 used a different lamp class; with the state's settings that pose has no sources at all), so the test injects three lamps (25 / 50 / 90 m
+  ahead, over the left verge, 8 m up, as the node test) at dist 920 (node scan: ribbon vs flat veil differ most there, 14 % over the screen), full-viewport popout
+  (1200 x 675; the docked view is 472 x 266). OBSERVED: fallback (wetGlareFlat) = HEAD bytes; veil off = HEAD bytes; the veil shows (ribbon vs off brighter
+  2.24M summed levels); ribbon vs flat: darker only (point 3.48M, streak 0.64M), never brighter. The dropped mirror is the 90 m lamp's: its true reflection
+  lands at off -2.02, 0.27 m onto the verge (the flat mirror said -1.67, on the road). The 25 / 50 m lamps keep theirs, moved by up to 0.3 m.
+  Picture: experiments/halo-perf/send-ribbon-glare.png (old / new / veil off / old minus new x8).
+
+## Anya's phone check (11-30/12-01, githack 74c4755, her state experiments/halo-perf/state-anya-pass-1954.json) and what came of it
+- WETREFL (fixed, default path; wetGlareFlat keeps the old rule): a street lamp's wet glare took the lamp's candela toward the EYE and was dropped whenever
+  the direct glare was (cut-off optics, lamp head hidden). Now: candela toward the reflection point (lamp-dist table at that gamma), the reflection's own path
+  test (lamp -> road point -> eye; objects, plus terrain on the pass). OBSERVED (tests/wet-reflection.js): an LED class III lamp 40 m ahead is dark toward the
+  eye (81.7 deg) and its reflection glares (78 deg); a lamp hidden by an object high on the sight line keeps its reflection; plain visible lamp: new = old bytes.
+  Headlamps (objects) still use the old rule (not changed).
+- #1 "wet glare follows streak removes the glare" (OBSERVED in the shader, drive-anim.js perceptual glare pass): streak-mode sources carry a size >= 1 deg; the
+  perceptual model draws no spikes for them and holds the tail law at th >= size. Her state: tail alpha 0.15 deg, beta 1.5, veil term off. INFERRED: ~300x
+  dimmer core than a point source, so it reads as gone. Design fix pending (streak-shaped glare: Anya's IRL memory of a stretched glare spot along the streak).
+- #6 posts behind the guardrail streak (OBSERVED in code): surfaceSources (retroreflective objects as streak sources) has no occlusion test (own beam -> reflector,
+  reflector -> eye), and streakOcclusion ignores hits within 1.5 m of the source (meant for a lamp's own head / arm), which exempts the rail in front of a post.
+- #5 oncoming headlamps across the dip (OBSERVED, her pose 1954 m, car 215 m ahead, 15 m up): TWO exact reflections exist (brute search, both < 0.1 deg):
+  near, on the downslope 14 m ahead (elevation -4.2 deg, where the old flat mirror put it) and far, in the dip ~109 m (elevation +0.4 deg, where the new
+  code puts it). Each version finds one. Fix pending: collect every distinct reflection (several Newton starts), and weight each by the curved-mirror
+  spreading (the flat law cd / R^2 is only right for a plane).
+- MULTIMIRROR (12-01, done): ribbonGlare.mirrors() returns every distinct reflection (Newton from the car-plane split, the own-road split, the lamp-foot frame
+  and three points on the eye -> source line; duplicates merge, a solve heading for a found one stops, one leaving the band stops), each with g = the reflected
+  bundle's spreading (source solid angle / bundle area at the eye, finite differences 0.1 m; plane: exactly 1/R^2; capped at 10x the flat law at a caustic).
+  D.glareSources emits one glare point per reflection (street lamps: each with its own candela toward that point and path test).
+  OBSERVED: Anya's pose 1954 m: each oncoming headlamp gets both reflections (s 14.2 m at -4.24 deg, s 111.8 m at +0.48 deg). Synthetic valleys
+  (multimirror-local.js): per reflection, code vs a fine brute-force sum of a near-mirror law (GGX alpha 0.002, 2 mm and 1 mm grids agree): 0.9-3.6 %;
+  g over the flat law 1.00-1.13 (the valleys focus a little). Flat grazing case 11 % against the local 4 m window but 1.9 % against the whole-road sum
+  (INFERRED: the window truncates the long grazing lobe). A coarse alignment scan (5 cm) misses near-car reflections that the fine sums confirm are real.
+  Cost (M4, node, noisy): mirrors() 134-194 us per lamp after pruning (284 before); the terrain tests were not the main cost (a cheaper sampler changed nothing).
+  GPU RGL rerun passed (fallback = HEAD bytes) on the pre-pruning build; the pruning changes no node result.
+
+## REFLOCC (12-01, Anya #6: guardrail post reflectors behind the rail still throw strong wet streaks)
+- Under the existing option streakOcclusion ("blocked streaks", default off, so default frames unchanged). In surfaceSources, a retroreflector's streak now needs its face
+  seen from the eye and lit by each of our lamps (tested from the face, 5 cm ignore radius instead of the 1.5 m lamp-pole radius); streakBlocked also tests the road -> eye leg for these.
+- OBSERVED: the pass builds its post reflectors (drive-touge.js, the rail loop) 8 cm along the road from the post, at z .86, i.e. INSIDE the rail box (z .62-.9). occluded() cannot
+  see a ray that starts inside a box (hitObj's slab test finds no entry face, returns Infinity), so a new inBox() containment test drops them. Net: with blocked streaks on,
+  every pass rail reflector loses its streak, consistent with them being drawn inside the rail (invisible).
+- OPEN (Anya's call): move the pass reflectors onto the rail's road-facing side or top so they are visible and streak honestly. That changes default frames on the pass.
+- tests/streak-occlusion.js check 4 (rail box + sunk reflector + open reflector: off 2, on 1).
+- 12-01 Anya: rework the pass guardrail + roadside posts "another time" (moving the reflectors changes default pass frames and needs GPU refs repinned, so not trivial). Next: #2 ellipse glare.
+
+## GLAREELL (12-01, step 6 #2; Anya: wet glare as an upright ellipse inside the streak, proportional to streak length but not full height; realistic spikes; per-lamp merging; keep old options)
+- Option wetGlareEllipse (default off, end of registry). CPU (drive.js ellipseOf/mergeEllipses): each reflection keeps pushImage's energy (validated MULTIMIRROR); a 32 x 9 column of eye
+  rays through it meets the road's tangent plane, weighted by the shading law; glare centre -> weighted median, half-axes ELL_K (0.25) x middle-50 % span. Same-lamp overlapping ellipses merge.
+  Source tuple q[8], q[9] = half-axes across, up (rad); shader array uSrcSize -> vec3 uSrcShape (perceptual shader only).
+- Shader: tail = the point Moffat summed along an Epanechnikov-tapered upright segment (half-length = up half-axis), exact via s = sqrt(C) tan p + 8-pt Gauss-Legendre (0.1 % vs 4000 taps,
+  same total light). Spikes start at the ellipse edge, blurred sideways by the ellipse width as seen from the pixel. Veil: distances shrunk inside the ellipse.
+- BAD DECISION, cost one GPU run: first tail widened the Moffat core to the ellipse (A = a^2 + ev^2). With beta 1.5 that scales the heavy tail too -> a 12 deg pillar above the horizon
+  (OBSERVED, pose 920 test lamps). Convolving with a segment keeps the point's falloff beyond the ends.
+- OBSERVED numbers: flat lamp 60 m, 0.7 m up: up half-axis (at ELL_K 0.5) 0.92 / 1.93 / 2.24 deg for wetAlong 0.1 / 0.25 / 0.5; across ~0.04 deg. Pose 920 lamps 25 / 50 m, 8 m up: 6.1 / 5.3 deg (ELL_K 0.5).
+  Cost ~30 us per lamp (M4 node, noisy). GEL GPU test: off = HEAD bytes; on differs.
+- Caveats (INFERRED): tangent plane is approximate far from the mirror point on curved roads (valley near-car reflection centre moved ~11 deg); streak lamp pattern not in the column; the physical (non-perceptual) glare shader ignores the ellipse.
+- 12-01 Anya's phone check (githack cd84983, pass, oncoming car, streak length 0.06, gain x2, lamp pattern + blocked streaks + ellipse on): "Genuinely incredible... wildly great looking, particularly in motion." Settings still to tune (ELL_K as a slider is a candidate).
+
+## GLAREGAIN (12-01, Anya: the reflection glare ignores streak gain and far outstrips the streak unless the road is glassy, worse drier) - finding, nothing committed in code
+- OBSERVED (straight flat road, car frame, wetness 1, gain 1, GGX long tail, width 0.05; brute = the streak law over z = 0, 2 cm grid near the mirror line, window sized from the geometry):
+  mirror glare (pushImage / flat mirror: Fresnel x wetness, perfect mirror) over the drawn streak's light = 3.6 / 26 (headlamp 0.7 m, 60 m; length 0.06 / 0.25), 9.5 / 71 (150 m), 1.0 / 2.2 (8 m lamp, 30 m), 1.4 / 6.3 (80 m).
+  The glare never sees wetGain either. At her length 0.06 the 60 m headlamp's 3.6x matches her "gain 4 is what blends them".
+- A first probe (curved route, mixed frames, fixed brute window) gave up to 216x: probe error, corrected above.
+- Estimators vs brute: the VEILSTREAK integrator 0.40-1.02 (worst on far low lamps); the GLAREELL column (32 x 9) 0.32-1.47; column 128 x 41 0.98-1.13 (too costly);
+  with log-spaced across samples, 64 x 15: 0.68-1.11 except far low lamps at length 0.25. Far low headlamps (mirror ~0.45 deg below the horizon) are the hard case.
+- Side effect, uncommitted: weighting the column by solid angle and the viewing-axis cosine (needed for energy) shrinks the ellipses ~25-50 % (flat 60 m: 0.71 / 1.33 / 1.47 deg tall vs 0.92 / 1.93 / 2.24).
+- 12-01 Anya: "Absolutely we should have it based on total energy, the glare is what needs scaling down, not the streak." -> plan: ellipse mode E = mirror E (pushImage, keeps the
+  ribbon spreading g) x wetGain x (column streak light / perfect-mirror light on the same tangent plane). NOT WIRED YET.
+- Column energy estimator (ellipseOf Ecd: radiance x solid angle (tangent Jacobian) x view-axis cos; per-row across width; rows trimmed at the horizon; vertical log scale c0 = max(0.02 deg, ELL_C aA sv)).
+  OBSERVED vs brute (straight flat road): 8 m lamps 0.86-1.13 and smooth (2 m distance sweep, 100-200 m: max step jump 0.01-0.19). LOW HEADLAMPS (0.7 m) UNUSABLE: 2 m sweep
+  vs a 512 x 31 column: range 0.46-8.5, step jumps 0.15-2.9 (would flicker). More samples barely help (96 x 15: jumps 0.16-1.7, ~350 us). Grazing view + grazing light
+  compresses the specular peak into a sliver near the horizon in screen space.
+- NEXT TRY (theory): integrate on the road plane instead (the brute's domain is smooth there: long along the road, narrow across), log-spaced along the eye-lamp line around the
+  mirror point, across width per row. Or a 2D table of (streak / mirror) over (view elevation, light elevation) per roughness setting: on a plane with the view-aligned GGX frame the
+  ratio is scale and rotation invariant (INFERRED), so it depends only on those two angles + the settings. Needs a good integrator to build either way.
+- Probe scripts (scratchpad, will be lost on reboot): ell-brute2.js (straight-road brute reference), ell-sweep.js (smoothness), ell-probe.js, ell-pose920.js.
+- 12-01 ROAD SUM (fixes the flicker): ellipseOf now sums the streak law on the road's tangent plane (rows along the eye-foot -> source-foot line, log-spaced segments packed at
+  the mirror point and at the source's foot; across cells log-spaced to ELL_W x the across lobe width per row); shape from the same cells. OBSERVED, straight flat road:
+  vs brute 0.82-0.97 at the default 32 x 9 (converges to 0.96-1.01 at 96 x 15); 1 m distance sweep 100-200 m vs a 128 x 21 reference: step jumps <= 0.002 (was up to 2.9),
+  range 0.75-1.07 (low headlamp, length 0.25 lowest). Cost ~160 us per reflection (M4, node) - phone will be several times that; caching for still frames is a candidate.
+- GLAREGAIN wired (ellipse mode only): E = mirror E x wetGain x Ecd / (F u0 / R^2). Flat road: = cd x wetness x gain x Ecd exactly. Headlamp 60 m, length 0.06: glare 0.057 vs
+  brute streak 0.061 vs old mirror 0.223.
+- BACKLOG (Anya 12-01): heavier ripple on the streak, to look like real roads.
+
+## WETROUGH (12-01, option wetRoughDry; Anya: drier roads reflect less, wider and taller streak)
+- Both streak roughnesses scale by k = 1 + (D - 1)(1 - W), W = road wetness (not the dryStreaks floor), capped at 1. Inside `wetTuneOf`, so CPU, GPU (WETTUNE define) and the glare ellipse all follow. Values 1 / 1.5 / 2 / 3 / 4, default 1 = off. GGX only.
+- OBSERVED (tests/wet-rough.js, CPU 96x54, lamp 40 m, wetness 0.5, D 3): streak peak 34.8 -> 12.1, area above 10 % of peak 118 -> 228 px. Ellipse height at 60 m: 0.41 -> 0.74 deg.
+- OBSERVED (WTUNE GPU): D 3 changes the frame; back to 1 and the default frame = HEAD, bytes.
+- Not done: local wetness under WETPATCH doesn't feed k (puddles keep their own x0.35 smoothing on top of the road-level k).
+
+## WETRIPPLE (12-01, option wetRipple; Anya: horizontal ripples to simulate unevenly wet roads)
+- Reading (mine, unconfirmed by Anya): bands across the road whose water depth varies along it, so a streak breaks into horizontal dashes. Alternative reading not built: streak edges wobbling sideways.
+- Field: value noise, two octaves (4 m along x 12 m across, 1.2 m x 5 m), c in -1..1, anchored to world arc length (s + distance). Weight 1 + A c (mean 1), roughness x exp(-0.7 A c) (deeper = smoother). Each octave fades to the mean once the along-road footprint passes its cell length. Applied at the ground point, so markings and crossings get it too (no seam at lane lines). Amounts 0 / 0.25 / 0.5 / 1.
+- OBSERVED (node): weight mean over 20 km 1.004 (a 2 km window drifted to 1.041: only ~500 coarse cells); along-road variation 2x+ the across-road; CPU streak row-to-row variation 0.095 -> 0.186 at A 1.
+- OBSERVED (WRIP GPU): off = HEAD bytes; on changes the frame. On the flat test pose (own beams only, no street-lamp streaks) A 1 made the frame darker overall (13241 summed levels down vs 21 up). INFERRED: the roughness modulation is not mean-preserving for the streak tail seen off the mirror direction; the weight alone is. Not measured.
+- OBSERVED (pass, pose 920, 3 injected lamps, length 0.06, width 0.05, gain 4): at A 1 the near streak splits into a bright upper part and a dim lower part, about 2 bands per streak. Subtler than real roads, which show many short dashes. Candidate next step: a finer, sharper octave (0.4-0.6 m) with a contrast curve; risk is shimmer in motion.
+- Ellipse glare ignores the ripple (uses the mean law).
+
+## RIPSIZE + WOBBLE (12-01, options wetRippleSize, wetWobble)
+- Anya: make the ripple size variable; edge wobble sideways as its own option. Size scales every ripple and wobble cell (4 m = the first version, bytes; 2 m, 0.6 m). Finer bands fade nearer (footprint rule).
+- Wobble: the film's normal tilts across the road by up to 0.03 rad x A, one octave 3 m x size along, 40 m across (a whole streak shifts together). GGX only. CPU: tiltLobe rotates l and v about the along axis; GPU: n += tan(theta) x across in wetGGX.
+- OBSERVED (CPU test frame): streak centroid row-to-row shift 0.009 -> 0.158 px with wobble 1.
+
+## ELLCD (12-01; Anya asked: is the ellipse's light the headlamp's light toward us, or what it throws onto the road?)
+- Answer before the fix: one candela for the whole streak: the eye-direction candela for car headlamps on flat roads (and pass objects), the candela toward the single mirror point for street lamps.
+- Fix: ellipseOf weighs each road patch by the source's own candela toward it (HL_CD WeakMap for headlamps, flat and pass; lampEyeCd for street lamps). Point lights unchanged.
+- OBSERVED (tests/glare-ellcd.js): generic low beam 60 m out, eye-cd 265: glare 0.0148 -> 0.475 (x32), brute force 0.507. The old ellipse undercounted oncoming low beams by ~30x.
+
+## DRYGRAZE (12-01, option dryStreaks reworked; Anya: dry streaks only at glancing angles from distant sources, scaled by road surface, nearly invisible on most)
+- The 0.25 wetness floor is gone. Dry road = own isotropic GGX lobe on the other lights' streaks: a = max(0.1, aD sqrt(mean cos)) (Rayleigh-style: bumps count by height x cos theta), weight kb (1 - W) gain. DRY_SURF [aD, kb]: stock 0.5/0.12, fresh 0.3/0.35, old 0.6/0.06, concrete 0.5/0.08, tar-snake 0.2/0.6 (guesses, tune by eye).
+- Own headlamps: no dry lobe (materials' dry gloss already covers them; they lost the old floor streak). Glare: wetness + kb(1-W); the ellipse integrates both lobes. VEILSTREAK keeps the old floor.
+- First GPU look (her 11553 m scene): a near sodium lamp made a round orange spot on stock, bright on fresh/tar: the eye always grazes, so the mean cosine still let steep light through.
+  Fix: also weight by exp(-(sin light elevation / s0)^2), s0 per surface (third DRY_SURF column: stock 0.06, fresh 0.12, old 0.04, concrete 0.05, tar 0.2).
+- OBSERVED (tests/dry-graze.js, after the gate): dry/wet lobe at the mirror point, lamp 8 m up: ~1e-22 at 20 m, 0.54 at 150 m. CPU frame (lamp 60 m): tar 642, stock 0.16, old 4e-5. Stock lamp 150 m keeps 15 % of its wet streak, 15 m keeps 1e-8.
+- Harness gotchas (12-01): V.setOwn('wetness', ...) after loadState froze the canvas (HEAD too): load a state file with the value instead. The first ~10 s after loading her state the oncoming car runs on the generic beam (the sqm reference loads late): its road light is a big grey patch. Wait 20 s.
+
+## RETROCONE (12-01, option retroStreakCone 0 / 0.33 / 1 / 2 deg, default 0)
+- Anya: cat's-eye streaks still show on a dry road. Cause (OBSERVED in code): surfaceSources measures a reflector's light toward the eye, then the streak treats it as an isotropic lamp; a 2 cm stud's light grazes at ~0 deg, so the dry grazing gate passes it fully.
+- Fix: sources carry retro = own-lamp retro light / total. That share is weighted by exp(-(angle/cone)^2), angle between source -> road point and source -> our lamp, OR via our lamp's mirror image in the water (lamp z -> -z) x true wetness x Fresnel there (lamp -> water -> stud -> water -> eye is a real wet-road image). GPU: wraps SPAT, so both streak loops. Glare unchanged.
+- OBSERVED (tests/retro-cone.js, studs 10-40 m, low beams): stud streak light 113 -> 7.9 at 1 deg (wet 0.8); wet keeps 7 %, dry (dryStreaks) keeps 0.35 %.
+- Not covered: traffic or street light on reflectors keeps no cone (counted as non-retro share).
+
+## PACK (12-01): iPhone "FRAGMENT shader uniforms count exceeds MAX_FRAGMENT_UNIFORM_VECTORS(1024)" -> CPU fallback
+- Anya's phone on 652ec7e (forest road legacy, dry streaks + ellipse + patchy on). Mac limits are higher, so no Mac test caught it.
+- Count (all active uniforms of the busiest program, rows per getActiveUniform type x size; scratchpad vis-rows.js), her 11553 state with every new option on:
+  22799cc 940 · 652ec7e 1011 (reflRetro[64] floats = 64 rows, + ~7 scalars) · packed 958. Frames before/after packing: identical bytes.
+- Packed: reflRetro -> vec4 reflRetro4[16]; wrAmt/wrS/wwAmt -> wrP; dryK/dryA/dryS -> dryP; retroCone/retroW -> retroP (#defines keep the old names in GLSL).
+- Headroom is thin by design of the baseline: ~940 before today. The per-source arrays (light/reflection/traffic x 64 rows each) are the bulk; a data texture would free hundreds. Not done.
+
+## ELLSMOOTH (12-01; Anya on phone, 3b47157: "the glare ellipses jump around vertically as a car approaches")
+- OBSERVED (sweep, generic low beam 150 -> 8 m, flat, her streak settings): half-height leapt 3-4x between neighbouring distances (0.37 -> 1.29 deg at 115 m, 3.96 -> 1.18 at 30 m), centre stepped too. The pre-ELLCD version jumped as well, at other distances.
+- Cause (INFERRED): the streak's light sits in two clusters (mirror point, road under the source) with a gap; median and 25/75 % quantiles leap across the gap when a cluster's share crosses them.
+- Fix: across = light-weighted mean + MAD (x0.37); up-down = geometric mean of the depression below the horizon + dc x sinh(log-MAD) (x0.37). Plain mean was smooth but dragged the centre to -5.1 deg at 60 m (near-road tail); log space keeps it at -3.4 (quantile -2.9, mirror image ~-1.7; the oncoming low beam lights the near road, so part of the light really is low).
+- At her streak length (0.1) heights match the old (0.75 vs 0.74 deg); at 0.25+ the new ellipse is much shorter (0.92 vs 2.44) and saturates (0.5: 0.84). Old version kept as ellStat 'quantile' (test hook).
+- Test: approach sweep, no 2 m step > 2.5x its neighbours + 2 % range; control: the quantile version fails it (13.8x).
+- Not covered: merging (left/right lamps, multiple pass mirrors) switches at an overlap threshold and could still pop; untested in motion.
+
+## Backlog (headroom): per-source uniform arrays -> data texture
+- Ground shader sits at ~958 of iPhone's 1024 fragment uniform slots (packed). light/reflection/traffic/crossing/lampDist arrays are ~900 of it. Move them to an RGBA32F texture read with texelFetch (same pattern as the marks texture). Anya: headroom work, later. Walk her through it (infrastructure).
+
+## ELLPIN + ELLSIDE (12-01; Anya: ellipses don't sit where the glare spots sit with ellipses off; a pop as a car passes just off screen; on a vertically curved road there isn't just one ellipse)
+- OBSERVED: the light-weighted centre sat 1.3-1.8 deg below the mirror image (60 m: -3.06 vs -1.71): the oncoming low beam lights the near road, pulling the light's centre down.
+- ELLPIN: each reflection's ellipse is centred on its own mirror image; size and energy unchanged (ellCentre 'light' = the moment centre, test hook). Multiple mirrors (crests, dips, grades) give one ellipse each, merged only where they overlap. GPU on her 11553 m scene (-8 % grade, two reflections per lamp): the ellipses sit on the same two spots as ellipses-off.
+- ELLSIDE: reflection glare (ellipse mode) fades with smoothstep over cos 0.5 -> 0 of its direction's forward component: before, it held ~10x its 40 m value until level with us, then vanished in one frame. Flat two-lamp pass-by sweep: smooth, 0 beside us.
+- Not covered: point mode (ellipses off) still has the hard cut; mirror points appearing / vanishing on the pass between frames.
+- Bigger glare blob near the oncoming car with ellipses on (her 11553 m scene). Anya's theory (THEORY, unverified): the wet road sends us high-intensity light from the beam that isn't aimed at us (ELLCD counts the beam toward each road patch), so the reflection near the car really is brighter.

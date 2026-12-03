@@ -35,6 +35,50 @@
   // streak: the material also takes the streak from our own beam and the street lamps (OWN_STREAK_IDS). Concrete has the reflection sheen only, as before.
   // POWERLINES: wire diffuse reflectance is a TUNING value, not measured. Owner idea: a smooth coated wire reflects more (the slider powerlineReflectance is the live value; this constant is the fallback, equal to its default 0.22).
   const POWERLINE_WIRE_RHO = 0.22;
+  // MARKCOND (options markingCondition / markingWet, 11-30, Anya: a realistic marking model, worn and faded too). EN 1436 classes: white on asphalt beta (daylight
+  // reflectance) B2..B5 = 0.30..0.60, dry R_L R2..R5 = 100..300 mcd/m2/lx; wet R_L (RW) 25..75. FHWA: 100 is the usual "still fine" level, 50 a proposed minimum.
+  // rho: the paint's daylight contrast over dry asphalt kept (white 0.45 -> 0.35 worn, 0.25 faded); rl: the area-mean R_L kept (x0.5 = 100 worn, x0.2 = 40 faded
+  // at the default 200). faded also loses paint in patches (markCover, mean MARK_FADE_MEAN); its paint keeps rl / mean so the area mean stays x0.2.
+  // markingWet: R_L at full wetness kept: standard paint 0.2 (dry R4 200 -> about RW2 35-50), wet-reflective 0.6. Absent / 'off' = wetness leaves R_L alone (shipped).
+  const MARK_COND = { worn: { rho: 0.25 / 0.35, rl: 0.5, fade: false }, faded: { rho: 0.15 / 0.35, rl: 0.2, fade: true } }, MARK_WET_KEEP = { standard: 0.2, reflective: 0.6 }, MARK_FADE_MEAN = 0.61;
+  function markingTuneOf(look) { const c = MARK_COND[look && look.markingCondition], wk = MARK_WET_KEEP[look && look.markingWet]; if (!c && wk === undefined) return null; return { rho: c ? c.rho : 1, rl: c ? (c.fade ? c.rl / MARK_FADE_MEAN : c.rl) : 1, fade: !!(c && c.fade), wetKeep: wk === undefined ? 1 : wk }; }
+  // the faded paint's coverage at road point (s along, off across): two octaves of value noise (cells 0.5 x 0.08 m and 0.15 x 0.03 m), paint where it is above ~0.45;
+  // a pixel footprint longer than ~0.3 m (hl = its half-length) sees the mean instead. GLSL twin: markCover in drive-three-shaders.js (MARKFADE).
+  const mfFr = (x) => x - Math.floor(x), mfH = (x, y) => { x = ((x % 1024) + 1024) % 1024; y = ((y % 1024) + 1024) % 1024; return mfFr(Math.sin(x * 127.1 + y * 311.7) * 43758.5453); };
+  function mfN(x, y) { const i = Math.floor(x), j = Math.floor(y); let fx = x - i, fy = y - j; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); const a = mfH(i, j), b = mfH(i + 1, j), c = mfH(i, j + 1), d = mfH(i + 1, j + 1), lo = a + (b - a) * fx; return lo + (c + (d - c) * fx - lo) * fy; }
+  const mfSS = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  function markCover(s, off, hl) { const n = 0.65 * mfN(s / 0.5, off / 0.08) + 0.35 * mfN(s / 0.15 + 17, off / 0.03 + 17); return mfSS(0.38, 0.52, n) + (MARK_FADE_MEAN - mfSS(0.38, 0.52, n)) * mfSS(0.15, 0.6, hl); }
+  // WETPATCH (option wetPatches, 11-30, Anya: a road with irregular reflectance). The water film is patchy (the Lagarde 2013 wet-surface recipe: a wetness map;
+  // pooled water darkens the surface and smooths it toward a mirror, drained spots go back toward dry). At road point (s along, off across, lane width Lw):
+  //   puddles: value noise (cells 3 x 1.6 m and 1 x 0.6 m) biased up in the wheel paths and toward the edges, above 0.675 = about 25 % of the road (my pick, Anya ok 11-30);
+  //   ruts: two wheel paths per lane (lane centre +-0.85 m, 0.3 m wide) a little wetter; crown: drier at the centre line, wetter toward the edges.
+  // Returns [local wetness Wl (0..1) at road wetness W, film roughness scale A (1 = as set, puddles 0.35)]. GLSL twin: wpField in drive-three-shaders.js.
+  const WP_T = 0.675;
+  const wetPatchMat = () => ({ dry: { rho: MAT_DEF.asphalt.rho, gloss: MAT_DEF.asphalt.gloss }, wet: { rho: MAT_DEF.asphalt.wet.rho, gloss: MAT_DEF.asphalt.wet.gloss } });   // the GPU's dry / wet asphalt ends
+  function wetPatchAt(s, off, Lw, W) {
+    const drain = Math.min(1, Math.abs(off - Lw / 2) / Lw); let d = 9; for (const c of [-0.85, 0.85, Lw - 0.85, Lw + 0.85]) d = Math.min(d, Math.abs(off - c)); const rut = Math.exp(-((d / 0.3) * (d / 0.3)));
+    const q = 0.7 * mfN(s / 3, off / 1.6) + 0.3 * mfN(s + 31, off / 0.6 + 31) + 0.12 * rut + 0.08 * drain, P = mfSS(WP_T, WP_T + 0.06, q) * W;
+    const damp = Math.min(1, W * (0.75 + 0.15 * drain + 0.15 * rut)); return [damp + (1 - damp) * P, 1 - 0.65 * P];
+  }
+  // WETRIPPLE (12-01, option wetRipple; Anya: horizontal ripples, an unevenly wet road). The film's depth varies along the road in bands that run across it
+  // (value noise, cells RP_L long x 12 m and 5 m across, plus a finer octave), so a streak breaks into horizontal dashes that stay put on the road as it moves.
+  // Returns [streak weight k, roughness scale r] at road point (s along, off across) with along-road pixel footprint hl and amount A (0..1):
+  //   c in -1..1 (deeper +), each octave faded out once the footprint is longer than its cells (the mean, so no shimmer); k = 1 + A c (mean 1: the light
+  //   moves between bands, the total stays), r = exp(-0.7 A c) (deeper water is smoother: shorter, sharper dashes). GLSL twin: wrSet in drive-three-shaders.js.
+  // RIPSIZE (12-01, option wetRippleSize; Anya: make the size variable): S scales every cell (4 m = S 1, the first version). Finer bands fade out nearer (the footprint rule).
+  // WOBBLE (12-01, option wetWobble; Anya: streak edges wobbling sideways): the film's surface tilts across the road by up to RW_T rad x B, varying along the road over RW_L x S m
+  // (one octave, ~40 m across so a whole streak shifts together), so a streak's edges wander left and right. Returned as the tilt angle w (third value); GGX streaks only.
+  const RP_L = [4, 1.2], RW_L = 3, RW_T = 0.03;
+  function rippleAt(s, off, hl, A, S, B) {
+    S = S || 1; const L0 = RP_L[0] * S, L1 = RP_L[1] * S, f0 = 1 - mfSS(0.3 * L0, L0, hl), f1 = 1 - mfSS(0.3 * L1, L1, hl);
+    const c = Math.max(-1, Math.min(1, 3.3 * (0.6 * f0 * (mfN(s / L0 + 13, off / (12 * S) + 13) - 0.5) + 0.4 * f1 * (mfN(s / L1 + 71, off / (5 * S) + 71) - 0.5))));
+    let w = 0; if (B > 0) { const W0 = RW_L * S, g = 1 - mfSS(0.3 * W0, W0, hl); w = B * RW_T * Math.max(-1, Math.min(1, 3.3 * g * (mfN(s / W0 + 37, off / 40 + 37) - 0.5))); }
+    return [1 + (A || 0) * c, Math.exp(-0.7 * (A || 0) * c), w];
+  }
+  // WOBBLE: a wet lobe on a film tilted by w across the road (across = (ax, ay)): turn the light and view vectors so the tilted normal is +z.
+  const tiltLobe = (fn, w, ax, ay) => (dx, dy, dz, vx, vy, vz) => { if (!w) return fn(dx, dy, dz, vx, vy, vz);
+    const sn = Math.sin(w), cs = Math.cos(w), cd = dx * ax + dy * ay, cv = vx * ax + vy * ay, cd2 = cd * cs - dz * sn, cv2 = cv * cs - vz * sn;
+    return fn(dx + (cd2 - cd) * ax, dy + (cd2 - cd) * ay, cd * sn + dz * cs, vx + (cv2 - cv) * ax, vy + (cv2 - cv) * ay, cv * sn + vz * cs); };
   const MAT_DEF = {
     'asphalt': { name: 'asphalt', rho: [0.10, 0.10, 0.10], gloss: { a: 0.5, F0: 0.04 }, wet: { rho: [0.05, 0.05, 0.05], gloss: { a: 0.09, F0: 0.02 } }, streak: true },
     'gravel': { name: 'gravel shoulder', rho: [0.22, 0.21, 0.19] },
@@ -148,6 +192,25 @@ const surfTexCPU = (s, off, mat) => {
   function surfSOf(look) { return look && look.roadSurfaces === true && look.roadSurface ? SURF_S[look.roadSurface] : undefined; }
   function surfKOf(look) { const s = surfSOf(look); return s === undefined ? 1 : 0.4 + 0.6 * s; }   // k(s) = 0.4+0.6s (spec §1)
   function dryStreakFloorOf(look) { const s = surfSOf(look); return s === undefined ? 0.25 : 0.10 * s; }   // d0*s, d0=0.10 (spec §1, §7.2)
+  // DRYGRAZE (12-01; Anya: dry streaks appear only at glancing angles from more distant sources, if the road is relatively new and smooth; they should scale with
+  // the road surface, nearly invisible on most). Replaces the dryStreaks floor (wetness max 0.25 through the wet lobe). The dry road is its own lobe on the
+  // OTHER lights' streaks (own headlamps already have the materials' dry gloss): isotropic GGX whose roughness falls with grazing, a = aD x sqrt(c), c = the
+  // mean of the light and view cosines to the normal (bumps matter in proportion to height x cos theta: the Rayleigh criterion; masking hides the valleys at grazing,
+  // so a rough road reads smooth only near the horizon). Weight kb x (1 - wetness) x the streak gain. Surface table [aD, kb]: smoother and more binder = lower aD, higher kb.
+  // roadSurfaces off = 'stock'. dryLobeOf: null when off (dryStreaks unset / false, sheen off, or wetness 1).
+  const DRY_AMIN = 0.1;   // a dry road never reads smoother than a wet film's along-road roughness (her setting 0.1): grazing smooths the bumps, it does not make a mirror
+  // Third column s0: the light must graze too (weight exp(-(sin elevation / s0)^2) on the light's angle above the road): the eye always looks along the road, so
+  // without this a high near lamp made a round spot. Only light arriving at a few degrees skims the polished tops of the aggregate past the bumps' shadows (INFERRED, tune by eye).
+  const DRY_SURF = { stock: [0.5, 0.12, 0.06], fresh: [0.3, 0.35, 0.12], old: [0.6, 0.06, 0.04], concrete: [0.5, 0.08, 0.05], 'tar-snake': [0.2, 0.6, 0.2] };
+  function dryLobeOf(look) {
+    if (!look || look.dryStreaks !== true || !look.wetSheen) return null;
+    const q = DRY_SURF[look.roadSurfaces === true && DRY_SURF[look.roadSurface] ? look.roadSurface : 'stock'], W = wetnessOf(look);
+    return W < 1 ? { a: q[0], kb: q[1], s0: q[2], W, k: q[1] * (1 - W) } : null;
+  }
+  function dryGGX(dx, dy, dz, vx, vy, vz, aD, s0) {
+    const rr = Math.hypot(dx, dy, dz), vr = Math.hypot(vx, vy, vz) || 1, c = 0.5 * (dz / rr + vz / vr); if (!(c > 0)) return 0;
+    const a = Math.max(DRY_AMIN, aD * Math.sqrt(c)), q = (dz / rr) / (s0 || 0.06), g = Math.exp(-q * q); return g * wetGGX(dx, dy, dz, vx, vy, vz, a, a, false);
+  }
   function wetnessOf(look) { if (look.wetness !== undefined) { const w = +look.wetness; return w > 0 ? Math.min(w, 1) : 0; } return look.wet ? 1 : 0; }
   const wetnessLevels = { dry: 0, damp: 0.3, wet: 0.6, standing: 1.0 };     // the four levels the road button cycles through; slider detents match (spec-ui, Anya §7: c=W² gives 0.09/0.36/1.0)
   // One material at road wetness W. W = 1 assigns the wet values exactly (the old wet look, byte for byte). 0 < W < 1 blends: rho linearly,
@@ -169,6 +232,7 @@ const surfTexCPU = (s, off, mat) => {
       out[k] = r;
     }
     if (W > 0) for (const k of MAT_KEYS) if (MAT_DEF[k].wet) out[k] = wetMaterial(out[k], MAT_DEF[k].wet, W, !!look.wetSheen);
+    { const mt = markingTuneOf(look); if (mt) for (const k of ['white-paint', 'yellow-paint']) { const a = MAT_DEF.asphalt.rho, q = mt.rl * (1 - (1 - mt.wetKeep) * W); out[k] = { ...out[k], rho: out[k].rho.map((v, i) => a[i] + (v - a[i]) * mt.rho), retro: out[k].retro.map((v) => v * q) }; } }   // MARKCOND
     // POWERLINES: the wire albedo is the option powerlineReflectance (registry). The constant is only the fallback for a look without it.
     if (out.wire) { const R = typeof look.powerlineReflectance === 'number' ? Math.min(0.60, Math.max(0.02, look.powerlineReflectance)) : POWERLINE_WIRE_RHO; out.wire = { ...out.wire, rho: [R, R, R] }; }   // frenchie 11-02 (qwen T10-F1 completion): clamp at consumption — state files bypass the slider display clamp (drive-anim.js:2614); registry range 0.02..0.60
     return out;
@@ -326,11 +390,27 @@ const surfTexCPU = (s, off, mat) => {
     // Optional CPU attribution: hash pixels to avoid always sampling the same roadside columns.
     const prof = o.profile, started = prof ? performance.now() : 0;
     let timed = false, rays = 0, sampled = 0, groundTime = 0, wetTime = 0;
-    const wt = wetTuneOf(o.look || {}), wetFn = o.look && o.look.wetModel === 'ggx' ? (wt ? (dx, dy, dz, vx, vy, vz) => wetGGX(dx, dy, dz, vx, vy, vz, wt.a, wt.b, wt.beck) : wetGGX) : wetLobe;   // look.wetModel: 'legacy' (default) or 'ggx'; WETTUNE: the tuned roughness / tail when set
+    const wt = wetTuneOf(o.look || {}), wetFn0 = o.look && o.look.wetModel === 'ggx' ? (wt ? (dx, dy, dz, vx, vy, vz) => wetGGX(dx, dy, dz, vx, vy, vz, wt.a, wt.b, wt.beck) : wetGGX) : wetLobe;
+    // WETPATCH: wpK (local / road wetness) and wpA (film roughness scale) are set only while the road band is shaded; the streak law reads them through wetFn
+    const wpOn = !!(o.look && o.look.wetPatches === true && wetnessOf(o.look) > 0); let wpK = 1, wpA = 1;
+    const wrAmt = o.look && +o.look.wetRipple > 0 && o.look.wetSheen ? Math.min(1, +o.look.wetRipple) : 0; let wrK = 1, wrA = 1;   // WETRIPPLE: set per ground point in ground()
+    const wwAmt = o.look && +o.look.wetWobble > 0 && o.look.wetSheen && o.look.wetModel === 'ggx' ? Math.min(1, +o.look.wetWobble) : 0, wrS = o.look && +o.look.wetRippleSize > 0 ? +o.look.wetRippleSize / RP_L[0] : 1, wrOn = wrAmt > 0 || wwAmt > 0; let wwT = 0, wwX = 0, wwY = 1;   // RIPSIZE / WOBBLE
+    const wetFn = wrOn ? (o.look.wetModel === 'ggx' ? (dx, dy, dz, vx, vy, vz) => wpK * wrK * tiltLobe((a1, a2, a3, a4, a5, a6) => wetGGX(a1, a2, a3, a4, a5, a6, (wt ? wt.a : 0.25) * wpA * wrA, (wt ? wt.b : 0.05) * wpA * wrA, wt ? wt.beck : false), wwT, wwX, wwY)(dx, dy, dz, vx, vy, vz) : (dx, dy, dz, vx, vy, vz) => wpK * wrK * wetLobe(dx, dy, dz, vx, vy, vz)) : !wpOn ? wetFn0 : o.look.wetModel === 'ggx' ? (dx, dy, dz, vx, vy, vz) => wpK * wetGGX(dx, dy, dz, vx, vy, vz, (wt ? wt.a : 0.25) * wpA, (wt ? wt.b : 0.05) * wpA, wt ? wt.beck : false) : (dx, dy, dz, vx, vy, vz) => wpK * wetLobe(dx, dy, dz, vx, vy, vz);   // look.wetModel: 'legacy' (default) or 'ggx'; WETTUNE: the tuned roughness / tail when set
     const lobe = prof ? (...args) => { if (!timed) return wetFn(...args); const t = performance.now(), v = wetFn(...args); wetTime += performance.now() - t; return v; } : wetFn;
     const w = o.w, h = o.h, tanH = Math.tan(o.hfov * D2R / 2), tanV = tanH * h / w, eye = o.eye, ex = eye[0], ey = eye[1], ez = eye[2];
+    // RETROCONE (12-01, option retroStreakCone; Anya: cat's-eye streaks still show on a dry road): a retroreflector returns light in a narrow cone back toward the lamp
+    // that lit it; its streak needs light sent down to the road point that mirrors it into the eye, ~2 deg off that cone at 50 m. The retro share of a source's light
+    // (L.retro) is weighted by exp(-(angle / cone)^2), the angle between source -> road point and source -> our nearest-in-angle headlamp. Off = factor 1 (bytes).
+    const rtCone = o.look && +o.look.retroStreakCone > 0 ? +o.look.retroStreakCone * Math.PI / 180 : 0, rtOn = rtCone > 0, rtW = o.look ? wetnessOf(o.look) : 0;
+    const retroK = (L, px, py, pz) => { const qx = px - L.x, qy = py - L.y, qz = pz - L.z, ql = Math.hypot(qx, qy, qz) || 1; let best = 0;
+      for (const Lp of o.lamps) for (let mi = 0; mi < 2; mi++) {   // mi 1: our lamp's mirror image in the water (z -> -z): lamp -> water -> reflector, then back the same way. Weight wetness x Fresnel there.
+        const lz = mi ? -Lp[2] : Lp[2], ax = Lp[0] - L.x, ay = Lp[1] - L.y, az = lz - L.z, al = Math.hypot(ax, ay, az) || 1, an = Math.acos(Math.max(-1, Math.min(1, (ax * qx + ay * qy + az * qz) / (al * ql)))) / rtCone;
+        const w = mi ? rtW * (0.02 + 0.98 * Math.pow(1 - Math.min(1, -az / al), 5)) : 1; best = Math.max(best, w * Math.exp(-an * an)); }
+      return 1 - L.retro + L.retro * best; };
     const lamps = o.lamps, nl = lamps.length, lut = o.lut, conv = o.conv || 'A', lc = o.lampRGB || [1, 1, 1], A = o.arc || null, Lw = o.lane;
     const look = Object.assign({ wet: false, RL: 0.2, ambient: 0 }, o.look), M = Object.assign(materials(look), o.mats || {}), scene = o.scene || { objects: [], markings: [], verge: ['gravel', 1.5, 'grass'] };
+    const markFade = !!(markingTuneOf(look) || {}).fade;   // MARKCOND faded: paint coverage mask on the markings
+    const WP_DRY = { rho: MAT_DEF.asphalt.rho, gloss: MAT_DEF.asphalt.gloss, emit: null, retro: null, id: MAT_ID.asphalt };   // WETPATCH: dry asphalt, blended per point to its local wetness
     const objs = scene.objects || [], cross = scene.cross || null, marks = scene.markings || [], vg = scene.verge || ['gravel', 1.5, 'grass'], ssN = o.ss || 2;
     const fullLayer = o.layer === 'frame', objOnly = o.layer === 'objects', rgba = (objOnly || fullLayer) && o.rgba ? o.rgba : null, cov = objOnly && !rgba ? new Float32Array(w * h) : null;
     const rgb = rgba ? null : new Float32Array(w * h * 3), depth = objOnly ? null : new Float32Array(w * h).fill(Infinity), matBuf = objOnly ? null : new Uint8Array(w * h);
@@ -344,7 +424,7 @@ const surfTexCPU = (s, off, mat) => {
     // view path: the samples' radiance gathered since r0..b0 is seen through T = exp(-sig t); airlight fills the rest with the sky value at that direction (glow: T only)
     const veil = (t, rayDz, k, r0, g0, b0, glow) => { const T = Math.exp(-sig * t), A = glow ? 0 : skyL * (1 + 0.8 * Math.max(0, 1 - Math.abs(rayDz) * 8)) * (1 - T) * k; LR = r0 + T * (LR - r0) + A; LG = g0 + T * (LG - g0) + A; LB = b0 + T * (LB - b0) + A; };       // ambient lx on diffuse surfaces; a faint sky, ~0.01 cd/m² per lx
     const traffic = o.trafficBeams ? trafficSources(objs, eye, o) : [], otherBeam = traffic.length ? trafficBeam(o) : null, pitch = o.pitch || 0;
-    const pointLights = o.pointLights || [], crossings = o.crossings || [], wetW = wetnessOf(look), wetEff = Math.max(wetW, look.dryStreaks === true ? dryStreakFloorOf(look) : 0), wetS = wetEff * wetGainOf(look), sheen = wetEff > 0 && look.wetSheen, reflections = sheen ? reflectionSources(objs, o).concat(pointLights).filter((L) => look.streakOcclusion !== true || !streakBlocked(L, eye, objs)) : [];   // STREAKOCC
+    const pointLights = o.pointLights || [], crossings = o.crossings || [], wetW = wetnessOf(look), wetEff = wetW, dryL = dryLobeOf(look), dryK = dryL ? dryL.k * wetGainOf(look) : 0, wetS = wetEff * wetGainOf(look), sheen = (wetEff > 0 || !!dryL) && look.wetSheen,   /* DRYGRAZE: no floor; the dry lobe adds */ reflections = sheen ? reflectionSources(objs, o).concat(pointLights).filter((L) => look.streakOcclusion !== true || !streakBlocked(L, eye, objs)) : [];   // STREAKOCC
     // LAMP-DIST (option lampRoad 'table'): the street-lamp pool is the shared distribution table, relative to its lower-hemisphere mean. Off: lampRoadOn is false and nothing below changes.
     const lampRoadOn = o.lampRoad === 'table' && !!(globalThis.RF && RF.LampDist), lampRoadF = (L, vx, vy, vz) => { const rr = Math.hypot(vx, vy, vz), g = Math.acos(Math.max(-1, Math.min(1, -vz / rr))) * 180 / PI; return RF.LampDist.roadFactorAt(o.lampClass || 'III', RF.LampDist.kindOfLamp(o.lampKind), g, RF.LampDist.phiOf(L.street, [vx, vy])); };
     const delta0 = 2 * tanH / w;                                              // radians per pixel
@@ -424,7 +504,7 @@ const surfTexCPU = (s, off, mat) => {
             r += m.rho[0] * L.rgb[0] * e; g += m.rho[1] * L.rgb[1] * e; b += m.rho[2] * L.rgb[2] * e;
           }
           if (sheen && SHEEN_IDS.includes(m.id)) for (const L of reflections) {
-            const v = L.cd * lobe(L.x - px, L.y - py, L.z - pz, vx, vy, vz) * wetS * fogD(L.x - px, L.y - py, L.z - pz); r += v * L.rgb[0]; g += v * L.rgb[1]; b += v * L.rgb[2];
+            const v = (dryL ? L.cd * (lobe(L.x - px, L.y - py, L.z - pz, vx, vy, vz) * wetS + dryK * dryGGX(L.x - px, L.y - py, L.z - pz, vx, vy, vz, dryL.a, dryL.s0)) : L.cd * lobe(L.x - px, L.y - py, L.z - pz, vx, vy, vz) * wetS) * fogD(L.x - px, L.y - py, L.z - pz) * (rtOn && L.retro > 0 ? retroK(L, px, py, pz) : 1);   /* DRYGRAZE, RETROCONE */ r += v * L.rgb[0]; g += v * L.rgb[1]; b += v * L.rgb[2];
           }
           LR += k * (a[q] + r * lc[0]); LG += k * (a[q + 1] + g * lc[1]); LB += k * (a[q + 2] + b * lc[2]); return;
         }
@@ -442,7 +522,7 @@ const surfTexCPU = (s, off, mat) => {
         r += rho[0] * L.rgb[0] * e; g += rho[1] * L.rgb[1] * e; b += rho[2] * L.rgb[2] * e;
       }
       if (!staticBuild && sheen && nz === 1 && SHEEN_IDS.includes(m.id)) for (const L of reflections) {
-        const a = L.cd * lobe(L.x - px, L.y - py, L.z - pz, vx, vy, vz) * wetS * fogD(L.x - px, L.y - py, L.z - pz); r += a * L.rgb[0]; g += a * L.rgb[1]; b += a * L.rgb[2];
+        const a = (dryL ? L.cd * (lobe(L.x - px, L.y - py, L.z - pz, vx, vy, vz) * wetS + dryK * dryGGX(L.x - px, L.y - py, L.z - pz, vx, vy, vz, dryL.a, dryL.s0)) : L.cd * lobe(L.x - px, L.y - py, L.z - pz, vx, vy, vz) * wetS) * fogD(L.x - px, L.y - py, L.z - pz) * (rtOn && L.retro > 0 ? retroK(L, px, py, pz) : 1);   /* DRYGRAZE, RETROCONE */ r += a * L.rgb[0]; g += a * L.rgb[1]; b += a * L.rgb[2];
       }
       for (const L of traffic) {
         const dx = px - L.x, dy = py - L.y, dz = pz - L.z, r2 = dx * dx + dy * dy + dz * dz;
@@ -484,13 +564,15 @@ const surfTexCPU = (s, off, mat) => {
       let s = px, off = py, nx = 0, ny = 1; if (A) { const f = A.frame(px, py); s = f.s; off = f.off; nx = -f.t[1]; ny = f.t[0]; }
       const hw = Math.max(0.5 * t * delta, 1e-4), hl = hw / Math.max(sinB, 0.003);
       if (o.grain && off > -0.5 * Lw - vg[1] && off < 1.5 * Lw + vg[1]) kw *= o.grain(s, off, hl);
+      if (wrOn) { const q = rippleAt(s, off, hl, wrAmt, wrS, wwAmt); wrK = q[0]; wrA = q[1]; wwT = q[2]; wwX = nx; wwY = ny; }   // WETRIPPLE: every wet surface at this ground point (road, markings, crossings)
       // the pixel's footprint on the ground is hw wide across the ray and hl long along it: its half-extent in the offset direction (a bend's far lines run across the view, where hl counts)
       const hh = Math.hypot(vx, vy) || 1, ho = Math.hypot(hw * (nx * -vy + ny * vx) / hh, hl * (nx * vx + ny * vy) / hh);
       let rest = 1, bestW = 0; const RM = M[o.roadMat] || M.asphalt, RID = MAT_ID[o.roadMat] || MAT_ID.asphalt; GM = RID;   // §road-surfaces: the road band's material comes from look.roadMat (default asphalt)
       for (let i = 0; i < marks.length; i++) {
         const mk = marks[i], c = covLat(off, ho, mk.o0, mk.o1); if (c <= 0) continue;
         if (mk.skip) { let cut = false; for (let q = 0; q < mk.skip.length; q++) if (s > mk.skip[q][0] && s < mk.skip[q][1]) { cut = true; break; } if (cut) continue; }
-        const cl = c * covLon(s, hl, mk.pat); if (cl <= 0) continue;
+        let cl = c * covLon(s, hl, mk.pat); if (cl <= 0) continue;
+        if (markFade && (mk.mat === 'white-paint' || mk.mat === 'yellow-paint')) { cl *= markCover(s, off, hl); if (cl <= 0) continue; }   // MARKCOND faded: bare asphalt where the paint is gone
         shade(px, py, 0, 0, 0, 1, M[mk.mat], cl * kw, vx, vy, vz); rest -= cl; if (cl > bestW) { bestW = cl; GM = M[mk.mat].id; }
       }
       if (rest <= 0) return;
@@ -504,6 +586,7 @@ const surfTexCPU = (s, off, mat) => {
       const bands = [[(o.roadMat || 'asphalt'), e0, e1], [vg[0], e0 - vw, e0], [vg[0], e1, e1 + vw], [far, -INF, e0 - vw], [far, e1 + vw, INF]];   // §road-surfaces: the road band takes look.roadMat (default asphalt)
       let tot = 0; for (let i = 0; i < 5; i++) tot += covLat(off, ho, bands[i][1], bands[i][2]);
       for (let i = 0; i < 5; i++) { const c = covLat(off, ho, bands[i][1], bands[i][2]) / (tot || 1); if (c <= 0) continue; let w = c * rest * kw; if (i === 0 && o.roadMat && o.roadMat !== 'asphalt') w *= surfTexCPU(s, off, o.roadMat);   // §road-surfaces s2 CPU twin of the GLSL surfTex; stock asphalt keeps the shipped weight
+        if (wpOn && i === 0 && !(o.roadMat && o.roadMat !== 'asphalt')) { const W = wetnessOf(look), q = wetPatchAt(s, off, Lw, W); wpK = q[0] / W; wpA = q[1]; shade(px, py, 0, 0, 0, 1, wetMaterial(WP_DRY, MAT_DEF.asphalt.wet, q[0], !!look.wetSheen), w, vx, vy, vz); wpK = 1; wpA = 1; } else   // WETPATCH
         shade(px, py, 0, 0, 0, 1, M[bands[i][0]], w, vx, vy, vz); if (c * rest > bestW) { bestW = c * rest; GM = M[bands[i][0]].id; } }
     }
     let sampleDepth = Infinity, sampleMat = MAT_ID.sky, covAcc = 0, hazardAcc = 0, eyeAcc = 0;
@@ -547,7 +630,7 @@ const surfTexCPU = (s, off, mat) => {
       const n = tl || (o.sampleTiles && o.sampleTiles[ti]) ? ssN : 1, k = 1 / (n * n), delta = delta0 / n;
       // Materials are rebuilt each render; key cached planes by their position in the material table.
       groundBand = null;
-      if (gc && y >= h / 2) {
+      if (gc && y >= h / 2 && !wpOn && !wrOn) {   // WETPATCH / WETRIPPLE: the per-point road material defeats the ground cache
         const bands = gc.bands[n] || (gc.bands[n] = []);
         groundBand = bands[ti] || (bands[ti] = new Map()); groundSlots = TS * TS * n * n;
         groundSlot = ((y % TS) * TS + x % TS) * n * n;
@@ -630,6 +713,8 @@ const surfTexCPU = (s, off, mat) => {
     if (s.timer >= hold) { s.high = true; s.timer = 0; s.reason = 'clear'; } else s.reason = 'hold';
     return s;
   }
+  // ELLCD (12-01; Anya: is the ellipse's light the beam toward us, or the light it throws down the road?): each headlamp's candela toward any point,
+  // so the wet glare ellipse can weigh every road patch of the streak by the beam's own candela toward it (a low beam's cutoff sends far more onto the road than at the eye).
   const Headlamp = {
     generic(h, v, high) {
       if (high) return 30000 * Math.exp(-0.5 * ((h / 9) ** 2 + (v / 4) ** 2)) + 300;
@@ -665,6 +750,7 @@ const surfTexCPU = (s, off, mat) => {
         const cos = Math.max(1e-6, (dx * ob.nx + dy * ob.ny) / Math.hypot(dx, dy, dz));
         // Renderer applies one cosine to emitter luminance. Cancel it: cd is already toward the eye.
         let L = cd / (Math.PI * ob.r * ob.r * cos); ob.emit = [L, L, 0.93 * L]; ob.emitPow = 1; ob.eyeCd = cd;
+        ob.beamCdAt = (P) => Headlamp.cd(ob, Object.assign({}, o, { eye: P }));   // ELLCD: a property, so copies of the car keep it (a WeakMap on the object did not survive the pass's copies)
         if (o.mode === 'high-dip' && o.tint && cd > 0) {   // HB: the car's colour tints its low half only, as the road-light split does
           const P = Headlamp.dipParts(ob, o);
           ob.emit = ob.emit.map((v, i) => v * (P.low * o.tint[i] + P.high) / cd);
@@ -829,7 +915,13 @@ const surfTexCPU = (s, off, mat) => {
       const view = Math.max(0, ((eye[0] - ob.x) * nx + (eye[1] - ob.y) * ny + (eye[2] - z) * nz) / range); if (!view) continue;
       const keyAt = (u, zz) => typeof ob.mat === 'function' ? ob.mat({ u, z: zz, face: 0 }) : ob.mat;
       if (![keyAt(0, z), keyAt(0, z + (ob.z1 - ob.z0 || 0) * 0.3)].some(k => M[k] && (M[k].retro || M[k].emit)) && !ob.emit) continue;
-      const rgb = [0, 0, 0], box = ob.k === 'box', area = box ? 2 * ob.hy * (ob.z1 - ob.z0) : PI * ob.r * ob.r;
+      const rgb = [0, 0, 0], rrgb = [0, 0, 0], box = ob.k === 'box', area = box ? 2 * ob.hy * (ob.z1 - ob.z0) : PI * ob.r * ob.r;   // RETROCONE: rrgb = the part our lamps' retroreflection returns
+      // REFLOCC (12-01, Anya: delineator posts behind the guardrail still throw strong wet streaks): with blocked streaks on, a retroreflector's streak needs
+      // the reflector seen from the eye and lit by our lamps, each tested from its face (5 cm ignore radius, not the 1.5 m that skips a lamp's own pole);
+      // lamps whose path to the face is blocked add nothing. Street and traffic light on it are not tested (unchanged).
+      const occOn = !!(p.look && p.look.streakOcclusion === true), face = [ob.x + (box ? nx * ob.hx : 0), ob.y + (box ? ny * ob.hx : 0), z];
+      if (occOn && (inBox(face, objects) || occluded(face, eye, objects, 0.05))) continue;   // inBox: a face sunk inside a box (the pass sets its post reflectors inside the rail) is hidden; occluded() sees no entry face from inside
+      const lampLit = occOn ? p.lamps.map((L) => !occluded(face, [L[0], L[1], L[2]], objects, 0.05)) : null;
       for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
         const u = ((i + 0.5) / 8 * 2 - 1) * (box ? ob.hy : ob.r), v = ((j + 0.5) / 8 * 2 - 1) * (box ? (ob.z1 - ob.z0) / 2 : ob.r);
         if (!box && u * u + v * v > ob.r * ob.r) continue;
@@ -839,16 +931,18 @@ const surfTexCPU = (s, off, mat) => {
         for (const L of p.pointLights || []) { const dx = L.x - px, dy = L.y - py, dz = L.z - pz, r2 = dx * dx + dy * dy + dz * dz; if (dz > 0 && r2 > 0.01) { const e = L.cd * Math.max(0, dx * nx + dy * ny + dz * nz) / (PI * r2 * Math.sqrt(r2)) * fg(dx, dy, dz); for (let c = 0; c < 3; c++) lum[c] += m.rho[c] * e * L.rgb[c]; } }
         for (const L of traffic) { const dx = px - L.x, dy = py - L.y, dz = pz - L.z, r2 = dx * dx + dy * dy + dz * dz; if (r2 > 0.01) { const e = fade * trafficAt(L, beam, px, py, pz) * Math.max(0, -(dx * nx + dy * ny + dz * nz)) / (PI * r2 * Math.sqrt(r2)) * fg(dx, dy, dz); for (let c = 0; c < 3; c++) lum[c] += m.rho[c] * e * (c === 2 ? 0.93 : 1) * (L.tint ? L.tint[c] : 1); } }
         for (let c = 0; c < 3; c++) lum[c] += m.rho[c] * diffuse;
-        for (const L of p.lamps) {
+        for (let li = 0; li < p.lamps.length; li++) {
+          const L = p.lamps[li]; if (lampLit && !lampLit[li]) continue;   // REFLOCC
           const dx = px - L[0], dy = py - L[1], dz = pz - L[2], r2 = dx * dx + dy * dy + dz * dz, noL = Math.max(0, -(dx * nx + dy * ny + dz * nz) / Math.sqrt(r2));
           if (!noL || r2 < 0.01) continue; const E = ownBeamAt(p, dx, dy, dz, L[1]) / r2 * fg(dx, dy, dz);
           for (let c = 0; c < 3; c++) lum[c] += E * (m.rho[c] * noL / PI + (m.retro ? m.retro[c] : 0));
+          if (m.retro) for (let c = 0; c < 3; c++) rrgb[c] += E * m.retro[c] * view * ((box ? area : 4 * ob.r * ob.r) / 64);   // RETROCONE
         }
         const dA = (box ? area : 4 * ob.r * ob.r) / 64;
         for (let c = 0; c < 3; c++) rgb[c] += lum[c] * view * dA;
       }
       const cd = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]; if (!(cd > 0)) continue;
-      sources.push({ x: ob.x, y: ob.y, z, cd, rgb: rgb.map(v => v / cd), area, returnedLuminance: cd / (area * view), rank: cd / (range * range), stud });
+      sources.push(Object.assign({ x: ob.x, y: ob.y, z, cd, rgb: rgb.map(v => v / cd), area, returnedLuminance: cd / (area * view), rank: cd / (range * range), stud, retro: Math.min(1, (0.2126 * rrgb[0] + 0.7152 * rrgb[1] + 0.0722 * rrgb[2]) / cd) }, occOn ? { face, minT: 0.05 } : {}));   // REFLOCC: face + ignore radius for streakBlocked
     }
     // The cap: the nearest SURFACE_SOURCES non-stud sources as before, plus the nearest STUD_SOURCES studs (studs are dense along the centre line, so they get their own budget and
     // cannot push the signs and reflectors out of the top 8). Both lists are by rank (cd / range^2). reflectionSources keeps the total under the 64-entry GPU array.
@@ -867,6 +961,16 @@ const surfTexCPU = (s, off, mat) => {
   // Is the segment from P (a glare source's centre) to the eye blocked by an opaque object? Only hits at least minT metres from P count:
   // a lamp sits on its own car's face, so that body is hit within a few cm and is ignored. Emitters (headlamp/taillamp) and flat discs
   // (sign faces, eyes, reflectors) do not block. Hard test: a lamp is either fully visible or fully hidden (no partial coverage).
+  // REFLOCC: is point P inside an opaque box (lamps and discs excluded, as in occluded)? A ray that starts inside a box has no entry face, so occluded() cannot see it.
+  function inBox(P, occluders) {
+    for (const ob of occluders) {
+      if (ob.k !== 'box' || ob.headlamp || ob.taillamp) continue;
+      if (!ob.bs) boundOf(ob);
+      const rx = P[0] - ob.x, ry = P[1] - ob.y, lx = ob.cy * rx + ob.sy * ry, ly = -ob.sy * rx + ob.cy * ry;
+      if (Math.abs(lx) < ob.hx && Math.abs(ly) < ob.hy && P[2] > ob.z0 && P[2] < ob.z1) return true;
+    }
+    return false;
+  }
   function occluded(P, eye, occluders, minT) {
     const lo = minT === undefined ? 0.3 : minT, ex0 = eye[0] - P[0], ey0 = eye[1] - P[1], ez0 = eye[2] - P[2], L = Math.hypot(ex0, ey0, ez0);
     if (!(L > lo)) return false;
@@ -906,8 +1010,8 @@ const surfTexCPU = (s, off, mat) => {
   // One ray per source, so a streak is kept or dropped whole. Flat ground only (on the pass ribbon the plane is approximate).
   function streakBlocked(L, eye, occ) {
     if (!(L.z > 0) || !(eye[2] > 0)) return false;
-    const k = eye[2] / (eye[2] + L.z);
-    return occluded([L.x, L.y, L.z], [eye[0] + k * (L.x - eye[0]), eye[1] + k * (L.y - eye[1]), 0.02], occ, 1.5);
+    const k = eye[2] / (eye[2] + L.z), P = [eye[0] + k * (L.x - eye[0]), eye[1] + k * (L.y - eye[1]), 0.02];
+    return L.face ? occluded(L.face, P, occ, L.minT) || occluded(P, eye, occ) : occluded([L.x, L.y, L.z], P, occ, 1.5);   // REFLOCC: a retroreflector tests from its face, small radius, and the road -> eye leg too
   }
   function lightVisible(L, eye, occ) { return !occluded([L.x, L.y, L.z], eye, occ); }
   // BRIEF-U colour: a source's emission colour, scaled so its brightest channel is 1 (the same convention that takes a source's candela from its brightest
@@ -946,13 +1050,175 @@ const surfTexCPU = (s, off, mat) => {
     const size = Math.max(D2R, 0.5 * (d1 - d0) / BANDS);
     for (const a of acc) if (a[0] > 0) { const n = Math.hypot(a[1], a[2], a[3]); out.push([a[1] / n, a[2] / n, a[3] / n, a[0], ...rgb, size]); }
   }
+  // RIBBONGLARE (11-30, plan step 6a): streakGlare on the pass ribbon. ribbon.line gives, per depression angle of the flat law, the real road point under the
+  // source's azimuth, its normal, offset and the road's lateral direction (car frame). A row is dropped when hidden behind nearer road (its depression is
+  // below a nearer row's: a crest); an eye ray is dropped when it lands off the road band. Each kept row spans half-way to its kept neighbours in depression, is re-centred in azimuth on its best-aligned column
+  // (bank and curve move the streak sideways), and its eye rays meet that point's tangent plane; the shading's law is evaluated in the plane's own frame
+  // (normal = z). Integrand as streakGlare: radiance x solid angle x the cosine to the viewing axis.
+  function streakGlareRibbon(x, y, z, cd, rgb, eye, opts, w, out, ribbon) {
+    const ez = eye[2], hx = x - eye[0], hy = y - eye[1], d = Math.hypot(hx, hy);
+    if (!(d > 0) || !(z > 0) || !(ez > 0) || !(w > 0)) return;
+    const ggx = opts.wetModel === 'ggx', wt = ggx ? wetTuneOf(opts) : null, b = wt ? wt.b : WET_GGX.acrossAlpha;
+    const fn = !ggx ? wetLobe : wt ? (a1, a2, a3, a4, a5, a6) => wetGGX(a1, a2, a3, a4, a5, a6, wt.a, wt.b, wt.beck) : wetGGX;
+    const NA = +opts.veilNA || 48, NB = +opts.veilNB || 15, BANDS = 6, d0 = Math.atan2(ez, d) * 0.98, d1 = Math.atan2(ez, 1), dd0 = (d1 - d0) / NA;
+    if (!(d1 > d0)) return;
+    const deps = []; for (let i = 0; i < NA; i++) deps.push(d0 + (i + 0.5) * dd0);
+    const pts = ribbon.line(x, y, z, deps), rows = [];
+    let minDep = Infinity;
+    for (let i = NA - 1; i >= 0; i--) {   // near (large depression) to far: a row is visible while its depression stays at or under every nearer row's
+      const q = pts[i]; if (!q) continue;
+      const vx = q.p[0] - eye[0], vy = q.p[1] - eye[1], vz = q.p[2] - eye[2], hd = Math.hypot(vx, vy), dep = Math.atan2(-vz, hd);
+      if (!(vx > 0) || !(dep > 0)) continue;
+      const vis = dep <= minDep; minDep = Math.min(minDep, dep);
+      if (vis) rows.push({ i, q, dep, az: Math.atan2(vy, vx) });
+    }
+    if (!rows.length) return;
+    const acc = Array.from({ length: BANDS }, () => [0, 0, 0, 0]), L = [x, y, z];
+    const dotv = (a, c) => a[0] * c[0] + a[1] * c[1] + a[2] * c[2];
+    for (let k = 0; k < rows.length; k++) {
+      const { q, dep, az, i } = rows[k], prev = k > 0 ? rows[k - 1].dep : dep + (dep - (k + 1 < rows.length ? rows[k + 1].dep : dep - dd0)), next = k + 1 < rows.length ? rows[k + 1].dep : dep - (prev - dep);
+      const dd = Math.max(0, (prev - next) / 2); if (!(dd > 0)) continue;
+      const n = q.n; let e1 = [1 - n[0] * n[0], -n[0] * n[1], -n[0] * n[2]]; const l1 = Math.hypot(...e1); e1 = e1.map((v) => v / l1); const e2 = [n[1] * e1[2] - n[2] * e1[1], n[2] * e1[0] - n[0] * e1[2], n[0] * e1[1] - n[1] * e1[0]];
+      const cl = Math.cos(dep), sl = Math.sin(dep), band = acc[Math.min(BANDS - 1, Math.floor(i * BANDS / NA))];
+      const hit = (ph) => { const rx = Math.cos(az + ph) * cl, ry = Math.sin(az + ph) * cl, rz = -sl, dn = rx * n[0] + ry * n[1] + rz * n[2]; if (!(dn < 0)) return null;
+        const t = ((q.p[0] - eye[0]) * n[0] + (q.p[1] - eye[1]) * n[1] + (q.p[2] - eye[2]) * n[2]) / dn; if (!(t > 0)) return null;
+        const P = [eye[0] + t * rx, eye[1] + t * ry, eye[2] + t * rz], l = [L[0] - P[0], L[1] - P[1], L[2] - P[2]], v = [-rx, -ry, -rz];
+        const off = q.off + (P[0] - q.p[0]) * q.lat[0] + (P[1] - q.p[1]) * q.lat[1] + (P[2] - q.p[2]) * q.lat[2]; return { rx, P, l, v, road: off >= q.lo && off <= q.hi }; };   // road band per eye ray: the sheen lives on asphalt and paint
+      const align = (ph) => { const H = hit(ph); if (!H) return -2; const ll = Math.hypot(...H.l), h = [H.l[0] / ll + H.v[0], H.l[1] / ll + H.v[1], H.l[2] / ll + H.v[2]]; return dotv(h, n) / Math.hypot(...h); };
+      let best = 0, bv = align(0);   // re-centre: coarse scan of +-6 deg, then one parabola step
+      for (let j = -12; j <= 12; j++) { const ph = j * 0.5 * D2R, a = align(ph); if (a > bv) { bv = a; best = ph; } }
+      { const h = 0.5 * D2R, am = align(best - h), ap = align(best + h), den = am - 2 * bv + ap; if (den < 0) best += 0.5 * h * (am - ap) / den; }
+      const H0 = hit(best); if (!H0) continue;
+      const sv = -dotv([Math.cos(az + best) * cl, Math.sin(az + best) * cl, -sl], n), sL = dotv(H0.l, n) / Math.hypot(...H0.l);
+      const W = Math.max(0.05 * D2R, 3 * b * (Math.max(0, sv) + Math.max(0, sL))), dp = 2 * W / NB;
+      for (let j = 0; j < NB; j++) {
+        const H = hit(best - W + (j + 0.5) * dp); if (!H || !(H.rx > 0) || !H.road) continue;
+        const E = cd * fn(dotv(H.l, e1), dotv(H.l, e2), dotv(H.l, n), dotv(H.v, e1), dotv(H.v, e2), dotv(H.v, n)) * w * cl * dd * dp * H.rx;
+        if (E > 0) { const r = [-H.v[0], -H.v[1], -H.v[2]]; band[0] += E; band[1] += E * r[0]; band[2] += E * r[1]; band[3] += E * r[2]; }
+      }
+    }
+    const size = Math.max(D2R, 0.5 * (d1 - d0) / BANDS);
+    for (const a of acc) if (a[0] > 0) { const n = Math.hypot(a[1], a[2], a[3]); out.push([a[1] / n, a[2] / n, a[3] / n, a[0], ...rgb, size]); }
+  }
+  // GLAREELL (12-01, option wetGlareEllipse; Anya: the wet glare should be an upright ellipse inside the streak, stretched in proportion to the streak length but
+  // not its full height; its light should be the drawn streak's, not a perfect mirror's). One reflection's streak, summed ON THE ROAD (the road's tangent plane at the
+  // mirror point P, normal n): along the line from the eye's foot to the source's foot, rows log-spaced in segments packed at P and at the source's foot (to the eye's foot and 20 % past the source's);
+  // across each row, cells log-spaced out to ELL_W x the across lobe width there. Each cell: the shading's streak law (flat cd) x area x cos at the road / distance^2 x the
+  // viewing-axis cosine = illuminance at the eye per candela (Ecd). In screen space the same streak of a low far lamp is a sliver at the horizon that a grid catches or misses
+  // (GLAREGAIN notes); on the road it is a long smooth stripe. The shape comes from the same cells: each cell's direction in the shader's frame (e1 = u x up, e2 = e1 x u),
+  // weighted median -> the glare centre, ELL_K x the middle-50 % span each way -> the half-axes.
+  const ELL_KM = +(globalThis.__ELL_KM || 0.37);
+  const ELL_KL = 0.37;   // ELLSMOOTH: log-MAD x centre depression -> half-height   // ELLSMOOTH: MAD -> half-axis (0.25 x IQR = 0.25 x 1.48 MAD for a normal)
+  const ELL_K = 0.25, ELL_NX = 32, ELL_NY = 9, ELL_W = 10, ELL_S = 0.02;
+  function ellipseOf(u, P, n, L, eye, opts, cdFn) {   /* ELLCD: cdFn(Q) = the source's candela toward road point Q (absent: flat, 1) */
+    const ggx = opts.wetModel === 'ggx', wt = ggx ? wetTuneOf(opts) : null, bA = wt ? wt.b : WET_GGX.acrossAlpha;
+    const fn0 = !ggx ? wetLobe : wt ? (a1, a2, a3, a4, a5, a6) => wetGGX(a1, a2, a3, a4, a5, a6, wt.a, wt.b, wt.beck) : wetGGX, dl = opts.wetVeilStreak !== true ? dryLobeOf(opts) : null;
+    const fn = dl ? (a1, a2, a3, a4, a5, a6) => (dl.W * fn0(a1, a2, a3, a4, a5, a6) + dl.k * dryGGX(a1, a2, a3, a4, a5, a6, dl.a, dl.s0)) / (dl.W + dl.k) : fn0;   // DRYGRAZE: the wet and dry lobes by weight (the glare carries W + k)
+    const cr = (x, y) => [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], dot = (x, y) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2], nrm = (x) => { const l = Math.hypot(...x); return x.map((c) => c / l); };
+    const e1 = nrm(cr(u, [0, 0, 1])), e2 = cr(e1, u);
+    let t1 = [1 - n[0] * n[0], -n[0] * n[1], -n[0] * n[2]]; t1 = nrm(t1); const t2 = cr(n, t1);
+    const NX = +opts.ellNX || ELL_NX, NY = +opts.ellNY || ELL_NY, Wk = +opts.ellW || ELL_W;   /* ellNX / ellNY / ellW: test hooks (tests/glare-ellipse.js) */
+    // the plane's frame: feet of the eye and the source, the line between them (d), across it (c)
+    const he = dot([eye[0] - P[0], eye[1] - P[1], eye[2] - P[2]], n), hl = dot([L[0] - P[0], L[1] - P[1], L[2] - P[2]], n); if (!(he > 0) || !(hl > 0)) return null;
+    const E0 = [eye[0] - he * n[0], eye[1] - he * n[1], eye[2] - he * n[2]], L0 = [L[0] - hl * n[0], L[1] - hl * n[1], L[2] - hl * n[2]], dv = [L0[0] - E0[0], L0[1] - E0[1], L0[2] - E0[2]], Dd = Math.hypot(...dv);
+    if (!(Dd > 0)) return null;
+    const d = dv.map((x) => x / Dd), c = cr(n, d), xP = Dd * he / (he + hl), xLo = Math.min(0.3, 0.5 * xP), xHi = 1.2 * Dd;
+    // rows: log-spaced segments packed at the mirror point (the specular peak) and at the source's foot (a low lamp lights the road under it brightly over ~its height)
+    const sS = (+opts.ellS || ELL_S), xM = 0.5 * (xP + Dd), edges = [];
+    const seg = (a, b, n, atA, sc) => { const len = b - a; if (!(len > 0) || n < 1) return; sc = Math.min(len, Math.max(1e-4, sc)); const k = Math.log(1 + len / sc);
+      for (let i = 0; i < n; i++) { const q0 = i / n, q1 = (i + 1) / n, m = (q) => sc * (Math.exp(k * q) - 1); edges.push(atA ? [a + m(q0), a + m(q1)] : [b - m(q1), b - m(q0)]); } };
+    const nN = Math.round(NX * 0.35), nF1 = Math.round(NX * 0.25), nF2 = Math.round(NX * 0.25), nB = Math.max(1, NX - nN - nF1 - nF2), sP = sS * xP, sL = Math.max(0.02, 0.5 * hl);
+    seg(xLo, xP, nN, false, sP); seg(xP, xM, nF1, true, sP); seg(xM, Dd, nF2, false, sL); seg(Dd, xHi, nB, true, sL);
+    const cells = []; let tot = 0;
+    for (const [xa, xb] of edges) {
+      const x = 0.5 * (xa + xb), dx = xb - xa;
+      // across lobe width here: a normal tilted across by bA moves the reflection sideways by bA (he / re + hl / rl) / (1 / re + 1 / rl)
+      const re = Math.hypot(x, he), rl = Math.hypot(Dd - x, hl), Y = Math.max(0.01, Wk * bA * (he / re + hl / rl) / (1 / re + 1 / rl)), yc = Y / 100, ky = Math.log(1 + Y / yc), yMap = (q) => Math.sign(q) * yc * (Math.exp(ky * Math.abs(q)) - 1);
+      for (let j = 0; j < NY; j++) {
+        const ya = yMap(-1 + 2 * j / NY), yb = yMap(-1 + 2 * (j + 1) / NY), y = 0.5 * (ya + yb), dy = yb - ya;
+        const Q = [E0[0] + x * d[0] + y * c[0], E0[1] + x * d[1] + y * c[1], E0[2] + x * d[2] + y * c[2]], ve = [eye[0] - Q[0], eye[1] - Q[1], eye[2] - Q[2]], r = Math.hypot(...ve), v = ve.map((k) => k / r);
+        const rx = -v[0], cv = dot(v, n); if (!(rx > 0) || !(cv > 0)) continue;
+        const l = [L[0] - Q[0], L[1] - Q[1], L[2] - Q[2]]; let f = fn(dot(l, t1), dot(l, t2), dot(l, n), dot(v, t1), dot(v, t2), dot(v, n)) * dx * dy * cv / (r * r) * rx;
+        if (!(f > 0)) continue;
+        if (cdFn) { f *= cdFn(Q); if (!(f > 0)) continue; }   // ELLCD
+        const w = [-v[0], -v[1], -v[2]], wu = dot(w, u); if (!(wu > 0)) continue;
+        cells.push([dot(w, e1) / wu, dot(w, e2) / wu, f, Math.max(1e-5, -Math.asin(Math.max(-1, Math.min(1, w[2]))))]); tot += f;   /* [3]: depression below the horizon (ELLSMOOTH) */
+      }
+    }
+    if (!(tot > 0)) return cdFn ? { u, eh: 0, ev: 0, Ecd: 0 } : null;   // ELLCD: the beam lights none of the streak's road
+    const quant = (k, q) => { const s2 = cells.slice().sort((A, B) => A[k] - B[k]); let acc = 0; for (const C of s2) { acc += C[2]; if (acc >= q * tot) return C[k]; } return s2[s2.length - 1][k]; };   // cells are small: nearest-cell quantile
+    let am, bm, eh, ev;
+    if (opts.ellStat === 'quantile') { am = quant(0, 0.5); bm = quant(1, 0.5); eh = ELL_K * (quant(0, 0.75) - quant(0, 0.25)); ev = ELL_K * (quant(1, 0.75) - quant(1, 0.25)); }   // the first version (test hook): leaps when a cluster's share crosses 25 / 75 %
+    else {   // ELLSMOOTH (12-01; Anya: the glare ellipses jump up and down as a car approaches)
+      // The streak's light sits in two clusters (mirror point, road under the source) with a gap; quantiles jumped across it. Light-weighted, smooth in the light:
+      // across = mean and mean absolute deviation; up-down = geometric mean and log-MAD of the depression below the horizon (the near-road tail spans decades).
+      let sa = 0, sl = 0; for (const C of cells) { sa += C[2] * C[0]; sl += C[2] * Math.log(C[3]); } am = sa / tot; const lc = sl / tot, dc = Math.exp(lc), du = -Math.asin(Math.max(-1, Math.min(1, u[2])));
+      let da = 0, dl = 0; for (const C of cells) { da += C[2] * Math.abs(C[0] - am); dl += C[2] * Math.abs(Math.log(C[3]) - lc); } eh = ELL_KM * da / tot; bm = du - dc; ev = ELL_KL * dc * Math.sinh(dl / tot);
+      if (opts.ellCentre !== 'light') { am = 0; bm = 0; }   // ELLPIN (12-01; Anya: the ellipses don't sit where the glare spots sit with ellipses off): centred on this reflection's mirror image (the streak's brightest spot); the light-weighted centre sat 1.3-1.8 deg lower. 'light': test hook   /* half the gap between dc x e^s and dc / e^s, s = the log-MAD */
+    }
+    return { u: nrm([u[0] + am * e1[0] + bm * e2[0], u[1] + am * e1[1] + bm * e2[1], u[2] + am * e1[2] + bm * e2[2]]), eh: Math.max(0, eh), ev: Math.max(0, ev), Ecd: tot };   // Ecd: the streak's illuminance at the eye per candela (law only: no wetness, gain)
+  }
+  // GLAREELL: merge one lamp's reflections whose ellipses overlap (normalised centre distance < 1). Light adds; the centre is the light-weighted mean direction;
+  // each axis takes the light-weighted spread of the parts about it (sqrt of sum w (half-axis^2 + offset^2)). Repeats until nothing overlaps.
+  function mergeEllipses(list) {
+    const ang = (p, q) => { const e1 = (() => { const c = [p.u[1], -p.u[0], 0], l = Math.hypot(...c) || 1; return c.map((v) => v / l); })(), e2 = [e1[1] * p.u[2] - e1[2] * p.u[1], e1[2] * p.u[0] - e1[0] * p.u[2], e1[0] * p.u[1] - e1[1] * p.u[0]];
+      return [q.u[0] * e1[0] + q.u[1] * e1[1] + q.u[2] * e1[2], q.u[0] * e2[0] + q.u[1] * e2[1] + q.u[2] * e2[2]]; };
+    for (let merged = true; merged && list.length > 1;) {
+      merged = false;
+      for (let i = 0; i < list.length && !merged; i++) for (let j = i + 1; j < list.length && !merged; j++) {
+        const A = list[i], B = list[j], [dh, dv] = ang(A, B), sh = A.eh + B.eh, sv = A.ev + B.ev;
+        if (!((sh > 0 ? (dh / sh) ** 2 : dh ? Infinity : 0) + (sv > 0 ? (dv / sv) ** 2 : dv ? Infinity : 0) < 1)) continue;
+        const E = A.E + B.E, uu = [0, 1, 2].map((k) => A.E * A.u[k] + B.E * B.u[k]), l = Math.hypot(...uu), C = { u: uu.map((v) => v / l) };
+        let h2 = 0, v2 = 0; for (const X of [A, B]) { const [oh, ov] = ang(C, X); h2 += X.E * (X.eh * X.eh + oh * oh); v2 += X.E * (X.ev * X.ev + ov * ov); }
+        list.splice(j, 1); list[i] = { u: C.u, E, rgb: A.rgb, eh: Math.sqrt(h2 / E), ev: Math.sqrt(v2 / E) }; merged = true;
+      }
+    }
+    return list;
+  }
   function glareSources(objects, eye, occluders, opts) {
     eye = eye || [-2, 0.37, 1.2]; const out = [], occ = occluders || objects;
     // le-chonk (backlog 4-N, option wetVeil): also emit each lamp mirrored in the road plane (z -> -z), weighted by wetness x Fresnel at grazing,
     // so the glare veil gains the wet-road streak below the horizon. Mirrors are not occlusion-tested (v1: the streak can peek past a crest).
-    const wetVeil = !!(opts && opts.wetVeil && Math.max(+opts.wetness || 0, opts.dryStreaks ? dryStreakFloorOf(opts) : 0) > 0 && opts.wetSheen);   // frenchie (dryStreaks): dry floor
+    const dryG = opts && opts.wetVeilStreak !== true ? dryLobeOf(opts) : null, wetG = dryG ? dryG.W + dryG.k : 0;   // DRYGRAZE: the glare's road reflectance = wetness + the dry lobe's weight (the old floor stays under VEILSTREAK)
+    const wetVeil = !!(opts && opts.wetVeil && (dryG ? wetG : Math.max(+opts.wetness || 0, opts.dryStreaks ? dryStreakFloorOf(opts) : 0)) > 0 && opts.wetSheen);   // frenchie (dryStreaks): dry floor
     const veilStreak = wetVeil && opts.wetVeilStreak === true, wetVS = veilStreak ? Math.max(+opts.wetness || 0, opts.dryStreaks ? dryStreakFloorOf(opts) : 0) * wetGainOf(opts) : 0;   // VEILSTREAK
-    const mirrorOf = (x, y, z, cd, rgb) => {
+    const ell = wetVeil && !veilStreak && opts.wetGlareEllipse === true, ellMeta = ell ? new WeakMap() : null;   // GLAREELL: each reflection's road point, normal and source, for ellipseOf
+    const ribbon = wetVeil && opts.ribbon;   // RIBBONGLARE: the pass hands in its ribbon (drive-touge.js ribbonGlare); flat scenes and wetGlareFlat never do
+    let ellCd = null;   // ELLCD: the current source's candela-toward-a-point function, for ellipseOf (set around mirrorOf / pushImage calls)
+    // one reflection's glare point: Fresnel at the real incidence; g = the bundle's spreading (MULTIMIRROR; 1 / unfolded path^2 on a plane)
+    const pushImage = (m, x, y, z, cd, rgb) => {
+      const v = [m.p[0] - eye[0], m.p[1] - eye[1], m.p[2] - eye[2]], r1 = Math.hypot(...v), u = v.map((c) => c / r1), R = r1 + Math.hypot(x - m.p[0], y - m.p[1], z - m.p[2]);
+      if (!(u[0] > 0)) return;
+      const cs = Math.max(0, -(u[0] * m.n[0] + u[1] * m.n[1] + u[2] * m.n[2])), f = (0.02 + 0.98 * Math.pow(1 - Math.min(1, cs), 5)) * (dryG ? wetG : Math.max(+opts.wetness || 0, opts.dryStreaks ? dryStreakFloorOf(opts) : 0));
+      out.push([u[0], u[1], u[2], cd * u[0] * (m.g !== undefined ? m.g : 1 / (R * R)) * f, ...rgb]);
+      if (ell) ellMeta.set(out[out.length - 1], { P: m.p, n: m.n, L: [x, y, z], cd, cdFn: ellCd });
+    };
+    // GLAREELL: one source's reflections (pushed by one outer mirrorOf / mirrorLamp call) become ellipses, merged where they overlap. Off: the calls run unwrapped.
+    let ellDepth = 0;
+    const withEll = (fn) => !ell ? fn : (...args) => {
+      const start = out.length; ellDepth++; try { fn(...args); } finally { ellDepth--; }
+      if (ellDepth || out.length === start) return;
+      const list = [];
+      // GLAREGAIN (Anya: the glare should carry the drawn streak's light): E = the mirror glare (keeps the pass's spreading g) x the streak gain x (the streak's light /
+      // a perfect mirror's, both on the tangent plane at P: Ecd / (F u0 / R^2), R the unfolded path). On a plane that is cd x wetness x gain x Ecd, the streak as drawn.
+      const gain = wetGainOf(opts);
+      // ELLSIDE (12-01; Anya: a jump as a car passes just off screen): the reflection's glare fades out over the last 30 deg before it is beside us (cos 0.5 -> 0), instead of
+      // holding ~10x its 40 m value and then vanishing the frame the mirror point goes behind the eye plane.
+      const ellSide = (w) => { const c = Math.max(0, Math.min(1, w[0] / 0.5)); return c * c * (3 - 2 * c); };
+      for (const q of out.splice(start)) { const m = ellMeta.get(q), e = m && ellipseOf(q.slice(0, 3), m.P, m.n, m.L, eye, opts, m.cdFn);
+        if (!e) { list.push({ u: q.slice(0, 3), E: q[3] * ellSide(q), rgb: q.slice(4, 7), eh: 0, ev: 0 }); continue; }
+        const u0 = q.slice(0, 3), cs = Math.max(0, -(u0[0] * m.n[0] + u0[1] * m.n[1] + u0[2] * m.n[2])), F = 0.02 + 0.98 * Math.pow(1 - Math.min(1, cs), 5);
+        const R = Math.hypot(m.P[0] - eye[0], m.P[1] - eye[1], m.P[2] - eye[2]) + Math.hypot(m.L[0] - m.P[0], m.L[1] - m.P[1], m.L[2] - m.P[2]), mirror = F * u0[0] / (R * R);
+        list.push({ u: e.u, E: q[3] * gain * (mirror > 0 ? e.Ecd / mirror : 0) / (m.cdFn ? m.cd : 1) * ellSide(u0), rgb: q.slice(4, 7), eh: e.eh, ev: e.ev }); }
+      for (const e of mergeEllipses(list)) out.push([e.u[0], e.u[1], e.u[2], e.E, ...e.rgb, 0, e.eh, e.ev]);   // q[7] = 0 (not a VEILSTREAK stretch), q[8], q[9] = half-axes across, up (rad)
+    };
+    const mirrorOf = withEll((x, y, z, cd, rgb, pre) => {
+      if (ribbon) {
+        const ms = pre !== undefined ? pre : ribbon.mirrors(x, y, z), m = ms[0];
+        if (veilStreak) { if (opts.streakOcclusion === true && (m ? occluded([x, y, z], m.p, occ, 1.5) : streakBlocked({ x, y, z }, eye, occ))) return; streakGlareRibbon(x, y, z, cd, rgb, eye, opts, wetVS, out, ribbon); return; }
+        for (const mi of ms) pushImage(mi, x, y, z, cd, rgb);   // every reflection of this source on the road (none: no wet glare)
+        return;
+      }
       if (veilStreak) { if (opts.streakOcclusion === true && streakBlocked({ x, y, z }, eye, occ)) return; streakGlare(x, y, z, cd, rgb, eye, opts, wetVS, out); return; }   // VEILSTREAK (+ STREAKOCC)
       let mx = x - eye[0], my = y - eye[1], mz = -z - eye[2];
       if (opts.wetBouncePlane && opts.A) {   // frenchie (crest Ladder A): mirror in the source's local road plane, not z=0
@@ -961,9 +1227,10 @@ const surfTexCPU = (s, off, mat) => {
       }
       const rr = Math.hypot(mx, my, mz);
       if (mx <= 0 || !(rr > 0)) return;
-      const dz = mz / rr, f = (0.02 + 0.98 * Math.pow(1 - Math.min(1, Math.abs(dz)), 5)) * Math.max(+opts.wetness || 0, opts.dryStreaks ? dryStreakFloorOf(opts) : 0);   // frenchie (dryStreaks): dry floor
+      const dz = mz / rr, f = (0.02 + 0.98 * Math.pow(1 - Math.min(1, Math.abs(dz)), 5)) * (dryG ? wetG : Math.max(+opts.wetness || 0, opts.dryStreaks ? dryStreakFloorOf(opts) : 0));   // frenchie (dryStreaks): dry floor
       out.push([mx / rr, my / rr, mz / rr, cd * mx / rr / (rr * rr) * f, ...rgb]);
-    };
+      if (ell && mz < 0) { const t = -eye[2] / (mz / rr); ellMeta.set(out[out.length - 1], { P: [eye[0] + t * mx / rr, eye[1] + t * my / rr, 0], n: [0, 0, 1], L: [x, y, z], cd, cdFn: ellCd }); }   // GLAREELL: the flat road plane
+    });
     for (const ob of objects) if (glareEmitter(ob)) {
       const dx = ob.x - eye[0], dy = ob.y - eye[1], dz = ob.z - eye[2], rr = Math.hypot(dx, dy, dz);
       if (dx <= 0 || !(rr > 0)) continue;
@@ -973,11 +1240,37 @@ const surfTexCPU = (s, off, mat) => {
       if (!(cd > 0)) continue;
       const rgb = sourceRGB(ob.emit);
       out.push([dx / rr, dy / rr, dz / rr, cd * dx / rr / (rr * rr), ...rgb]);
-      if (wetVeil) mirrorOf(ob.x, ob.y, ob.z, cd, rgb);
+      if (wetVeil) { ellCd = ell ? ob.cdAt || ob.beamCdAt || null : null; mirrorOf(ob.x, ob.y, ob.z, cd, rgb); ellCd = null; }   // ELLCD
     }
+    // WETREFL (11-30, Anya: a street lamp whose direct light misses the eye, or that is hidden, still glares off wet pavement): the wet glare of a street lamp
+    // takes the lamp's candela toward its reflection point (not toward the eye) and its own path test (lamp -> road point -> eye), so a cut-off or hidden
+    // lamp keeps its reflection. Option wetGlareFlat (the old wet glare) keeps the old rule: no direct glare, no reflection.
+    const reflNew = wetVeil && opts.wetGlareFlat !== true;
+    const reflBlocked = (opts && opts.reflBlocked) || ((Lp, P) => occluded(Lp, P, occ, 1.5) || occluded([P[0], P[1], P[2] + 0.05], eye, occ));
+    const mirrorLamp = withEll((L, rgb) => {
+      ellCd = ell ? L.cdAt || (L.street || L.lampStreet ? (Q) => lampEyeCd(L, Q, opts) : null) : null;   // ELLCD (a plain point light: flat, its cd)
+      if (ribbon && !veilStreak) {   // MULTIMIRROR: each reflection with its own candela and path test
+        for (const m of ribbon.mirrors(L.x, L.y, L.z)) { const cd = L.cdAt ? L.cdAt(m.p) : L.eyeCd === undefined || L.street || L.lampStreet ? lampEyeCd(L, m.p, opts) : L.eyeCd; if (cd > 0 && !reflBlocked([L.x, L.y, L.z], m.p)) pushImage(m, L.x, L.y, L.z, cd, rgb); }
+        return;
+      }
+      const ms = ribbon ? ribbon.mirrors(L.x, L.y, L.z) : undefined, m = ms ? ms[0] || null : undefined;
+      let P = m ? m.p : null;
+      if (!ribbon) { if (!(L.z > 0) || !(eye[2] > 0)) return; const k = eye[2] / (eye[2] + L.z); P = [eye[0] + k * (L.x - eye[0]), eye[1] + k * (L.y - eye[1]), 0]; }
+      if (!P && !veilStreak) return;   // no reflection on the road
+      const Q = P || (() => { const k = eye[2] / (eye[2] + Math.max(0.1, L.z)); return [eye[0] + k * (L.x - eye[0]), eye[1] + k * (L.y - eye[1]), 0]; })();   // streak mode with no exact point: the flat one, for the candela only
+      const cd = L.cdAt ? L.cdAt(Q) : L.eyeCd === undefined || L.street || L.lampStreet ? lampEyeCd(L, Q, opts) : L.eyeCd;
+      if (!(cd > 0)) return;
+      if (P && reflBlocked([L.x, L.y, L.z], P)) return;
+      mirrorOf(L.x, L.y, L.z, cd, rgb, ms);
+    });
     for (const L of (opts && opts.lights) || []) {
       const dx = L.x - eye[0], dy = L.y - eye[1], dz = L.z - eye[2], rr = Math.hypot(dx, dy, dz);
       if (dx <= 0 || !(rr > 0)) continue;
+      if (reflNew) {   // WETREFL
+        const rgb = sourceRGB(L.rgb), cd = L.hidden ? 0 : L.eyeCd === undefined ? lampEyeCd(L, eye, opts) : L.eyeCd;
+        if (cd > 0 && lightVisible(L, eye, occ)) out.push([dx / rr, dy / rr, dz / rr, cd * dx / rr / (rr * rr), ...rgb]);
+        mirrorLamp(L, rgb); continue;
+      }
       const cd = L.eyeCd === undefined ? lampEyeCd(L, eye, opts) : L.eyeCd;
       if (!(cd > 0) || !lightVisible(L, eye, occ)) continue;
       const rgb = sourceRGB(L.rgb);   // L.rgb: the lamp kind's tint (sodium / LED), set where the lights are made
@@ -1361,8 +1654,11 @@ const surfTexCPU = (s, off, mat) => {
   const WET_GGX = { alongAlpha: 0.25, acrossAlpha: 0.05, F0: 0.02 };
   // WETTUNE (11-30, Anya: the GGX tail falls off too slowly, the streak's bright part reaches the pole base): options wetAlong / wetAcross
   // (the two roughnesses) and wetTail ('ggx' | 'beckmann': Beckmann has a Gaussian-like tail, GGX a power-law one). null = the shipped values.
+  // WETROUGH (12-01, option wetRoughDry; Anya: drier roads reflect less and give a wider, taller streak): both roughnesses scale by
+  // k = 1 + (D - 1) x (1 - W), W the road wetness (not the dryStreaks floor): 1 at full wetness, D on a dry road. Capped at 1. Absent / 1 = the old values.
+  const wetRoughK = (look) => { const D = +look.wetRoughDry; return D > 1 ? 1 + (D - 1) * (1 - wetnessOf(look)) : 1; };
   function wetTuneOf(look) {
-    const a = +look.wetAlong || WET_GGX.alongAlpha, b = +look.wetAcross || WET_GGX.acrossAlpha, beck = look.wetTail === 'beckmann';
+    const k = wetRoughK(look), a = Math.min(1, (+look.wetAlong || WET_GGX.alongAlpha) * k), b = Math.min(1, (+look.wetAcross || WET_GGX.acrossAlpha) * k), beck = look.wetTail === 'beckmann';
     return a === WET_GGX.alongAlpha && b === WET_GGX.acrossAlpha && !beck ? null : { a, b, beck };
   }
   // WETTUNE: the streak gain (option wetGain) multiplies only the streak weight, like the wetness it rides on
@@ -1499,5 +1795,5 @@ const surfTexCPU = (s, off, mat) => {
     return { px, k: ex.k, white: ex.white, key: ex.key };
   }
 
-  RF.Drive = { WEATHER, weatherOf, visOf, phaseOf, veilPsi, veilModelAt, spokeTable, spokeKey, GM_BINS, glareModelGPU, reducedMotion, SHEEN_IDS, OWN_STREAK_IDS, wetBounceW, surfSOf, surfKOf, dryStreakFloorOf, inScatter, scatterTableBins, scatRangeOf, haloRangeOf, SCAT_RANGE, glareEmitter, sourceRGB, veilRGBAt, lampConeOn, lampEyeCd, lightVisible, haloLevelOf, haloLevelBundle, HALO_LEVELS_B, HALO_DEFAULTS, HALO_RANGE_KEYS, wetnessOf, sigmaOf, wetnessLevels, cornerAt,ownBeamAt, occluded, dipState, AUTO, eyeFor, autoHighSense, autoHighStep,TRAFFIC_CARS, TRAFFIC_RANGE, SURFACE_SOURCES, trafficBeam, trafficSources, trafficAt, trafficPickOf, trafficPickIndexOf, trafficAtlasPool, dipFraction, dipTables, weightedPick, trafficBeamFields, unitTint, beamAt, surfaceSources, Headlamp, GLARE, GLARE_BANDS, GLARE_WEIGHT, glareSigma, glareLevel, capGlare, glareStrength, brightCap, glareSources, veilAt, inScatter, trafficHalo, haloN, HALO, scatterPhase, scatterJitter, SCAT, scatterTableBins, tableBinSteps, parseBinCounts, binCountsFor, qualityCounts, airLevelBundle, airLevelOf, scatterTableAt, TABLE,veilStrength, reflectionSources, wetLobe, wetGGX, WET_GGX, wetTuneOf, wetGainOf, streakBlocked, streakGlare, MAT_DEF, MAT_KEYS, materials, lutFrom, lutAt, withHigh, hvFast, hv: () => [HV0, HV1], covLat, covLon, laneMarkings, boundOf, hitObj, hit: () => ({ n: [NX, NY, NZ], u: HU, face: HF, scale: HSCALE }), render, probe, lumaOf, exposureOf, adaptStep, ADAPT_DOWN_S, ADAPT_UP_S, ADAPT_SEEK_S, tonemap, L_REF };
+  RF.Drive = { ellipseOf, mergeEllipses, ELL_K, WEATHER, weatherOf, visOf, phaseOf, veilPsi, veilModelAt, spokeTable, spokeKey, GM_BINS, glareModelGPU, reducedMotion, SHEEN_IDS, OWN_STREAK_IDS, wetBounceW, surfSOf, surfKOf, dryStreakFloorOf, inScatter, scatterTableBins, scatRangeOf, haloRangeOf, SCAT_RANGE, glareEmitter, sourceRGB, veilRGBAt, lampConeOn, lampEyeCd, lightVisible, haloLevelOf, haloLevelBundle, HALO_LEVELS_B, HALO_DEFAULTS, HALO_RANGE_KEYS, wetnessOf, sigmaOf, wetnessLevels, cornerAt,ownBeamAt, occluded, dipState, AUTO, eyeFor, autoHighSense, autoHighStep,TRAFFIC_CARS, TRAFFIC_RANGE, SURFACE_SOURCES, trafficBeam, trafficSources, trafficAt, trafficPickOf, trafficPickIndexOf, trafficAtlasPool, dipFraction, dipTables, weightedPick, trafficBeamFields, unitTint, beamAt, surfaceSources, Headlamp, GLARE, GLARE_BANDS, GLARE_WEIGHT, glareSigma, glareLevel, capGlare, glareStrength, brightCap, glareSources, veilAt, inScatter, trafficHalo, haloN, HALO, scatterPhase, scatterJitter, SCAT, scatterTableBins, tableBinSteps, parseBinCounts, binCountsFor, qualityCounts, airLevelBundle, airLevelOf, scatterTableAt, TABLE,veilStrength, reflectionSources, wetLobe, wetGGX, WET_GGX, wetTuneOf, wetRoughK, wetGainOf, markingTuneOf, markCover, MARK_FADE_MEAN, wetPatchAt, wetPatchMat, dryLobeOf, dryGGX, DRY_SURF, rippleAt, RP_L, RW_L, RW_T, tiltLobe, streakBlocked, streakGlare, MAT_DEF, MAT_KEYS, materials, lutFrom, lutAt, withHigh, hvFast, hv: () => [HV0, HV1], covLat, covLon, laneMarkings, boundOf, hitObj, hit: () => ({ n: [NX, NY, NZ], u: HU, face: HF, scale: HSCALE }), render, probe, lumaOf, exposureOf, adaptStep, ADAPT_DOWN_S, ADAPT_UP_S, ADAPT_SEEK_S, tonemap, L_REF };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

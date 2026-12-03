@@ -195,6 +195,16 @@ const FROZEN_OLD_DV_DEF = {
   streakLampPattern: false,   // claude (11-30 STREAKPAT): default off; registry position: at the END
   streakOcclusion: false,   // claude (11-30 STREAKOCC): default off; registry position: at the END
   wetVeilStreak: false,   // claude (11-30 VEILSTREAK): default off; registry position: at the END
+  markingCondition: 'new',   // claude (11-30 MARKCOND): the shipped paint; registry position: at the END
+  markingWet: 'off',   // claude (11-30 MARKCOND): wetness leaves R_L alone (shipped)
+  wetPatches: false,   // claude (11-30 WETPATCH): default off; registry position: at the END
+  wetGlareFlat: false,   // claude (11-30 RIBBONGLARE): default off = the ribbon-aware wet glare; on = the old flat mirror (fallback); registry position: at the END
+  wetGlareEllipse: false,   // claude (12-01 GLAREELL): default off = point reflections; on = streak-shaped ellipse glare; registry position: at the END
+  wetRoughDry: 1,   // claude (12-01 WETROUGH): default 1 = roughness does not follow wetness; registry position: at the END
+  wetRipple: 0,   // claude (12-01 WETRIPPLE): default 0 = no ripple; registry position: at the END
+  wetRippleSize: 4,   // claude (12-01 RIPSIZE): default 4 m = the first ripple; registry position: at the END
+  wetWobble: 0,   // claude (12-01 WOBBLE): default 0 = no edge wobble; registry position: at the END
+  retroStreakCone: 0,   // claude (12-01 RETROCONE): default 0 = isotropic reflector streaks; registry position: at the END
   meshTrees: false, meshTreeRate: 1, meshFar: 'traced', meshHoles: 'off', meshDetail: 'off', meshDetailNear: 20, meshUnder: false, lampShadows: 'off', meshRail: false, meshLamps: false, meshSigns: false, meshDelineators: false, meshPowerlines: false, terrainDetail: false,   // PROTOTYPE proto/mesh-trees (11-30): default off / 1; registry position: at the END
 };
 

@@ -3,6 +3,7 @@
 //  1. all four unset equal all four set to their defaults, byte for byte.
 //  2. wetGain 2 brightens and never darkens a pixel (streaks only add light); wetGain 0.5 darkens and never brightens.
 //  3. wetAlong 0.06 and wetTail beckmann each change the frame; back to the defaults equals the first frame, bytes (the define comes off again).
+//  3b. WETROUGH: wetRoughDry 3 changes the frame; back to 1 equals the first frame, bytes.
 //  4. (env HEAD_PORT) the default frame equals the same frame served from a HEAD copy without this change, bytes.
 //  5. no page errors.
 // Run: python3 tests/serve.py <port> ; PLAYWRIGHT=... [HEAD_PORT=<port of a HEAD copy>] node tests/regress/WTUNE-wet-tune.js <port>   (env SHOTS=<dir> saves the frames)
@@ -28,7 +29,7 @@ const port = process.argv[2];
       const u = RF.UI, D = RF.DriveAnim;
       Object.assign(u.dvOpts, { scene: 'road', tiles: true, seed: 7, gpuRenderer: true, detailedModels: true, deerBehaviour: false, animals: false, people: false, trafficLogic: false, oncoming: false, preceding: false,
         signalConesOn: false, lampCone: 'off', glare: 'off', wet: true, wetSheen: true, wetness: 0.6, wetModel: 'ggx', streetLamps: 'sodium', visibility: 3000, weather: 'legacy', scatter: 0, haloTaa: 'off', haloFarStagger: 'off', expMode: 'fixed', ev: 1 });
-      for (const k of ['wetGain', 'wetAlong', 'wetAcross', 'wetTail']) delete u.dvOpts[k];
+      for (const k of ['wetGain', 'wetAlong', 'wetAcross', 'wetTail', 'wetRoughDry']) delete u.dvOpts[k];
       const tile = Array.from({ length: 200 }, (_, k) => D.roadTile(7, k)).find((t) => t.kind === 'straight' || t.kind === 'road');
       Object.assign(u.dvAnim, { view: 'anim', dist: (tile ? tile.s0 : 400) + 20, t: 2, playing: false });
       u.redrawSpec();
@@ -59,7 +60,7 @@ const port = process.argv[2];
     }, { a: base.toString('base64'), b: x.toString('base64') });
     const cmp = async (a, b) => { const c = await cmpX(a, b); const d = await cmpX(b, a); return { up: c.gain, down: d.gain, upPx: c.dark === 0 ? 0 : -1, lit: c.lit, darkCh: c.dark, brightCh: d.dark }; };
     const dflt = await frame('default');
-    for (const [k, v] of [['wetGain', 1], ['wetAlong', 0.25], ['wetAcross', 0.05], ['wetTail', 'ggx']]) await set(k, v);
+    for (const [k, v] of [['wetGain', 1], ['wetAlong', 0.25], ['wetAcross', 0.05], ['wetTail', 'ggx'], ['wetRoughDry', 1]]) await set(k, v);
     const def = await frame('defaults-set');
     ok('WTUNE unset equals the defaults set (bytes)', sha(dflt) === sha(def), sha(dflt).slice(0, 12) + ' vs ' + sha(def).slice(0, 12));
     await set('wetGain', 2); const g2 = await frame('gain2'); const c2 = await cmpX(def, g2);
@@ -73,6 +74,10 @@ const port = process.argv[2];
     ok('WTUNE wetTail beckmann changes the frame', sha(bk) !== sha(def));
     await set('wetTail', 'ggx'); const back = await frame('back');
     ok('WTUNE back to the defaults equals the first frame (bytes)', sha(back) === sha(dflt), sha(back).slice(0, 12) + ' vs ' + sha(dflt).slice(0, 12));
+    await set('wetRoughDry', 3); const rd = await frame('roughdry3');   // WETROUGH: wetness 0.6 here, so x1.8 roughness
+    ok('WTUNE wetRoughDry 3 changes the frame', sha(rd) !== sha(def));
+    await set('wetRoughDry', 1); const back2 = await frame('back2');
+    ok('WTUNE wetRoughDry back to 1 equals the first frame (bytes)', sha(back2) === sha(dflt), sha(back2).slice(0, 12) + ' vs ' + sha(dflt).slice(0, 12));
     console.log('DATA ' + JSON.stringify({ gain2: c2, gain05: c05 }));
     if (process.env.HEAD_PORT) {
       const p2 = await (await browser.newContext({ viewport: { width: 1920, height: 1400 } })).newPage(); const keep = page; page = p2;   // the same setup on the HEAD copy
