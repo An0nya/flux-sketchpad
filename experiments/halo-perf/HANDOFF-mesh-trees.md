@@ -439,3 +439,9 @@ Older items:
 - Cause: update() spliced wetBounce into the ground quad before shading() saved its "clean" base, so shading() spliced it a second time and the marker guard threw. Pre-existing since the 11-02 VM import.
 - Fix: update() hands its composed variant to shading() as the base; shading() skips the wet splice when the base has it. A mid-drive flip produces the same shader text as before; shimmer and grass now survive a shading() rebuild.
 - Suite: the same failures as 3b4a024 (option-plumbing, control-map, beam-atlas/touge pins, jsdom, registry-controls), none new. Phone-confirmed 12-02, along with the sign depth fix and digit legibility.
+
+## 12-02: test cleanup (c584686, plus the gating commit after it)
+- The suite is green on this branch (tests/all.js: 0 failed) for the first time since 11-30.
+- The fixes, and why each one held: see the two commit messages. In short: control scanners read cyc(); six node tests registered; shader pins taken on tests/esm.js offProgram() (every option #ifdef off) instead of a HALO_TAA regex; jsdom 31.0.1 added; the stub options carry .value; three wet buttons gated.
+- The same failures are still on halo-perf: these fixes reach it only through a merge.
+- ⚠️ Playwright landmine: package.json has always declared @playwright/test 1.63.0, but it was never installed here. `npm install` (needed for jsdom) installs it, and then `require('playwright')` picks 1.63 (it wants chromium-1243, which is not downloaded) instead of falling back to agent-qa's 1.62.1 (chromium-1234). tools/flux.js shot broke with it. Worked around by deleting node_modules/{playwright,playwright-core,@playwright} after the install. A later `npm install` brings them back: delete them again, or decide on a version (pin 1.62.1, or download chromium-1243 and accept a possible pixel shift).
