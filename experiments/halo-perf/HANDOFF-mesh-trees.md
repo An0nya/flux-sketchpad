@@ -361,3 +361,26 @@ Older items:
 - Explain the SL_SM_NOOBJCAST full-frame 15 % change (inside the receive check the switch behaves).
 - Maybe promote experiments/halo-perf/recv-check.cjs into the test suite.
 - Pass slopes too steep for trees; a pass forest; a cheaper shadow-only tree; wind sway; ash and aspen species.
+
+## EU rail, mesh lamp poles, mesh signs (12-02 late; Anya: "build all three"; commits ed172f9, 6052457)
+Defaults Claude took because the questions went unanswered (Anya can overrule any of them):
+- Rail style follows the drive's US / ECE flag (`p.us`, from the beam design's regulation preset, not a road setting). The bench mountain scene is ECE, so **meshRail on there now shows the EU rail**; the US rail shows under FMVSS designs. Test override: `globalThis.SL_RAIL_STYLE = 'us' | 'eu'` (also picks the sign style).
+- Sign arrow = the sharpest bend in the next 200 m (L / R); a straight stretch shows R. No chevron boards.
+- Bench: one 2-arm A/B (KIT_AB, button "mesh furniture A/B"): rail + lamps + signs all traced vs all mesh, signs turned on in both arms (the profile has `signs: false`).
+What was built:
+- `js/drive-three-kitmesh.js`: the instancing / shader / caster code lifted out of the rail module; records `{key, o, x, y, z}`, one pool per key, keys built in sets so draw order stays fixed. US rail pixels identical after the move (0 px, two poses).
+- EU rail: same two-ridge profile, centre 0.6 m (top 0.75), short steel spacer, C-section post (55 x 100 mm, open at the back). Reflector discs at 0.83 m on the EU rail.
+- `meshLamps` (registry end): tapered octagonal pole, base plate, curved arm, cobra-head housing (lowest point 6.92 m, light at 6.85 m, so the lamp map clips it). Lens stays traced. Frame y is sheared so the housing lands over the traced lens on a bank. 332 tris per lamp.
+- `meshSigns` (registry end): US 0.9 m yellow diamond with black edge, EU 0.9 m white triangle with red border (new material `sign-red`, appended after tar-snake; retro 55/7/7, a tuning value), black curve arrow as geometry 3-6 mm in front of the sheeting. Board in front of the post (the traced board sat behind its pole). ~53 tris per sign.
+- Traced parts stay in the world marked `meshed` (CPU glare / AHB); GPU object pass drops them.
+- Test change: `tests/le-chonk-surfaces.js` assumed the road surfaces were the last 4 materials; now pins them after marker-red (id 47).
+Checks (Mac):
+- Off path 0 px at two poses (12548 and 12200). Note: the first capture of the session (b0-off) differed by up to 26 levels from every later capture, old code included; cold start, not code (inference).
+- Sign arrow direction checked against route geometry: curvature < 0 = the road goes right (sign at 12265 -> R, 40 m radius right-hander 190 m on).
+- Sign geometry drawn flat at high resolution (scratchpad geomdraw.cjs): correct. In the bench frame (652 px wide) the sign is ~17 px and the 10 cm arrow stroke ~1.3 px, so it aliases into a doubled-looking bar; post and back plate ruled out by removing each (no change).
+- Lamp maps: mesh poles now cast (traced poles never did). Map 0 caster texels 1,821 -> 6,441, nearest caster 0.80 m from the light = the upper pole. On screen: a thin pole shadow line across the lamp-lit hillside behind the pole (414 px changed incl. the pole outline). Real lamps throw that shadow; kept, for Anya's look check.
+- The arm and housing are at or above the light, so they read as dark silhouettes at night (the traced pole was lit to the top).
+For Anya's look check: EU rail, lamp silhouettes + pole shadow line on the hill, sign size / arrow legibility at phone resolution.
+- KIT_AB, Mac (bench/kit-ab-mac-2026-12-02.json; mesh arm: EU rail 159 pieces / 30,604 tris, furniture 3 pieces / 438 tris = 1 lamp + 2 signs in view):
+  totals traced 13.25 / 10.90 / 10.58 (11.58), mesh 12.06 / 10.22 / 11.71 (11.33) ms; pairs -1.2, -0.7, +1.1 -> no total difference measurable.
+  `objects` stage traced 6.23 / 6.66 / 6.07 (6.32), mesh 5.46 / 4.73 / 4.94 (5.04): -1.3 ms, every pair the same way (CPU: fewer traced objects to bucket).
