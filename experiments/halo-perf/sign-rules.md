@@ -1,0 +1,100 @@
+# Curve warning signs: the rules (12-02, for the meshSigns sign planner)
+
+Sources read this session; the quotes and table values below were copied from the documents, not recalled.
+- MUTCD 11th edition (Dec 2023), Chapter 2C: https://mutcd.fhwa.dot.gov/pdfs/11th_Edition/Chapter2c.pdf
+- TTI 0-5439-1 (the research behind FHWA-SA-11-22, Procedures for Setting Advisory Speeds on Curves), Appendix A:
+  https://library.ctr.utexas.edu/hostedPDFs/tti/0-5439-1.pdf (the FHWA handbook PDF itself refused the download, "Access Denied")
+- StVO (Germany) § 40 and Anlage 1: https://www.gesetze-im-internet.de/stvo_2013/__40.html, .../anlage_1.html
+
+## US (MUTCD)
+
+**Which device** (Section 2C.06, Table 2C-4 Chart B). Speed differential = posted limit minus the curve's advisory speed.
+
+| Differential | Devices |
+|---|---|
+| 5 mph | pavement markings OR advance alignment sign (paved road) |
+| 10 mph | advance alignment sign |
+| 15 mph | delineators + advance alignment sign |
+| 20 mph or more | chevrons + advance alignment sign |
+
+Chart A (whether devices are needed at all) depends on road type and traffic volume; for "all other roadways" it is optional everywhere.
+
+**Which sign** (Section 2C.07):
+- Curve (W1-2) by default; Turn (W1-1) when the advisory speed is 30 mph or less ("should").
+- Two bends in opposite directions with less than 600 ft (183 m) of straight between them: Reverse Turn (W1-3) or Reverse Curve (W1-4) instead of two signs ("should").
+- Three or more bends, each less than 600 ft apart: Winding Road (W1-5) ("may").
+- A bend of 135 degrees or more: Hairpin Curve (W1-11) "may" replace the Turn or Curve sign; with it, chevrons or a Large Arrow on the outside "should" be used.
+
+**Advisory Speed plaque W13-1P** (Section 2C.59, Table 2C-6): differential 5 mph optional, 10 recommended, 15 or more required.
+The speed "shall be a multiple of 5 mph". Only ever below an advance warning sign, never on its own.
+
+**Advisory speed** (2C.59 para 12, ball-bank method): the speed that gives 16 degrees of ball-bank at 20 mph or less, 14 degrees at 25 to 30 mph, 12 degrees at 35 mph and up.
+2C.59 para 13 says drivers often exceed posted advisory speeds by 7 to 10 mph.
+
+**Advance placement** (Section 2C.04, Table 2C-3, Condition B: slow to the listed advisory speed).
+The 45 mph row: to 0 mph 360 ft · 10 mph 125 ft · 20 mph 100 ft · 30 mph 100 ft · 40 mph N/A.
+Footnote 5 (N/A cells): anywhere from the start of the curve up to 100 ft before it, and at least 100 ft from any other sign. Footnote 6: 100 ft is a minimum for sign spacing.
+The basis is a 2.5 s reaction, 10 ft/s² braking, and 250 ft of sign legibility.
+
+**Chevrons W1-8** (Section 2C.08, Table 2C-5):
+- On the outside of the curve, roughly square to approaching traffic, bottom at least 4 ft above the near road edge. No border.
+- Spacing from the start of the curve, by advisory speed or radius:
+
+| Advisory speed | Radius | Spacing |
+|---|---|---|
+| 15 mph or less | under 200 ft | 40 ft |
+| 20 to 30 mph | 200 to 400 ft | 80 ft |
+| 35 to 45 mph | 401 to 700 ft | 120 ft |
+| 50 to 60 mph | 701 to 1,250 ft | 160 ft |
+| over 60 mph | over 1,250 ft | 200 ft |
+
+- The table's own note says its speed-radius pairing must not be used to set the advisory speed.
+
+**Sizes** (Table 2C-1, conventional road, single lane):
+- Alignment signs W1-1 to W1-5: 30 x 30 in.
+- W1-8: 18 x 24 in.
+- W13-1P: 18 x 18 in.
+
+## Advisory speed from geometry (TTI 0-5439-1, Appendix A)
+
+The ball-bank reading is the friction angle plus body roll. Body roll is k times the friction angle, with k = 0.121 rad/rad for a modern car (1992 Taurus, Carlson and Mason).
+Side friction demand is about 1.036 times the friction angle.
+
+The equations are images in the PDF, so this form is MY derivation from the text:
+- α = (1 + k) · f_angle
+- f_demand ≈ 1.036 · α / (1 + k)
+
+| Ball-bank | Side friction demand |
+|---|---|
+| 16° | 0.258 |
+| 14° | 0.226 |
+| 12° | 0.194 |
+
+Advisory speed: v² = g · R · (e + f_demand), at the criterion for that speed band, rounded down to a multiple of 5 mph. The pass bank is e = 0.06 ([drive-touge.js](../../js/drive-touge.js) bank()).
+
+## Germany (StVO)
+
+- § 40 (2): outside built-up areas, warning signs stand "im Allgemeinen 150 bis 250 m vor den Gefahrstellen". A much shorter distance may be shown on a plate under the sign.
+- Anlage 1 lists Zeichen 103 Kurve and Zeichen 105 Doppelkurve. It gives no selection rule.
+- NOT yet sourced:
+  - when 103 vs 105 is used, and the curve severity that warrants either (that's VwV-StVO, not read);
+  - Zeichen 625 (Richtungstafel, the red-white chevron board) and its spacing;
+  - when a binding Zeichen 274 limit is put at a curve.
+- Germany has no advisory plate: a speed sign there is a binding limit.
+
+## The pass, worked (posted 45 mph)
+
+The route repeats every 1600 m (PERIOD). Tiles are 200 m long and each holds 50 m straight, a 100 m constant-radius arc, and 50 m straight.
+The kinds are: straight ×3, 30L, 150R, straight, 40R, 250L.
+
+| Bend | Arc (m) | Turn | Advisory | Diff | US devices |
+|---|---|---|---|---|---|
+| 30 m left | 650-750 | 191° | 20 mph (21.6 at 16°) | 25 | Turn/Hairpin L + 20 MPH plate + chevrons (40 ft) |
+| 150 m right | 850-950 | 38° | 40 mph (43.2 at 12°) | 5 | markings suffice (sign optional) |
+| 40 m right | 1250-1350 | 143° | 20 mph (25.0 at 16° is out of band; 23.7 at 14°) | 25 | Turn/Hairpin R + 20 MPH plate + chevrons (40 ft), outside = across the oncoming lane |
+| 250 m left | 1450-1550 | 23° | ≥45 (55.8 at 12°) | 0 | none |
+
+- 30L to 150R: 100 m of straight, under 183 m, opposite directions. That would be a Reverse Turn sign if both bends were signed; at a 5 mph differential the second one is not.
+- 150R to 40R: 300 m apart, so no reverse sign.
+- The sim's own speed is separate and stays as is: speedLimit = min(80 km/h, sqrt(3/|c|)). That's 49.7 mph on straights, and about 21 / 24.5 / 47 mph in the 30 / 40 / 150 m bends.
+  So it already speeds a little over 45, and in the bends runs a couple of mph over the advisory, which matches what 2C.59 reports drivers do.
