@@ -1160,7 +1160,8 @@
       else if (k === 'evp') b.textContent = '+';
       else if (k === 'ev') { b.textContent = 'EV ' + (o.ev >= 0 ? '+' : '−') + Math.abs(o.ev).toFixed(1) + (tm ? ' · white ' + fmtL(tm.white) + ' cd/m²' : ''); b.setAttribute('aria-pressed', 'false'); }
       else if (k === 'glare') { const lvl = RF.Drive.glareLevel(RF.Drive.capGlare(o.glare)), capped = lvl !== RF.Drive.glareLevel(o.glare); b.textContent = 'glare ' + lvl + (capped ? ' (capped: reduced motion)' : ''); b.setAttribute('aria-pressed', String(RF.Drive.glareStrength(RF.Drive.capGlare(o.glare)) > 0)); }
-      else { b.textContent = { people: 'people', animals: 'deer', signs: 'signs', oncoming: 'oncoming', preceding: 'preceding', trafficMarkers: 'markers', signalConesOn: 'signal cones', crossSignals: 'cross signals', signalLight: 'signal light', streakLampPattern: 'streak lamp pattern', streakOcclusion: 'blocked streaks', wetVeilStreak: 'wet glare follows streak' }[k] || k; b.setAttribute('aria-pressed', String(!!o[k])); }
+      else { b.textContent = { people: 'people', animals: 'deer', signs: 'signs', oncoming: 'oncoming', preceding: 'preceding', trafficMarkers: 'markers', signalConesOn: 'signal cones', crossSignals: 'cross signals', signalLight: 'signal light', streakLampPattern: 'streak lamp pattern', streakOcclusion: 'blocked streaks', wetVeilStreak: 'wet glare follows streak' }[k] || k; b.setAttribute('aria-pressed', String(!!o[k]));
+        if (k === 'streakLampPattern' || k === 'streakOcclusion' || k === 'wetVeilStreak') b.disabled = !(RF.Drive.wetnessOf(o) > 0 && o.wetSheen === true) || (k === 'wetVeilStreak' && o.wetVeil !== true); }   // 12-02: the registry gates these on wetOn + wetSheenOn (+ wetVeilOn); the buttons never disabled (registry-controls-audit check 5)
     }
     const rd = roadModel(ui);
     if (rd) {

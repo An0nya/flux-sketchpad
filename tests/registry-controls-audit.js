@@ -116,6 +116,9 @@ function mkEl(tag) {
   Object.defineProperty(e, 'lastElementChild', { get() { const k = e.children.filter((c) => c.nodeType === 1); return k[k.length - 1] || null; } });
   Object.defineProperty(e, 'previousElementSibling', { get() { if (!e.parentElement) return null; const i = e.parentElement.children.indexOf(e); return i > 0 ? e.parentElement.children[i - 1] : null; } });
   Object.defineProperty(e, 'nextElementSibling', { get() { if (!e.parentElement) return null; const i = e.parentElement.children.indexOf(e); return i >= 0 ? e.parentElement.children[i + 1] : null; } });
+  // an <option>'s .value reflects its value attribute (its text when there is none), as in the DOM. The stub left it at '', so a
+  // sync that matches options by .value (spec-ui.js's WETTUNE selects) fell back to its default and read as broken (12-02)
+  if (e.tagName === 'OPTION') Object.defineProperty(e, 'value', { get() { return e.attrs.value !== undefined ? String(e.attrs.value) : (e.textContent || ''); }, set(v) { e.attrs.value = String(v); } });
   Object.defineProperty(e, 'selectedIndex', { get() { return e.options.findIndex((o) => o.attrs.value === e.value); } });
   e.clientWidth = 1440; e.clientHeight = 900; e.scrollHeight = 900;
   e.innerHTML = ''; Object.defineProperty(e, 'innerHTML', { get: () => e._html || '', set: (v) => { e._html = v; if (v === '') e.children = []; } });
