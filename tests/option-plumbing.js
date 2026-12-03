@@ -86,6 +86,8 @@ for (const o of profile) {
     if (allSrc.includes('data-anim="' + val + '"') || allSrc.includes("'data-anim': '" + val + "'") || allSrc.includes('"data-anim": "' + val + '"')) found = true;
     // Check for btn('val', ...) which creates data-anim=val (drive-anim.js:1984)
     if (allSrc.includes("btn('" + val + "'") || allSrc.includes('btn("' + val + '"')) found = true;
+    // cyc('val', 'optionId', ...) is drive-anim.js's PROTOTYPE cycle button helper; it builds data-anim=val through btn() (12-02: meshRail was flagged MISSING though its button is on the page)
+    if (allSrc.includes("cyc('" + val + "'") || allSrc.includes('cyc("' + val + '"')) found = true;
     // Check for querySelector('[data-anim="val"]') in sync lines
     if (allSrc.includes('[data-anim="' + val + '"]')) found = true;
     // Check for dynamic construction: btn('c-' + k, ...) where val = 'c-' + optionId

@@ -8,6 +8,7 @@
     "test:gate": "node tests/gate.js"
   },
   "devDependencies": {
-    "@playwright/test": "1.63.0"
+    "@playwright/test": "1.63.0",
+    "jsdom": "31.0.1"
   }
 }

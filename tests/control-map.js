@@ -43,6 +43,7 @@ for (const m of UI.matchAll(/'data-dv':\s*'([A-Za-z0-9_-]+)'/g)) SEL_IDS.add(idO
 const clsBlock = UI.match(/const CLASSES = \[([\s\S]*?)\];/);
 if (clsBlock) for (const m of clsBlock[1].matchAll(/\[\s*'([A-Za-z0-9_-]+)'/g)) BTN_IDS.add(idOf(m[1]));
 for (const m of UI.matchAll(/\['[a-z0-9-]+',\s*'([A-Za-z0-9_]+)'/g)) ANIM_IDS.add(m[1]);
+for (const m of UI.matchAll(/\bcyc\('[a-z0-9-]+',\s*'([A-Za-z0-9_]+)'/g)) ANIM_IDS.add(m[1]);   // drive-anim.js's PROTOTYPE cycle buttons: cyc(kebab, optionId, values, ...) (12-02: meshRail's button was invisible to this scan)
 // The registry's ids and the names of the RULES conditions (need('x')): a rule condition is not an option, so a
 // test that walks option ids must not report it as an unknown id - it is covered by tests/options-registry.js.
 const IDS = new Set(OPTS.map((o) => o.id));
