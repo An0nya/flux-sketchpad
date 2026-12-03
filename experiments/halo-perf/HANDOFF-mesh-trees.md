@@ -387,3 +387,6 @@ For Anya's look check: EU rail, lamp silhouettes + pole shadow line on the hill,
 - RAIL_AB rerun, phone (18 Pro Max, 12-03 00:10, commit d0d7bc1; Anya ran "guardrail A/B", not the new KIT_AB). Phone in a normal state this time (`crest map` 2.75-2.94 ms vs 5-6 on the 23:07 run).
   Same track hash every row. Totals traced 14.02 / 13.12 / 12.93 (13.36), mesh 13.48 / 12.70 / 12.78 (12.99) ms; pairs -0.5, -0.4, -0.2, all the same way. `objects` traced 4.19 / 3.81 / 4.06, mesh 4.13 / 3.88 / 4.13 (no change).
   Reading: the mesh guardrail costs nothing on the phone; the earlier +0.5 was the slow state. railTris 26,788 = the US rail, so the phone's beam design is not an ECE preset (the Mac bench scene is).
+- FURN_AB rerun, phone (12-03 00:15, normal state). Totals: furniture on 14.05 / 12.82 (13.44), off 13.40 / 13.12 (13.26), studs off 12.27 / 12.50 (12.39) ms.
+  `objects`: on 4.00 / 4.06, furniture off 3.44 / 3.81 (about -0.4, as before), studs off 3.94 / 4.38 (no change). The studs rows are again the fastest in total, but the
+  saving is in `crest map` (2.06 / 2.00 vs 2.56-3.13 elsewhere), a stage the studs don't touch: the middle-row confound again, same as both 12-02 runs. Studs: no measurable cost.
