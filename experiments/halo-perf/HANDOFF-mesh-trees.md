@@ -445,3 +445,9 @@ Older items:
 - The fixes, and why each one held: see the two commit messages. In short: control scanners read cyc(); six node tests registered; shader pins taken on tests/esm.js offProgram() (every option #ifdef off) instead of a HALO_TAA regex; jsdom 31.0.1 added; the stub options carry .value; three wet buttons gated.
 - The same failures are still on halo-perf: these fixes reach it only through a merge.
 - ⚠️ Playwright landmine: package.json has always declared @playwright/test 1.63.0, but it was never installed here. `npm install` (needed for jsdom) installs it, and then `require('playwright')` picks 1.63 (it wants chromium-1243, which is not downloaded) instead of falling back to agent-qa's 1.62.1 (chromium-1234). tools/flux.js shot broke with it. Worked around by deleting node_modules/{playwright,playwright-core,@playwright} after the install. A later `npm install` brings them back: delete them again, or decide on a version (pin 1.62.1, or download chromium-1243 and accept a possible pixel shift).
+
+## 12-03: meshDelineators (df4038a)
+- Rules and choices: sign-rules.md, "Delineators" and "What meshDelineators does". Planner: `delineatorPlan` in drive-touge.js, next to `signPlan`.
+- The deferred halo-perf item (12-01, "rework the pass guardrail + roadside posts") is done for the mesh rail: with meshRail and meshDelineators both on, the reflectors sit on brackets above the beam. Default frames are unchanged (option off, A/B 0 px), so nothing was repinned.
+- Finding: mesh reflector faces vanish below about a pixel. The kit has no sub-pixel handling, so small retroreflective parts must be traced `sub: true` discs, the way the lane studs already are. The same will apply to any future small mesh light or reflector.
+- Open: German post and cap shapes are from memory (check against a photo). The EU curve spacing is the unverified Swiss table. Not phone-checked yet.
