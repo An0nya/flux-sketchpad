@@ -429,3 +429,7 @@ Older items:
   - Anya's phone look check. Digit legibility at distance is expected to alias.
   - The German defaults (sign-rules.md) to revisit.
   - KIT_AB "kit mesh" now draws the planned signs (fewer than the old every-200 m set), so the earlier KIT_AB numbers are not comparable for signs.
+- 12-03: Anya's phone showed the sign bracket and post through the board as a dark bar.
+  - Cause: the kit shader's vertex depth (t/5000 at the corners, blended across the triangle). It runs deep on big boards seen at an angle, about 6 mm at 23 m, and the sign layers are 3–5 mm apart.
+  - Reproduced on the Mac at the same 23.5 m; at 32 m it didn't show.
+  - Fixed with gl_FragDepth = min(.99999, t/5000) in drive-three-kitmesh.js, the traced objects' own convention. The rail and lamps get it too.

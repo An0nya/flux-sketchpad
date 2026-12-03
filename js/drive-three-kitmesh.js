@@ -62,6 +62,8 @@ const fragment = lighting + `
 uniform int maskMode;varying vec3 worldPoint,worldNormal;varying float vMat;${OCC_DECL}
 void main(){
  vec3 p=worldPoint,n=normalize(worldNormal),ray=normalize(p-eye);float t=length(p-eye);${OCC}
+ gl_FragDepth=min(.99999,t/5000.0);   /* the exact depth per pixel, as the traced objects write it. The vertex depth (t at each corner, blended across the triangle) runs a few mm
+                                         deep in the middle of a big board seen at an angle, and a sign's layers are 3 to 5 mm apart: the bracket behind showed through (Anya's phone, 12-02) */
  if(dot(n,ray)>0.0)n=-n;
  int id=int(vMat+.5);
  if(maskMode==2){gl_FragColor=vec4(float(id),0,p.z,0);return;}
