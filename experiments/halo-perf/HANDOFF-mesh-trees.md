@@ -497,6 +497,8 @@ Checks:
 - tests/drive-touge.js TD block, 10 checks: columns, road unchanged, seam, drawn vs function, wide verges, trees on flat ground, shrubs stable, overlook rail out 9 m.
 - Off-path A/B at 60, 430, 440 and 880 m, plain and with all the furniture on: 0 px every time.
 - Mac frame time (40 frames x 3, driving, all furniture on): about 9 ms off, about 12.2 ms on. Before the plants were thinned it was 18.5 ms: 127 trees and 242 shrubs was too many.
+- Run-time toggle off -> on -> off in one page at 880 m: the last frame matches the first, 0 px.
+- With the full wet set on (wetness 0.6, wetSheen, wetBounce, wetBouncePlane, wetVeil, the three streak options) plus terrainDetail: compiles and renders, no fallback, no page errors. tdBody removes the only text the flat-ground grass splice anchors on, but that splice never runs on the ribbon.
 - Not phone-checked. The look was judged only on pale daylight captures (ambient 150) and night captures. The night view lights only the toe of the slope.
 
 Browser gate: HB-high-dip-gpu is NOT CLEAN (3 fails), and it fails the same with this work stashed (f47440e), so it predates terrainDetail. Not investigated. The rest of the browser gate was not rerun cleanly: the first run overlapped GPU captures and edits and was stopped.
