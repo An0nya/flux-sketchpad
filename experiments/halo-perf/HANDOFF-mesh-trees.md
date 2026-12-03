@@ -451,3 +451,9 @@ Older items:
 - The deferred halo-perf item (12-01, "rework the pass guardrail + roadside posts") is done for the mesh rail: with meshRail and meshDelineators both on, the reflectors sit on brackets above the beam. Default frames are unchanged (option off, A/B 0 px), so nothing was repinned.
 - Finding: mesh reflector faces vanish below about a pixel. The kit has no sub-pixel handling, so small retroreflective parts must be traced `sub: true` discs, the way the lane studs already are. The same will apply to any future small mesh light or reflector.
 - Open: German post and cap shapes are from memory (check against a photo). The EU curve spacing is the unverified Swiss table. Not phone-checked yet.
+
+## 12-03: meshPowerlines
+- Poles in the furniture kit (`upole-us` / `upole-eu`). Conductors in a new module, drive-three-wiremesh.js: instanced spans, phone-wire AA (Persson 2012), minimum width 1.5 px, alpha-blended.
+- This is the first transparent mesh in the object pass. It blends colour only; the target's alpha is left as it was.
+- The poles moved 2 m behind the rail; the traced version stood on the rail line. The traced path is unchanged with the option off (A/B 0 px).
+- Pole shapes are from memory. The EU concrete pole is a default; German rural distribution lines are often underground. Not phone-checked.
