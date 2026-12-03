@@ -142,7 +142,20 @@ function delineator(key) {
   }
   return B.finish();
 }
-const build = (key) => key === 'lamp' ? lamp() : key.startsWith('delin-') || key.startsWith('drail-') ? delineator(key) : sign(key);
+// ---------- utility poles (meshPowerlines, 12-03): rural distribution, three conductors (from memory: wooden pole about 11 m above ground, 1.8 m set in,
+// a 2.4 m crossarm with a pin insulator at each end and one on the pole top). EU: a tapered concrete pole with the same top (German rural lines are
+// often underground; a default). Frame: x along the road, y to the left (toward the road: the poles stand on the right), z up.
+// The conductor attachment points (insulator tops) are duplicated in drive-touge.js world() as POLE_ATT: keep the two in step.
+const WOOD = MAT('wall'), PORC = MAT('wall-light'), CONC = MAT('concrete'), STEELP = MAT('pole');
+function upole(key) {
+  const B = shapeBuilder(), eu = key === 'upole-eu';
+  B.tube([[0, 0, -1.8], [0, 0, 11]], eu ? [0.16, 0.09] : [0.15, 0.10], eu ? 8 : 10, eu ? CONC : WOOD);
+  B.box(-0.045, 0.045, -1.2, 1.2, 10.25, 10.36, eu ? STEELP : WOOD);   // crossarm across the road
+  for (const y of [-1.05, 1.05]) B.tube([[0, y, 10.36], [0, y, 10.54]], [0.045, 0.035], 8, PORC);
+  B.tube([[0, 0, 11], [0, 0, 11.18]], [0.045, 0.035], 8, PORC);
+  return B.finish();
+}
+const build = (key) => key === 'lamp' ? lamp() : key.startsWith('upole-') ? upole(key) : key.startsWith('delin-') || key.startsWith('drail-') ? delineator(key) : sign(key);
 export const furnGeometry = build;   // test hook: the geometry of one key
 // records: [{ key, o, x, y, z }] (drive-touge.js world().furn); caster keys furn-lamp, furn-sign-...
 export function furnMeshes(scene, uniforms) { return kitMeshes(scene, uniforms, build, [['lamp']], 'furn-'); }

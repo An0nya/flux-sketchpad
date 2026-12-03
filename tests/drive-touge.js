@@ -61,6 +61,16 @@ function run(RF, ok) {
     const hp=W({meshRail:true,meshDelineators:true},1240),lp=hp.furn.filter(q=>q.key==='delin-us').length,rp=hp.furn.filter(q=>q.key==='drail-us').length;
     ok('DL no left posts inside the 40 m right bend (chevrons on the left), rail reflectors still there',(()=>{const A2=P.route(1240,3.5,true);return hp.furn.filter(q=>q.key==='delin-us').every(q=>{let best=1e9,sb=0;for(let s=-10;s<=300;s+=.5){const a=A2.at(s,1.5*3.5+.9);const d=Math.hypot(a.p[0]-q.o[0],a.p[1]-q.o[1]);if(d<best){best=d;sb=s+1240;}}return !(sb>1250+.5&&sb<1350-.5);})&&rp>lp;})(),{left:lp,rail:rp});
   }
+  // PLM (meshPowerlines, 12-03): poles behind the rail as furniture, three conductors per span as wire records; off = the traced power lines as before
+  { const src=A.source('road',3.5,true,{people:false,animals:false,signs:false,posts:false,veg:false,obstacle:false,rpm:false,powerlines:'on'},{mountainPass:true,streetLamps:'sodium',seed:7,powerlines:'on'}),lut={data:new Float32Array(4)};
+    const W=(o)=>P.world({src,lane:3.5,touge:true,mountainPass:true,us:true,lut,lowLut:lut,...o},300,0),off=W({}),on=W({meshPowerlines:true}),pl=(w)=>w.objects.filter(ob=>ob.cls==='powerline');
+    const poles=(on.furn||[]).filter(q=>q.key==='upole-us');
+    ok('PLM off: no pole meshes or wires, traced power lines present',!off.wires&&!(off.furn||[]).some(q=>q.key.startsWith('upole'))&&pl(off).length>0&&!pl(off).some(ob=>ob.meshed),{traced:pl(off).length});
+    ok('PLM on: a pole every 60 m, three conductors per span, 15 mm, sagging 0.8 m',poles.length>=5&&on.wires.length===3*(poles.length-1)&&on.wires.every(w=>w.r===.0075&&w.sag===.8)&&poles.every((q,i)=>i===0||near(Math.hypot(q.o[0]-poles[i-1].o[0],q.o[1]-poles[i-1].o[1]),60,1.5)),{poles:poles.length,wires:on.wires.length});
+    const r=P.route(300,3.5,true),toLine=(q,o2)=>{let b=1e9;for(let ss=-12;ss<=305;ss+=.25){const a=r.at(ss,o2);b=Math.min(b,Math.hypot(a.p[0]-q.o[0],a.p[1]-q.o[1]));}return b;};
+    ok('PLM poles stand 2 m behind the rail line, on the road\'s far side from it, the wires end on their insulators',poles.filter(q=>q.o[0]>0&&q.o[0]<290).every(q=>near(toLine(q,-3.5/2-1.2),2,.05)&&toLine(q,0)>4.9)&&on.wires.every(w=>[w.a,w.b].every(e=>poles.some(q=>Math.hypot(e[0]-q.o[0],e[1]-q.o[1])<1.1&&[10.54,11.18].some(h=>near(e[2]-q.o[2],h,1e-6))))),poles.map(q=>+toLine(q,-3.5/2-1.2).toFixed(3)));   // poles inside the sampled stretch; each wire end on an insulator top
+    ok('PLM on: the traced poles and wires are stand-ins (meshed), none left drawn',pl(on).length>0&&pl(on).every(ob=>ob.meshed));
+  }
 }
 module.exports={run};
 if(require.main===module){let fails=0;run(require('./load.js').load(),(n,c)=>{console.log((c?'[PASS] ':'[FAIL] ')+n);if(!c)fails++;});console.log(fails?fails+' FAILED':'all TG Node checks passed');process.exitCode=fails?1:0;}

@@ -2488,6 +2488,16 @@
       tests: [],
       note: 'PROTOTYPE (proto/mesh-trees, 12-02), mountain pass only: delineator posts on the left, spaced by the MUTCD 3G rules (US) or German defaults (EU, following the US / ECE flag): closer in bends, stepped spacing into and out of them. With the mesh guardrail on, the rail reflectors move onto brackets above the beam at the same spacing (they used to sit behind the beam). Reflectors fade with the marking R_L. Needs road posts on. Control: Scene > Prototype trees (12-02).',
     },
+    {
+      id: 'meshPowerlines', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'mesh power lines (prototype)',
+      control: '[data-anim="proto-plmesh"]', where: 'more', query: null,
+      group: 'scenery', cost: 'per-frame-gpu',
+      owner: ['js/drive-three-wiremesh.js', 'js/drive-three-furnmesh.js', 'js/drive-touge.js', 'js/drive-three-objects.js'],
+      requires: [need('gpuOn'), need('powerlinesOn')],
+      tests: [],
+      note: 'PROTOTYPE (proto/mesh-trees, 12-03), mountain pass only, with power lines on: utility poles as meshes behind the guardrail (wooden US pole or concrete EU pole, crossarm, three insulators) and three conductors drawn as camera-facing ribbons with phone-wire anti-aliasing (never thinner than a pixel; opacity = true width over drawn width), alpha-blended. The traced poles and wires stay in the world for the CPU users. Control: Scene > Prototype trees (12-03).',
+    },
   ];
 
   // ---- functions (pure)

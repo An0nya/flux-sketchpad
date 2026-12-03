@@ -239,7 +239,30 @@
     // POWERLINES on the pass (opt-in, default off: nothing below runs). Poles sit at absolute route positions every 60 m (same pattern as the
     // open road), on the reflector side of the road. Each pole and each wire end takes the road height at its own position, so the wires follow
     // the grade and the bank. Wires are built from those lifted 3D ends and tougePlaced, so lift() does not add the height a second time.
-    if (pass && flags.powerlines === 'on') {   // pass furniture only on the pass
+    // PROTOTYPE meshPowerlines (12-03): utility poles as meshes (furn 'upole-us' / 'upole-eu') behind the rail, three conductors as phone-wire AA ribbons
+    // (drive-three-wiremesh.js, out.wires). Traced stand-ins at the same places, meshed (CPU users). Off: the block below it runs unchanged.
+    const furn = [];   // furniture mesh records (meshLamps / meshSigns / meshDelineators / meshPowerlines)
+    const meshPL = pass && !!p.touge && !!p.meshPowerlines && flags.powerlines === 'on', wires = [];
+    if (meshPL) {
+      const OFF = -p.lane / 2 - 3.2, SAG = 0.8, R = 0.0075, POLE_ATT = [[-1.05, 10.54], [0, 11.18], [1.05, 10.54]];   // behind the rail at the top of the drop; conductor 15 mm; POLE_ATT = drive-three-furnmesh.js upole() insulator tops [y, z]
+      const pole = (S) => { const r = S - dist, q = A.at(r, OFF), g = A.height(r, OFF), fx = q.t[0], fy = q.t[1]; return { r, o: [q.p[0], q.p[1], g], x: [fx, fy, 0], y: [-fy, fx, 0] }; };
+      const att = (P, k) => [P.o[0] + POLE_ATT[k][0] * P.y[0], P.o[1] + POLE_ATT[k][0] * P.y[1], P.o[2] + POLE_ATT[k][1]];
+      let prev = null;
+      for (let S = Math.floor((dist - 80) / 60) * 60 + 20; S <= hi + 60; S += 60) {
+        const P = pole(S);
+        furn.push({ key: styleEu ? 'upole-eu' : 'upole-us', o: P.o, x: P.x, y: P.y, z: [0, 0, 1] });
+        obs.push({ k: 'cyl', x: P.o[0], y: P.o[1], r: .13, z0: P.o[2], z1: P.o[2] + 11, mat: 'pole', cls: 'powerline', tougePlaced: true, meshed: true });
+        if (prev) for (let k = 0; k < 3; k++) {
+          const a = att(prev, k), b = att(P, k); wires.push({ a, b, sag: SAG, r: R });
+          for (let j = 0; j < 4; j++) {   // traced stand-in: 4 straight pieces along the same parabola (CPU glare / occlusion users only)
+            const f = (u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u - 4 * SAG * u * (1 - u)], u0 = f(j / 4), u1 = f((j + 1) / 4);
+            const d = [u1[0] - u0[0], u1[1] - u0[1], u1[2] - u0[2]], L = Math.hypot(...d), c = [(u0[0] + u1[0]) / 2, (u0[1] + u1[1]) / 2, (u0[2] + u1[2]) / 2];
+            obs.push({ k: 'cyl', x: c[0], y: c[1], z0: c[2] - L / 2, z1: c[2] + L / 2, r: R, axis: d.map((v) => v / L), mat: 'wire', cls: 'powerline', tougePlaced: true, meshed: true });
+          }
+        }
+        prev = P;
+      }
+    } else if (pass && flags.powerlines === 'on') {   // pass furniture only on the pass
       const POLE = 9, ATT = 8.6, SAG = 0.6, N = 8, WIRE_R = 0.03, OFF = -p.lane / 2 - 1.2;   // ATT, SAG, WIRE_R: tuning values
       for (let S = Math.floor((dist - 80) / 60) * 60 + 20; S <= hi + 60; S += 60) {
         const r = S - dist, q = A.at(r, OFF);
@@ -275,7 +298,7 @@
     }
     // PROTOTYPE meshLamps / meshSigns (12-02): pole + arm and the warning signs as meshes (drive-three-furnmesh.js). The traced parts they replace stay
     // here marked meshed (the CPU glare / AHB users read them); the GPU object pass drops them. Off: no records, nothing marked.
-    const meshLamps = pass && !!p.touge && !!p.meshLamps, meshSigns = pass && !!p.touge && !!p.meshSigns, furn = [], lampMeshed = meshLamps ? { meshed: true } : {};
+    const meshLamps = pass && !!p.touge && !!p.meshLamps, meshSigns = pass && !!p.touge && !!p.meshSigns, lampMeshed = meshLamps ? { meshed: true } : {};
     if (p.src.tiles.lamps !== 'off') for (const c of lampSpots(dist, seedOf(p))) {
       const b = c.side < 0 ? -p.lane / 2 - 1 : 1.5 * p.lane + 1, head = b - c.side * .8, pole = K.at(c.rel, b), hd = K.at(c.rel, head), mid = K.at(c.rel, (b + head) / 2);
       obs.push({ k: 'cyl', x: pole.x, y: pole.y, r: .065, z0: 0, z1: 7, mat: 'pole', cls: 'street-lamp', ...lampMeshed });
@@ -357,7 +380,8 @@
     const marks = D.laneMarkings(p.lane, { us: p.us, broken: !!p.src.tiles.broken });
     const out = { A, objects: placed, markings: marks.map(m => m.pat ? { ...m, pat: { ...m.pat, s0: m.pat.s0 - dist, s1: m.pat.s1 - dist } } : m), crossings: [], lights };
     if (meshRail) out.rail = rail;
-    if (meshLamps || meshSigns || meshDelin) out.furn = furn;
+    if (meshLamps || meshSigns || meshDelin || meshPL) out.furn = furn;
+    if (meshPL) out.wires = wires;
     return out;
   }
   const dot=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
