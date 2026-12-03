@@ -115,3 +115,36 @@ The kinds are: straight ×3, 30L, 150R, straight, 40R, 250L.
 - 150R to 40R: 300 m apart, so no reverse sign.
 - The sim's own speed is separate and stays as is: speedLimit = min(80 km/h, sqrt(3/|c|)). That's 49.7 mph on straights, and about 21 / 24.5 / 47 mph in the 30 / 40 / 150 m bends.
   So it already speeds a little over 45, and in the bends runs a couple of mph over the advisory, which matches what 2C.59 reports drivers do.
+
+# Delineators (12-02)
+
+## US: MUTCD 11th edition, Chapter 3G (Part 3 PDF: https://mutcd.fhwa.dot.gov/pdfs/11th_Edition/part3.pdf, read 12-02)
+- 3G.01: guidance devices, not warnings; "particularly beneficial" at curves; visible when wet.
+- 3G.02: retroreflective, visible at 1,000 ft under high beams; element at least 3 in.
+- 3G.03:
+  - Required (shall) only on freeways, expressways and ramps. Other roads: "may".
+  - ¶01 colour follows the edge line. ¶06 the left side of a two-way road is white, so the pass's are white on both sides.
+  - ¶10 (should): "a series of delineators should be used wherever guardrail or other longitudinal barriers are present". The pass has rail on the right, so delineators belong along it.
+  - ¶05: chevrons may be used instead of or as well as delineators.
+- 3G.04:
+  - ¶01 height: about 4 ft, measured to the bottom of the lowest reflector above the near road edge. ¶02: lower is allowed on the face or top of a guardrail.
+  - ¶03 lateral: 2 to 8 ft outside the shoulder edge, or in line with a barrier 8 ft or less out. ¶04: constant distance from the edge; with a guardrail, just behind, directly above, or on its inner edge.
+  - ¶06 tangents: 200 to 530 ft apart on the mainline.
+  - ¶10 + Table 3G-1, curves: S = 3·sqrt(R − 50) ft, rounded to 5 ft; minimum 20 ft, maximum 300 ft.
+  - Table note 4, approaching and leaving a curve: the first gap is 2S, the second 3S, the third 6S, none over 300 ft.
+
+| Bend (R) | R in ft | S (ft) | S (m) |
+|---|---|---|---|
+| 30 m | 98 | 20.8, the 20 ft minimum applies | ~6.3 |
+| 40 m | 131 | 27 | ~8.2 |
+| 150 m | 492 | 63 | ~19.2 |
+| 250 m | 820 | 83 | ~25.3 |
+
+## Germany: NOT sourced (defaults, revisit)
+- VwV-StVO zu § 43 Anlage 4 (Zeichen 620) IV: Leitpfosten "sollen nur außerhalb geschlossener Ortschaften angeordnet werden". That's the only rule in the VwV.
+- The spacing rules live in FGSV guidelines that aren't online. The nearest primary source found is Swiss: Kanton Thurgau Normal 241.402 (2023), which follows VSS 40 822:
+  - 50 m on straights, closer in curves "je nach Radius", at least five posts visible on the outside of a curve.
+  - Post 50 cm from the road edge, about 100 cm tall.
+  - Its radius table is in VSS 40 822 Table 1, which isn't online.
+- A search summary (second-hand, Kanton Schwyz D18 01, PDF refused with 403) gave: R 25 → 3 m, 50 → 5, 75 → 7, 100 → 10, 200 → 15, 300 → 20, 400 → 30, 500 → 40, ≥600 → 50. Not verified.
+- From memory, unverified: white post with a black band. The right-hand post carries a rectangular reflector, the left-hand post two round ones. On a guardrail they ride on the rail.
