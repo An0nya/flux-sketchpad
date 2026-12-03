@@ -412,3 +412,20 @@ Older items:
 - Explain the SL_SM_NOOBJCAST full-frame 15 % change.
 - Maybe promote experiments/halo-perf/recv-check.cjs into the test suite.
 - Pass slopes too steep for trees; a pass forest; a cheaper shadow-only tree; wind sway; ash and aspen.
+
+## Rule-based curve signs (12-02 late, b16f859)
+- Anya: "the signs make no sense". The traced signs sat every 200 m on the far side, and the mesh arrow pointed at the sharpest bend within 200 m, so signs stood mid-bend or pointed the wrong way.
+- Replaced (meshSigns only) by `signPlan(postedMph, region)` in drive-touge.js. The rules and sources are in [sign-rules.md](sign-rules.md).
+- Anya's calls:
+  - 45 mph posted (Germany: 70 km/h).
+  - The sim may break the limits; drive-anim speedLimit is untouched.
+  - Germany for EU; chevrons and plates included.
+  - Mesh only.
+  - Sheeting fades with the marking R_L slider.
+- The pass: hairpin signs with 20 MPH plaques 100 ft before the 30 m and 40 m bends, 9 chevrons each on the outside. Germany: Kurve + 30 limit 150 m before, plus Richtungstafeln.
+- New geometry: W1-1/2/3/4/5/11, W1-8, W13-1P digits, Zeichen 103/105/625/274. The contact sheet was checked flat, and Mac pass captures look right.
+- Off path: 0 px against the committed code. One old-code capture was an 8 % outlier, the harness flake again; the other old capture matched exactly.
+- Open:
+  - Anya's phone look check. Digit legibility at distance is expected to alias.
+  - The German defaults (sign-rules.md) to revisit.
+  - KIT_AB "kit mesh" now draws the planned signs (fewer than the old every-200 m set), so the earlier KIT_AB numbers are not comparable for signs.
