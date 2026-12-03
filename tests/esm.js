@@ -19,16 +19,22 @@ const offProgram = (text, names) => {
     const [, kw, name] = d;
     if (kw === 'ifdef' || kw === 'ifndef') {
       if (!known.has(name)) throw Error('offProgram: unknown define ' + name + ' (add it to the names list if it is an option define)');
-      stack.push({ ours: true, keep: kw === 'ifndef' }); continue;
+      stack.push({ ours: true, keep: kw === 'ifndef', taken: false }); continue;
     }
-    if (kw === 'if' || kw === 'elif') throw Error('offProgram: #' + kw + ' is not handled');
+    if (kw === 'if' || kw === 'elif') {   // 12-03 (merge of halo-perf): only `defined(X) || defined(Y) ...` over known names, which is false when every option is off
+      const expr = line.replace(/^\s*#\s*(if|elif)\b/, '').replace(/\/\/.*$/, '').trim(), ids = [...expr.matchAll(/defined\s*\(\s*(\w+)\s*\)/g)].map((m) => m[1]);
+      if (!ids.length || expr.replace(/defined\s*\(\s*\w+\s*\)/g, '').replace(/\|\|/g, '').trim()) throw Error('offProgram: #' + kw + ' is only handled as defined(X) || defined(Y) ...: ' + expr);
+      for (const n of ids) if (!known.has(n)) throw Error('offProgram: unknown define ' + n + ' (add it to the names list if it is an option define)');
+      if (kw === 'if') { stack.push({ ours: true, keep: false, taken: false }); continue; }
+      const t = stack[stack.length - 1]; if (!t) throw Error('offProgram: #elif without #if'); t.taken = t.taken || t.keep; t.keep = false; continue;
+    }
     const top = stack[stack.length - 1]; if (!top) throw Error('offProgram: #' + kw + ' without #ifdef');
-    if (kw === 'else') { top.keep = !top.keep; continue; }
+    if (kw === 'else') { top.keep = !(top.taken || top.keep); continue; }
     stack.pop();
   }
   if (stack.length) throw Error('offProgram: ' + stack.length + ' unclosed #ifdef');
   return out.join('\n');
 };
 // the option defines the shipped ground/pass shaders carry (each set by drive-three.js only while its option is on)
-const OPTION_DEFINES = ['HALO_TAA', 'HALO_M2', 'SIGLIGHT', 'STREAKPAT', 'WETTUNE', 'LAMPSM'];
+const OPTION_DEFINES = ['HALO_TAA', 'HALO_M2', 'SIGLIGHT', 'STREAKPAT', 'WETTUNE', 'LAMPSM', 'RETROCONE', 'DRYSTREAK', 'WETRIPPLE', 'WETPATCH', 'MARKFADE'];   // 12-03: + halo-perf's 11-30..12-01 options (merge)
 module.exports = { esm, ROOT, offProgram, OPTION_DEFINES };

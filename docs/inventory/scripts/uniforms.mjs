@@ -11,6 +11,7 @@ try{halo=await import(R+'drive-three-halo.js')}catch(e){console.log('halo import
 function samplers(src){ // declared sampler names and whether statically referenced beyond declaration
   // P3-M2/glm5.2: strip #ifdef HALO_M2 blocks (the second-moment sampler is only compiled in when moment2 is on, via material.defines; OFF = shipped text, 13 samplers)
   src = src.replace(/^#ifdef HALO_M2\n[\s\S]*?^#endif\n/gm, '');
+  src = src.replace(/^#ifdef LAMPSM\n[\s\S]*?^#endif\n/gm, '');   // 12-03: lampShadows (proto/mesh-trees) declares lsmTex only when its define is set (flat scenes, option on); OFF = 13 samplers
   const names=new Map();
   for(const m of src.matchAll(/uniform\s+(?:(?:lowp|mediump|highp)\s+)?(sampler\w+)\s+([^;]+);/g)){
     for(const n of m[2].split(',')){const nm=n.trim().replace(/\[.*\]/,'');names.set(nm,m[1])}}
