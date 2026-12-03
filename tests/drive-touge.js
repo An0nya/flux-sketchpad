@@ -71,6 +71,38 @@ function run(RF, ok) {
     ok('PLM poles stand 2 m behind the rail line, on the road\'s far side from it, the wires end on their insulators',poles.filter(q=>q.o[0]>0&&q.o[0]<290).every(q=>near(toLine(q,-3.5/2-1.2),2,.05)&&toLine(q,0)>4.9)&&on.wires.every(w=>[w.a,w.b].every(e=>poles.some(q=>Math.hypot(e[0]-q.o[0],e[1]-q.o[1])<1.1&&[10.54,11.18].some(h=>near(e[2]-q.o[2],h,1e-6))))),poles.map(q=>+toLine(q,-3.5/2-1.2).toFixed(3)));   // poles inside the sampled stretch; each wire end on an insulator top
     ok('PLM on: the traced poles and wires are stand-ins (meshed), none left drawn',pl(on).length>0&&pl(on).every(ob=>ob.meshed));
   }
+  // TD (terrainDetail, 12-03): station-varying hillside profiles; the ribbon's columns carry every knot; the road and the flat strip are the plain terrain's
+  { const L=3.5,on=P.route(1000,L,true,true),off=P.route(1000,L,true,false);
+    let mono=true,count=true;for(let S=0;S<1600;S+=1){const c=P.tdColumns(S,L);count&&=c.length===29;for(let j=1;j<c.length;j++)mono&&=c[j]>c[j-1];}
+    ok('TD columns: 29 per row, strictly increasing at every station of the lap',mono&&count);
+    let road=true;for(let s=-30;s<300;s+=7)for(const o of [-L/2-2.2,-1,0,2,1.5*L,1.5*L+2.2])road&&=near(on.height(s,o),off.height(s,o),1e-9);
+    ok('TD the road and the plain flat strip keep the plain height',road&&!off.terrainDetail&&on.terrainDetail);
+    let seam=0;for(const o of [-60,-20,-6,10,30,60])seam=Math.max(seam,Math.abs((P.terrainDetail(1600-1e-4,o,L)-P.terrainDetail(1600-1e-4,0,L))-(P.terrainDetail(1600+1e-4,o,L)-P.terrainDetail(1600+1e-4,0,L))));
+    ok('TD lap seam: no step in the hillside at 1600 m',seam<1e-2,{seam});
+    // the drawn ground: rows every 2 m, linear between columns. Between two rows, compare the function with the blend of the two rows' linear profiles.
+    const rowAt=(S,o)=>{const c=P.tdColumns(S,L);if(o<=c[0])return P.terrainDetail(S,c[0],L);for(let j=1;j<c.length;j++)if(o<=c[j]){const a=P.terrainDetail(S,c[j-1],L),b=P.terrainDetail(S,c[j],L);return a+(b-a)*(o-c[j-1])/(c[j]-c[j-1]);}return P.terrainDetail(S,c[c.length-1],L);};
+    let inRow=0;for(let S=0;S<1600;S+=6)for(let o=-74;o<74;o+=.73)inRow=Math.max(inRow,Math.abs(rowAt(S,o)-P.terrainDetail(S,o,L)));
+    ok('TD within a row the drawn ground is the function but for the 12 cm crease pairs (a column each side of every knot; the corner cut there is under 10 cm)',inRow<.1,{inRow});
+    // between rows the drawn surface follows the columns (knot j of one row joins knot j of the next), so compare the function at the drawn point (bilinear in the cell)
+    let drawn=0,over=0,cells=0;for(let S=0;S<1600;S+=2){const c0=P.tdColumns(S,L),c1=P.tdColumns(S+2,L),h0=c0.map(o=>P.terrainDetail(S,o,L)),h1=c1.map(o=>P.terrainDetail(S+2,o,L));for(let j=0;j+1<c0.length;j++)for(const f of [.25,.5,.75])for(const g of [.25,.5,.75]){
+      const o=(c0[j]*(1-g)+c0[j+1]*g)*(1-f)+(c1[j]*(1-g)+c1[j+1]*g)*f,h=(h0[j]*(1-g)+h0[j+1]*g)*(1-f)+(h1[j]*(1-g)+h1[j+1]*g)*f;const e=Math.abs(h-P.terrainDetail(S+2*f,o,L));drawn=Math.max(drawn,e);cells++;if(e>.25)over++;}}
+    ok('TD between rows the function stays within 45 cm of the drawn ground (what trees and posts stand on), and over 25 cm at under 1 in 1000 points',drawn<.45&&over<cells/1000,{drawn,over,cells});
+    const wd=(S,side)=>P.tdWide(S,side);
+    ok('TD wide verges: on the straights only, both sides, up to 10 m',[0,1,2,5].some(k=>wd(k*200+100,1)>5)&&wd(500,-1)>8&&[3,4,6,7].every(k=>{for(let u=0;u<200;u+=5)if(wd(k*200+u,1)>0||wd(k*200+u,-1)>0)return false;return true;}));
+    // world(): plants, the overlook rail, the pole line
+    const src=A.source('road',3.5,true,{people:false,animals:false,signs:false,posts:true,veg:true,obstacle:false,rpm:false,powerlines:'on'},{mountainPass:true,streetLamps:'sodium',seed:7,powerlines:'on'}),lut={data:new Float32Array(4)};
+    const W=(d,o)=>P.world({src,lane:L,touge:true,mountainPass:true,us:true,lut,lowLut:lut,...o},d,0);
+    const trees=(w)=>w.objects.filter(ob=>ob.cls==='veg'&&ob.k==='cyl'),tdW=W(880,{terrainDetail:true}),plain=W(880,{});
+    const roots=(w,d)=>{const r=P.route(d,L,true,true);return trees(w).map(ob=>{const f=r.frame(ob.x,ob.y);return {s:f.s+d,off:f.off};});};
+    const slope=(S,o)=>Math.hypot((P.terrainDetail(S,o+.3,L)-P.terrainDetail(S,o-.3,L))/.6,0);
+    ok('TD trees: none of the plain lines, some on the hillsides, every root on ground flatter than 0.5',(()=>{const rs=roots(tdW,880).filter(q=>q.s>860&&q.s<1190);return rs.length>3&&rs.every(q=>slope(q.s,q.off)<.5);})(),{n:trees(tdW).length});   // roots matched to this leg only (the hairpin's other leg passes close by)
+    ok('TD off: the plain tree lines as before',trees(plain).length>0&&trees(W(880,{terrainDetail:false})).length===trees(plain).length);
+    const a=W(400,{terrainDetail:true,meshTrees:true,undergrowth:true}),b=W(412,{terrainDetail:true,meshTrees:true,undergrowth:true}),idOf=(w)=>new Map(w.objects.filter(ob=>ob.foliageId&&/:td/.test(ob.foliageId)).map(ob=>[ob.foliageId,ob]));
+    const ia=idOf(a),ib=idOf(b);let shared=0,same=true;for(const [k,ob] of ia)if(ib.has(k)){shared++;const o2=ib.get(k);same&&=near(ob.rx,o2.rx)&&near(ob.rz,o2.rz);}
+    ok('TD shrubs: lobe pairs on the slopes, the same plants as the window slides 12 m',ia.size>10&&shared>ia.size/2&&same,{n:ia.size,shared});
+    const railAt=(w)=>w.rail;const wr=W(500,{terrainDetail:true,meshRail:true}),wp=W(500,{meshRail:true});
+    ok('TD overlook (500 m): the mesh rail runs ~9 m further out than the plain rail, the same count',(()=>{const r=P.route(500,L,true,true),f=(q)=>r.frame(q.o[0],q.o[1]).off;const mid=(arr)=>arr.filter(q=>{const s=r.frame(q.o[0],q.o[1]).s;return s>-20&&s<40;});const A2=mid(wr.rail),B2=mid(wp.rail);return A2.length>5&&A2.length===B2.length&&A2.every((q,i)=>near(f(q)-f(B2[i]),-9,.3));})());
+  }
 }
 module.exports={run};
 if(require.main===module){let fails=0;run(require('./load.js').load(),(n,c)=>{console.log((c?'[PASS] ':'[FAIL] ')+n);if(!c)fails++;});console.log(fails?fails+' FAILED':'all TG Node checks passed');process.exitCode=fails?1:0;}

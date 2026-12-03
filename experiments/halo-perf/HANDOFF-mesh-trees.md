@@ -458,10 +458,47 @@ Older items:
 - The poles moved 2 m behind the rail; the traced version stood on the rail line. The traced path is unchanged with the option off (A/B 0 px).
 - Pole shapes are from memory. The EU concrete pole is a default; German rural distribution lines are often underground. Not phone-checked.
 
-## 12-03: NEXT, step 4 of 4: terrain detail (Anya's asks, not started; plan with her before building)
+## 12-03: step 4 of 4: terrain detail, Anya's asks (built as terrainDetail, see the entry below)
 - Uphill side (left): variable slopes instead of one smooth incline, with trees growing from the flatter sections.
 - Some stretches, on either side, where the flat roadside area extends past the guardrail instead of dropping off right away.
 - Also on the table: rock outcrops or cut faces, retaining walls where the road cuts in, and variation in the ground surface.
 - Bridge / skyway: Anya says that is an endless-road thing, not for now.
 - Where the shape lives now: drive-touge.js `terrain(s, off, lane)`. Flat to right = -lane/2 - 2.2 and left = 1.5*lane + 2.2; then slope 3 down on the right (capped at -32) and 0.9 up on the left (capped at +32). Pass trees: world() places them at fixed offsets (left 1.5*lane + 6 + 3 sin s; right drop -lane/2 - 15). The new delineators (left posts) and the pole line (-lane/2 - 3.2) sit on that flat strip and must stay on ground.
 - Keep the off path byte-identical (an option, at the end of the registry), as with the other prototypes.
+
+## 12-03: terrainDetail (step 4 of 4; Anya: "go cook on all of these")
+Her answers to the plan:
+- Uphill: rocky with shrubs for the most part, grass and trees where flatter, rock face where steeper.
+- Downhill: shallower portions as well as the wide verges; greenery on them, because the plain downhill trees sit well below grade.
+- Wide verges: stop the rail, or bump it out into a shoulder or overlook. Built as the overlook.
+
+What was built (option `terrainDetail`, proto-terrain, last in the registry; mountain pass, GPU only):
+- **Shape.** drive-touge.js `terrainDetail` / `tdProfile`: each side past the flat strip is a piecewise-linear profile with 5 inner knots that drift along the road.
+  - The drift is seeded noise, periodic in the 1600 m lap, so there is no seam step.
+  - Uphill: lower face, bench, upper face, bench, top slope. Faces run 22° to about 70°, with ~20 m roughness on the faces.
+  - Downhill: a near slope (steep, or a shallow shelf of up to ~22 m on some stretches), the drop with a ledge partway, then the floor at -30 to -38 m.
+  - The flag goes through `route(..., detail)` / `elevate(..., detail)` and sets `A.terrainDetail`. Every route caller passes it (drive-anim, drive-game, world()).
+- **Ribbon.** drive-touge-three.js `updateDetail`: 29 columns per row instead of 11, from `tdColumns(station)`, with a crease pair 12 cm apart round every knot.
+  - So the drawn ground is the function, and trees and posts stand on what is drawn. Measured: within 10 cm inside a row; between rows within 45 cm, and over 25 cm at only 6 of 200k points.
+  - Always goes through the row cache (cachedRows, now taking a per-station column function), because 29 fresh columns cost ~4 ms of JS. No canary resets seen in the browser.
+  - Buffers are rebuilt when the column count changes (toggling the option at run time).
+- **Wide verges.** `TD_WIDE`, on the straights only: uphill 40-175 and 1020-1100 (extra 10 m and 7 m); downhill overlooks 425-570 and 1090-1185 (extra 9 m and 6 m), with 35 m ramps.
+  - At the overlooks the rail (traced and mesh), the rail delineator brackets and the pole line all move out by the same amount. The rail flares along the ramps.
+- **Shading.** `tdBody` in drive-touge-three.js; drive-three.js swaps the ribbon's base text on `A.terrainDetail`, and shading() recomposes from it as before.
+  - Past the gravel verge, by slope: rock (material 20 grey, blotches, a bump-tilted normal so the lamps pick out facets, sparse cracks down steep faces), dark shrub patches on middle slopes, grass where flatter than about 25-38°, and gravel on the overlooks.
+  - Grass is darker and hatched compared with the rock: they differ in lightness, not only hue.
+- **Plants.** `tdPlants`, replacing the two plain tree lines when on:
+  - Trees on flat pieces (slope under 0.45: benches, shallow shelves, the uphill wide verge), checked against the root's own slope.
+  - Shrubs as lobe pairs on middle slopes (0.45 to 1.3), needing mesh trees + undergrowth.
+  - Every choice is a hash of the station, so plants do not move as the window slides.
+  - At 900 m: 45 trees (plain 27) and 71 shrubs.
+
+Checks:
+- tests/drive-touge.js TD block, 10 checks: columns, road unchanged, seam, drawn vs function, wide verges, trees on flat ground, shrubs stable, overlook rail out 9 m.
+- Off-path A/B at 60, 430, 440 and 880 m, plain and with all the furniture on: 0 px every time.
+- Mac frame time (40 frames x 3, driving, all furniture on): about 9 ms off, about 12.2 ms on. Before the plants were thinned it was 18.5 ms: 127 trees and 242 shrubs was too many.
+- Not phone-checked. The look was judged only on pale daylight captures (ambient 150) and night captures. The night view lights only the toe of the slope.
+
+Browser gate: HB-high-dip-gpu is NOT CLEAN (3 fails), and it fails the same with this work stashed (f47440e), so it predates terrainDetail. Not investigated. The rest of the browser gate was not rerun cleanly: the first run overlapped GPU captures and edits and was stopped.
+Seen and not fixed (observed; also in the plain terrain): a grey-green sheet floats in the sky ahead around 440 m, which looks like the far leg's uphill slab at the hairpin. Not investigated.
+Tuning values throughout (slopes, bench widths, odds, colours), none of them survey data.

@@ -58,14 +58,48 @@ export function passShader(source, vertex = false) {
   return s;
 }
 // E2: the height map's red channel holds z - zmin + 1 (so a cleared texel, 0, means no ribbon); its depth is |off| / CREST_OFF_MAX, so the nearest leg wins (read by drive-three-halo.js crestOcc).
+// PROTOTYPE terrainDetail (12-03): the outer ground (past the gravel verge) shaded by its slope, one lighting call per pixel. Rock: material 20 (rho 0.2 grey, the plain
+// uphill's), lighter and darker blotches, finer grain where a texel is several pixels, dark cracks running down steep faces; texture runs along the road (S) and
+// across the face (off over the normal's z, roughly the distance along the face, so a steep face is not squashed into streaks). Grass where flatter than about
+// 35-45 degrees (ragged edge): the lit rock times grass rho over rock rho, clumped (as the flat grass strip). Dark shrub patches on middle slopes. The two downhill
+// overlooks (RF.Touge.TD_WIDE, side -1) are gravel out to their edge. Grass, rock and gravel differ in lightness and texture, not only hue. TUNING values throughout.
+function tdBody(body) {
+  const wide = ((globalThis.RF && globalThis.RF.Touge && globalThis.RF.Touge.TD_WIDE) || []).filter((w) => w[0] < 0);
+  const f = (x) => (+x).toFixed(1), R = wide.length ? wide.map(([, a, b, w]) => `${f(w)}*min(tdSm((u-${f(a)})/35.0),tdSm((${f(b)}-u)/35.0))`).reduce((x, y) => `max(${x},${y})`) : '0.0';
+  const fn = `float tdSm(float x){x=clamp(x,0.0,1.0);return x*x*(3.0-2.0*x);}
+float tdWideR(float u){return ${R};}
+float tdVN(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.0-2.0*f);
+  float a=surfH(i.x*57.3+i.y*13.7),b=surfH((i.x+1.0)*57.3+i.y*13.7),c=surfH(i.x*57.3+(i.y+1.0)*13.7),d=surfH((i.x+1.0)*57.3+(i.y+1.0)*13.7);
+  return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);}
+vec3 tdOuter(vec3 p,vec3 n,vec3 v,float s,float off,float e0,float hl){
+  float S=mod(s+distance,1600.0),nz=clamp(n.z,0.0,1.0),c=tdVN(vec2(S*1.3,off*1.3)),c2=tdVN(vec2(S*4.1+7.0,off*4.1));
+  if(off<e0 && off>e0-2.25-tdWideR(S)) return shade(p,n,v,int(verge.x))*(.88+.24*c2);   /* overlook pull-off: gravel */
+  float fa=off/max(nz,.25),big=tdVN(vec2(S*.3,fa*.3)),mid=tdVN(vec2(S*.9,fa*.6)+3.1),fine=tdVN(vec2(S*2.9,fa*2.9)+7.7),aa=1.0-smoothstep(.02,.1,hl);
+  float b1=tdVN(vec2(S*.55,fa*.55)+21.0),b2=tdVN(vec2(S*.55,fa*.55)+37.0);
+  vec3 nb=normalize(n+(1.0-nz)*.55*vec3(b1-.5,b2-.5,0.0));   /* bump: the steep faces' normal tilted by noise, so the lamps pick out facets (the lighting call stays one) */
+  vec3 lit=shade(p,nb,v,20);
+  vec3 rock=lit*(.3+.85*big*big)*(.7+.6*mid)*(1.0+aa*(.5*fine-.25));
+  float ck=S*.31+1.3*big,cr=abs(fract(ck)-.5)*(.7+.6*b1);   /* cracks down the faces: only some of the lines, each its own width */
+  rock*=1.0-.6*step(.62,surfH(floor(ck)*7.13))*smoothstep(.05,0.0,cr)*smoothstep(.85,.6,nz)*(1.0-smoothstep(.05,.25,hl));
+  float g=smoothstep(.78,.93,nz+.2*(big-.5)+.14*(mid-.5));
+  vec3 grass=lit*vec3(.25,.45,.15)*vec3(.8+.35*c,.85+.3*c,.75+.2*(1.0-c))*(.85+.3*c2);
+  float sh=smoothstep(.6,.75,tdVN(vec2(S*.8,fa*.8)+11.0))*smoothstep(.3,.5,nz)*(1.0-g);
+  rock=mix(rock,lit*vec3(.17,.28,.11)*(.7+.4*c2),sh*.85);
+  return mix(rock,grass,g);
+}
+`;
+  return rep(rep(body, 'vec3 surface(vec3 p,vec3 v,float t,float sinB) {', fn + 'vec3 surface(vec3 p,vec3 v,float t,float sinB) {'), 'shade(p,n,v,int(verge.y))', 'tdOuter(p,n,v,s,off,e0,hl)');
+}
 export const CREST_OFF_MAX = 80, CREST_SIZE = 1024;
+const TD_COLS = 29;   // PROTOTYPE terrainDetail: the ribbon's columns per row (RF.Touge.tdColumns: 2 x (5 knot pairs + edge pair) + far ends + 3 road columns)
 export function surface(u) {
   const geometry = new T.BufferGeometry(), scene = new T.Scene(), camera = new T.Camera();
   const prefix = ground.slice(0, ground.indexOf('vec4 roadFrame'));
   let body = ground.slice(ground.indexOf('uniform sampler2D marks;'), ground.indexOf('void main()'));   // B14: starts at the `marks` declaration (just before surface())
   body = rep(rep(body, 'vec4 f=roadFrame(p.xy);', 'vec4 f=roadUV;', true), 'n=vec3(0,0,1);', 'n=normalize(roadNormal);', true);
+  const bodyTD = tdBody(body);   // PROTOTYPE terrainDetail (12-03): the outer ground's material by slope; built from the text before the plain variant's next edit
   body = rep(body, 'int(verge.y)', 'off>1.5*lane+2.2 ? 20 : int(verge.y)', true);
-  const fragment = prefix + 'varying vec3 worldPoint, roadNormal; varying vec4 roadUV;\n' + body + `
+  const tail = `
 void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
  vec3 c=surface(worldPoint,v,t,max(.003,dot(v,normalize(roadNormal))));
  if(sigma>0.0){float T=exp(-sigma*t); c=c*T+ambient*0.012*(1.0+0.8*max(0.0,1.0-abs(v.z)*8.0))*(1.0-T);}
@@ -74,11 +108,13 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
  gl_FragColor=vec4(c,1);
  gl_FragDepth=min(.99999,t/5000.0); }
 `;
+  const fragment = prefix + 'varying vec3 worldPoint, roadNormal; varying vec4 roadUV;\n' + body + tail;
   const vertex = `uniform vec3 eye; uniform float tanH; uniform vec2 size; uniform mat3 carFromWorld;
  attribute vec4 routeUV; varying vec3 worldPoint, roadNormal; varying vec4 roadUV;
  void main(){worldPoint=position;roadNormal=normal;roadUV=routeUV;vec3 q=carFromWorld*(position-eye);
  gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),0,q.x);}`;
   const material = new T.ShaderMaterial({ uniforms: u, vertexShader: vertex, fragmentShader: fragment, side: T.DoubleSide, depthTest: true, depthWrite: true });
+  material.userData.fragPlain = fragment; material.userData.fragDetail = prefix + 'varying vec3 worldPoint, roadNormal; varying vec4 roadUV;\n' + bodyTD + tail;   // drive-three.js swaps the base text on the route's terrainDetail flag
   // PT depthZ: the lit material's vertex text with a real depth (t/5000 at each vertex, as gl_FragDepth wrote per pixel); drive-three.js shading() swaps it in
   material.userData.vertexBase = vertex; material.userData.vertexZ = rep(vertex, 'gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),0,q.x);', 'gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),(2.0*min(.99999,length(position-eye)/5000.0)-1.0)*q.x,q.x);');
   const shadowMaterial = new T.ShaderMaterial({uniforms:u,vertexShader:vertex,fragmentShader:'uniform vec3 eye;varying vec3 worldPoint;void main(){gl_FragDepth=min(.99999,length(worldPoint-eye)/5000.0);gl_FragColor=vec4(0);}',side:T.DoubleSide});
@@ -106,6 +142,7 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
   // Counters: globalThis.SL_RIBBON {built, resets, reanchors, maxErr}.
   let rc=null; const RC=globalThis.SL_RIBBON={built:0,resets:0,reanchors:0,maxErr:0,frames:0};
   function rowFresh(A,dist,station,cols,offsets){   // the old loop's math for one row, in the car's frame
+    if(typeof offsets==='function')offsets=offsets(station);   // PROTOTYPE terrainDetail: columns per station
     const s=station-dist,tile=globalThis.RF.Touge.tile(0,Math.floor(station/200)),u=station-tile.s0,t=A.at(s).t,p=new Float64Array(cols*3),n=new Float64Array(cols*3),off=new Float64Array(cols);
     const fade=Math.max(0,Math.min(1,(u-15)/35,(185-u)/35)),limit=tile.curvature ? 70*(1-fade)+.7/Math.abs(tile.curvature)*fade : 75;
     for(let j=0;j<cols;j++){const o=tile.curvature>0?Math.min(offsets[j],limit):tile.curvature<0?Math.max(offsets[j],-limit):offsets[j],q=A.surface(s,o);p.set(q.p,j*3);n.set(q.normal,j*3);off[j]=o;}
@@ -121,7 +158,7 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
   const rowErr=(a,b)=>{let e=0;for(let k=0;k<a.p.length;k++)e=Math.max(e,Math.abs(a.p[k]-b.p[k]),100*Math.abs(a.n[k]-b.n[k]));return e;};   // metres; a normal error of 1e-3 counts as 0.1 m
   function cachedRows(A,dist,start,rows,cols,offsets,pos,normals,uv,put){
     RC.frames++;
-    const key=A.lane+'|'+offsets.join(',')+'|'+!!A.touge+'|'+!!A.heightFn;
+    const key=A.lane+'|'+(typeof offsets==='function'?'terrainDetail':offsets.join(','))+'|'+!!A.touge+'|'+!!A.heightFn;
     if(rc&&(rc.key!==key||Math.abs(dist-rc.dA)>150)){rc=null;RC.resets++;}
     const frameOf=()=>{const q=A.at(rc.dA-dist);return {o:q.p,c:q.t[0],sn:q.t[1],z:A.height(rc.dA-dist,0)};};
     if(!rc)rc={key,dA:dist,rows:new Map(),turn:0};
@@ -137,6 +174,21 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
       const s=st-dist;
       for(let j=0;j<cols;j++){const k=i*cols+j;put(pos,k*3,car.p.subarray(j*3,j*3+3),3);put(normals,k*3,car.n.subarray(j*3,j*3+3),3);put(uv,k*4,[s,car.off[j],car.t[0],car.t[1]],4);}
     }
+  }
+  // PROTOTYPE terrainDetail: the rows as the plain loop, but each row takes its columns from RF.Touge.tdColumns at its own station (a crease pair round every
+  // knot of the hillside profiles, which drift along the road), with the same inside-of-curve clamp. Always through the row cache (cachedRows, with its canary): 29 columns built fresh every frame cost ~4 ms of JS on the Mac.
+  function updateDetail(A,dist){
+    const lane=A.lane,start=Math.floor((dist-35)/2)*2,rows=191,cols=TD_COLS,count=rows*cols;
+    if(!geometry.attributes.position){
+      geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage));
+      geometry.setAttribute('normal',new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage));
+      geometry.setAttribute('routeUV',new T.BufferAttribute(new Float32Array(count*4),4).setUsage(T.DynamicDrawUsage));
+      const idx=[];for(let i=0;i<rows-1;i++)for(let j=0;j<cols-1;j++){const a=i*cols+j,b=a+cols;idx.push(a,b,a+1,a+1,b,b+1);}geometry.setIndex(idx);
+    }
+    const pos=geometry.attributes.position.array,normals=geometry.attributes.normal.array,uv=geometry.attributes.routeUV.array;let changed=false;
+    const put=(arr,at,src,n)=>{for(let c=0;c<n;c++){const v=Math.fround(src[c]);if(arr[at+c]!==v){arr[at+c]=v;changed=true;}}};
+    cachedRows(A,dist,start,rows,cols,(station)=>globalThis.RF.Touge.tdColumns(station,lane),pos,normals,uv,put);
+    if(changed){geomVer++;for(const key of ['position','normal','routeUV'])geometry.attributes[key].needsUpdate=true;}
   }
   let geomVer=0, shKey=null;   // BRIEF J: geomVer moves when update() changes a stored ribbon value; shKey = the inputs of the last shadow render
   return { scene, camera, material, skyMaterial, geometry, get geomVer(){return geomVer;}, shadowStats(){return {...stat};},   // SM: the ribbon and its version (drive-three-shadowmaps.js renders it per car)
@@ -206,6 +258,10 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
     },
     crestStats(){return {runs:crest.runs,skips:crest.skips,ms:crest.ms,box:crest.box.toArray(),z:crest.z.toArray(),size:CREST_SIZE};},
     update(A, dist, cache = false) {
+      // PROTOTYPE terrainDetail (12-03): its own column count (TD_COLS), so the buffers are rebuilt whenever the count changes (the option toggled at run time)
+      const tdOn=!!A.terrainDetail&&!A.heightFn,want=191*(tdOn?TD_COLS:11);
+      if(geometry.attributes.position&&geometry.attributes.position.count!==want){geometry.dispose();for(const key of ['position','normal','routeUV'])geometry.deleteAttribute(key);geometry.setIndex(null);rc=null;geomVer++;}
+      if(tdOn)return updateDetail(A,dist);
       const lane=A.lane, offsets=[-75,-18,-lane/2-2.3,-lane/2-2.2,-lane/2,0,1.5*lane,1.5*lane+2.2,1.5*lane+2.3,25,70];
       const start=Math.floor((dist-35)/2)*2, rows=191, cols=offsets.length, count=rows*cols;
       if(!geometry.attributes.position){

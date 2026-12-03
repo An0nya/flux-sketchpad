@@ -2498,6 +2498,16 @@
       tests: [],
       note: 'PROTOTYPE (proto/mesh-trees, 12-03), mountain pass only, with power lines on: utility poles as meshes behind the guardrail (wooden US pole or concrete EU pole, crossarm, three insulators) and three conductors drawn as camera-facing ribbons with phone-wire anti-aliasing (never thinner than a pixel; opacity = true width over drawn width), alpha-blended. The traced poles and wires stay in the world for the CPU users. Control: Scene > Prototype trees (12-03).',
     },
+    {
+      id: 'terrainDetail', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'terrain detail (prototype)',
+      control: '[data-anim="proto-terrain"]', where: 'more', query: null,
+      group: 'scenery', cost: 'per-frame-gpu',
+      owner: ['js/drive-touge.js', 'js/drive-touge-three.js', 'js/drive-three.js'],
+      requires: [need('gpuOn')],
+      tests: [],
+      note: 'PROTOTYPE (proto/mesh-trees, 12-03; Anya: rocky uphill with shrubs, grass and trees where flatter, rock face where steeper; shallower stretches downhill; flat roadside past the rail in places), mountain pass only: each hillside is a piecewise-linear profile whose faces and benches drift along the road (seeded, lap-periodic); the ground ribbon puts a column pair at every knot so objects sit on what is drawn. Ground shading picks rock or grass by slope; trees grow on the benches and shallow shelves, shrubs on the middle slopes; four wide-verge stretches on the straights, the two downhill ones as gravel overlooks with the rail flared out to their edge. Off: the plain two-panel hillside, byte-identical.',
+    },
   ];
 
   // ---- functions (pure)

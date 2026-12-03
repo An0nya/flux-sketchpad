@@ -126,13 +126,76 @@
     const z = profile(s).z + bank(s) * off, right = -lane / 2 - 2.2, left = 1.5 * lane + 2.2;
     return z + (off < right ? Math.max(-32, (off - right) * 3) : off > left ? Math.min(32, (off - left) * .9) : 0);
   }
+  // ---------- PROTOTYPE terrainDetail (proto/mesh-trees, 12-03; Anya: rocky uphill with shrubs, grass and trees where flatter, rock face where steeper;
+  // shallower stretches downhill that can hold greenery; stretches where the flat roadside runs on past the rail, the downhill ones as overlooks with the rail
+  // bumped out). Off: terrain() above, untouched. Each side beyond the flat strip is a piecewise-linear profile (distance out -> height) with 5 inner knots
+  // whose places and heights drift along the road (smooth seeded noise, periodic in the 1600 m lap, so the lap seam has no step). Linear between knots on
+  // purpose: the ribbon (drive-touge-three.js) puts a column on each side of every knot, so the drawn ground is the function itself, and trees, posts and
+  // poles that read A.height sit on what is drawn. All shape numbers are TUNING values (look), not survey data.
+  const TD_FAR = 75, TD_N = 5, TD_EDGE = 2.2;   // the ribbon's outer column (as the plain terrain); inner knots per side; flat strip past the lane edge (as terrain())
+  // wide verges: [side (1 = uphill, left; -1 = downhill, right), start, end (lap metres), extra width]. Straight tiles only (0-600, 1000-1200): clear of the
+  // inside-of-curve clamp and the bends' chevrons. Ramps in and out over TD_RAMP (the downhill rail flares out along the same curve).
+  const TD_WIDE = [[1, 40, 175, 10], [-1, 425, 570, 9], [1, 1020, 1100, 7], [-1, 1090, 1185, 6]], TD_RAMP = 35;
+  const tdHash = (i, salt) => { let h = Math.imul((i | 0) ^ Math.imul(salt | 0, 0x9e3779b1), 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+  const tdMod = (S) => ((S % PERIOD) + PERIOD) % PERIOD;
+  function tdNoise1(S, cell, salt) { const n = Math.max(1, Math.round(PERIOD / cell)), x = tdMod(S) * n / PERIOD, i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return tdHash(i % n, salt) * (1 - u) + tdHash((i + 1) % n, salt) * u; }
+  const tdN = (S, salt) => .65 * tdNoise1(S, 140, salt) + .35 * tdNoise1(S, 45, salt + 101);   // [0, 1], features ~50-150 m long (rows are 2 m apart)
+  const tdSmooth = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  function tdWide(S, side) { const u = tdMod(S); let w = 0; for (const [sd, a, b, W] of TD_WIDE) if (sd === side) w = Math.max(w, W * Math.min(tdSmooth((u - a) / TD_RAMP), tdSmooth((b - u) / TD_RAMP))); return w; }
+  function tdAt(d, h, x) { if (x <= d[0]) return h[0]; for (let i = 1; i < d.length; i++) if (x <= d[i]) return h[i - 1] + (h[i] - h[i - 1]) * (x - d[i - 1]) / (d[i] - d[i - 1]); const n = d.length - 1; return h[n] + (h[n] - h[n - 1]) / (d[n] - d[n - 1]) * (x - d[n]); }
+  // one side's knots: d (metres out past the flat strip's edge), h (metres up from the road plane; downhill side negative). d[0] = 0, then TD_N inner knots, then
+  // the outer end at room (the ribbon's last column).
+  function tdSide(S, side, room) {
+    const N = (k) => tdN(S, (side > 0 ? 10 : 40) + k), d = [0], h = [0];
+    const push = (dd, hh) => { d.push(d[d.length - 1] + Math.max(.5, dd)); h.push(hh); };
+    if (side > 0) {   // uphill: lower face, bench, upper face, bench, top slope (a gentle rise to the end after it)
+      const j1 = tdNoise1(S, 22, 61) - .5, j2 = tdNoise1(S, 19, 67) - .5;   // jag: ~20 m roughness on the rock faces (shorter broke the 2 m rows: the drawn ground strayed 2 m from the function)
+      const m1 = Math.max(.4, .45 + 2.5 * Math.pow(N(1), 1.3) + .8 * j1), H1 = 2.5 + 7 * N(2) + j2, w1 = 1 + 11 * N(3) * N(3), m2 = Math.max(.35, .35 + 2.2 * N(4) + .8 * j2), H2 = 5 + 13 * N(5) + 1.5 * j1, w2 = 2 + 10 * Math.pow(N(6), 1.5), m3 = .3 + .7 * N(7), L3 = 8 + 10 * N(8);
+      push(H1 / m1, H1); push(w1, H1 + .08 * w1); const a = h[2]; push(H2 / m2, a + H2); push(w2, a + H2 + .12 * w2); push(L3, h[4] + m3 * L3);
+    } else {   // downhill: a near slope (steep, or a shallow shelf on the shallow stretches) in two pieces, the drop with a ledge partway, then the floor
+      const sh = tdSmooth((N(1) - .42) / .3), m1 = 2.8 + (.3 - 2.8) * sh, L1 = 1.5 + (6 + 16 * N(2)) * sh, lip = .35 + .3 * N(3), m2 = 2.2 + 1.2 * N(4), Hd = 30 + 8 * N(5), led = .5 + 3.5 * N(6) * N(6);
+      push(L1 * lip, -m1 * L1 * lip * (.8 + .4 * N(7))); push(L1 * (1 - lip), -m1 * L1); const top = -h[2], half = top + (Hd - top) * (.35 + .3 * N(8));
+      push((half - top) / m2, -half); push(led, -half - .3 * led); push((Hd - half - .3 * led) / m2, -Hd);
+    }
+    const last = d[TD_N], end = Math.max(last + .5, room);
+    d.push(end); h.push(h[TD_N] + (side > 0 ? .15 : -.08) * (end - last));
+    if (d[TD_N] > room - .5) for (let i = 1; i <= TD_N; i++) { const cap = room - .5 - (TD_N - i) * .3; if (d[i] > cap) { h[i] = tdAt(d, h, cap); d[i] = cap; } }   // a wide verge or a curve pushes the knots past the end: pack them under it (still increasing)
+    if (d[TD_N + 1] <= d[TD_N]) d[TD_N + 1] = d[TD_N] + .3;
+    return { d, h };
+  }
+  // the profile at station S (absolute), both sides; edge = the offset where the flat strip ends. Memo: A.surface asks for the same few stations many times a row.
+  const tdMemo = new Array(16).fill(null); let tdNext = 0;   // a ring of the last 16 stations (a row asks for 3: s and s +- 5 cm)
+  function tdProfile(S, lane) {
+    for (let i = 0; i < 16; i++) { const q = tdMemo[i]; if (q && q.S === S && q.lane === lane) return q; }
+    const eL = 1.5 * lane + TD_EDGE + tdWide(S, 1), eR = -lane / 2 - TD_EDGE - tdWide(S, -1);
+    const out = { S, lane, L: { edge: eL, ...tdSide(S, 1, TD_FAR - eL) }, R: { edge: eR, ...tdSide(S, -1, TD_FAR + eR) } };
+    tdMemo[tdNext] = out; tdNext = (tdNext + 1) % 16; return out;
+  }
+  function terrainDetail(s, off, lane) {
+    const z = profile(s).z + bank(s) * off, P = tdProfile(s, lane);
+    return z + (off > P.L.edge ? tdAt(P.L.d, P.L.h, off - P.L.edge) : off < P.R.edge ? tdAt(P.R.d, P.R.h, P.R.edge - off) : 0);
+  }
+  // the ribbon's columns at station S (increasing offset; always the same count): a crease pair round each knot, 12 cm apart (so each face's own slope reaches
+  // its vertices, as the plain ribbon's edge pair does), the edge pair, and the plain ribbon's road columns.
+  function tdColumns(S, lane) {
+    const P = tdProfile(S, lane), R = [], L = [];
+    for (let i = TD_N; i >= 1; i--) R.push(P.R.edge - P.R.d[i] - .06, P.R.edge - P.R.d[i] + .06);
+    for (let i = 1; i <= TD_N; i++) L.push(P.L.edge + P.L.d[i] - .06, P.L.edge + P.L.d[i] + .06);
+    return [-TD_FAR, ...R, P.R.edge - .1, P.R.edge, -lane / 2, 0, 1.5 * lane, P.L.edge, P.L.edge + .1, ...L, TD_FAR];
+  }
+  // what grows where: the pieces of one side's profile flatter than maxSlope (rise over run) and at least minLen long, as [d0, d1, slope]
+  function tdFlats(S, lane, side, maxSlope = .45, minLen = 1.5) {
+    const P = tdProfile(S, lane)[side > 0 ? 'L' : 'R'], out = [];
+    for (let i = 1; i < P.d.length; i++) { const len = P.d[i] - P.d[i - 1], m = (P.h[i] - P.h[i - 1]) / len; if (len >= minLen && Math.abs(m) < maxSlope) out.push([P.d[i - 1], P.d[i], m]); }
+    return { edge: P.edge, wide: tdWide(S, side), pieces: out, P };
+  }
   // elevate(A, ...): attach the 3D surface (height/grade/bank/normals) to ANY route A — the pass's own tile route,
   // a tile road (endless biomes), or a flat scene's arc. elevated=false gives height 0 everywhere (flat scenes through
   // the same pipeline, per Anya 10-30: the touge route pipeline for all scenes, legacy flat fallback when off/CPU).
-  function elevate(A, dist, lane, elevated, heightFn) {
-    const z0 = heightFn ? heightFn(dist, 0) : profile(dist).z;
-    A.touge = !!elevated; A.dist = dist; A.lane = lane; A.heightFn = heightFn || null;
-    A.height = (s, off = 0) => !elevated ? 0 : heightFn ? heightFn(s + dist, off) - z0 : terrain(s + dist, off, lane) - z0;   // heightFn: a scene/tile preset's own elevation (rolling hills, forested pass)
+  function elevate(A, dist, lane, elevated, heightFn, detail) {   // detail: PROTOTYPE terrainDetail (the pass terrain only; a preset's heightFn wins)
+    const z0 = heightFn ? heightFn(dist, 0) : profile(dist).z, ground = detail && !heightFn ? terrainDetail : terrain;
+    A.touge = !!elevated; A.dist = dist; A.lane = lane; A.heightFn = heightFn || null; A.terrainDetail = !!(elevated && detail && !heightFn);
+    A.height = (s, off = 0) => !elevated ? 0 : heightFn ? heightFn(s + dist, off) - z0 : ground(s + dist, off, lane) - z0;   // heightFn: a scene/tile preset's own elevation (rolling hills, forested pass)
     A.surface = (s, off = 0, height = 0) => {
       const q = A.at(s, off), z = A.height(s, off), eps = .05;
       const g = (A.height(s + eps, off) - A.height(s - eps, off)) / (2 * eps), b = (A.height(s, off + eps) - A.height(s, off - eps)) / (2 * eps);
@@ -141,8 +204,8 @@
     };
     return A;
   }
-  function route(dist, lane, elevated = true) {
-    return elevate(RF.DriveAnim.tileRoute(0, dist, false, tile), dist, lane, elevated);
+  function route(dist, lane, elevated = true, detail = false) {
+    return elevate(RF.DriveAnim.tileRoute(0, dist, false, tile), dist, lane, elevated, undefined, detail);
   }
   // Spatial smoothing across a 2.8 m wheelbase: deterministic when seeking and identical at any frame rate.
   function attitude(dist, elevated = true, A = null) {
@@ -210,19 +273,52 @@
     }
     return out;
   }
+  // PROTOTYPE terrainDetail (12-03): what grows on the detailed hillsides. Every 8 m of absolute route and each side, each flat piece of the profile (slope under
+  // 0.45, at least 1.5 m across: benches, the downhill shelves, an uphill wide verge) may hold a tree, with odds by its width; each middle-slope piece (0.45 to 1.3)
+  // may hold shrubs (lobe pairs in the vergeFoliage format, so the undergrowth hook makes them plants on the terrain; mesh trees + undergrowth only). Steeper is bare
+  // rock. Every draw is a hash of the station, side and piece, never the kit's random stream, so nothing shifts as the window slides. TUNING values.
+  function tdPlants(p, A, K, obs, dist, hi, conifer) {
+    const TS = 8, dens = Math.max(.5, Math.min(3, p.src.tiles.density || 1.5)) / 1.5, lane = p.lane, shrubs = !!(p.meshTrees && p.undergrowth);
+    for (let S = Math.floor((dist - 10) / TS) * TS; S < hi; S += TS) for (const side of [1, -1]) {
+      const F = tdFlats(S, lane, side, 1.3, 1), salt = side > 0 ? 7 : 19, out = (d) => side > 0 ? F.edge + d : F.edge - d;
+      const pieces = F.pieces.map(([d0, d1, m]) => ({ d0, d1, m: Math.abs(m) }));
+      if (F.wide > 3 && side > 0) pieces.push({ d0: -(F.wide - 3), d1: 0, m: 0 });   // the uphill wide verge's flat (from 3 m past the plain strip); the downhill one is a gravel overlook
+      pieces.forEach((pc, i) => {
+        const len = pc.d1 - pc.d0, H = (k) => tdHash(Math.round(S) * 31 + i * 7 + k, salt);
+        const nearOK = (d) => side > 0 || d > 2.5;   // downhill: clear of the rail and the pole line
+        if (pc.m < .45 && len >= 1.5 && H(0) < Math.min(pc.d0 > 25 ? .2 : .45, len / 20 * dens)) {   // far pieces (the downhill floor, the uphill top) thinner: few are seen, each costs a tree
+          const d = pc.d0 + .6 + (len - 1.2) * H(1), S2 = S + (H(2) - .5) * 2, o = out(d), m = (terrainDetail(S2, o + .3, lane) - terrainDetail(S2, o - .3, lane)) / .6;   // the root's own slope (the profile drifts along the road)
+          if (nearOK(d) && Math.abs(m) < .45) K.tree(S2 - dist, o, { h: 7 + 6 * H(3), id: 'pass-tree-td:' + S + ':' + side + ':' + i, conifer });
+        }
+        if (shrubs && pc.m >= .45 && H(4) < Math.min(.5, len / 14 * dens)) {
+          const n = 1 + Math.floor(H(5) * 1.6);
+          for (let j = 0; j < n; j++) {
+            const Q = (k) => tdHash(Math.round(S) * 53 + i * 11 + j * 5 + k, salt + 3), radius = .3 + .45 * Q(0), h = .4 + .8 * Q(1), along = S - dist + (Q(2) - .5) * TS, d = pc.d0 + .4 + (len - .8) * Q(3);
+            if (!nearOK(d)) continue;
+            for (const lobe of [-1, 1]) {
+              const q = A.at(along + lobe * radius * .42, out(d) + side * lobe * radius * .12);
+              obs.push({ k: 'ell', x: q.p[0], y: q.p[1], z: h * .5, rx: radius * .78, ry: radius * .78, rz: h * .5, mat: 'foliage', cls: 'veg', foliage: true, foliageId: side + ':td' + S + '_' + i + '_' + j + ':' + lobe });
+            }
+          }
+        }
+      });
+    }
+  }
   function world(p, dist, t, tauOf) {
     // glm5.3flash (le-chonk handoff): honour a caller-supplied 3D route — frameSources/countFlashes build one
     // (route/tileA/elevate, always with .height); the old code rebuilt a FLAT route and discarded it, so glare
     // sources and autoSense saw flat terrain while the picture showed hills (qwen3.8max's flag). A raw I.A arc
     // has no .height, so it still takes the fallback — hand-built test p's are unchanged.
-    const A = (p.A && p.A.height) ? p.A : route(dist, p.lane, !!p.mountainPass), K = D.kit({ Lw: p.lane, A, rand: D.rng(701) }), obs = [], flags = p.src.tiles.flags, pass = !!p.mountainPass;   // pass=false (elevatedView on a flat/tile road): no pass furniture; the route itself is the caller's when supplied
+    const A = (p.A && p.A.height) ? p.A : route(dist, p.lane, !!p.mountainPass, !!(p.touge && p.terrainDetail)), K = D.kit({ Lw: p.lane, A, rand: D.rng(701) }), obs = [], flags = p.src.tiles.flags, pass = !!p.mountainPass;   // pass=false (elevatedView on a flat/tile road): no pass furniture; the route itself is the caller's when supplied
     const lo = Math.floor((dist - 10) / 8) * 8, hi = dist + 300;
     const meshDelin = pass && !!p.touge && !!p.meshDelineators;   // PROTOTYPE meshDelineators (12-02): planner delineators; with meshRail too, the rail's reflectors move onto the planner and onto the mesh
     const meshRail = pass && !!p.touge && !!p.meshRail, rail = [], styleEu = globalThis.SL_RAIL_STYLE ? globalThis.SL_RAIL_STYLE === 'eu' : !p.us, railEu = meshRail && styleEu;   /* styleEu: European rail (lower beam) and signs, from the drive's US / ECE flag; SL_RAIL_STYLE 'us' | 'eu': test override */   // PROTOTYPE meshRail: GPU renderer only (p.touge); off: nothing below changes
+    // PROTOTYPE terrainDetail (12-03): the downhill overlooks bump the rail (and the power line behind it) out to their edge; wR = how far, 0 elsewhere and when off
+    const tdOn = !!A.terrainDetail, wR = (S) => tdOn ? tdWide(S, -1) : 0;
     for (let s = lo; pass && s <= hi; s += 8) {   // pass furniture only on the pass (elevatedView reuses the pipeline flat)
-      const rel = s - dist, off = -p.lane / 2 - 1.2;
+      const rel = s - dist, off = -p.lane / 2 - 1.2 - wR(s), k = tdOn ? -(wR(s + 1) - wR(s - 1)) / 2 : 0;   // k: the overlook flare, metres out per metre along (0 off)
       // Short W-beam proxies follow the tangent; reflector plates face both approaches.
-      const q = A.at(rel, off), yaw = Math.atan2(q.t[1], q.t[0]);
+      const q = A.at(rel, off), yaw = Math.atan2(q.t[1] + k * q.t[0], q.t[0] - k * q.t[1]);
       obs.push({ k: 'box', x: q.p[0], y: q.p[1], z0: .62, z1: .9, hx: 4.05, hy: .065, yaw, mat: 'sign-back', cls: 'rail', ...(meshRail ? { meshed: true } : {}) });   // meshed: drawn as the mesh rail, kept for the CPU glare / occlusion users
       obs.push({ k: 'cyl', x: q.p[0], y: q.p[1], z0: 0, z1: .83, r: .06, mat: 'sign-back', cls: 'rail', ...(meshRail ? { meshed: true } : {}) });
       if (flags.posts !== false && !(meshRail && meshDelin)) for (const face of [-1, 1]) obs.push({ k: 'disc', x: q.p[0] + face * .08 * q.t[0], y: q.p[1] + face * .08 * q.t[1], z: .86, r: .065, nx: face * q.t[0], ny: face * q.t[1], nz: 0, mat: 'reflector-white', sub: true, cls: 'post', ...(meshRail ? { z: railEu ? .83 : .98 } : {}) });   // mesh rail: the reflectors sit on top of the beam (US top .9, EU top .75)
@@ -230,8 +326,8 @@
     // PROTOTYPE meshRail (12-02): the mesh guardrail's pieces, one per 2 m post span at absolute route positions (they stay put as the car drives).
     // Each record is the piece's frame on the pass: origin on the ground at the beam line, x toward the next post (grade), z the surface normal (bank).
     if (meshRail) for (let S = Math.floor((dist - 12) / 2) * 2; S <= hi + 4; S += 2) {
-      const r = S - dist, off = -p.lane / 2 - 1.2, P = (rr, oo) => { const q = A.at(rr, oo); return [q.p[0], q.p[1], A.height(rr, oo)]; };
-      const o = P(r, off), xa = P(r + 2, off), ya = P(r, off + 1), sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], unit = (a) => { const L = Math.hypot(...a); return a.map((v) => v / L); };
+      const r = S - dist, off = -p.lane / 2 - 1.2 - wR(S), P = (rr, oo) => { const q = A.at(rr, oo); return [q.p[0], q.p[1], A.height(rr, oo)]; };
+      const o = P(r, off), xa = P(r + 2, -p.lane / 2 - 1.2 - wR(S + 2)), ya = P(r, off + 1), sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], unit = (a) => { const L = Math.hypot(...a); return a.map((v) => v / L); };
       const cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], x = unit(sub(xa, o)), z = unit(cr(x, sub(ya, o))), y = cr(z, x);
       const n = Math.round(S / 2), h = Math.imul(n ^ 0x9e3779b9, 2654435761) >>> 0;
       rail.push({ o, x, y, z, key: (railEu ? 'eu-' : '') + (h % 17 === 0 ? 2 : n % 2 === 0 ? 1 : 0) });   // key: style + variant (plain / lap / dented)
@@ -245,7 +341,7 @@
     const meshPL = pass && !!p.touge && !!p.meshPowerlines && flags.powerlines === 'on', wires = [];
     if (meshPL) {
       const OFF = -p.lane / 2 - 3.2, SAG = 0.8, R = 0.0075, POLE_ATT = [[-1.05, 10.54], [0, 11.18], [1.05, 10.54]];   // behind the rail at the top of the drop; conductor 15 mm; POLE_ATT = drive-three-furnmesh.js upole() insulator tops [y, z]
-      const pole = (S) => { const r = S - dist, q = A.at(r, OFF), g = A.height(r, OFF), fx = q.t[0], fy = q.t[1]; return { r, o: [q.p[0], q.p[1], g], x: [fx, fy, 0], y: [-fy, fx, 0] }; };
+      const pole = (S) => { const r = S - dist, o2 = OFF - wR(S), q = A.at(r, o2), g = A.height(r, o2), fx = q.t[0], fy = q.t[1]; return { r, o: [q.p[0], q.p[1], g], x: [fx, fy, 0], y: [-fy, fx, 0] }; };
       const att = (P, k) => [P.o[0] + POLE_ATT[k][0] * P.y[0], P.o[1] + POLE_ATT[k][0] * P.y[1], P.o[2] + POLE_ATT[k][1]];
       let prev = null;
       for (let S = Math.floor((dist - 80) / 60) * 60 + 20; S <= hi + 60; S += 60) {
@@ -265,12 +361,12 @@
     } else if (pass && flags.powerlines === 'on') {   // pass furniture only on the pass
       const POLE = 9, ATT = 8.6, SAG = 0.6, N = 8, WIRE_R = 0.03, OFF = -p.lane / 2 - 1.2;   // ATT, SAG, WIRE_R: tuning values
       for (let S = Math.floor((dist - 80) / 60) * 60 + 20; S <= hi + 60; S += 60) {
-        const r = S - dist, q = A.at(r, OFF);
-        obs.push({ k: 'cyl', x: q.p[0], y: q.p[1], r: .13, z0: A.height(r, OFF), z1: A.height(r, OFF) + POLE, mat: 'pole', cls: 'powerline', tougePlaced: true });
+        const r = S - dist, o2 = OFF - wR(S), q = A.at(r, o2);
+        obs.push({ k: 'cyl', x: q.p[0], y: q.p[1], r: .13, z0: A.height(r, o2), z1: A.height(r, o2) + POLE, mat: 'pole', cls: 'powerline', tougePlaced: true });
       }
       for (let S = Math.floor((dist - 80) / 60) * 60 + 20; S <= hi; S += 60) for (const dy of [-.35, .35]) {
-        const r0 = S - dist, off = OFF + dy, zA = A.height(r0, off) + ATT, zB = A.height(r0 + 60, off) + ATT;
-        const P = (t) => { const q = A.at(r0 + 60 * t, off); return [q.p[0], q.p[1], zA * (1 - t) + zB * t - 4 * SAG * t * (1 - t)]; };
+        const r0 = S - dist, off = OFF + dy, zA = A.height(r0, off - wR(S)) + ATT, zB = A.height(r0 + 60, off - wR(S + 60)) + ATT;
+        const P = (t) => { const q = A.at(r0 + 60 * t, off - wR(S + 60 * t)); return [q.p[0], q.p[1], zA * (1 - t) + zB * t - 4 * SAG * t * (1 - t)]; };
         for (let j = 0; j < N; j++) {
           const a = P(j / N), b = P((j + 1) / N), d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(d[0], d[1], d[2]);
           const c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
@@ -280,7 +376,8 @@
     }
     const PASS_CONIFER = 70;   // natural / mesh trees on the pass: conifer share in percent (12-02, Anya: more pines up here); the classic tree ignores it
     const treeStep=18/Math.max(.5,Math.min(3,p.src.tiles.density || 1.5)/1.5);
-    if (flags.veg !== false) for (let s = Math.floor((dist - 10) / treeStep) * treeStep; s < hi; s += treeStep) {
+    if (flags.veg !== false && tdOn) tdPlants(p, A, K, obs, dist, hi, PASS_CONIFER);   // PROTOTYPE terrainDetail: trees on the benches and shelves, shrubs on middle slopes (instead of the two lines below)
+    else if (flags.veg !== false) for (let s = Math.floor((dist - 10) / treeStep) * treeStep; s < hi; s += treeStep) {
       K.tree(s - dist, 1.5 * p.lane + 6 + 3 * Math.sin(s), { h: 9 + 2 * Math.cos(s), id: 'pass-tree:' + s, conifer: PASS_CONIFER });
       if (s % 36 === 0) K.tree(s - dist, -p.lane / 2 - 15, { h: 11, id: 'pass-tree-drop:' + s, conifer: PASS_CONIFER });
     }
@@ -354,7 +451,7 @@
         }
         if(meshRail){
           const S=Math.round((L*PERIOD+st.s)/2)*2;if(seen.has(S))continue;seen.add(S);
-          const r=S-dist,P=(rr,oo)=>{const q=A.at(rr,oo);return [q.p[0],q.p[1],A.height(rr,oo)];},o=P(r,railOff),xa=P(r+2,railOff),ya=P(r,railOff+1);
+          const r=S-dist,P=(rr,oo)=>{const q=A.at(rr,oo);return [q.p[0],q.p[1],A.height(rr,oo)];},o=P(r,railOff-wR(S)),xa=P(r+2,railOff-wR(S+2)),ya=P(r,railOff-wR(S)+1);
           const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],unit=(a)=>{const n=Math.hypot(...a);return a.map(v=>v/n);},cr=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
           const x=unit(sub(xa,o)),z=unit(cr(x,sub(ya,o))),y=cr(z,x);   /* the rail record's own frame (x along, y toward the road, z the surface normal) */
           furn.push({key:railEu?'drail-eu':'drail-us',o,x,y,z});
@@ -449,5 +546,5 @@
     }
     return { x, y, a };
   }
-  RF.Touge = { signPlan, delineatorPlan, elevate, absPose, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
+  RF.Touge = { signPlan, delineatorPlan, TD_WIDE, terrainDetail, tdProfile, tdColumns, tdFlats, tdWide, elevate, absPose, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
 })(typeof self !== 'undefined' ? self : globalThis);

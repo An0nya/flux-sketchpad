@@ -496,6 +496,7 @@ export function create(canvas, gl, onModelsReady) {
       // FPS badge (12-02): every triangle the GPU drew last frame (maps, ground, objects, full-screen passes); three's per-call counters accumulate until here
       frameTris = renderer.info.render.triangles; renderer.info.autoReset = false; renderer.info.reset();
       update(p, world, dist);
+      { const td = !!(world && world.A && world.A.terrainDetail), ud = pass.material.userData; if (!!ud.td !== td) { ud.td = td; ud.baseFragment = td ? ud.fragDetail : ud.fragPlain; ud.p2 = undefined; } }   // PROTOTYPE terrainDetail: the ribbon's base text (shading() recomposes from it)
       const extras = !!(p.trafficBeams || p.lampPitch || p.pitch || p.afs || p.corneringLamps || p.yaw || p.cornerLeft || p.cornerRight); const tableOn = u.scatMode.value === 1; shading(mat, extras, false, tableOn); shading(pass.material, extras, true, tableOn, true, smOn(p) && (p.look || {}).trafficShadowRoad !== 'off'); shading(pass.skyMaterial, extras, true, tableOn);   // B10: the pass blends too (the banks are packed, see uniforms.mjs)
       u.scatUV.value.set(1 / p.w, 1 / p.h); u.haloUV.value.set(1 / p.w, 1 / p.h); if (tableOn) {
         // TOUGE-AIR-RIBBON: the table pre-pass builds a level car-frame ray, so it must see the car-frame eye and lamps; on a pass frame the uniforms hold the world-aligned

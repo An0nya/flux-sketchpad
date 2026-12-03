@@ -110,7 +110,7 @@
     const person = desiredPerson && crosswalk; let side = initialSide, off = side < 0 ? -lane / 2 - 2.2 : 1.5 * lane + 2.2, outsideLux = null;
     // Outside the useful beam = <1 lx at 1.1 m, using the same LUT/route as D3. Prefer the nearest unlit shoulder.
     if (p) {
-      const pp = Object.assign({}, p, { A: p.touge ? RF.Touge.route(g.x, lane) : A.tileRoute(g.seed, g.x) }); let found = false;
+      const pp = Object.assign({}, p, { A: p.touge ? RF.Touge.route(g.x, lane, true, !!p.terrainDetail) : A.tileRoute(g.seed, g.x) }); let found = false;
       for (let extra = 0; extra <= 1000 && !found; extra += 0.5) for (const sign of [initialSide, -initialSide]) {
         const y = sign < 0 ? -lane / 2 - 2.2 - extra : 1.5 * lane + 2.2 + extra, E = A.eyeLux(pp, { rel: s - g.x, off: y });
         if (E < 1) { side = sign; off = y; outsideLux = E; found = true; break; }
@@ -124,7 +124,7 @@
     if (g.rules === 'legacy') return legacySpawn(g, lane, p);
     const A = RF.DriveAnim, r = g.rand, base = 80 + 100 * r(), person = r() < .1, side = r() < .5 ? -1 : 1;
     // Fixed 2.2 m shoulder setback: lamp width must NEVER move a hazard sideways.
-    const off = side < 0 ? -lane / 2 - 2.2 : 1.5 * lane + 2.2, pp = p && Object.assign({}, p, { A: p.touge ? RF.Touge.route(g.x, lane) : A.tileRoute(g.seed, g.x) });
+    const off = side < 0 ? -lane / 2 - 2.2 : 1.5 * lane + 2.2, pp = p && Object.assign({}, p, { A: p.touge ? RF.Touge.route(g.x, lane, true, !!p.terrainDetail) : A.tileRoute(g.seed, g.x) });
     let distance = Math.max(base, g.speed / 3.6 * (Math.abs(off) / (person ? 1.3 : 3.5) + .3)), outsideLux = null, crosswalk = false, tile;
     if (pp) {
       // Search longitudinally beyond useful reach, checking both the shoulder and our lane.
