@@ -67,7 +67,10 @@ function run(RF, ok) {
   let files = 0;
   for (const file of [...walk(path.join(__dirname, '..', 'examples')), ...walk(path.join(__dirname, 'fixtures'))]) {
     const raw = fs.readFileSync(file, 'utf8'), data = JSON.parse(raw); if (!data.source) { ok('HID legacy fixture is a scene: ' + file, false); continue; }
-    const a = before.serialize(before.deserialize(raw)), b = RF.State.serialize(RF.State.deserialize(raw));
+    // one intended change since the base (12-12): an explicit modeD.aimBox: null now survives a reload (the base turned it
+    // into the R112 box); give the base's scene the same null so everything else still has to match byte for byte
+    const sa = before.deserialize(raw); if (data.modeD && data.modeD.aimBox === null) sa.modeD.aimBox = null;
+    const a = before.serialize(sa), b = RF.State.serialize(RF.State.deserialize(raw));
     ok('HID legacy serialization byte-identical to base: ' + path.relative(path.join(__dirname, '..'), file), a === b && RF.State.serialize(RF.State.deserialize(b)) === b); files++;
   }
   ok('HID legacy round-trip scan includes examples/ and tests/fixtures/', files >= 13, files + ' scene files');

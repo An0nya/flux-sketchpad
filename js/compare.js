@@ -15,7 +15,11 @@
     if (!Number.isInteger(N) || N < 100 || N > 20000000) throw new Error('compare rays must be an integer from 100 to 20000000');
     const names = namesOf(b, o.specs), mds = names.map((n) => rules(b, n)), win = mds.map(RF.Spec.windowOf).reduce((w, q) => [Math.min(w[0], q[0]), Math.max(w[1], q[1]), Math.min(w[2], q[2]), Math.max(w[3], q[3])]);
     if (mds.some((md) => (md.conv || 'A') !== (mds[0].conv || 'A'))) throw new Error('comparison presets must use the same angle convention; compare them separately');
-    return { N, names, mds, win, step: Math.min(...mds.map((md) => md.step || 0.1)), seed: b.sim.seed | 0, bounces: Math.max(3, a.sim.bounces, b.sim.bounces) };
+    // o.pilot (optional): rays in the first, unguided round; then doubling guided rounds to N.  Default N/4 (min 100 k).  A small pilot (the headlamp
+    // bench: 312,500 → 20 M = 6 guided rounds) spends more of the budget guided.
+    const pilot = o.pilot === undefined ? null : +o.pilot;
+    if (pilot !== null && (!Number.isInteger(pilot) || pilot < 100 || pilot > N)) throw new Error('compare pilot must be an integer from 100 to the ray count');
+    return { N, pilot, names, mds, win, step: Math.min(...mds.map((md) => md.step || 0.1)), seed: b.sim.seed | 0, bounces: Math.max(3, a.sim.bounces, b.sim.bounces) };
   }
   // Same pilot + guided rounds as tools/flux.js farTrace. Wide stream supplies reach and beam core.
   function trace(scene, cfg) {
@@ -23,11 +27,11 @@
     const fine = Object.assign(RF.Spec.gridOpts(sc, 0), { win: cfg.win, step: cfg.step }), wide = RF.Spec.wideOpts(sc, 0);
     wide.win = [Math.min(wide.win[0], cfg.win[0]), Math.max(wide.win[1], cfg.win[1]), Math.min(wide.win[2], cfg.win[2]), Math.max(wide.win[3], cfg.win[3])];
     const P = RF.Engine.prepare(sc, RF.State.allSurfaces(sc)); P.ffStreams = [fine, wide]; P.guideLearn = true;
-    const c = traceContext(P, cfg.N);
+    const c = traceContext(P, cfg.N, cfg.pilot);
     return { sc, P, c, G: RF.FarField.build(c, fine), W: RF.FarField.build(c, wide) };
   }
-  function traceContext(P, N) {
-    const n0 = Math.min(N, Math.max(100000, Math.floor(N / 4)));
+  function traceContext(P, N, pilot) {
+    const n0 = pilot > 0 ? Math.min(N, pilot) : Math.min(N, Math.max(100000, Math.floor(N / 4)));
     let c = RF.Engine.newCtx(P, n0, 0); RF.Engine.traceRange(c, 0, n0); c.next = n0; c.done = true;
     while (c.N < N) { const n1 = c.N, g = RF.Engine.buildGuide(c); c = RF.Engine.extend(c, Math.min(N, 2 * n1), g); RF.Engine.traceRange(c, n1, c.N); c.next = c.N; c.done = true; }
     return c;
