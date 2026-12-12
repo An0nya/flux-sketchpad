@@ -258,8 +258,14 @@
   // pick moved the aim 0.15–0.35° between trace seeds of one design.  Fit instead: smooth the log profile (Gaussian, σ CUT.sigma°, unlit samples skipped), take
   // the steepest qualifying gradient of the SMOOTH profile (same 10-09 qualification), and refine its position with a parabola through it and its neighbours
   // (sub-step).  The reported G stays a raw reading — the best raw step within ±1 step of the fitted edge, not the window's luckiest one.  false = the 10-09 pick.  (10-10)
-  const CUT = { minRays: 10, above: 0.25, gap: 0.5, fit: true, sigma: 0.05 };
-  function scanCut(G, h, v0, v1, scan, dvd, kh, dh, dv) {
+  // CUT.boot (traced grids, with CUT.fit): a parametric bootstrap of the fitted edge (12-12).  The fit still picks ONE step, and on a soft or two-stepped
+  // cut-off noise decides which (the 10-10 note above: 0.15–0.35° between seeds), while the inclination row carried a fixed ±0.025° band, so it flipped
+  // pass ↔ fail instead of reading unsure.  Now: CUT.boot copies of the scan, each reading jittered by its own σ (seeded from the scan's position, so
+  // deterministic), are re-fitted.  The edge stays the single fit's (bootPos 'fit'; the copies' MEDIAN hopped between tied steps) and its σ is the copies' spread (half the 16–84 %
+  // range, floored at scan/√12); G is the raw step at the bagged edge (no best-of-neighbours pick, so no winner's curse) with σ from the copies.  The inclination row
+  // decides from the copies (pass / fail when ≥ 97.7 % agree, the one-sided 2σ rule; else unsure).  0 = off (the 10-10 fit alone).
+  const CUT = { minRays: 10, above: 0.25, gap: 0.5, fit: true, sigma: 0.05, boot: 64, bootPos: 'fit', tie: 2, tieSep: 0.15 };   // bootPos 'fit' (default, 12-12 gate): the edge from the single fit, copies only for σ and verdicts; 'median' = bagged edge (hopped between tied steps: 4x6 aim 0.02 → 0.21° across seeds)
+  function scanCut(G, h, v0, v1, scan, dvd, kh, dh, dv, prior) {
     const kv = Math.max(G.step / 2, 0.035) * 0.99;            // Annex 9: ~30 mm detector at 25 m ≈ 0.07° across
     // CUT.minRays and CUT.above guard against SHOT NOISE; a noise-free model (eRay 0: SQM's and spec-hl's judge grids) has none, and there the
     // guards misfire: minRays reads every bin as 0 rays (all steps skipped, rows NaN), above aimed SQM's model 2.9° high.  Traces: unchanged.
@@ -277,11 +283,45 @@
       if (!best || g > best.g) best = st;
       if (noisy && CUT.above > 0 && supMax[Math.min(I.length, q + kd)] <= CUT.above * a.cd && (!bestTop || g > bestTop.g)) bestTop = st;
     }
-    if (noisy && CUT.fit) return fitCut(I, G, h, v1, scan, dvd, kh, kv, dh, dv, top) || bestTop || (best && Object.assign(best, { soft: CUT.above > 0 }));
+    if (noisy && CUT.fit && CUT.boot > 0) { const r = bootCut(I, h + dh, v1, scan, dvd, top, v0 + dv, prior); if (r) return r; }
+    if (noisy && CUT.fit) return fitCut(I, G, h, v1, scan, dvd, kh, kv, dh, dv, top, prior) || bestTop || (best && Object.assign(best, { soft: CUT.above > 0 }));
     return bestTop || (best && Object.assign(best, { soft: noisy && CUT.above > 0 }));   // soft: no step had darkness above it (a traced beam without a cut-off)
   }
   // the CUT.fit edge (see CUT): I = the scan's readings {v, a: {cd, sd, neff}} at `scan` spacing from scanCut
-  function fitCut(I, G, h, v1, scan, dvd, kh, kv, dh, dv, top) {
+  function fitCut(I, G, h, v1, scan, dvd, kh, kv, dh, dv, top, prior) {
+    const e = fitEdge(I, v1, scan, dvd, top, prior); if (!e) return null; const q = e.q, n = I.length, d = e.d;
+    // the raw G near the fitted edge: the best raw 0.1° step within ±1 step of it
+    let rb = null;
+    for (let k = Math.max(0, q - 1); k <= Math.min(n - 1 - d, q + 1); k++) {
+      const a = I[k].a, b = RF.FarField.intensityAt(G, h + dh, I[k].v + dvd + dv, kh, kv);
+      if (!(a.cd > 0 && b.cd > 0)) continue;
+      const g = Math.log10(a.cd / b.cd), sg = Math.hypot(a.sd / a.cd, b.sd / b.cd) / Math.LN10; if (!rb || g > rb.g) rb = { g, sg };
+    }
+    if (!rb) return null;
+    return { g: rb.g, sg: rb.sg, v: e.v, fit: true, gSmooth: e.gSmooth, soft: e.soft };
+  }
+  // the CUT.boot edge (see CUT): bootstrap copies of the scan readings I, re-fitted with fitEdge.  key = the scan's position (seeds the copies).
+  const quant = (x) => Math.round(x * 1e4) | 0;
+  function bootCut(I, hKey, v1, scan, dvd, top, vKey, prior) {
+    const e0 = fitEdge(I, v1, scan, dvd, top, prior); if (!e0) return null;
+    const K = CUT.boot, d = e0.d, n = I.length, base = RF.rng.streamSeed(quant(hKey) ^ 0x2c1b3c6d, quant(vKey)), vs = new Float64Array(K).fill(NaN), gs = new Float64Array(K).fill(NaN);
+    const raw = (J, v) => { const q = Math.round((v - dvd / 2 - J[0].v) / scan); if (q < 0 || q + d >= n) return NaN; const a = J[q].a.cd, b = J[q + d].a.cd; return a > 0 && b > 0 ? Math.log10(a / b) : NaN; };
+    const rng = new RF.rng.Rng(base), gauss = () => { let u = 0; while (u <= 1e-12) u = rng.next(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng.next()); };
+    for (let j = 0; j < K; j++) {
+      const J = I.map((x) => { const a = x.a, sd = a.sd > 0 ? a.sd : 0, cd = a.cd > 0 ? Math.max(0, a.cd + sd * gauss()) : a.cd; return { v: x.v, a: { cd, sd, neff: a.neff } }; });
+      const e = fitEdge(J, v1, scan, dvd, top, prior); if (e) { vs[j] = e.v; gs[j] = raw(J, e.v); }
+    }
+    const ok = Array.from(vs).filter(Number.isFinite); if (ok.length < K / 2) return null;   // most copies found no edge: leave it to the single fit
+    const v = CUT.bootPos === 'fit' ? e0.v : quantile(ok, 0.5), g = raw(I, v), gOk = Array.from(gs).filter(Number.isFinite);
+    if (!Number.isFinite(g)) return null;
+    const qv = Math.round((v - dvd / 2 - I[0].v) / scan), a = I[qv].a, b = I[qv + d].a, sgShot = Math.hypot(a.sd / a.cd, b.sd / b.cd) / Math.LN10;
+    // sv floor: one scan step's quantisation (the copies can all land on one step)
+    const sv = Math.max(scan / Math.sqrt(12), (quantile(ok, 0.84) - quantile(ok, 0.16)) / 2), sgBoot = gOk.length >= K / 2 ? (quantile(gOk, 0.84) - quantile(gOk, 0.16)) / 2 : NaN;
+    return { g, sg: Number.isFinite(sgBoot) ? Math.max(sgShot, sgBoot) : sgShot, v, sv, vs, gCopies: gOk, boot: ok.length, fit: true, gSmooth: e0.gSmooth, soft: e0.soft };
+  }
+  function quantile(a, p) { const s = a.slice().sort((x, y) => x - y), x = p * (s.length - 1), i = Math.floor(x); return i + 1 < s.length ? s[i] + (x - i) * (s[i + 1] - s[i]) : s[i]; }
+  // the CUT.fit edge from readings alone: { q (step index), d (steps per dvd), v (sub-step edge position), gSmooth, soft } or null
+  function fitEdge(I, v1, scan, dvd, top, prior) {
     const n = I.length, y = new Float64Array(n), w = new Float64Array(n);
     for (let q = 0; q < n; q++) { const a = I[q].a; if (a.cd > 0) { y[q] = Math.log10(a.cd); w[q] = 1; } }   // equal weights: inverse-variance weights differ ~100× across an edge and drag the smooth edge to the dark side
     const R = Math.max(1, Math.ceil(3 * CUT.sigma / scan)), ys = new Float64Array(n), ok = new Uint8Array(n);
@@ -293,26 +333,38 @@
     const kd = Math.round((dvd + CUT.gap) / scan), d = Math.max(1, Math.round(dvd / scan));
     const sup = new Float64Array(n + 1).fill(-Infinity); for (let q = n - 1; q >= 0; q--) sup[q] = Math.max(sup[q + 1], ok[q] ? ys[q] : -Infinity);   // smooth log, brightest at or above
     const gs = new Float64Array(n).fill(NaN), lt = Math.log10(CUT_FLOOR * top), la = Math.log10(CUT.above);
-    let qb = -1, qt = -1;
+    let qb = -1, qt = -1; const above = new Uint8Array(n);
     for (let q = 0; q + d < n && I[q].v + dvd <= v1 + 1e-9; q++) {
       if (!ok[q] || !ok[q + d] || ys[q] < lt) continue;
       const b = I[q + d].a; if (CUT.minRays > 0 && !(b.neff >= CUT.minRays)) continue;
       gs[q] = ys[q] - ys[q + d];
       if (qb < 0 || gs[q] > gs[qb]) qb = q;
-      if (CUT.above > 0 && sup[Math.min(n, q + kd)] <= la + ys[q] && (qt < 0 || gs[q] > gs[qt])) qt = q;
+      if (CUT.above > 0 && sup[Math.min(n, q + kd)] <= la + ys[q]) { above[q] = 1; if (qt < 0 || gs[q] > gs[qt]) qt = q; }
     }
-    const q = qt >= 0 ? qt : qb; if (q < 0) return null;
+    let q = qt >= 0 ? qt : qb; if (q < 0) return null;
+    // CUT.tie (12-12): steps that tie with the steepest within noise are the SAME evidence; the intended cut-off is the one nearest the aim line
+    // (prior: a band from the preset's aimLine up to H, e.g. LB2V 0.4 D – 0; inside wins, then the steepest).  Candidates = local maxima of the smooth gradient (in the same pool: qualifying-above if
+    // any) within CUT.tie σ of the steepest, merged when closer than CUT.tieSep° (one edge's shoulders).  σ of a smooth step from the
+    // readings' own σ (log units) through the smoothing weights.  A clearly steeper step elsewhere still wins.
+    const band = Array.isArray(prior) ? prior : Number.isFinite(prior) ? [prior, prior] : null;
+    if (CUT.tie > 0 && band && band.every(Number.isFinite)) {
+      let sw = 0, sw2 = 0; for (let k = -R; k <= R; k++) { const u = k * scan / CUT.sigma, ww = Math.exp(-0.5 * u * u); sw += ww; sw2 += ww * ww; }
+      const fac = Math.sqrt(sw2) / sw, sy = (k) => { const a = I[k].a; return a.cd > 0 && a.sd > 0 ? a.sd / a.cd / Math.LN10 : 0; };
+      const tau = CUT.tie * fac * Math.hypot(sy(q), sy(q + d)), pool = (k) => isFinite(gs[k]) && (qt < 0 || above[k]);
+      const cands = [];
+      for (let k = 0; k < n; k++) {
+        if (!pool(k) || !(gs[k] >= gs[q] - tau)) continue;
+        if ((k > 0 && isFinite(gs[k - 1]) && gs[k - 1] > gs[k]) || (k + 1 < n && isFinite(gs[k + 1]) && gs[k + 1] > gs[k])) continue;   // local maxima only
+        const last = cands[cands.length - 1];
+        if (last !== undefined && (k - last) * scan < CUT.tieSep) { if (gs[k] > gs[last]) cands[cands.length - 1] = k; continue; }
+        cands.push(k);
+      }
+      // inside the band beats outside; inside, the steepest; outside, the nearest to the band (Anya 12-12: LB2V's edge belongs in 0–0.4 D)
+      if (cands.length > 1) { let bestD = Infinity, bestG = -Infinity; for (const k of cands) { const v = I[k].v + dvd / 2, dd = v < band[0] ? band[0] - v : v > band[1] ? v - band[1] : 0; if (dd < bestD - 1e-9 || (Math.abs(dd - bestD) <= 1e-9 && gs[k] > bestG)) { bestD = dd; bestG = gs[k]; q = k; } } }
+    }
     let off = 0;                                                       // parabola through (q−1, q, q+1): vertex offset in steps, clamped to ±½
     if (q > 0 && isFinite(gs[q - 1]) && isFinite(gs[q + 1])) { const den = gs[q - 1] - 2 * gs[q] + gs[q + 1]; if (den < 0) off = Math.max(-0.5, Math.min(0.5, 0.5 * (gs[q - 1] - gs[q + 1]) / den)); }
-    // the raw G near the fitted edge: the best raw 0.1° step within ±1 step of it
-    let rb = null;
-    for (let k = Math.max(0, q - 1); k <= Math.min(n - 1 - d, q + 1); k++) {
-      const a = I[k].a, b = RF.FarField.intensityAt(G, h + dh, I[k].v + dvd + dv, kh, kv);
-      if (!(a.cd > 0 && b.cd > 0)) continue;
-      const g = Math.log10(a.cd / b.cd), sg = Math.hypot(a.sd / a.cd, b.sd / b.cd) / Math.LN10; if (!rb || g > rb.g) rb = { g, sg };
-    }
-    if (!rb) return null;
-    return { g: rb.g, sg: rb.sg, v: I[q].v + off * scan + dvd / 2, fit: true, gSmooth: gs[q], soft: qt < 0 && CUT.above > 0 };
+    return { q, d, v: I[q].v + off * scan + dvd / 2, gSmooth: gs[q], soft: qt < 0 && CUT.above > 0 };
   }
   /* evaluate one constraint at sampling offset (dh, dv) — reading the beam at (h + dh, v + dv) is the lamp re-aimed by
    * (−dh, −dv).  Returns rows { value, sd, at: [h, v], bound, isMin, margin, verdict, soft } (zones/min: the dimmest
@@ -358,13 +410,15 @@
       if (it.max > 0) res.push(fix(judge(H.cd, H.sd, H.at, it.max, false)));
       if (it.maxRel) res.push(fix(judgeRel(H.cd, H.sd, H.at, it.maxRel, false)));
     } else if (it.kind === 'gradient') {
-      const b = scanCut(G, it.h, it.v0, it.v1, it.scan || 0.05, it.dv || 0.1, it.kh || 0.25, dh, dv);
+      const b = scanCut(G, it.h, it.v0, it.v1, it.scan || 0.05, it.dv || 0.1, it.kh || 0.25, dh, dv, it.cutPrior);
       const value = b ? b.g : NaN, sd = b ? b.sg : NaN, at = b ? [it.h, b.v] : null;
       const lg = { unit: 'log' };
-      if (it.min > 0) res.push(Object.assign(judge(value, sd, at, it.min, true), lg));
-      if (it.max > 0) res.push(Object.assign(judge(value, sd, at, it.max, false), lg));
+      // failFrac (CUT.boot): the share of bootstrap copies on the wrong side of the bound, for an expected-fails reading of an unsure row
+      const ff = (bound, isMin) => b && b.gCopies && b.gCopies.length ? { failFrac: b.gCopies.filter((x) => isMin ? x < bound : x > bound).length / b.gCopies.length } : {};
+      if (it.min > 0) res.push(Object.assign(judge(value, sd, at, it.min, true), lg, ff(it.min, true)));
+      if (it.max > 0) res.push(Object.assign(judge(value, sd, at, it.max, false), lg, ff(it.max, false)));
     } else if (it.kind === 'linearity') {
-      const vs = it.hs.map((h) => scanCut(G, h, it.v0, it.v1, it.scan || 0.05, it.dv || 0.1, it.kh || 0.25, dh, dv));
+      const vs = it.hs.map((h) => scanCut(G, h, it.v0, it.v1, it.scan || 0.05, it.dv || 0.1, it.kh || 0.25, dh, dv, it.cutPrior));
       const ok = vs.every(Boolean), vv = ok ? vs.map((b) => b.v) : [];
       // R112: the spread of all inflections.  FMVSS 108 S10.18.9.1.4 (it.ref = 'centre'): each end within ± max of the middle scan
       const mid = vv[Math.floor(vv.length / 2)];
@@ -372,6 +426,20 @@
       // margin for a spread allowed to be 0: linear, in units of the limit (1 decade ≈ the whole limit)
       const r = judge(spread, sd, ok ? [it.hs[1] !== undefined ? it.hs[1] : it.hs[0], vv[1] !== undefined ? vv[1] : vv[0]] : null, it.max, false, { unit: 'deg' });
       r.margin = ok ? (it.max - spread) / Math.max(1e-9, it.max) : -1; r.soft = softOf(r.margin);
+      // CUT.boot: decide from the bootstrap copies (copy j of each scan, jointly; the scans' noise is independent).  value stays the spread of the
+      // bagged edges; sd = the copies' spread; pass / fail when ≥ 97.7 % of the usable copies agree (one-sided 2σ), else unsure
+      if (ok && vs.every((b) => b.vs)) {
+        const K = Math.min(...vs.map((b) => b.vs.length)), sp = [];
+        for (let j = 0; j < K; j++) {
+          const w = vs.map((b) => b.vs[j]); if (!w.every(Number.isFinite)) continue;
+          const m = w[Math.floor(w.length / 2)]; sp.push(it.ref === 'centre' ? Math.max(...w.map((v) => Math.abs(v - m))) : Math.max(...w) - Math.min(...w));
+        }
+        if (sp.length >= 0.9 * K) {
+          const inside = sp.filter((x) => x <= it.max).length / sp.length;
+          r.sd = (quantile(sp, 0.84) - quantile(sp, 0.16)) / 2; r.boot = sp.length; r.failFrac = 1 - inside;
+          r.verdict = inside >= 0.977 ? 'pass' : 1 - inside >= 0.977 ? 'fail' : 'unsure';
+        } else r.verdict = 'unsure';
+      }
       res.push(r);
     } else if (it.kind === 'imax') {
       const M = cache.get('map:' + k) || (cache.set('map:' + k, RF.FarField.map(G, k)), cache.get('map:' + k));
@@ -435,12 +503,14 @@
   // a vertical angle with its direction: + is up (U), − down (D); dp = decimals (omit to print the number as is)
   const fmtVert = (v, dp) => (dp === undefined ? Math.abs(v) : Math.abs(v).toFixed(dp)) + '°' + (v > 0 ? ' U' : v < 0 ? ' D' : '');
   // the beam's cut-off (the inflection of a vertical scan at the gradient item's H, in the beam's own V), whatever the aim mode: null if none
+  // where a cut-off edge belongs (tie-break band): from the preset's aim line up to H (LB2V: 0.4 D – 0)
+  function cutBand(md) { const l = md.aimLine === undefined ? -0.57 : md.aimLine; return [Math.min(l, 0), Math.max(l, 0)]; }
   function findCut(G, md, items) {
     const g = items.find((x) => x.kind === 'gradient'), h = g ? g.h : -2.5 * mirrorH(md), line = md.aimLine === undefined ? -0.57 : md.aimLine;
     // search near the line first (the lab finds THE cut-off, not a stray streak at 4° U: SQM in the 7" bucket), then widely
     // (a lamp built far off its line still gets aimed)
     const S = md.aimScan > 0 ? md.aimScan : 3, kh = (g && g.kh) || 0.25;
-    return scanCut(G, h, Math.max(G.v0 + 0.2, line - S), Math.min(G.v1 - 0.2, line + S), 0.05, 0.1, kh, 0, 0) || scanCut(G, h, Math.max(G.v0 + 0.2, -6), Math.min(G.v1 - 0.2, 4), 0.05, 0.1, kh, 0, 0);
+    return scanCut(G, h, Math.max(G.v0 + 0.2, line - S), Math.min(G.v1 - 0.2, line + S), 0.05, 0.1, kh, 0, 0, cutBand(md)) || scanCut(G, h, Math.max(G.v0 + 0.2, -6), Math.min(G.v1 - 0.2, 4), 0.05, 0.1, kh, 0, 0, cutBand(md));
   }
   /* How the lamp is aimed before it is judged (as a sampling offset [dh, dv]):
    *   'design' — as built.   'peak' — maximum on HV (§6.3.1, a driving-beam-only lamp).
@@ -483,7 +553,10 @@
    * The finished run is judged without opts: that is the number to trust.                                                                                    */
   const HELD = ' (held while the trace runs)';   // the live note's suffix: added once, however many live judgements feed their note back
   function evaluate(G, md, opts) {
-    const items = itemsOf(md), k = md.kernel > 0 ? md.kernel : 0.15, cache = new Map(), fz = opts && opts.frozen, skipBox = !!(fz || (opts && opts.noBox) || md.aimMode === 'manual');
+    const items = itemsOf(md);
+    // the cut-off rows break ties between near-equal steps toward the preset's aim line (CUT.tie; items are copies, md is untouched)
+    if (Number.isFinite(md.aimLine)) for (const it of items) if (it.kind === 'gradient' || it.kind === 'linearity') it.cutPrior = cutBand(md);
+    const k = md.kernel > 0 ? md.kernel : 0.15, cache = new Map(), fz = opts && opts.frozen, skipBox = !!(fz || (opts && opts.noBox) || md.aimMode === 'manual');
     const aim = fz ? { base: fz.base.slice(), note: (fz.note || 'aim').replace(HELD, '') + HELD, cutV: fz.cutV } : aimOf(G, md, items, k, cache), [bh, bv] = aim.base;
     // the Road's manual inclination needs the cut-off position even when the judge aimed another way (design / peak / manual): note it, aim nothing
     if (!fz && aim.cutV === undefined && md.aimMode !== 'cutoff') { const cb = findCut(G, md, items); if (cb && !(cb.soft && AIM.noCutDesign)) aim.cutV = cb.v; }
@@ -715,5 +788,5 @@
     return 2 * D * Math.tan(Math.min(80, ext) * Math.PI / 180);
   }
 
-  RF.Spec = { CUT, AIM, scanCut, FIXTURES, applyFixture, solveScene, solverSpec, PRESETS, defaults, applyPreset, presetState, newId, itemsOf, inPoly, windowOf, fmtVert, measureAt, gridOpts, wideOpts, roadSource, limitsAt, planeUV, hvAtUV, evaluate, feasibility, workingPaint, seedPaint, roadGoalPaint, fitTargetSize };
+  RF.Spec = { CUT, AIM, scanCut, cutBand, FIXTURES, applyFixture, solveScene, solverSpec, PRESETS, defaults, applyPreset, presetState, newId, itemsOf, inPoly, windowOf, fmtVert, measureAt, gridOpts, wideOpts, roadSource, limitsAt, planeUV, hvAtUV, evaluate, feasibility, workingPaint, seedPaint, roadGoalPaint, fitTargetSize };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
