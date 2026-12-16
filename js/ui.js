@@ -53,6 +53,22 @@
       try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* no history API: the hash stays */ }
     }
   }
+  // OPEN-SCENE LINK (12-16): #scene=<deflate-raw, base64url scene JSON>[&name=<label>] opens that scene once boot is done
+  // (the headlamp contact sheet's "Open in app"). The scene rides in the hash, which browsers never send to the server.
+  // The hash is cleared at once so a reload doesn't load it again; the scene it replaces is one undo away.
+  ui.linkScene = null;
+  { const m = /(?:^#|&)scene=([A-Za-z0-9_-]+)/.exec(location.hash), n = /(?:^#|&)name=([^&]*)/.exec(location.hash);
+    if (m && !driveRescue) {
+      let name = null; try { name = n ? decodeURIComponent(n[1]) : null; } catch (e) { /* bad escape: no label */ }
+      ui.linkScene = { blob: m[1], name };
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* no history API: the hash stays */ }
+    } }
+  async function sceneFromLink(blob) {
+    const b64 = blob.replace(/-/g, '+').replace(/_/g, '/'), bin = atob(b64 + '='.repeat((4 - b64.length % 4) % 4));
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    const text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    return RF.State.deserialize(text);
+  }
   ui.bootPending = true;
   function bootMark(on) { try { if (on) localStorage.setItem(BOOT_KEY, '1'); else localStorage.removeItem(BOOT_KEY); } catch (e) { /* ignore */ } }
   function leaveSafe() { ui.safeMode = false; const b = document.getElementById('safe-banner'); if (b) b.hidden = true; }
@@ -2120,6 +2136,15 @@
     ui.setMode(scene.mode, true);
     if (ui.presetBoot) { ui.setMode('D', true); ui.setDisplay('drive'); }   // SHARE-PRESET: Spec mode, drive display (after setMode, which opens D on its far-field view)
     setTimeout(() => { ui.fit(ui.fitMode || 'all'); ui.refreshPanels(); ui.requestRun(false); }, 0);
+
+    if (ui.linkScene) {   // OPEN-SCENE LINK: after boot, so undo goes back to the scene this browser had
+      const { blob, name } = ui.linkScene; ui.linkScene = null;
+      sceneFromLink(blob).then((sc) => {
+        ui._histHint = 'Open ' + (name || 'linked scene'); ui._histMode = ui.store.scene.mode;
+        ui.loadScene(sc, 'Opened ' + (name ? '\u201c' + name + '\u201d' : 'a scene') + ' from a link. Undo brings back your previous scene.');
+        try { ui.setPane('optics', 'activate'); } catch (e) { /* layout without an Optics pane */ }
+      }).catch((e) => { console.warn('scene link not opened: ' + e.message); ui.store.notice('The scene in this link could not be opened: the link may be damaged or cut short. Your own scene is unchanged.'); P.renderNotices(ui); });
+    }
   }
   function safeBoot() {
     try {
