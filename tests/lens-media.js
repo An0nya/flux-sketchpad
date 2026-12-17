@@ -95,7 +95,9 @@ const expand = (ss) => { const X = RF.Solvers.expandLenses(ss); if (X.errors.len
   const air = Object.assign({}, L[0], { id: 'airsheet', optics: Object.assign({}, L[0].optics, { ior: 1 }) });
   const hi = Object.assign({}, L[1], { id: 'hi', optics: Object.assign({}, L[1].optics, { ior: 2.4 }) });
   const fOn = RF.Solvers.verify(scene(true), { surfaces: [air, hi] }), fOff = RF.Solvers.verify(scene(false), { surfaces: [air, hi] });
-  ok('media: ior-1 sheet dropped and 2.4 clamped to 2.00, as warnings not errors', fOn.errors.length === 0 && fOn.surfaces.length === 1 && fOn.surfaces[0].optics.ior === 2 && fOn.warnings.length === 2, fOn.warnings.join(' | '));
+  ok('media: an air-air filter sheet (ior 1) is kept untouched, 2.4 clamped to 2.00, as a warning not an error', fOn.errors.length === 0 && fOn.surfaces.length === 2 && fOn.surfaces[0] === air && fOn.surfaces[1].optics.ior === 2 && fOn.warnings.length === 1, fOn.warnings.join(' | '));
+  const fl = run([Object.assign({}, air, { optics: Object.assign({}, air.optics, { fresnelT: 0.2 }) })], true);
+  ok('media: a filter sheet in air transmits fresnelT and changes no medium (kimik31pro-proj leaky shields)', fl.E.mediumMismatch === 0 && fl.E.trappedInGlass === 0 && fl.E.interfaceLoss > 0, 'loss ' + pct(fl.E.interfaceLoss, fl));
   ok('media off: surfaces untouched, no warnings', fOff.surfaces.length === 2 && fOff.surfaces[1].optics.ior === 2.4 && fOff.warnings.length === 0);
   const lowLens = RF.Solvers.verify(scene(true), { surfaces: [lens('lo', 20, 26, { ior: 1.1 })] });
   ok('media: a lens element of ior 1.1 is clamped to 1.30 on all its faces', lowLens.surfaces.filter((q) => q.optics.interaction === 'refract').every((q) => q.optics.ior === 1.3) && lowLens.warnings.length === 2, lowLens.warnings.join(' | '));

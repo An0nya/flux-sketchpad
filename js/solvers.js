@@ -118,8 +118,10 @@
    * absorbing ground edge (a cylinder of radius r between the rims, like js/lenses.js).  Thin is fine; faces that CROSS
    * inside the disc are an error that says where and by how much.  Returns { surfaces, lenses: [{ id, minThickness,
    * edge }], errors }.  Non-lens surfaces pass through untouched (same objects).                                     */
-  // media (sim.media scenes only): glass indices are held to real optical materials, IOR_RANGE.  A refracting surface
-  // with air on both sides (ior 1, iorFront 1) is not glass: dropped.  Other indices outside the range are clamped.
+  // media (sim.media scenes only): glass indices are held to real optical materials, IOR_RANGE: indices outside it are
+  // clamped.  A refracting sheet with air on both sides (ior 1, iorFront 1) is NOT glass but a filter (it transmits
+  // fresnelT, e.g. a partly transmitting shield: kimik31pro-proj): kept as is, it never changes the medium.  An index of
+  // exactly 1 on one side is air, never clamped.
   // Both are reported in `warnings`, never errors (projector v1.1, Anya 12-17: help solvers, don't fail them).
   const IOR_RANGE = [1.30, 2.00];
   function glassRules(surfaces, warnings) {
@@ -129,7 +131,7 @@
       const op = s && s.optics;
       if (!op || op.interaction !== 'refract') { out.push(s); continue; }
       const ior = typeof op.ior === 'number' ? op.ior : RF.Geo.DEFAULT_OPTICS.ior, iorF = typeof op.iorFront === 'number' && op.iorFront > 0 ? op.iorFront : 1;
-      if (ior === 1 && iorF === 1) { warnings.push(s.id + ': refracting surface with air on both sides (ior 1) is not glass: dropped'); continue; }
+      if (ior === 1 && iorF === 1) { out.push(s); continue; }   // a filter sheet, not glass
       const ior2 = ior === 1 ? 1 : cl(ior), iorF2 = iorF === 1 ? 1 : cl(iorF);
       if (ior2 === ior && iorF2 === iorF) { out.push(s); continue; }
       warnings.push(s.id + ': index ' + (ior2 !== ior ? 'ior ' + ior + ' -> ' + ior2 : '') + (iorF2 !== iorF ? (ior2 !== ior ? ', ' : '') + 'iorFront ' + iorF + ' -> ' + iorF2 : '') + ' (glass is held to ' + IOR_RANGE.join('-') + ')');
