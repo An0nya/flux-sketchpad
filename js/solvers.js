@@ -118,9 +118,29 @@
    * absorbing ground edge (a cylinder of radius r between the rims, like js/lenses.js).  Thin is fine; faces that CROSS
    * inside the disc are an error that says where and by how much.  Returns { surfaces, lenses: [{ id, minThickness,
    * edge }], errors }.  Non-lens surfaces pass through untouched (same objects).                                     */
-  function expandLenses(surfaces) {
-    const out = [], lenses = [], errors = [];
-    if (!surfaces.some((s) => s && s.type === 'lens')) return { surfaces, lenses, errors };
+  // media (sim.media scenes only): glass indices are held to real optical materials, IOR_RANGE.  A refracting surface
+  // with air on both sides (ior 1, iorFront 1) is not glass: dropped.  Other indices outside the range are clamped.
+  // Both are reported in `warnings`, never errors (projector v1.1, Anya 12-17: help solvers, don't fail them).
+  const IOR_RANGE = [1.30, 2.00];
+  function glassRules(surfaces, warnings) {
+    const out = [];
+    const cl = (x) => Math.min(IOR_RANGE[1], Math.max(IOR_RANGE[0], x));
+    for (const s of surfaces) {
+      const op = s && s.optics;
+      if (!op || op.interaction !== 'refract') { out.push(s); continue; }
+      const ior = typeof op.ior === 'number' ? op.ior : RF.Geo.DEFAULT_OPTICS.ior, iorF = typeof op.iorFront === 'number' && op.iorFront > 0 ? op.iorFront : 1;
+      if (ior === 1 && iorF === 1) { warnings.push(s.id + ': refracting surface with air on both sides (ior 1) is not glass: dropped'); continue; }
+      const ior2 = ior === 1 ? 1 : cl(ior), iorF2 = iorF === 1 ? 1 : cl(iorF);
+      if (ior2 === ior && iorF2 === iorF) { out.push(s); continue; }
+      warnings.push(s.id + ': index ' + (ior2 !== ior ? 'ior ' + ior + ' -> ' + ior2 : '') + (iorF2 !== iorF ? (ior2 !== ior ? ', ' : '') + 'iorFront ' + iorF + ' -> ' + iorF2 : '') + ' (glass is held to ' + IOR_RANGE.join('-') + ')');
+      out.push(Object.assign({}, s, { optics: Object.assign({}, op, { ior: ior2 }, op.iorFront !== undefined ? { iorFront: iorF2 } : {}) }));
+    }
+    return out;
+  }
+  function expandLenses(surfaces, opts) {
+    const out = [], lenses = [], errors = [], warnings = [];
+    const media = !!(opts && opts.media);
+    if (!surfaces.some((s) => s && s.type === 'lens')) return { surfaces: media ? glassRules(surfaces, warnings) : surfaces, lenses, errors, warnings };
     const fin = (x) => typeof x === 'number' && Number.isFinite(x);
     for (const s of surfaces) {
       if (!s || s.type !== 'lens') { out.push(s); continue; }
@@ -188,7 +208,7 @@
       if (zHi - zLo > tol) out.push({ type: 'rev', id: id + '/edge', O, W, ref, seg: { kind: 'line', z0: zLo, r0: r, z1: zHi, r1: r }, front: 1, optics: { interaction: 'absorb', reflectivity: 0, ior: 1, fresnelT: 1, twoSided: true }, lens: id });
       lenses.push({ id, minThickness: minT, edge: [zLo, zHi], ior });
     }
-    return { surfaces: out, lenses, errors };
+    return { surfaces: media ? glassRules(out, warnings) : out, lenses, errors, warnings };
   }
 
   // Host-owned facts about a solver's output.  errors = the output is unusable; violations = usable but
@@ -197,8 +217,8 @@
     const facts = { errors: [], violations: { envelope: [], keepOut: [], budget: null }, intentErrors: [], placed: 0, parts: 0, dropped: null, needsBounces: 0 };
     if (!out || !Array.isArray(out.surfaces)) { facts.errors.push('output.surfaces is not an array'); return facts; }
     // `lens` elements become closed glass bodies here (expandLenses); facts.surfaces = what the host traces and draws
-    const X = expandLenses(out.surfaces), surfaces = X.surfaces;
-    facts.surfaces = surfaces; facts.lenses = X.lenses;
+    const X = expandLenses(out.surfaces, { media: !!(scene.sim && scene.sim.media) }), surfaces = X.surfaces;
+    facts.surfaces = surfaces; facts.lenses = X.lenses; facts.warnings = X.warnings;
     for (const e of X.errors) facts.errors.push(e);
     if (facts.errors.length) return facts;
     const ids = new Set();
@@ -330,8 +350,8 @@
     o = o || {};
     // o.bounces: a multi-part optic traces with the cap it needs (reflector + lens = 3), as the app will once it declares needs.bounces
     const sc = Object.assign({}, scene, { sim: Object.assign({}, scene.sim, { seed: o.seed !== undefined ? o.seed : scene.sim.seed }, o.bounces > 0 ? { bounces: Math.max(scene.sim.bounces | 0, Math.min(16, Math.round(o.bounces))) } : {}) });
-    const X = expandLenses(surfaces || []);                   // tools.trace builds lens elements exactly as the host's verify does
-    const P = RF.Engine.prepare(sc, X.surfaces); P.recordHits = !!(o.attribution || o.occlusion); P.lensErrors = X.errors;
+    const X = expandLenses(surfaces || [], { media: !!sc.sim.media });                   // tools.trace builds lens elements exactly as the host's verify does
+    const P = RF.Engine.prepare(sc, X.surfaces); P.recordHits = !!(o.attribution || o.occlusion); P.lensErrors = X.errors; P.glassWarnings = X.warnings;
     const wantSpec = !!(o.spec && scene.modeD && RF.Spec && RF.FarField);
     if (wantSpec) P.ffStreams = [RF.Spec.gridOpts(scene)];        // the far field the host judges, at the spec's measuring distance
     const wantRoad = wantSpec && o.road && RF.Road;
@@ -349,7 +369,8 @@
     const grid = RF.Engine.gridTotal(c), st = RF.Engine.evaluate(c);
     const res = { grid: Array.from(grid), res: P.res, energy: Object.assign({}, c.E), raysPerCell: st.raysPerCell, noise: st.raysPerCell > 0 ? 1 / Math.sqrt(st.raysPerCell) : 1,
       blocked: c.occ.out1 > 0 ? c.occ.blocked / c.occ.out1 : 0 };
-    if (P.lensErrors && P.lensErrors.length) res.lensErrors = P.lensErrors.slice();   // the lens elements that were dropped (verify would reject them)
+    if (P.lensErrors && P.lensErrors.length) res.lensErrors = P.lensErrors.slice();
+    if (P.glassWarnings && P.glassWarnings.length) res.glassWarnings = P.glassWarnings.slice();   // the lens elements that were dropped (verify would reject them)
     if (RF.Photometry) {
       const ph = RF.Photometry.fixture(sc, P, c);
       Object.assign(res, { peakCd: ph.peakCd, peakNoise: ph.peakNoise, ofCeiling: ph.ofDesign, ofEnvelope: ph.ofEnvelope, throwM: ph.throwM, lmOnTarget: ph.lmOnTarget });
@@ -392,5 +413,5 @@
     return res;
   }
 
-  RF.Solvers = { paintOf, metaOf, NO_PREVIEW, PREFERRED_ID, wanted, register, unregister, prepareScene, get, list, defaults, sanitize, current, settingsOf, inputOf, verify, expandLenses, intentIndex, runSync, runAsync, trace, traceAsync, DEFAULT_ID, SHARED, LIMIT_KEYS, REQUIRED };
+  RF.Solvers = { paintOf, metaOf, NO_PREVIEW, PREFERRED_ID, wanted, register, unregister, prepareScene, get, list, defaults, sanitize, current, settingsOf, inputOf, verify, expandLenses, IOR_RANGE, intentIndex, runSync, runAsync, trace, traceAsync, DEFAULT_ID, SHARED, LIMIT_KEYS, REQUIRED };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

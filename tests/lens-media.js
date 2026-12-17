@@ -77,5 +77,17 @@ const expand = (ss) => { const X = RF.Solvers.expandLenses(ss); if (X.errors.len
   ok('tools.trace builds lens elements too (ledger has the media buckets, no lens errors)', tr.energy.mediumMismatch === 0 && tr.energy.trappedInGlass === 0 && !tr.lensErrors, JSON.stringify({ mm: tr.energy.mediumMismatch, tr: tr.energy.trappedInGlass }));
 }
 
+// 7. glass rules (media scenes only): ior 1 surfaces dropped, other indices clamped to [1.30, 2.00], all as warnings
+{
+  const L = expand([lens('pc', 20, 26, { back: { z: 6, R: -25 } })]);
+  const air = Object.assign({}, L[0], { id: 'airsheet', optics: Object.assign({}, L[0].optics, { ior: 1 }) });
+  const hi = Object.assign({}, L[1], { id: 'hi', optics: Object.assign({}, L[1].optics, { ior: 2.4 }) });
+  const fOn = RF.Solvers.verify(scene(true), { surfaces: [air, hi] }), fOff = RF.Solvers.verify(scene(false), { surfaces: [air, hi] });
+  ok('media: ior-1 sheet dropped and 2.4 clamped to 2.00, as warnings not errors', fOn.errors.length === 0 && fOn.surfaces.length === 1 && fOn.surfaces[0].optics.ior === 2 && fOn.warnings.length === 2, fOn.warnings.join(' | '));
+  ok('media off: surfaces untouched, no warnings', fOff.surfaces.length === 2 && fOff.surfaces[1].optics.ior === 2.4 && fOff.warnings.length === 0);
+  const lowLens = RF.Solvers.verify(scene(true), { surfaces: [lens('lo', 20, 26, { ior: 1.1 })] });
+  ok('media: a lens element of ior 1.1 is clamped to 1.30 on all its faces', lowLens.surfaces.filter((q) => q.optics.interaction === 'refract').every((q) => q.optics.ior === 1.3) && lowLens.warnings.length === 2, lowLens.warnings.join(' | '));
+}
+
 console.log(fails ? fails + ' FAILED' : 'all lens / media checks passed');
 process.exit(fails ? 1 : 0);
