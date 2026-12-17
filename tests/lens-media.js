@@ -56,6 +56,18 @@ const expand = (ss) => { const X = RF.Solvers.expandLenses(ss); if (X.errors.len
   ok('different glasses overlapping: mediumMismatch', d.E.mediumMismatch > 0.01 * d.E.emitted, pct(d.E.mediumMismatch, d));
 }
 
+// 4b. glass from a loose entry face that runs into a lens body with no exit face of its own: the tracer cannot tell a
+//     piece molded onto the lens from an open edge with an air gap, so that light is NOT credited (trappedInGlass).
+//     12-17: museember11-proj-max-r2's shield windows leak through their open slab edges toward the lens; physically the
+//     shield around the window absorbs that light.  A real molded-on piece = overlapping same-glass lens elements (test 4).
+{
+  const L = expand([lens('m', 24, 32)]);
+  const win = Object.assign({}, L[0], { id: 'winIn', P: [20, 0, 0], lens: undefined });   // loose entry face 4 mm before the lens, same glass
+  const b = run([win].concat(L), true), solid = expand([lens('m2', 20, 32)]), a = run(solid, true);
+  ok('loose glass running into a lens body without its own exit face: not credited (trapped), never mismatch', b.E.mediumMismatch === 0 && b.E.trappedInGlass > 0.05 * b.E.emitted && onTarget(b) < 0.5 * onTarget(a),
+    'on target ' + pct(onTarget(b), b) + ' vs ' + pct(onTarget(a), a) + ' for the solid piece; trapped ' + pct(b.E.trappedInGlass, b));
+}
+
 // 5. a cemented doublet (two glasses in contact through one shared face, iorFront set) is consistent
 {
   const L1 = expand([lens('c1', 20, 26, { ior: 1.5 })]), L2 = expand([lens('c2', 26, 32, { ior: 1.7 })]);
