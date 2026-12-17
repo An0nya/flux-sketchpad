@@ -103,5 +103,38 @@ const expand = (ss) => { const X = RF.Solvers.expandLenses(ss); if (X.errors.len
   ok('media: a lens element of ior 1.1 is clamped to 1.30 on all its faces', lowLens.surfaces.filter((q) => q.optics.interaction === 'refract').every((q) => q.optics.ior === 1.3) && lowLens.warnings.length === 2, lowLens.warnings.join(' | '));
 }
 
+// 8. `solid` element: a closed body of revolution from a profile (TIR collimators, domes, light pipes)
+{
+  const solid = (id, profile, edges, extra) => Object.assign({ type: 'solid', id, O: [0, 0, 0], W: [1, 0, 0], profile, edges, ior: 1.5 }, extra || {});
+  // (a) a slab outline with an absorbing side = the lens element slab (same faces, rev discs vs quads)
+  const S = expand([solid('sl', [[0, 20], [15, 20], [15, 32], [0, 32]], [null, { optics: { interaction: 'absorb' } }, null, null])]);
+  ok('solid slab: 3 faces (the axis edge is skipped)', S.length === 3 && S.every((q) => q.type === 'rev'), S.map((q) => q.id + ':' + q.front).join(', '));
+  const a = run(S, true), b = run(expand([lens('slab', 20, 32)]), true);
+  ok('solid slab with an absorbing side lands like the lens-element slab', gridDiff(a, b) < 1e-6 && Math.abs(onTarget(a) - onTarget(b)) < 1e-6 * a.E.emitted && a.E.mediumMismatch === 0 && a.E.trappedInGlass === 0,
+    'grid L1 ' + gridDiff(a, b).toExponential(1) + ', on target ' + pct(onTarget(a), a) + ' vs ' + pct(onTarget(b), b));
+  // (b) every edge kind closes: a dome (line + arc) and a conic-faced plug; media must find nothing trapped or mismatched
+  const zc = 224 / 12;
+  const dome = solid('dome', [[0, 20], [10, 20], [10, 24], [0, 30]], [null, null, { kind: 'arc' }, null]);
+  const R = 20, k = -1.2, zv = 36, sag = (r) => RF.Geo.conicSag(R, k, r);
+  const plug = solid('plug', [[0, zv], [12, zv + sag(12)], [12, 48], [0, 48]], [{ kind: 'conic', zv, R, k }, null, null, null], { O: [0, 0, 60] });
+  const c = run(expand([dome, plug]), true);
+  ok('solid dome (arc) and conic plug: closed (nothing trapped, no mismatch), energy conserved', c.E.trappedInGlass === 0 && c.E.mediumMismatch === 0 && conserved(c) < 1e-9 && onTarget(c) > 0, 'on target ' + pct(onTarget(c), c) + ', R ' + Math.hypot(10, 24 - zc).toFixed(3));
+  // (c) a TIR cone with a cavity around the source: light reaches the target through TIR, nothing leaks out of the glass
+  const tir = solid('tir', [[0, 4], [3, 4], [3, 1], [6, 1], [20, 22], [0, 22]], [null, null, { optics: { interaction: 'absorb' } }, null, null, null]);
+  const T = expand([tir]), d = run(T, true);
+  ok('TIR cone: the outer wall reflects by TIR, closed, energy conserved', d.E.tir > 0.05 * d.E.emitted && d.E.trappedInGlass === 0 && d.E.mediumMismatch === 0 && conserved(d) < 1e-9, 'TIR ' + pct(d.E.tir, d) + ', on target ' + pct(onTarget(d), d) + ', faces ' + T.map((q) => q.id.split('/')[1] + (q.front > 0 ? '+' : '-')).join(' '));
+  const open = run(T.filter((q) => q.id !== 'tir/e4'), true);
+  ok('control: the same cone without its exit face traps the light (so the closure checks above can fail)', open.E.trappedInGlass > 0.2 * open.E.emitted, 'trapped ' + pct(open.E.trappedInGlass, open));
+  const sc = scene(true), f = RF.Solvers.verify(sc, { surfaces: [tir] });
+  ok('verify: a solid adds 3 to needsBounces and reports its faces', f.errors.length === 0 && f.solids.length === 1 && f.needsBounces === sc.sim.bounces + 3, 'needs ' + f.needsBounces);
+  // (d) errors that say where
+  const e1 = RF.Solvers.verify(sc, { surfaces: [solid('x', [[0, 0], [10, 10], [10, 0], [0, 10]])] }).errors[0] || '';
+  ok('self-crossing profile: error says where', /crosses itself/.test(e1), e1);
+  const e2 = RF.Solvers.verify(sc, { surfaces: [solid('y', [[0, 20], [-1, 25], [5, 30]])] }).errors[0] || '';
+  ok('r < 0: error names the point', /point 1 has r = -1/.test(e2), e2);
+  const e3 = RF.Solvers.verify(sc, { surfaces: [solid('z', [[0, zv], [12, zv + sag(12) + 0.5], [12, 48], [0, 48]], [{ kind: 'conic', zv, R, k }])] }).errors[0] || '';
+  ok('conic edge endpoint off the conic: error says by how much', /0\.5000 mm off the conic/.test(e3), e3);
+}
+
 console.log(fails ? fails + ' FAILED' : 'all lens / media checks passed');
 process.exit(fails ? 1 : 0);

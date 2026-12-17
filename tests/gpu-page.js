@@ -106,6 +106,8 @@
         L('u1', [x0, 0, 55], 8), L('u2', [x0 + 4, 0, 55], 8),
         L('d1', [x0, 55, 0], 8), L('d2', [x0 + 4, 55, 0], 8, { ior: 1.7 }),
         L('tun', [x0, -55, 0], 8),
+        { type: 'solid', id: 'tirc', O: [x0, -55, 55], W: [1, 0, 0], ior: 1.5, profile: [[0, 4], [3, 4], [3, 1], [6, 1], [20, 22], [0, 22]], edges: [null, null, { optics: { interaction: 'absorb' } }] },
+        { type: 'solid', id: 'domec', O: [x0, 55, 55], W: [1, 0, 0], ior: 1.5, profile: [[0, 0], [10, 0], [10, 4], [0, 10]], edges: [null, null, { kind: 'arc' }] },
       ]);
       const surfaces = s.surfaces.concat(X.surfaces.filter((q) => q.id !== 'tun/back' && q.id !== 'tun/edge'));
       const r = await both(s.sc, surfaces, 300000);

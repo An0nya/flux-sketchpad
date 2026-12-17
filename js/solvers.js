@@ -139,12 +139,106 @@
     }
     return out;
   }
+  /* `solid` element: a closed glass body of revolution built by the host from a profile (TIR collimators, domes, stepped
+   * lenses, light pipes), so the body is closed by construction.
+   *   { type: 'solid', id, O, W, ref?, profile: [[r, z], …] (closed outline in the (r, z) half-plane, r ≥ 0, ≥ 3 points; the
+   *     last point joins the first), edges?: [{ kind: 'line' | 'arc' | 'conic', zv?, R?, k?, optics? }, …] (edge i runs from
+   *     point i to point i + 1; default line), ior, fresnelT | fresnel }
+   *   line = straight in (r, z) (cylinder / cone / disc / annulus); arc = sphere zone, centre on the axis, through both
+   *   endpoints; conic = { zv, R, k }: both endpoints must lie on it.  Edges along the axis (r = 0 both ends) are skipped.
+   *   edges[i].optics overrides that face (e.g. { interaction: 'absorb' } for a flange, 'reflect' for a mirrored back).
+   * The glass side of each face is found by shooting a ray from inside the outline at it, not from sign conventions.
+   * Errors: open / self-crossing outline (says where), r < 0, arc or conic endpoints off their curve (says by how much). */
+  function expandSolid(s, out, solids, errors) {
+    const fin = (x) => typeof x === 'number' && Number.isFinite(x);
+    const id = typeof s.id === 'string' ? s.id : '?', bad = (m) => { errors.push('solid ' + id + ': ' + m); return false; };
+    const op = Object.assign({}, s.optics || {});
+    const ior = fin(s.ior) ? s.ior : fin(op.ior) ? op.ior : 1.49;
+    if (!Array.isArray(s.O) || s.O.length !== 3 || !s.O.every(fin)) return bad('O must be [x, y, z]');
+    if (!Array.isArray(s.W) || s.W.length !== 3 || !s.W.every(fin) || V.len(s.W) < 1e-12) return bad('W must be a non-zero [x, y, z] axis');
+    const P = s.profile;
+    if (!Array.isArray(P) || P.length < 3 || !P.every((q) => Array.isArray(q) && q.length === 2 && fin(q[0]) && fin(q[1]))) return bad('profile must be at least 3 [r, z] points');
+    const neg = P.findIndex((q) => q[0] < 0); if (neg >= 0) return bad('profile point ' + neg + ' has r = ' + P[neg][0] + ' < 0 (r is the distance from the axis)');
+    const E = P.map((_, i) => Object.assign({ kind: 'line' }, (Array.isArray(s.edges) && s.edges[i]) || {}));
+    const W = V.norm(s.W), O = s.O;
+    let ref = Array.isArray(s.ref) && s.ref.length === 3 && s.ref.every(fin) ? V.sub(s.ref, V.mul(W, V.dot(s.ref, W))) : null;
+    if (!ref || V.len(ref) < 1e-9) ref = Math.abs(W[2]) < 0.9 ? V.sub([0, 0, 1], V.mul(W, W[2])) : V.sub([1, 0, 0], V.mul(W, W[0]));
+    ref = V.norm(ref);
+    const span = Math.max(...P.map((q) => Math.abs(q[0]))) + Math.max(...P.map((q) => q[1])) - Math.min(...P.map((q) => q[1])) + 1, tol = 1e-6 * span;
+    // each edge as a curve in (r, z): sample points (for the outline checks) and its rev segment
+    const curves = [];
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length], e = E[i], nm = 'edge ' + i + ' (point ' + i + ' -> ' + ((i + 1) % P.length) + ')';
+      if (Math.hypot(a[0] - b[0], a[1] - b[1]) < tol) return bad(nm + ' has zero length (repeated point)');
+      let seg, pts;
+      if (e.kind === 'line') {
+        seg = { kind: 'line', r0: a[0], z0: a[1], r1: b[0], z1: b[1] };
+        pts = [a, b];
+      } else if (e.kind === 'arc') {
+        if (Math.abs(b[1] - a[1]) < tol) return bad(nm + ': an arc (a sphere centred on the axis) cannot join two points at the same z; use a line');
+        const zc = (b[0] * b[0] - a[0] * a[0] + b[1] * b[1] - a[1] * a[1]) / (2 * (b[1] - a[1])), R = Math.hypot(a[0], a[1] - zc);
+        seg = { kind: 'arc', zc, R, z0: a[1], z1: b[1], rmax: Math.max(a[0], b[0]) + tol };
+        // the zone between the two z: r follows the sphere; if it crosses the equator the zone bulges out to R
+        seg.rmax = (zc - Math.min(a[1], b[1])) * (zc - Math.max(a[1], b[1])) < 0 ? R + tol : seg.rmax;
+        pts = []; for (let j = 0; j <= 24; j++) { const z = a[1] + (b[1] - a[1]) * j / 24; pts.push([Math.sqrt(Math.max(0, R * R - (z - zc) * (z - zc))), z]); }
+      } else if (e.kind === 'conic') {
+        if (!fin(e.zv) || !fin(e.R) || e.R === 0) return bad(nm + ': a conic edge needs zv and a non-zero R (k optional)');
+        const k = fin(e.k) ? e.k : 0, z = (r) => e.zv + RF.Geo.conicSag(e.R, k, r);
+        for (const q of [a, b]) { const dz = Math.abs(z(q[0]) - q[1]); if (!(dz <= Math.max(tol, 1e-6 * Math.abs(q[1])))) return bad(nm + ': point [' + q.join(', ') + '] is ' + (Number.isFinite(dz) ? dz.toFixed(4) + ' mm off the conic' : 'beyond where the conic is defined') + ' (zv ' + e.zv + ', R ' + e.R + ', k ' + k + ')'); }
+        if (Math.abs(a[0] - b[0]) < tol) return bad(nm + ': a conic edge must change r');
+        seg = { kind: 'conic', zv: e.zv, R: e.R, k, r0: Math.min(a[0], b[0]), r1: Math.max(a[0], b[0]) };
+        pts = []; for (let j = 0; j <= 24; j++) { const r = a[0] + (b[0] - a[0]) * j / 24; pts.push([r, z(r)]); }
+      } else return bad(nm + ': kind must be line, arc or conic');
+      curves.push({ i, seg, pts, onAxis: a[0] < tol && b[0] < tol, optics: e.optics });
+    }
+    // the outline as one polyline: closed by construction; check it does not cross itself
+    const poly = []; for (const c of curves) for (let j = 0; j < c.pts.length - 1; j++) poly.push([c.pts[j], c.pts[j + 1], c.i]);
+    const cross = (p1, p2, p3, p4) => {
+      const d = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+      const d1 = d(p3, p4, p1), d2 = d(p3, p4, p2), d3 = d(p1, p2, p3), d4 = d(p1, p2, p4);
+      return ((d1 > tol * tol && d2 < -tol * tol) || (d1 < -tol * tol && d2 > tol * tol)) && ((d3 > tol * tol && d4 < -tol * tol) || (d3 < -tol * tol && d4 > tol * tol));
+    };
+    for (let u = 0; u < poly.length; u++) for (let v = u + 2; v < poly.length; v++) {
+      if (u === 0 && v === poly.length - 1) continue;
+      if (cross(poly[u][0], poly[u][1], poly[v][0], poly[v][1])) return bad('the profile crosses itself: edge ' + poly[u][2] + ' near [' + poly[u][0].map((x) => x.toFixed(2)).join(', ') + '] and edge ' + poly[v][2] + ' near [' + poly[v][0].map((x) => x.toFixed(2)).join(', ') + ']');
+    }
+    const inside = (q) => { let c = false; for (const [p1, p2] of poly) if ((p1[1] > q[1]) !== (p2[1] > q[1]) && q[0] < p1[0] + (q[1] - p1[1]) * (p2[0] - p1[0]) / (p2[1] - p1[1])) c = !c; return c; };
+    // mirror the outline about the axis for the inside test too: a point at small r next to the axis edge is inside the revolved body
+    const glass = { interaction: 'refract', reflectivity: 0, ior, iorFront: 1, fresnelT: fin(op.fresnelT) ? op.fresnelT : fin(s.fresnelT) ? s.fresnelT : 0.96, twoSided: false };
+    if (op.fresnel === 'exact' || s.fresnel === 'exact') glass.fresnel = 'exact';
+    const w3 = (r, z) => V.add(O, V.add(V.mul(W, z), V.mul(ref, r)));
+    let made = 0;
+    for (const c of curves) {
+      if (c.onAxis) continue;
+      const optics = c.optics ? Object.assign({}, glass, c.optics, c.optics.interaction === 'absorb' ? { twoSided: true } : {}) : Object.assign({}, glass);
+      const surf = { type: 'rev', id: id + '/e' + c.i, O, W, ref, seg: c.seg, front: 1, optics, body: id };
+      // glass side: from a point just inside the outline, shoot at the edge's middle; the ray must meet the face's BACK
+      const m = c.pts[Math.floor(c.pts.length / 2) - (c.pts.length === 2 ? 1 : 0)], m2 = c.pts.length === 2 ? [(c.pts[0][0] + c.pts[1][0]) / 2, (c.pts[0][1] + c.pts[1][1]) / 2] : m;
+      const nxt = c.pts.length === 2 ? c.pts[1] : c.pts[Math.min(c.pts.length - 1, c.pts.indexOf(m) + 1)], prv = c.pts.length === 2 ? c.pts[0] : c.pts[Math.max(0, c.pts.indexOf(m) - 1)];
+      const t = [nxt[0] - prv[0], nxt[1] - prv[1]], tl = Math.hypot(t[0], t[1]), nrm = [-t[1] / tl, t[0] / tl], h = 1e-4 * span;
+      let pin = [m2[0] + h * nrm[0], m2[1] + h * nrm[1]];
+      if (!inside(pin)) pin = [m2[0] - h * nrm[0], m2[1] - h * nrm[1]];
+      if (!inside(pin)) return bad('edge ' + c.i + ': could not tell which side is glass (is the outline degenerate there?)');
+      let G; try { G = RF.Geo.compile([surf]); } catch (e2) { return bad('edge ' + c.i + ' does not compile: ' + e2.message); }
+      const A3 = w3(pin[0], pin[1]), B3 = w3(m2[0], m2[1]), dir = V.norm(V.sub(B3, A3));
+      const tt = RF.Geo.intersect(G.D, G.poly, 0, A3[0], A3[1], A3[2], dir[0], dir[1], dir[2], 0, Infinity);
+      if (!(tt >= 0 && Number.isFinite(tt))) return bad('edge ' + c.i + ': the face is not where the profile says (internal check)');
+      const nn = new Float64Array(3); RF.Geo.frontNormal(G.D, 0, RF.Geo.HIT[0], RF.Geo.HIT[1], RF.Geo.HIT[2], nn);
+      if (dir[0] * nn[0] + dir[1] * nn[1] + dir[2] * nn[2] < 0) surf.front = -1;   // from inside we hit its front: the front faces the glass, flip
+      out.push(surf); made++;
+    }
+    solids.push({ id, faces: made, ior });
+    return true;
+  }
+
   function expandLenses(surfaces, opts) {
     const out = [], lenses = [], errors = [], warnings = [];
     const media = !!(opts && opts.media);
-    if (!surfaces.some((s) => s && s.type === 'lens')) return { surfaces: media ? glassRules(surfaces, warnings) : surfaces, lenses, errors, warnings };
+    const solids = [];
+    if (!surfaces.some((s) => s && (s.type === 'lens' || s.type === 'solid'))) return { surfaces: media ? glassRules(surfaces, warnings) : surfaces, lenses, solids, errors, warnings };
     const fin = (x) => typeof x === 'number' && Number.isFinite(x);
     for (const s of surfaces) {
+      if (s && s.type === 'solid') { expandSolid(s, out, solids, errors); continue; }
       if (!s || s.type !== 'lens') { out.push(s); continue; }
       const id = typeof s.id === 'string' ? s.id : '?', bad = (m) => errors.push('lens ' + id + ': ' + m);
       const op = Object.assign({}, s.optics || {});
@@ -210,7 +304,7 @@
       if (zHi - zLo > tol) out.push({ type: 'rev', id: id + '/edge', O, W, ref, seg: { kind: 'line', z0: zLo, r0: r, z1: zHi, r1: r }, front: 1, optics: { interaction: 'absorb', reflectivity: 0, ior: 1, fresnelT: 1, twoSided: true }, lens: id });
       lenses.push({ id, minThickness: minT, edge: [zLo, zHi], ior });
     }
-    return { surfaces: media ? glassRules(out, warnings) : out, lenses, errors, warnings };
+    return { surfaces: media ? glassRules(out, warnings) : out, lenses, solids, errors, warnings };
   }
 
   // Host-owned facts about a solver's output.  errors = the output is unusable; violations = usable but
@@ -220,7 +314,7 @@
     if (!out || !Array.isArray(out.surfaces)) { facts.errors.push('output.surfaces is not an array'); return facts; }
     // `lens` elements become closed glass bodies here (expandLenses); facts.surfaces = what the host traces and draws
     const X = expandLenses(out.surfaces, { media: !!(scene.sim && scene.sim.media) }), surfaces = X.surfaces;
-    facts.surfaces = surfaces; facts.lenses = X.lenses; facts.warnings = X.warnings;
+    facts.surfaces = surfaces; facts.lenses = X.lenses; facts.solids = X.solids; facts.warnings = X.warnings;
     for (const e of X.errors) facts.errors.push(e);
     if (facts.errors.length) return facts;
     const ids = new Set();
@@ -236,7 +330,8 @@
     for (const s of surfaces) if (((s.optics && s.optics.interaction) || 'reflect') === 'reflect') facts.placed++; else facts.parts++;
     if (out.needs && out.needs.bounces > 0) facts.needsBounces = Math.min(16, Math.round(out.needs.bounces));
     // each lens element adds its two faces to the interactions a ray needs, on top of what the solver declared (or the scene's cap)
-    if (X.lenses.length) facts.needsBounces = Math.min(16, Math.max(facts.needsBounces, (scene.sim && scene.sim.bounces) | 0) + 2 * X.lenses.length);
+    // and each solid 3 (entry, a TIR bounce, exit)
+    if (X.lenses.length || X.solids.length) facts.needsBounces = Math.min(16, Math.max(facts.needsBounces, (scene.sim && scene.sim.bounces) | 0) + 2 * X.lenses.length + 3 * X.solids.length);
     const budget = scene.modeA && scene.modeA.budget;          // the user's facet budget: a limit, never the solver's to change
     if (budget > 0 && facts.placed > budget) facts.violations.budget = { placed: facts.placed, budget };
     const env = scene.envelope, SS = RF.Source.all(scene).map((x) => x.pos), keep = env.keepOut || 0;
