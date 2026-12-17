@@ -496,9 +496,9 @@ fn traceRay(i: u32, slot: u32) {
       let nF = 1.0 + surf[so + 36u]; let nB = surf[so + 30u];
       if (media) {
         let nIn = select(nB, nF, cosI < 0.0); let nOut = select(nF, nB, cosI < 0.0);
-        var thru = false;
-        if (abs(nM - nIn) <= 1e-5) { if (depth > 1u && abs(nOut - nM) > 1e-5) { depth--; thru = true; } }
-        else if (abs(nM - nOut) <= 1e-5 && depth >= 1u) { depth++; thru = true; }
+        var thru = false; let body = surf[so + 38u] == 1.0;
+        if (abs(nM - nIn) <= 1e-5) { if (body && depth > 1u && abs(nOut - nM) > 1e-5) { depth--; thru = true; } }
+        else if (nM != 1.0 && abs(nM - nOut) <= 1e-5) { if (body) { depth++; } thru = true; }
         else { addW(L_MM, qz(E)); addW(L_BLOCK, qz(E)); add64(prm[P_BLK] + 2u * u32(firstK), qz(E)); break; }
         if (thru) { o = wpt; lastK = kBest; continue; }
       }
@@ -517,7 +517,7 @@ fn traceRay(i: u32, slot: u32) {
         if (surf[so + 37u] != 1.0) { let Tf = surf[so + 31u]; addW(L_IFL, qz(E * (1.0 - Tf))); E *= Tf; }
         let ct = sqrt(kk); let f = eta * ci - ct;
         d = eta * d + f * m;
-        if (media) { nM = n2; depth = select(max(depth, 1u), 0u, n2 == 1.0); }
+        if (media) { nM = n2; depth = select(select(depth, max(depth, 1u), surf[so + 38u] == 1.0), 0u, n2 == 1.0); }
       }
     }
     if (bounces == 1u) { addW(L_OUT1, qz(E)); add64(prm[P_OUT1] + 2u * kb, qz(E)); }

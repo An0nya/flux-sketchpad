@@ -56,6 +56,19 @@ const expand = (ss) => { const X = RF.Solvers.expandLenses(ss); if (X.errors.len
   ok('different glasses overlapping: mediumMismatch', d.E.mediumMismatch > 0.01 * d.E.emitted, pct(d.E.mediumMismatch, d));
 }
 
+// 4b. glass attached to a lens without its own exit face (a prism molded onto the lens: museember11-proj-max-r2's sign
+//     windows): one piece with the lens, the light leaves through the lens's exit face.  Before 12-17 ~02:40Z the body count
+//     went 0 -> 1 (window) -> 2 (lens front) -> 1 (lens back) and every such ray ended trappedInGlass.
+{
+  const L = expand([lens('m', 24, 32)]);
+  const win = Object.assign({}, L[0], { id: 'winIn', P: [20, 0, 0], lens: undefined });   // loose entry face 4 mm before the lens, same glass
+  const b = run([win].concat(L), true), solid = expand([lens('m2', 20, 32)]), a = run(solid, true);
+  ok('loose entry face + lens body of the same glass lands like the one solid piece (grid, on target)', gridDiff(a, b) < 1e-9 && Math.abs(onTarget(a) - onTarget(b)) < 1e-9 * a.E.emitted && b.E.mediumMismatch === 0 && onTarget(b) > 0.05 * b.E.emitted,
+    'grid L1 ' + gridDiff(a, b).toExponential(1) + ', on target ' + pct(onTarget(b), b));
+  // the window has no side wall: what the solid piece's edge absorbs between x 20 and 24 leaves the window's open side here, still in glass
+  ok('... its open side traps exactly what the solid piece\'s edge absorbs', Math.abs((b.E.trappedInGlass + b.E.absorbed) - a.E.absorbed) < 1e-9 * a.E.emitted && b.E.trappedInGlass > 0, 'trapped ' + pct(b.E.trappedInGlass, b) + ' + absorbed ' + pct(b.E.absorbed, b) + ' vs absorbed ' + pct(a.E.absorbed, a));
+}
+
 // 5. a cemented doublet (two glasses in contact through one shared face, iorFront set) is consistent
 {
   const L1 = expand([lens('c1', 20, 26, { ior: 1.5 })]), L2 = expand([lens('c2', 26, 32, { ior: 1.7 })]);
