@@ -33,7 +33,9 @@
     const bad = (m) => { throw new Error('RF.Solvers.register(' + (def && def.id) + '): ' + m); };
     if (!def || typeof def.id !== 'string' || !def.id) bad('needs a string id');
     if (typeof def.solve !== 'function') bad('needs solve(input, settings, tools)');
-    if (!Array.isArray(def.modes) || !def.modes.length || def.modes.some((m) => m !== 'paint' && m !== 'stamps')) bad("modes must list 'paint' and/or 'stamps'");
+    // 'spec' (what a Spec-mode solver naturally writes) = 'paint': Spec mode solves through the paint path (its working paint)
+    if (Array.isArray(def.modes)) def.modes = Array.from(new Set(def.modes.map((m) => (m === 'spec' ? 'paint' : m))));
+    if (!Array.isArray(def.modes) || !def.modes.length || def.modes.some((m) => m !== 'paint' && m !== 'stamps')) bad("modes must list 'paint' and/or 'stamps' ('spec' counts as 'paint')");
     for (const f of def.settings || []) if (!f.key || !TYPES.includes(f.type) || f.default === undefined) bad('setting ' + (f.key || '?') + ' needs key, a type in ' + TYPES.join('/') + ' and a default');
     // declaring a limit as a setting is recorded, not refused (older solvers did it): the app never shows those
     // keys and always fills them from input.limits; the runner and the scorer report it
