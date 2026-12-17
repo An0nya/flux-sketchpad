@@ -407,6 +407,9 @@
   // Returns t of the nearest valid hit on surface k within (tmin, tmax), else -1.  The local
   // hit point is left in HIT[0..2] for the caller (normal evaluation).
   const HIT = new Float64Array(3);
+  // Is height Z on the far sheet, given the other root zOther at the same (X, Y)?  Ties (and rounding where the sheets
+  // meet at the rim) count as near, so the seam keeps its hits.
+  const farSheet = (Z, zOther) => Math.abs(Z) - Math.abs(zOther) > 1e-12 * (Math.abs(Z) + Math.abs(zOther));
   function intersect(D, poly, k, ox, oy, oz, dx, dy, dz, tmin, tmax) {
     const o = k * STRIDE;
     const rx = ox - D[o], ry = oy - D[o + 1], rz = oz - D[o + 2];
@@ -450,6 +453,10 @@
         const r2 = X * X + Y * Y;
         ok = Z >= D[o + 23] && Z <= D[o + 24] && r2 >= D[o + 25] && r2 <= D[o + 26];
       } else if (Math.abs(Z) > D[o + 27]) {
+        ok = false;
+      } else if (D[o + 14] !== 0 && farSheet(Z, -(2 * (D[o + 16] * X + D[o + 17] * Y) + D[o + 20]) / D[o + 14] - Z)) {
+        // Near sheet only, the one localSag (and so the renderer) draws: at this (X, Y) the quadric's two heights sum to
+        // -b/a, so the other one is a subtraction away.  A deep cut used to let the far sheet into the slab (phantom mirror).
         ok = false;
       } else if (ct === 0) {
         ok = Math.abs(X) <= D[o + 23] && Math.abs(Y) <= D[o + 24];

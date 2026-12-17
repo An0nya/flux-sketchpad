@@ -277,6 +277,8 @@ fn sampleRay(b: u32, u: array<u32, 6>) -> Ray {
 }
 
 // ---- exact ray / quadric patch (geometry.js intersect): (t, local hit) or t < 0
+// far sheet of a quadric at this (X, Y)? f32: ties within 1e-5 count as near (CPU f64: 1e-12)
+fn farSheet(z: f32, zOther: f32) -> bool { return abs(z) - abs(zOther) > 1e-5 * (abs(z) + abs(zOther)); }
 fn isect(k: u32, o: vec3f, d: vec3f, tmin: f32, tmax: f32) -> vec4f {
   let s = k * STRIDE;
   let r = o - vec3f(surf[s], surf[s + 1u], surf[s + 2u]);
@@ -312,6 +314,8 @@ fn isect(k: u32, o: vec3f, d: vec3f, tmin: f32, tmax: f32) -> vec4f {
       ok = X.z >= surf[s + 23u] && X.z <= surf[s + 24u] && r2 >= surf[s + 25u] && r2 <= surf[s + 26u];
     } else if (abs(X.z) > surf[s + 27u]) {
       ok = false;
+    } else if (surf[s + 14u] != 0.0 && farSheet(X.z, -(2.0 * (surf[s + 16u] * X.x + surf[s + 17u] * X.y) + surf[s + 20u]) / surf[s + 14u] - X.z)) {
+      ok = false;                                     // near sheet only (geometry.js intersect: the heights sum to -b/a)
     } else if (ct == 0.0) {
       ok = abs(X.x) <= surf[s + 23u] && abs(X.y) <= surf[s + 24u];
     } else if (ct == 1.0) {

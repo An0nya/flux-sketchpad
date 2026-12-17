@@ -92,6 +92,23 @@
     async filamentHB3() { const s = withSource((src) => RF.SourcePresets.apply(src, 'hb3')); const r = await both(s.sc, s.surfaces, 300000); return Object.assign(compare(r.c, r.g), { cpuMs: r.cpuMs, gpuMs: r.gpuMs, source: s.sc.source.kind + '/' + s.sc.source.shape + '/' + (s.sc.source.emission || '') }); },
     async multiEmitter() { const s = modeA(); s.sc.emitters = [Object.assign(RF.U.deepCopy(s.sc.source), { id: 'e2', enabled: true, pos: [0, 4, 0], power: s.sc.source.power * 0.5 })]; const r = await both(s.sc, s.surfaces, 300000); return Object.assign(compare(r.c, r.g), { cpuMs: r.cpuMs, gpuMs: r.gpuMs }); },
     async lensShieldDish() { const s = lens(); const r = await both(s.sc, s.surfaces, 300000); return Object.assign(compare(r.c, r.g), { cpuMs: r.cpuMs, gpuMs: r.gpuMs }); },
+    // A deep ellipsoid bowl (cut to 0.999 of its widest point, so its far sheet sits inside the quad depth slab): the GPU
+    // tracing it as two half-disc quads must match the CPU tracing it as one rev conic.  Without the near-sheet test the
+    // quads also reflect off the undrawn far sheet (+14 % hits from the source).  Per-ray surface ids differ by design
+    // (one rev vs two quads), so only the ledger and the grid are compared.
+    async quadDeep() {
+      const s = modeA(); s.sc.sim.bounces = 8;
+      const zv = -15, R = 25.90909090909091, k = -0.5289256198347108, r1 = 0.999 * R / Math.sqrt(1 + k), optics = { interaction: 'reflect', reflectivity: 0.9 };
+      const half = (top) => { const z = RF.Geo.conicSag(R, k, r1), pts = []; for (let i = 0; i <= 128; i++) { const a = (top ? 0 : Math.PI) + Math.PI * i / 128; pts.push([zv + z, r1 * Math.cos(a), r1 * Math.sin(a)]); }
+        return { type: 'quad', id: top ? 'top' : 'bot', P: [zv, 0, 0], n: [1, 0, 0], ref: [0, 1, 0], quadric: { A: [1, 1, 1 + k, 0, 0, 0], b: [0, 0, -2 * R] }, clip: { kind: 'poly', pts3: pts }, front: 1, optics }; };
+      const rev = [{ type: 'rev', id: 'refl', O: [0, 0, 0], W: [1, 0, 0], ref: [0, 1, 0], seg: { kind: 'conic', zv, R, k, r0: 0.001, r1 }, front: -1, optics }];
+      const N = 300000, mk = (surfs) => { const P = E.prepare(s.sc, surfs); P.recordHits = false; return P; };
+      const t0 = performance.now(), c = E.newCtx(mk(rev), N, 0); E.traceRange(c, 0, N); c.next = N; c.done = true; const cpuMs = performance.now() - t0;
+      await RF.GpuTrace.traceRange(E.newCtx(mk([half(true), half(false)]), N, 0), 0, 4096);
+      const g = E.newCtx(mk([half(true), half(false)]), N, 0), t1 = performance.now(); await RF.GpuTrace.traceRange(g, 0, N); g.next = N; g.done = true; const gpuMs = performance.now() - t1;
+      c.rayK = g.rayK = null;
+      return Object.assign(compare(c, g), { cpuMs, gpuMs, source: 'CPU rev bowl vs GPU quad halves' });
+    },
     // Spec mode: a solved design, the judge's own far-field streams + guided rounds, compared through RF.Solvers.trace vs traceAsync
     async specBox() {
       const s = await specSolved('box', 'ece-r112-b', 'auto');

@@ -8,7 +8,7 @@ const { FILES } = require('./load.js');
 const pw = require(process.env.PLAYWRIGHT || require('child_process').execSync('npm root -g').toString().trim() + '/playwright');
 const ROOT = path.join(__dirname, '..');
 const args = process.argv.slice(2), opt = (k) => (args.includes(k) ? args[args.indexOf(k) + 1] : null);
-const cases = (opt('--cases') || 'emission,deterministic,modeA,domeLed,gaussianDisc,filamentHB3,hidArc,multiEmitter,lensShieldDish,specBox,speed').split(',');
+const cases = (opt('--cases') || 'emission,deterministic,modeA,domeLed,gaussianDisc,filamentHB3,hidArc,multiEmitter,lensShieldDish,quadDeep,specBox,speed').split(',');
 const SOLVERS = ['lab-fill-fix', 'lab-sqm', 'sonnet55-2026-09-28-dish-fit', 'opus55-2026-09-27-mosaic', 'lab-auto'];
 let fails = 0; const ok = (name, cond, detail) => { console.log((cond ? '[PASS] ' : '[FAIL] ') + name + (detail ? '  — ' + detail : '')); if (!cond) fails++; };
 const pct = (x) => (100 * x).toFixed(x < 1e-3 ? 5 : 3) + '%';
