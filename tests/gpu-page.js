@@ -96,6 +96,23 @@
     // tracing it as two half-disc quads must match the CPU tracing it as one rev conic.  Without the near-sheet test the
     // quads also reflect off the undrawn far sheet (+14 % hits from the source).  Per-ray surface ids differ by design
     // (one rev vs two quads), so only the ledger and the grid are compared.
+    // sim.media (projector v1.1): lens elements (closed), a same-glass union, a different-glass overlap, a glass tunnel (lone face)
+    async media() {
+      const s = modeA(); s.sc.sim.bounces = 12; s.sc.sim.media = true;
+      const T = s.sc.target, x0 = Math.min(60, T.distance * 0.2);
+      const L = (id, O, z1, extra) => Object.assign({ type: 'lens', id, O, W: [1, 0, 0], r: 25, front: { z: 0 }, back: { z: z1 }, ior: 1.5 }, extra || {});
+      const X = RF.Solvers.expandLenses([
+        L('pc', [x0, 0, 0], 8, { back: { z: 8, R: -60 } }),
+        L('u1', [x0, 0, 55], 8), L('u2', [x0 + 4, 0, 55], 8),
+        L('d1', [x0, 55, 0], 8), L('d2', [x0 + 4, 55, 0], 8, { ior: 1.7 }),
+        L('tun', [x0, -55, 0], 8),
+      ]);
+      const surfaces = s.surfaces.concat(X.surfaces.filter((q) => q.id !== 'tun/back' && q.id !== 'tun/edge'));
+      const r = await both(s.sc, surfaces, 300000);
+      const out = Object.assign(compare(r.c, r.g), { cpuMs: r.cpuMs, gpuMs: r.gpuMs, source: 'media buckets CPU ' + ['mediumMismatch', 'trappedInGlass'].map((k) => (100 * r.c.E[k] / r.c.E.emitted).toFixed(3) + ' %').join(' / ') + ', GPU ' + ['mediumMismatch', 'trappedInGlass'].map((k) => (100 * r.g.E[k] / r.g.E.emitted).toFixed(3) + ' %').join(' / ') });
+      out.mediaCpu = [r.c.E.mediumMismatch / r.c.E.emitted, r.c.E.trappedInGlass / r.c.E.emitted];
+      return out;
+    },
     async quadDeep() {
       const s = modeA(); s.sc.sim.bounces = 8;
       const zv = -15, R = 25.90909090909091, k = -0.5289256198347108, r1 = 0.999 * R / Math.sqrt(1 + k), optics = { interaction: 'reflect', reflectivity: 0.9 };

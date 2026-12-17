@@ -35,6 +35,7 @@ run('eye adaptation: smoothing step response (tests/eye-adapt.js)', ['tests/eye-
 run('drive controls: view angle, traffic range, fixed eye (tests/drive-controls2.js)', ['tests/drive-controls2.js']);
 run('two-curvature facet (tests/facet2.js)', ['tests/facet2.js']);
 run('quad near sheet: deep ellipsoid cut traces as drawn (tests/quad-near-sheet.js)', ['tests/quad-near-sheet.js']);
+run('lens elements + medium tracking: closed bodies, glass tunnel, same-glass union (tests/lens-media.js)', ['tests/lens-media.js']);
 run('solvers (tests/solvers.js)', ['tests/solvers.js']);
 run('modes + auto (tests/modes.js)', ['tests/modes.js']);
 run('spec mode + far field (tests/spec.js)', ['tests/spec.js']);

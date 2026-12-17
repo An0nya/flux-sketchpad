@@ -105,23 +105,114 @@
     }, specOn(scene) ? { spec: RF.Spec.solverSpec(scene) } : {}));
   }
 
+  /* `lens` element (projector bench v1.1): a CLOSED glass body built by the host, so a solver states the optics and the
+   * host completes the assembly (a non-sequential tracer needs solids: a lone refracting face is glass that never ends).
+   *   { type: 'lens', id, O: [x,y,z] (a point on the lens axis), W: [axis; light goes toward +W], ref?: [local x hint],
+   *     r: aperture radius (mm), front: face, back: face, ior (default 1.49), fresnelT (default 0.96) | fresnel: 'exact' }
+   *   face = { z: vertex position along W from O (mm), and at most one shape:
+   *            (none) flat · R (+ k): conic of revolution, vertex radius R (+ = centre of curvature toward +W), k conic constant
+   *            (0 sphere, −1 paraboloid, < −1 hyperbola) · curv: [cx, cy, cxy] toric / anamorphic sag ½(cx x² + 2cxy xy + cy y²) }
+   * Built from: the front face (air toward −W), the back face (air toward +W), each a quad clipped to the disc r, and an
+   * absorbing ground edge (a cylinder of radius r between the rims, like js/lenses.js).  Thin is fine; faces that CROSS
+   * inside the disc are an error that says where and by how much.  Returns { surfaces, lenses: [{ id, minThickness,
+   * edge }], errors }.  Non-lens surfaces pass through untouched (same objects).                                     */
+  function expandLenses(surfaces) {
+    const out = [], lenses = [], errors = [];
+    if (!surfaces.some((s) => s && s.type === 'lens')) return { surfaces, lenses, errors };
+    const fin = (x) => typeof x === 'number' && Number.isFinite(x);
+    for (const s of surfaces) {
+      if (!s || s.type !== 'lens') { out.push(s); continue; }
+      const id = typeof s.id === 'string' ? s.id : '?', bad = (m) => errors.push('lens ' + id + ': ' + m);
+      const op = Object.assign({}, s.optics || {});
+      const ior = fin(s.ior) ? s.ior : fin(op.ior) ? op.ior : 1.49;
+      if (!Array.isArray(s.O) || s.O.length !== 3 || !s.O.every(fin)) { bad('O must be [x, y, z]'); continue; }
+      if (!Array.isArray(s.W) || s.W.length !== 3 || !s.W.every(fin) || V.len(s.W) < 1e-12) { bad('W must be a non-zero [x, y, z] axis'); continue; }
+      if (!fin(s.r) || s.r <= 0) { bad('r (aperture radius, mm) must be > 0'); continue; }
+      const faceOk = (f, name) => {
+        if (!f || typeof f !== 'object' || !fin(f.z)) { bad(name + '.z (vertex position along W, mm) is required'); return false; }
+        if (f.R !== undefined && (!fin(f.R) || f.R === 0)) { bad(name + '.R must be a non-zero number (omit it for a flat face)'); return false; }
+        if (f.k !== undefined && !fin(f.k)) { bad(name + '.k must be a number'); return false; }
+        if (f.curv !== undefined && (!Array.isArray(f.curv) || !f.curv.every(fin))) { bad(name + '.curv must be [cx, cy, cxy]'); return false; }
+        if (f.R !== undefined && f.curv !== undefined) { bad(name + ': give R (+ k) or curv, not both'); return false; }
+        const k = fin(f.k) ? f.k : 0;
+        if (f.R !== undefined && k > -1 && s.r >= Math.abs(f.R) / Math.sqrt(1 + k)) { bad('the ' + name + ' face (R ' + f.R + ', k ' + k + ') is only defined out to r = |R| / √(1 + k) = ' + (Math.abs(f.R) / Math.sqrt(1 + k)).toFixed(3) + ' mm, less than the aperture r = ' + s.r + ' mm'); return false; }
+        return true;
+      };
+      if (!faceOk(s.front, 'front') || !faceOk(s.back, 'back')) continue;
+      const W = V.norm(s.W), O = s.O, r = s.r;
+      let ref = Array.isArray(s.ref) && s.ref.length === 3 && s.ref.every(fin) ? V.sub(s.ref, V.mul(W, V.dot(s.ref, W))) : null;
+      if (!ref || V.len(ref) < 1e-9) ref = Math.abs(W[2]) < 0.9 ? V.sub([0, 0, 1], V.mul(W, W[2])) : V.sub([1, 0, 0], V.mul(W, W[0]));
+      ref = V.norm(ref);
+      const glass = { interaction: 'refract', reflectivity: 0, ior, iorFront: 1, fresnelT: fin(op.fresnelT) ? op.fresnelT : fin(s.fresnelT) ? s.fresnelT : 0.96, twoSided: false };
+      if (op.fresnel === 'exact' || s.fresnel === 'exact') glass.fresnel = 'exact';
+      const face = (f, name, front) => {
+        const q = { type: 'quad', id: id + '/' + name, P: V.add(O, V.mul(W, f.z)), n: W, ref, clip: { kind: 'disc', r }, front, optics: Object.assign({}, glass), lens: id };
+        if (f.R !== undefined) { const k = fin(f.k) ? f.k : 0; q.quadric = { A: [1, 1, 1 + k, 0, 0, 0], b: [0, 0, -2 * f.R] }; }
+        else q.curv = f.curv ? [f.curv[0], f.curv[1], f.curv[2] || 0, 0] : [0, 0, 0, 0];
+        return q;
+      };
+      const F = face(s.front, 'front', -1), B = face(s.back, 'back', 1);   // front: +n (= +W) side is the front; glass between the faces
+      // each face's height above its vertex plane along W, by the exact intersection (rays parallel to the axis)
+      let GF, GB;
+      try { GF = RF.Geo.compile([F]); GB = RF.Geo.compile([B]); } catch (e) { bad('faces do not compile: ' + e.message); continue; }
+      const e1 = ref, e2 = V.cross(W, ref), far = 10 * (r + Math.abs(s.front.z) + Math.abs(s.back.z) + 1);
+      const zAt = (Gc, x, y) => {
+        const p = V.add(V.add(O, V.mul(e1, x)), V.add(V.mul(e2, y), V.mul(W, -far)));
+        const t = RF.Geo.intersect(Gc.D, Gc.poly, 0, p[0], p[1], p[2], W[0], W[1], W[2], 0, Infinity);
+        return t >= 0 && Number.isFinite(t) ? t - far : NaN;
+      };
+      let minT = Infinity, worst = null, undef = null, zLo = Infinity, zHi = -Infinity;
+      const NR = 16, NA = 48;
+      for (let i = 0; i <= NR && !undef; i++) {
+        const rr = r * (i === NR ? 1 - 1e-9 : i / NR);
+        for (let j = 0; j < (i ? NA : 1); j++) {
+          const a = 2 * Math.PI * j / NA, x = rr * Math.cos(a), y = rr * Math.sin(a), zf = zAt(GF, x, y), zb = zAt(GB, x, y);
+          if (!Number.isFinite(zf) || !Number.isFinite(zb)) { undef = { face: Number.isFinite(zf) ? 'back' : 'front', r: rr }; break; }
+          const th = zb - zf;
+          if (th < minT) { minT = th; worst = { x, y, r: rr }; }
+          if (i === NR) { zLo = Math.min(zLo, zf); zHi = Math.max(zHi, zb); }
+        }
+      }
+      if (undef) {
+        bad('the ' + undef.face + ' face has no point at r = ' + undef.r.toFixed(3) + ' mm inside the aperture r = ' + r + ' mm');
+        continue;
+      }
+      const tol = 1e-9 * far;
+      if (minT < -tol) {
+        bad('the front and back faces cross: at r = ' + worst.r.toFixed(2) + ' mm (local x ' + worst.x.toFixed(2) + ', y ' + worst.y.toFixed(2) + ') the back face is ' + (-minT).toFixed(3) + ' mm in FRONT of the front face. Thin is fine (any thickness ≥ 0); move back.z up by at least that much, or shrink r');
+        continue;
+      }
+      out.push(F, B);
+      if (zHi - zLo > tol) out.push({ type: 'rev', id: id + '/edge', O, W, ref, seg: { kind: 'line', z0: zLo, r0: r, z1: zHi, r1: r }, front: 1, optics: { interaction: 'absorb', reflectivity: 0, ior: 1, fresnelT: 1, twoSided: true }, lens: id });
+      lenses.push({ id, minThickness: minT, edge: [zLo, zHi], ior });
+    }
+    return { surfaces: out, lenses, errors };
+  }
+
   // Host-owned facts about a solver's output.  errors = the output is unusable; violations = usable but
   // breaks a constraint (reported, never hidden).
   function verify(scene, out) {
     const facts = { errors: [], violations: { envelope: [], keepOut: [], budget: null }, intentErrors: [], placed: 0, parts: 0, dropped: null, needsBounces: 0 };
     if (!out || !Array.isArray(out.surfaces)) { facts.errors.push('output.surfaces is not an array'); return facts; }
+    // `lens` elements become closed glass bodies here (expandLenses); facts.surfaces = what the host traces and draws
+    const X = expandLenses(out.surfaces), surfaces = X.surfaces;
+    facts.surfaces = surfaces; facts.lenses = X.lenses;
+    for (const e of X.errors) facts.errors.push(e);
+    if (facts.errors.length) return facts;
     const ids = new Set();
-    for (const s of out.surfaces) {
+    for (const s of surfaces) {
       if (!s || !['facet', 'plane', 'rev', 'quad', 'parab'].includes(s.type)) { facts.errors.push('surface of unknown type ' + (s && s.type)); continue; }
       if (typeof s.id !== 'string' || ids.has(s.id)) facts.errors.push('surface id missing or repeated: ' + (s && s.id));
       ids.add(s.id);
     }
     if (facts.errors.length) return facts;
     let G;
-    try { G = RF.Geo.compile(out.surfaces); } catch (e) { facts.errors.push('surfaces do not compile: ' + e.message); return facts; }
+    try { G = RF.Geo.compile(surfaces); } catch (e) { facts.errors.push('surfaces do not compile: ' + e.message); return facts; }
     // the budget counts reflecting surfaces (facets / patches); refracting and absorbing parts (lenses, shields) are free
-    for (const s of out.surfaces) if (((s.optics && s.optics.interaction) || 'reflect') === 'reflect') facts.placed++; else facts.parts++;
+    for (const s of surfaces) if (((s.optics && s.optics.interaction) || 'reflect') === 'reflect') facts.placed++; else facts.parts++;
     if (out.needs && out.needs.bounces > 0) facts.needsBounces = Math.min(16, Math.round(out.needs.bounces));
+    // each lens element adds its two faces to the interactions a ray needs, on top of what the solver declared (or the scene's cap)
+    if (X.lenses.length) facts.needsBounces = Math.min(16, Math.max(facts.needsBounces, (scene.sim && scene.sim.bounces) | 0) + 2 * X.lenses.length);
     const budget = scene.modeA && scene.modeA.budget;          // the user's facet budget: a limit, never the solver's to change
     if (budget > 0 && facts.placed > budget) facts.violations.budget = { placed: facts.placed, budget };
     const env = scene.envelope, SS = RF.Source.all(scene).map((x) => x.pos), keep = env.keepOut || 0;
@@ -237,7 +328,8 @@
     o = o || {};
     // o.bounces: a multi-part optic traces with the cap it needs (reflector + lens = 3), as the app will once it declares needs.bounces
     const sc = Object.assign({}, scene, { sim: Object.assign({}, scene.sim, { seed: o.seed !== undefined ? o.seed : scene.sim.seed }, o.bounces > 0 ? { bounces: Math.max(scene.sim.bounces | 0, Math.min(16, Math.round(o.bounces))) } : {}) });
-    const P = RF.Engine.prepare(sc, surfaces); P.recordHits = !!(o.attribution || o.occlusion);
+    const X = expandLenses(surfaces || []);                   // tools.trace builds lens elements exactly as the host's verify does
+    const P = RF.Engine.prepare(sc, X.surfaces); P.recordHits = !!(o.attribution || o.occlusion); P.lensErrors = X.errors;
     const wantSpec = !!(o.spec && scene.modeD && RF.Spec && RF.FarField);
     if (wantSpec) P.ffStreams = [RF.Spec.gridOpts(scene)];        // the far field the host judges, at the spec's measuring distance
     const wantRoad = wantSpec && o.road && RF.Road;
@@ -255,6 +347,7 @@
     const grid = RF.Engine.gridTotal(c), st = RF.Engine.evaluate(c);
     const res = { grid: Array.from(grid), res: P.res, energy: Object.assign({}, c.E), raysPerCell: st.raysPerCell, noise: st.raysPerCell > 0 ? 1 / Math.sqrt(st.raysPerCell) : 1,
       blocked: c.occ.out1 > 0 ? c.occ.blocked / c.occ.out1 : 0 };
+    if (P.lensErrors && P.lensErrors.length) res.lensErrors = P.lensErrors.slice();   // the lens elements that were dropped (verify would reject them)
     if (RF.Photometry) {
       const ph = RF.Photometry.fixture(sc, P, c);
       Object.assign(res, { peakCd: ph.peakCd, peakNoise: ph.peakNoise, ofCeiling: ph.ofDesign, ofEnvelope: ph.ofEnvelope, throwM: ph.throwM, lmOnTarget: ph.lmOnTarget });
@@ -297,5 +390,5 @@
     return res;
   }
 
-  RF.Solvers = { paintOf, metaOf, NO_PREVIEW, PREFERRED_ID, wanted, register, unregister, prepareScene, get, list, defaults, sanitize, current, settingsOf, inputOf, verify, intentIndex, runSync, runAsync, trace, traceAsync, DEFAULT_ID, SHARED, LIMIT_KEYS, REQUIRED };
+  RF.Solvers = { paintOf, metaOf, NO_PREVIEW, PREFERRED_ID, wanted, register, unregister, prepareScene, get, list, defaults, sanitize, current, settingsOf, inputOf, verify, expandLenses, intentIndex, runSync, runAsync, trace, traceAsync, DEFAULT_ID, SHARED, LIMIT_KEYS, REQUIRED };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

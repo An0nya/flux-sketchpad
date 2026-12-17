@@ -54,6 +54,7 @@
       G, T, S, scale, eps: 1e-9 * scale,
       cap: Math.max(1, Math.min(16, sim.bounces | 0)),   // 16: multi-element optics with Fresnel reflections (was 8)
       floor: Math.max(0, sim.floor),
+      media: !!sim.media,                                // medium tracking (projector bench v1.1): see traceOne
       seed: sim.seed | 0,
       power: RF.Source.totalPower(scene),
       res: T.res,
@@ -91,7 +92,7 @@
       // per hit: which ray it was (so it can be retraced); per ray: 1 + first surface met (0 = none)
       hitI: P.recordHits ? new Uint32Array(Math.min(N, P.hitCap || 2e6)) : null,
       rayK: P.recordHits ? new (P.G.n < 65535 ? Uint16Array : Uint32Array)(N) : null, curI: 0,
-      E: { emitted: 0, direct: 0, reflected: 0, absorbed: 0, backface: 0, interfaceLoss: 0, escaped: 0, targetBack: 0, truncated: 0, intercepted: 0, reHit: 0, tir: 0, fresnelR: 0 },
+      E: { emitted: 0, direct: 0, reflected: 0, absorbed: 0, backface: 0, interfaceLoss: 0, escaped: 0, targetBack: 0, truncated: 0, intercepted: 0, reHit: 0, tir: 0, fresnelR: 0, mediumMismatch: 0, trappedInGlass: 0 },
       surfIn: new Float64Array(Math.max(1, P.G.n)),
       // occlusion: light that left one surface and then ended on another without landing (blocked), per first surface
       occ: { blocked: 0, blockedK: new Float64Array(Math.max(1, P.G.n)), out1: 0, out1K: new Float64Array(Math.max(1, P.G.n)), shadow: null },   // out1 = light leaving the first surface
@@ -169,12 +170,22 @@
    * previews and unit checks.  Returns nothing; everything is accounted in ctx.E.          */
   const nrm = new Float64Array(3);
   const stack = new Int32Array(128);
+  // a ray that reaches the target or leaves the scene while still inside glass (P.media): the glass never ended, so the
+  // light never came out.  Not binned anywhere (grid, far field, exits): its own ledger bucket.
+  function trapped(ctx, E, rec, probe) {
+    ctx.E.trappedInGlass += E;
+    if (rec) rec.end = 'absorb';
+    if (probe) probe.push({ type: 'trapped', E });
+  }
   function traceOne(P, ctx, ox, oy, oz, dx, dy, dz, E, rec, probe) {
     const G = P.G, D = G.D, poly = G.poly, bvh = G.bvh, T = P.T, eps = P.eps;
     const bmin = bvh.bmin, bmax = bvh.bmax, left = bvh.left, right = bvh.right, bstart = bvh.start, bcount = bvh.count, items = bvh.items;
     const e0 = E, floorE = E * P.floor;
     const tn0 = T.n[0], tn1 = T.n[1], tn2 = T.n[2];
     let bounces = 0, tmin = eps, firstK = -1;
+    // P.media (sim.media): the ray carries the index it is in (nM) and how many overlapping same-index bodies (depth).
+    // Rays start in air: a domed LED's rays have already left the dome (RF.Source).  Off: no state, the old tracer exactly.
+    const media = P.media; let nM = 1, depth = 0;
     for (;;) {
       // ---- nearest surface (occlusion: only the nearest hit along the ray counts)
       let tBest = Infinity, kBest = -1, hx = 0, hy = 0, hz = 0;
@@ -211,6 +222,7 @@
           const u = px * T.tu[0] + py * T.tu[1] + pz * T.tu[2], v = px * T.tv[0] + py * T.tv[1] + pz * T.tv[2];
           if (Math.abs(u) <= T.half && Math.abs(v) <= T.half) {
             if (rec) rec.push(ox + t * dx, oy + t * dy, oz + t * dz);
+            if (media && nM !== 1) { trapped(ctx, E, rec, probe); return; }
             if (ctx.ex) recExit(ctx, ox, oy, oz, dx, dy, dz, E, bounces);
             if (ctx.ff) { const m0 = RF.FarField.binExit(ctx.ff[0], ox, oy, oz, dx, dy, dz, E); for (let k = 1; k < ctx.ff.length; k++) RF.FarField.binExit(ctx.ff[k], ox, oy, oz, dx, dy, dz, E); if (ctx.gl && m0 >= 0) learnAdd(ctx.gl, ctx.curB, m0); }
             if (den < 0) {                         // lit side
@@ -232,6 +244,7 @@
         }
       }
       if (kBest < 0) {
+        if (media && nM !== 1) { if (rec) { const L = P.scale * 1.5; rec.push(ox + L * dx, oy + L * dy, oz + L * dz); } trapped(ctx, E, rec, probe); return; }
         ctx.E.escaped += E;
         if (ctx.ex) recExit(ctx, ox, oy, oz, dx, dy, dz, E, bounces);
         if (ctx.ff) { const m0 = RF.FarField.binExit(ctx.ff[0], ox, oy, oz, dx, dy, dz, E); for (let k = 1; k < ctx.ff.length; k++) RF.FarField.binExit(ctx.ff[k], ox, oy, oz, dx, dy, dz, E); if (ctx.gl && m0 >= 0) learnAdd(ctx.gl, ctx.curB, m0); }
@@ -275,6 +288,22 @@
         // front = the iorFront side (air unless two media touch), back = the ior side
         let n1, n2, mx, my, mz, ci;
         const nF = 1 + D[ko + 36], nB = D[ko + 30];
+        if (media) {
+          const nIn = cosI < 0 ? nF : nB, nOut = cosI < 0 ? nB : nF, MT = 1e-6;
+          let pass = false;
+          if (Math.abs(nM - nIn) <= MT) { if (depth > 1 && Math.abs(nOut - nM) > MT) { depth--; pass = true; } }   // leaving one of overlapping bodies, still inside another
+          else if (Math.abs(nM - nOut) <= MT && depth >= 1) { depth++; pass = true; }                               // entering a second body of the same glass
+          else {                                   // the face's declared sides disagree with where the ray is: an impossible boundary
+            ctx.E.mediumMismatch += E; if (bounces >= 1) { ctx.occ.blocked += E; ctx.occ.blockedK[firstK] += E; }
+            if (ev) { ev.type = 'mismatch'; ev.nRay = nM; ev.nIn = nIn; probe.push(ev); } if (rec) rec.end = 'absorb';
+            return;
+          }
+          if (pass) {                              // an internal face of a same-glass union: no refraction, no loss
+            if (ev) { ev.type = 'pass'; ev.dOut = [dx, dy, dz]; ev.E = E; probe.push(ev); }
+            ox = wx; oy = wy; oz = wz; tmin = eps;
+            continue;
+          }
+        }
         if (cosI < 0) { n1 = nF; n2 = nB; mx = nx; my = ny; mz = nz; ci = -cosI; }
         else { n1 = nB; n2 = nF; mx = -nx; my = -ny; mz = -nz; ci = cosI; }
         const eta = n1 / n2, k = 1 - eta * eta * (1 - ci * ci);
@@ -293,6 +322,7 @@
           const ct = Math.sqrt(k), f = eta * ci - ct;
           dx = eta * dx + f * mx; dy = eta * dy + f * my; dz = eta * dz + f * mz;
           if (ev) ev.type = 'refract';
+          if (media) { nM = n2; depth = n2 === 1 ? 0 : (depth || 1); }
         }
       }
       if (bounces === 1) { ctx.occ.out1 += E; ctx.occ.out1K[kBest] += E; }
@@ -578,7 +608,7 @@
     const mu = lit ? sum / lit : 0;
     const sd = lit ? Math.sqrt(Math.max(0, sum2 / lit - mu * mu)) : 0;
     const E = ctx.E, em = E.emitted || 1;
-    const accounted = E.direct + E.reflected + E.absorbed + E.backface + E.interfaceLoss + E.escaped + E.targetBack + E.truncated;
+    const accounted = E.direct + E.reflected + E.absorbed + E.backface + E.interfaceLoss + E.escaped + E.targetBack + E.truncated + E.mediumMismatch + E.trappedInGlass;
     return {
       rays: ctx.next, surfaces: P.G.n,
       litCells: lit, cells: n,
