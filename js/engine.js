@@ -172,7 +172,6 @@
   const stack = new Int32Array(128);
   // a ray that reaches the target or leaves the scene while still inside glass (P.media): the glass never ended, so the
   // light never came out.  Not binned anywhere (grid, far field, exits): its own ledger bucket.
-  const body0 = (isBody, depth) => (isBody === 1 ? Math.max(depth, 1) : depth);   // after refracting into glass: a lens face makes it at least one body deep
   function trapped(ctx, E, rec, probe) {
     ctx.E.trappedInGlass += E;
     if (rec) rec.end = 'absorb';
@@ -291,12 +290,9 @@
         const nF = 1 + D[ko + 36], nB = D[ko + 30];
         if (media) {
           const nIn = cosI < 0 ? nF : nB, nOut = cosI < 0 ? nB : nF, MT = 1e-6;
-          // depth counts the closed lens bodies (D[38] = 1) the ray is inside, so overlapping lenses of one glass are one body.
-          // A loose face only switches the index: glass attached to a lens without its own exit face (a prism molded onto
-          // the lens) is one piece with it.
-          let pass = false; const body = D[ko + 38] === 1;
-          if (Math.abs(nM - nIn) <= MT) { if (body && depth > 1 && Math.abs(nOut - nM) > MT) { depth--; pass = true; } }   // leaving one of overlapping bodies, still inside another
-          else if (nM !== 1 && Math.abs(nM - nOut) <= MT) { if (body) depth++; pass = true; }                              // already in this glass: an internal face
+          let pass = false;
+          if (Math.abs(nM - nIn) <= MT) { if (depth > 1 && Math.abs(nOut - nM) > MT) { depth--; pass = true; } }   // leaving one of overlapping bodies, still inside another
+          else if (Math.abs(nM - nOut) <= MT && depth >= 1) { depth++; pass = true; }                               // entering a second body of the same glass
           else {                                   // the face's declared sides disagree with where the ray is: an impossible boundary
             ctx.E.mediumMismatch += E; if (bounces >= 1) { ctx.occ.blocked += E; ctx.occ.blockedK[firstK] += E; }
             if (ev) { ev.type = 'mismatch'; ev.nRay = nM; ev.nIn = nIn; probe.push(ev); } if (rec) rec.end = 'absorb';
@@ -326,7 +322,7 @@
           const ct = Math.sqrt(k), f = eta * ci - ct;
           dx = eta * dx + f * mx; dy = eta * dy + f * my; dz = eta * dz + f * mz;
           if (ev) ev.type = 'refract';
-          if (media) { nM = n2; depth = n2 === 1 ? 0 : body0(D[ko + 38], depth); }
+          if (media) { nM = n2; depth = n2 === 1 ? 0 : (depth || 1); }
         }
       }
       if (bounces === 1) { ctx.occ.out1 += E; ctx.occ.out1K[kBest] += E; }

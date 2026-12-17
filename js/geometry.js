@@ -194,7 +194,6 @@
     const meta = { id: s.id, group: s.group || '', kind: s.type };
     writeOptics(D, o, s.optics);
     D[o + 35] = tieKey(s.id);
-    D[o + 38] = s.lens ? 1 : 0;           // a face of a closed lens body (RF.Solvers.expandLenses): sim.media counts these bodies
     if (s.type === 'facet' || s.type === 'plane' || s.type === 'quad') {
       let P = s.P, n, A, b, flat, local = null;
       if (s.type === 'quad') {
