@@ -501,6 +501,16 @@
     const ax = env.axis === undefined ? 2 : env.axis, i = (ax + 1) % 3, j = (ax + 2) % 3;
     return Math.abs(d[ax]) <= h[ax] * (1 + t) && (d[i] / h[i]) ** 2 + (d[j] / h[j]) ** 2 <= (1 + t) * (1 + t);
   }
+  // How far p lies outside the envelope, mm (0 inside).  Exact for a box and a round cylinder; an elliptic cross-section or
+  // ellipsoid is scaled by its smallest half-axis (a verify message, not a measurement).
+  function envExcess(env, p) {
+    const c = env.center, h = env.half, d = [p[0] - c[0], p[1] - c[1], p[2] - c[2]];
+    if (env.shape === 'box') return Math.max(0, Math.abs(d[0]) - h[0], Math.abs(d[1]) - h[1], Math.abs(d[2]) - h[2]);
+    if (env.shape === 'ellipsoid') return Math.max(0, (Math.hypot(d[0] / h[0], d[1] / h[1], d[2] / h[2]) - 1) * Math.min(...h));
+    const ax = env.axis === undefined ? 2 : env.axis, i = (ax + 1) % 3, j = (ax + 2) % 3;
+    const rad = h[i] === h[j] ? Math.hypot(d[i], d[j]) - h[i] : (Math.hypot(d[i] / h[i], d[j] / h[j]) - 1) * Math.min(h[i], h[j]);
+    return Math.max(0, Math.abs(d[ax]) - h[ax], rad);
+  }
   // Interval [tin, tout] of ray S + t dir inside the envelope (tout < tin ⇒ empty).
   function envInterval(env, S, dir) {
     const c = env.center, h = env.half;
@@ -644,7 +654,7 @@
 
   RF.Geo = {
     STRIDE, CLIP, INTER, INTER_NAMES, DEFAULT_OPTICS, HIT,
-    facetQuadric, facetQuadric2, quadricRay, conicSag, compile, compileSurface, intersect, frontNormal, localSag,
+    facetQuadric, facetQuadric2, quadricRay, conicSag, compile, compileSurface, intersect, frontNormal, localSag, envExcess,
     envInside, envInterval, envVolume, envWire, outline, mesh, buildBVH,
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -239,9 +239,9 @@
     if (budget > 0 && facts.placed > budget) facts.violations.budget = { placed: facts.placed, budget };
     const env = scene.envelope, SS = RF.Source.all(scene).map((x) => x.pos), keep = env.keepOut || 0;
     for (let k = 0; k < G.n; k++) {
-      let outE = false, outK = false;
+      let outE = false, outK = false, exE = 0, atE = null, inK = 0, atK = null;   // worst excess (mm) and where, for the message
       for (const poly of RF.Geo.outline(G, k)) {
-        for (const p of poly) if (!RF.Geo.envInside(env, p, 1e-6 * Math.max(...env.half))) outE = true;   // box is convex: corners suffice for flat patches
+        for (const p of poly) if (!RF.Geo.envInside(env, p, 1e-6 * Math.max(...env.half))) { outE = true; const x = RF.Geo.envExcess(env, p); if (x >= exE) { exE = x; atE = p; } }   // box is convex: corners suffice for flat patches
         // the keep-out sphere is NOT convex from outside: a patch can dip into it between its edges, so test
         // interior points too.  Sample a fan of triangles from the centroid, then measure on the REAL surface:
         // a ray from the LED through the sample hits the patch at exactly the distance that matters.  A ray
@@ -249,20 +249,21 @@
         // is not part of the mirror (counting it raised false alarms by ~0.01 mm on curved facets; found by
         // benchmark trial 1).  The outline points lie on the surface and are tested directly.
         if (keep > 0) for (const S of SS) {               // every emitter has its clearance
-          for (const p of poly) if (V.dist(p, S) < keep * (1 - 1e-6)) outK = true;
+          for (const p of poly) if (V.dist(p, S) < keep * (1 - 1e-6)) { outK = true; if (keep - V.dist(p, S) >= inK) { inK = keep - V.dist(p, S); atK = p; } }
           const c = V.mul(poly.reduce((a, q) => V.add(a, q), [0, 0, 0]), 1 / poly.length), M = 4;
           for (let i = 0; i < poly.length && !outK; i++) {
             const p1 = poly[i], p2 = poly[(i + 1) % poly.length];
             for (let a = 0; a <= M && !outK; a++) for (let b = 0; a + b <= M; b++) {
               const q = V.add(c, V.add(V.mul(V.sub(p1, c), a / M), V.mul(V.sub(p2, c), b / M))), dq = V.norm(V.sub(q, S));
               const t = RF.Geo.intersect(G.D, G.poly, k, S[0], S[1], S[2], dq[0], dq[1], dq[2], 1e-9, Infinity);
-              if (t >= 0 && t < keep * (1 - 1e-6)) { outK = true; break; }
+              if (t >= 0 && t < keep * (1 - 1e-6)) { outK = true; if (keep - t >= inK) { inK = keep - t; atK = V.add(S, V.mul(dq, t)); } break; }
             }
           }
         }
       }
-      if (outE) facts.violations.envelope.push(G.metas[k].id);
-      if (outK) facts.violations.keepOut.push(G.metas[k].id);
+      const f3 = (p) => '[' + p.map((x) => x.toFixed(2)).join(', ') + ']';
+      if (outE) { facts.violations.envelope.push(G.metas[k].id); (facts.violations.envelopeDetail = facts.violations.envelopeDetail || []).push(G.metas[k].id + ' is ' + exE.toFixed(3) + ' mm outside the envelope at ' + f3(atE)); }
+      if (outK) { facts.violations.keepOut.push(G.metas[k].id); (facts.violations.keepOutDetail = facts.violations.keepOutDetail || []).push(G.metas[k].id + ' comes ' + inK.toFixed(3) + ' mm (at least) inside the ' + keep + ' mm bulb clearance at ' + f3(atK)); }
     }
     if (out.intent !== undefined) {
       const n = scene.target.res * scene.target.res;
