@@ -60,15 +60,18 @@
   { const m = /(?:^#|&)scene=([A-Za-z0-9_-]+)/.exec(location.hash), n = /(?:^#|&)name=([^&]*)/.exec(location.hash);
     if (m && !driveRescue) {
       let name = null; try { name = n ? decodeURIComponent(n[1]) : null; } catch (e) { /* bad escape: no label */ }
-      ui.linkScene = { blob: m[1], name };
+      const bm = /(?:^#|&)beam=([A-Za-z0-9_-]+)/.exec(location.hash);
+      ui.linkScene = { blob: m[1], name, beam: bm ? bm[1] : null };
       try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* no history API: the hash stays */ }
     } }
-  async function sceneFromLink(blob) {
+  async function bytesFromLink(blob) {
     const b64 = blob.replace(/-/g, '+').replace(/_/g, '/'), bin = atob(b64 + '='.repeat((4 - b64.length % 4) % 4));
     const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-    const text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
-    return RF.State.deserialize(text);
+    return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
   }
+  const sceneFromLink = async (blob) => RF.State.deserialize(new TextDecoder().decode(await bytesFromLink(blob)));
+  // &beam=: the graded far field of that scene (js/graded-beam.js).  A damaged one is reported and skipped: the scene still opens
+  const beamFromLink = async (blob) => { try { return { beam: RF.GradedBeam.parse(await bytesFromLink(blob)) }; } catch (e) { console.warn('graded beam not read: ' + e.message); return { bad: true }; } };
   ui.bootPending = true;
   function bootMark(on) { try { if (on) localStorage.setItem(BOOT_KEY, '1'); else localStorage.removeItem(BOOT_KEY); } catch (e) { /* ignore */ } }
   function leaveSafe() { ui.safeMode = false; const b = document.getElementById('safe-banner'); if (b) b.hidden = true; }
@@ -749,6 +752,15 @@
     ui.setStatus('refining to ' + RF.U.fmtInt(N2) + ' rays'); ui.lastHeat = 0; schedule();
     return true;
   };
+  // leave the graded beam that came with a link (js/graded-beam.js) for a trace made here, up to its ray count.  Always asks: it can take minutes
+  ui.retraceGraded = function () {
+    const g = ui.graded, run = ui.run; if (!g || !ui.canRefine()) return false;
+    const N = Math.min(REFINE_MAX, g.rays), ms = run.ctx.elapsed * Math.max(0, N / run.ctx.N - 1), t = !(ms > 0) ? '' : ms < 9e4 ? ' At this device’s speed so far that is about ' + Math.max(1, Math.round(ms / 1000)) + ' s.' : ' At this device’s speed so far that is about ' + Math.round(ms / 6e4) + ' min.';
+    if (!confirm('Trace ' + N.toLocaleString() + ' rays in this browser?' + t + ' The graded beam is put away; open the link again to get it back.')) return false;
+    ui.graded = null; ui.spec = null;
+    if (N > run.ctx.N && !ui.refine(N / run.ctx.N)) { ui.graded = g; return false; }
+    renderStats(!ui.run.ctx.done); return true;
+  };
   // Spec mode measures paint fidelity against the solver's working target (spec floors / ceilings + the painting)
   const paintScene = (s) => (s.mode === 'D' && RF.Spec ? Object.assign({}, s, { mode: 'A', modeA: Object.assign({}, s.modeA, { paint: RF.Spec.workingPaint(s) }) }) : s);
   function renderStats(running) {
@@ -789,7 +801,7 @@
     if (sc0.mode === 'D' && RF.SpecUI) {               // the spec report follows the trace (re-judged at most every 0.7 s, and at the end)
       // force one final judgement when the run ends; after that the cache holds (it rebuilds itself when the run grows
       // or the spec changes). Forcing on every idle redraw re-judged the spec per orbit/zoom frame (~3 s each on FMVSS).
-      const judged = ui.spec && ui.spec.ctx === run.ctx && ui.spec.done && ui.spec.next === run.ctx.next;
+      const judged = ui.spec && !(ui.graded && !ui.spec.graded) && ui.spec.ctx === run.ctx && ui.spec.done && ui.spec.next === run.ctx.next;
       const s = RF.SpecUI.update(ui, !running && !judged);
       if (s && s !== ui._specShown) { ui._specShown = s; RF.SpecUI.render(ui); if (ui.display === 'ff') drawHeat(); }
     }
@@ -2138,10 +2150,11 @@
     setTimeout(() => { ui.fit(ui.fitMode || 'all'); ui.refreshPanels(); ui.requestRun(false); }, 0);
 
     if (ui.linkScene) {   // OPEN-SCENE LINK: after boot, so undo goes back to the scene this browser had
-      const { blob, name } = ui.linkScene; ui.linkScene = null;
-      sceneFromLink(blob).then((sc) => {
+      const { blob, name, beam } = ui.linkScene; ui.linkScene = null;
+      Promise.all([sceneFromLink(blob), beam ? beamFromLink(beam) : {}]).then(([sc, gb]) => {
         ui._histHint = 'Open ' + (name || 'linked scene'); ui._histMode = ui.store.scene.mode;
-        ui.loadScene(sc, 'Opened ' + (name ? '\u201c' + name + '\u201d' : 'a scene') + ' from a link. Undo brings back your previous scene.');
+        ui.loadScene(sc, 'Opened ' + (name ? '\u201c' + name + '\u201d' : 'a scene') + ' from a link. Undo brings back your previous scene.' + (gb.bad ? ' Its graded beam could not be read, so the numbers come from this browser’s own trace.' : ''));
+        if (gb.beam && ui.store.scene.mode === 'D') RF.GradedBeam.attach(ui, gb.beam);
         try { ui.setPane('optics', 'activate'); } catch (e) { /* layout without an Optics pane */ }
       }).catch((e) => { console.warn('scene link not opened: ' + e.message); ui.store.notice('The scene in this link could not be opened: the link may be damaged or cut short. Your own scene is unchanged.'); P.renderNotices(ui); });
     }

@@ -800,3 +800,5 @@ figure.map > .drive-below:has(> .drive-game:not([hidden])) { flex-shrink: 1; max
 .first-guide[hidden] { display: none; }
 /* GS: phones get a bottom sheet so the top bar, pane tabs and drive bar stay clickable on first visit. */
 @media (max-width: 900px) { .first-guide { top: auto; bottom: 0; left: 16px; right: 16px; width: auto; max-height: 45vh; overflow-y: auto; padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); border-radius: 8px 8px 0 0; box-shadow: 0 -6px 24px #0008; } }
+.graded-beam { border: 1px solid var(--line, rgba(255,255,255,.18)); border-left: 3px solid #5aa7ff; border-radius: 4px; padding: var(--s-8); margin: 0 0 var(--s-8); }
+.graded-beam .btnrow { margin-top: var(--s-4); }

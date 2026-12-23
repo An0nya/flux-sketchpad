@@ -146,7 +146,23 @@
    * sd = shot-noise standard deviation (compound Poisson: √(Σe² + e_ray²), the second term a floor for empty kernels); neff = equivalent number of equal-energy rays.
    * kv (optional) = a different vertical half-width (a cut-off scan wants a wide, flat kernel).
    * Outside the grid → { cd: NaN }.                                                                           */
+  // a grid made from a finished, already kernel-smoothed intensity map (graded-beam.js): cd per bin centre.  Reading it averages nothing again
+  // (intensityAt interpolates log cd between bin centres), and it has no shot noise (eRay 0, like the solvers' model grids)
+  function fromCd(o) {
+    const { h0, v0, step, nh, nv, conv, cd } = o, n = nh * nv, Om = new Float64Array(n), E = new Float64Array(n), E2 = new Float64Array(n), lc = new Float64Array(n); let lm = 0;
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nh; i++) { const m = j * nh + i; Om[m] = binOmega(h0 + i * step, h0 + (i + 1) * step, v0 + j * step, v0 + (j + 1) * step, conv); E[m] = cd[m] * Om[m]; lm += E[m]; lc[m] = Math.log(Math.max(0.5, cd[m])); }
+    const G = { E, E2, Om, nh, nv, h0, v0, step, h1: h0 + nh * step, v1: v0 + nv * step, conv, distance: Infinity, centre: [0, 0, 0], lmWindow: lm, lmExit: lm, rays: o.rays, coverage: o.rays, N: o.rays, streamed: false, eRay: 0, smooth: o.kernel, lc };
+    G.sat = { E: sat(E, nh, nv), E2: sat(E2, nh, nv), Om: sat(Om, nh, nv) };
+    return G;
+  }
+  function readSmooth(G, h, v) {
+    const x = (h - G.h0) / G.step - 0.5, y = (v - G.v0) / G.step - 0.5; if (!(x >= -0.5 && y >= -0.5 && x <= G.nh - 0.5 && y <= G.nv - 0.5)) return { cd: NaN, sd: NaN, neff: 0 };
+    const i = Math.max(0, Math.min(G.nh - 2, Math.floor(x))), j = Math.max(0, Math.min(G.nv - 2, Math.floor(y))), a = Math.max(0, Math.min(1, x - i)), b = Math.max(0, Math.min(1, y - j)), m = j * G.nh + i, L = G.lc;
+    const l = (1 - b) * ((1 - a) * L[m] + a * L[m + 1]) + b * ((1 - a) * L[m + G.nh] + a * L[m + G.nh + 1]), cd = Math.exp(l);
+    return { cd: cd > 0.51 ? cd : 0, sd: 0, neff: 1e9 };
+  }
   function intensityAt(G, h, v, k, kv) {
+    if (G.smooth > 0 && k <= 1.5 * G.smooth) return readSmooth(G, h, v);
     const [i0, i1] = span(h, k, G.h0, G.step, G.nh), [j0, j1] = span(v, kv === undefined ? k : kv, G.v0, G.step, G.nv);
     if (i1 <= i0 || j1 <= j0) return { cd: NaN, sd: NaN, neff: 0 };
     const W = G.nh + 1, e = box(G.sat.E, W, i0, i1, j0, j1), e2 = box(G.sat.E2, W, i0, i1, j0, j1), om = box(G.sat.Om, W, i0, i1, j0, j1);
@@ -166,5 +182,5 @@
   // bin centre (h, v) of bin index
   const binCentre = (G, i, j) => [G.h0 + (i + 0.5) * G.step, G.v0 + (j + 0.5) * G.step];
 
-  RF.FarField = { CONVS, hvOf, dirOf, binOmega, build, intensityAt, map, binCentre, newStream, binExit, scaleStream, streamOf };
+  RF.FarField = { CONVS, hvOf, dirOf, binOmega, build, fromCd, intensityAt, map, binCentre, newStream, binExit, scaleStream, streamOf };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
