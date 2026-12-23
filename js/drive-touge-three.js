@@ -79,10 +79,10 @@ vec3 tdOuter(vec3 p,vec3 n,vec3 v,float s,float off,float e0,float hl){
   float fa=off/max(nz,.25),big=tdVN(vec2(S*.11,fa*.13)); vec2 q=vec2(S*.3,fa*.42)+1.7*big; float r1=1.0-abs(2.0*tdVN(q)-1.0),r2=1.0-abs(2.0*tdVN(q*2.3+vec2(5.2,1.3)+.6*r1)-1.0);
   vec2 qf=vec2(mod(S,50.0)*.3,fa*.42)+1.7*big;   /* the fine sizes repeat every 50 m: the hash goes flat at large inputs */
   float f3=1.0-smoothstep(.12,.45,hl),f4=1.0-smoothstep(.03,.14,hl),r3=mix(.5,1.0-abs(2.0*tdVN(q*6.1+9.7)-1.0),f3),r4=mix(.5,1.0-abs(2.0*tdVN(qf*17.0+3.3+.8*r3)-1.0),f4),r5=mix(.5,tdVN(qf*61.0+1.7),1.0-smoothstep(.01,.045,hl));
-  float ly=fa*.45+S*.05+1.5*big+.5*r1,lf=fract(ly),ledge=smoothstep(0.0,.12+hl,lf)*(1.0-smoothstep(.75,1.0,lf)),steep=smoothstep(.85,.6,nz),lone=surfH(floor(ly)*3.7+1.0);   /* layers: each its own tone, dark under its lip */
+  float ly=fa*.24+S*.03+1.5*big+.7*r1+.25*r3,lf=fract(ly),ledge=smoothstep(0.0,.12+hl,lf)*(1.0-smoothstep(.75,1.0,lf)),steep=smoothstep(.85,.6,nz),lone=surfH(floor(ly)*3.7+1.0);   /* layers: each its own tone, dark under its lip */
   vec3 nb=normalize(n+(1.0-nz)*vec3(.9*(r2-.5)+.55*(r3-.5)+.4*(r4-.5),.9*(r1-.5)+.45*(r3-.5)+.3*(r5-.5),.35*(ledge-.5)*steep));   /* the face's normal tilted by the crests, so the lamps pick out facets (the lighting call stays one) */
   vec3 lit=shade(p,nb,v,20);
-  float tone=.12+.24*r1*r1+.22*r2+.28*r3+.26*r4+.2*r5; tone*=mix(1.0,(.72+.28*ledge)*(.84+.3*lone),steep*(1.0-smoothstep(.3,1.2,hl)));
+  float tone=.12+.24*r1*r1+.22*r2+.28*r3+.26*r4+.2*r5; tone*=mix(1.0,(.84+.16*ledge)*(.9+.2*lone),steep*(1.0-smoothstep(.1,.5,hl)));
   vec3 rock=lit*tone*mix(vec3(1.0),vec3(1.06,.99,.9),lone*steep);   /* warm and cool layers */
   float g=smoothstep(.78,.93,nz+.22*(r1-.5)+.16*(r3-.5));
   vec3 grass=lit*vec3(.25,.45,.15)*vec3(.8+.35*c,.85+.3*c,.75+.2*(1.0-c))*(.85+.3*c2);
