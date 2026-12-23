@@ -62,9 +62,9 @@
           ob.foliageId = ob.foliageId.replace(/^(-?1):/, '$1:c' + c + '_'); obs.push(ob); } }
     }
     // ---- buildings, parked cars, people
-    const facade = D.cityWindow; each(26, lo - 20, hi, (S, i) => { const q = tileAt(S); if (inside(S, null, 20)) return;
-      for (const sd of [-1, 1]) { const u = (j) => h(seed, i, sd + 5, j + 20); if (u(1) > q.buildings) continue; const city = q.settlement === 'city', hx = city ? 9 + 3.6 * u(2) : 4.5 + 3 * u(2), hy = city ? 6 + 4 * u(3) : 4 + 2 * u(3), z1 = city ? 9 + 20 * u(4) : 3.6 + 3.4 * u(4), back = city ? 4.5 : 9 + 7 * u(5), off = side(S + 13, sd, back + hy), rel = S + 13 - dist; if ((sd > 0 ? G.row(S + 13).L : G.row(S + 13).R).wet > .1 || !clear(rel, off, hy * .8) || !clear(rel, side(S + 13, sd, back), .5)) continue;
-        const f = K.at(rel, off), n = Math.floor(u(6) * 90); K.add({ k: 'box', x: f.x, y: f.y, z0: -3, z1, hx, hy, yaw: f.yaw, facadeStyle: n % 3, mat: (w) => facade(w, n), cls: 'building' }); } });
+    each(26, lo - 20, hi, (S, i) => { const q = tileAt(S); if (inside(S, null, 20)) return;
+      for (const sd of [-1, 1]) { const u = (j) => h(seed, i, sd + 5, j + 20); if (u(1) > q.buildings) continue; const city = q.settlement === 'city', { hx, hy, z1, n, mat } = design(city, Math.floor(u(6) * 90)), back = city ? 4.5 : 9 + 7 * u(5), off = side(S + 13, sd, back + hy), rel = S + 13 - dist; if ((sd > 0 ? G.row(S + 13).L : G.row(S + 13).R).wet > .1 || !clear(rel, off, hy * .8) || !clear(rel, side(S + 13, sd, back), .5)) continue;
+        const f = K.at(rel, off); K.add({ k: 'box', x: f.x, y: f.y, z0: -3, z1, wallBase: 3, hx, hy, yaw: f.yaw, facadeStyle: n % 3, mat, cls: 'building' }); } });
     if (flags.people !== false) each(17, lo, hi, (S, i) => { const q = tileAt(S); if (h(seed, i, 5, 90) > q.people * .55 || inside(S)) return; const sd = h(seed, i, 6, 90) < .5 ? -1 : 1, dir = h(seed, i, 7, 90) < .5 ? 1 : -1, v = 1.1 + .5 * h(seed, i, 8, 90), w = dir * ((t * v + 40 * h(seed, i, 9, 90)) % 40 - 20), m = D.Models.pedestrian(Math.abs(w)); K.person(S + w - dist, side(S + w, sd, 1.5 + 1.2 * h(seed, i, 10, 90)), 'seeded', { id: 'road-ped:' + i, dir: [dir, 0], gait: m.gait, motion: m.motion }); });
     // ---- signs: a warning before each sharp bend, chevrons round its outside, the limit where it changes
     const plate = (S, off, key, extra) => { const rel = S - dist; if (rel < -10 || rel > 300) return; const q = K.at(rel, off), g = A.height(rel, off); let fx = Math.cos(q.yaw), fy = Math.sin(q.yaw); if (extra) { const b = K.at(rel - 25, 0), n = Math.hypot(q.x - b.x, q.y - b.y); fx = (q.x - b.x) / n; fy = (q.y - b.y) / n; }
@@ -75,6 +75,14 @@
     if (flags.animals !== false) for (const c of deer(plan, dist)) { const on = D.Models.deerEnabled(p), s0 = p.src.traffic ? p.src.traffic.seed : 0, att = on ? D.Models.deerAttention(s0 + ':' + c.id, tauOf ? tauOf('@' + c.id) : -1) : null, bolt = !!att && att.state === 'bolt', d = bolt ? Math.max(0, att.elapsed - att.bolt) * 3.8 : 0, off = side(c.S, c.side, 2.4 + d);
       K.deer(c.rel, off, on ? { id: c.id, attention: att, normal: A.surface(c.rel, off).normal, face: bolt ? -c.side : c.side, motion: D.Models.locomotion('deer', d, 3.8, bolt, 'bound') } : { id: c.id }); }
     return { K, obs, furn, rail, wires, lights };
+  }
+  // 90 building designs for the city and 90 for elsewhere. Each keeps ONE wall function for good: the renderer paints a window texture per function, so a new
+  // function every frame meant repainting every building every frame (370 ms a frame in town).
+  const DESIGNS = new Map();
+  function design(city, n) {
+    const id = (city ? 1000 : 0) + n; let d = DESIGNS.get(id);
+    if (!d) { const u = (j) => h(4242, id, j, 9), win = (w, s) => D.cityWindow(w.z < 3 ? { ...w, z: w.z + 28.8 } : w, s), seed = n;   /* these have windows at street level too */ d = { n, hx: city ? 9 + 3.6 * u(2) : 4.5 + 3 * u(2), hy: city ? 6 + 4 * u(3) : 4 + 2 * u(3), z1: city ? 9.8 + 19.2 * u(4) : 3.4 + 3.2 * Math.floor(1 + 1.6 * u(4)), mat: (h) => win(h, seed) }; DESIGNS.set(id, d); }
+    return d;
   }
   function deer(plan, dist) { const out = []; for (let k = Math.floor((dist - 10) / TILE); k <= Math.floor((dist + 300) / TILE); k++) { const q = plan.tile(k); if (k < 1 || q.event || !(q.settlement === 'wild' || q.settlement === 'rural') || h(plan.seed, k, 1, 500) > (q.cover === 'forest' ? .3 : .12)) continue; const S = q.s0 + 30 + 140 * h(plan.seed, k, 2, 500), rel = S - dist; if (rel > -10 && rel < 300) out.push({ S, rel, id: 'road-deer:' + k, side: h(plan.seed, k, 3, 500) < .5 ? -1 : 1 }); } return out; }
   RF.RoadWorld = { build, deer };

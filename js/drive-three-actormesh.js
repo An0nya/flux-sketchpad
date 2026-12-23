@@ -14,12 +14,13 @@ export function skinBuilder() {
   const pos = [], nor = [], mat = [], idx = [];
   // rings: [{ c, u, v, a, b, m }] centre, two axes with radii a and b, material from this ring to the next. map: local point -> world point.
   function loft(rings, n, map) {
-    const R = rings.length, P = rings.map((r) => Array.from({ length: n }, (_, k) => { const t = 2 * Math.PI * k / n, x = Math.cos(t) * r.a, y = Math.sin(t) * r.b; return map([0, 1, 2].map((j) => r.c[j] + x * r.u[j] + y * r.v[j])); })), C = rings.map((r) => map(r.c));
-    const N = P.map((row, i) => row.map((p, k) => {
-      const along = sub(P[Math.min(i + 1, R - 1)][k], P[Math.max(i - 1, 0)][k]), round = sub(row[(k + 1) % n], row[(k + n - 1) % n]); let q = cross(along, round), L = Math.hypot(...q);
-      if (L < 1e-9) q = unit(sub(C[i], C[i === 0 ? 1 : i - 1])); else { q = q.map((v) => v / L); if (dot(q, sub(p, C[i])) < 0) q = q.map((v) => -v); }   // a closed tip points along the loft
-      return q;
-    }));
+    const R = rings.length, P = rings.map((r) => { const { c, u, v } = r, row = new Array(n); for (let k = 0; k < n; k++) { const t = 2 * Math.PI * k / n, x = Math.cos(t) * r.a, y = Math.sin(t) * r.b; row[k] = map([c[0] + x * u[0] + y * v[0], c[1] + x * u[1] + y * v[1], c[2] + x * u[2] + y * v[2]]); } return row; }), C = rings.map((r) => map(r.c));
+    const N = P.map((row, i) => { const hi = P[Math.min(i + 1, R - 1)], lo = P[Math.max(i - 1, 0)], c = C[i], out = new Array(n);
+      for (let k = 0; k < n; k++) {
+        const p = row[k], A = hi[k], B = lo[k], E = row[(k + 1) % n], F = row[(k + n - 1) % n], ax = A[0] - B[0], ay = A[1] - B[1], az = A[2] - B[2], bx = E[0] - F[0], by = E[1] - F[1], bz = E[2] - F[2];
+        let x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx; const L = Math.hypot(x, y, z);
+        if (L < 1e-9) out[k] = unit(sub(C[i], C[i === 0 ? 1 : i - 1])); else { x /= L; y /= L; z /= L; const g = x * (p[0] - c[0]) + y * (p[1] - c[1]) + z * (p[2] - c[2]) < 0 ? -1 : 1; out[k] = [g * x, g * y, g * z]; }   // a closed tip points along the loft
+      } return out; });
     const put = (i, m) => { const b = mat.length; for (let k = 0; k < n; k++) { pos.push(...P[i][k]); nor.push(...N[i][k]); mat.push(m); } return b; };
     const mid = Math.floor((R - 1) / 2), e1 = sub(P[mid][1], P[mid][0]), e2 = sub(P[mid + 1][1], P[mid][0]), flip = dot(cross(e1, e2), add(N[mid][0], N[mid][1])) < 0;   // front faces outward
     let prev = -1, pm = -1;

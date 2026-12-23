@@ -23,7 +23,7 @@ flat varying vec3 center; flat varying vec4 shape, pose, emission, planes, ties;
 uniform sampler2DArray materialMap;
 uniform vec3 mapExtent;
 uniform int mapped, maskMode, signKind;
-uniform float samples;
+uniform float samples,wallBase;
 uniform bool detailed;
 float nearT, farT; int face;
 bool slab(float o,float d,float lo,float hi,int f) {
@@ -87,9 +87,10 @@ void main() {
  if(dot(n,ray)>0.0)n=-n;
  int id=modelId>=0.0?int(modelId+.5):int(matInfo.x+0.5);
  if(kind==4 && id==15 && ((p.z>1.0 && p.z<1.06)||(p.z>1.26 && p.z<1.32)))id=16;
+ float wz=wallBase>0.0?p.z-(center.z-shape.z)-wallBase:p.z;   // endless road: storeys count from the building's own ground (wallBase = how deep its footing goes)
  if(mapped==2) {
-   float gx=floor((coord+400.0)/2.6),gz=floor(p.z/3.2),cell=fract((coord+400.0)/2.6),cz=fract(p.z/3.2);
-   if(p.z<3.0 || cell<0.2 || cell>0.8 || cz<0.25 || cz>0.8) id=hf==0?26:25;   // P1/C4 (harbert root cause): this case has always meant wall-light:wall (25/26 pre-marker-insert); the 10-30 marker insert renumbered 25/26 to road paint; M1's restore makes the ORIGINAL 26:25 correct again — do not shift this constant with the ids >=23.
+   float gx=floor((coord+400.0)/2.6),gz=floor(wz/3.2),cell=fract((coord+400.0)/2.6),cz=fract(wz/3.2);
+   if(wz<(wallBase>0.0?0.0:3.0) || cell<0.2 || cell>0.8 || cz<0.25 || cz>0.8) id=hf==0?26:25;   // P1/C4 (harbert root cause): this case has always meant wall-light:wall (25/26 pre-marker-insert); the 10-30 marker insert renumbered 25/26 to road paint; M1's restore makes the ORIGINAL 26:25 correct again — do not shift this constant with the ids >=23.
    else id=int(texelFetch(materialMap,ivec3(int(gx-mapExtent.x),int(gz),0),0).r*255.0+0.5);
  } else if(mapped==3) {
    id=signKind;
@@ -105,7 +106,7 @@ void main() {
  gl_FragDepth=min(0.99999,t/5000.0+(kind==1 && hf<4 ? ties[hf]*1e-8 : 0.0)+order*1e-10);
  if(detailed && mapped==2 && hf<4) {
    float style=lod.x;
-   vec2 uv=vec2((coord+400.0)/2.6,p.z/3.2),f=fract(uv),aa=max(fwidth(uv),vec2(.001));
+   vec2 uv=vec2((coord+400.0)/2.6,wz/3.2),f=fract(uv),aa=max(fwidth(uv),vec2(.001));
    if(style==1.0){f.x=fract(uv.x*2.0);aa.x*=2.0;}
    if(style==2.0 && id==25)id=26;
    float panel=1.0-smoothstep(.008,.008+aa.x,min(f.x,1.0-f.x));
@@ -313,7 +314,7 @@ export function objects(renderer, uniforms, onModelsReady) {
     if (typeof ob.mat !== 'function') return null;
     const source=String(ob.mat),cacheKey=source.includes('hivis-tape')?'vest':source.includes('face === 5')?'cabin':ob.mat;
     let cached=maps.get(cacheKey);if(cached)return cached;
-    const extent=Math.max(ob.hx||ob.r||1,ob.hy||1),lo=ob.z0||0,hi=ob.z1||2;
+    const extent=Math.max(ob.hx||ob.r||1,ob.hy||1),lo=ob.z0||0,hi=ob.wallBase?ob.z1-ob.z0-ob.wallBase:ob.z1||2;
     let w=256,h=256,mode=1,mapExtent=new T.Vector3(extent,lo,hi),signKind=0;
     if(source.includes('win(h, seed)')) {mode=2;const gx0=Math.floor((400-extent)/2.6);w=Math.floor((400+extent)/2.6)-gx0+1;h=Math.ceil(hi/3.2);mapExtent=new T.Vector3(gx0,0,0);}
     else if(source.includes('const zc')) {mode=3;mapExtent=new T.Vector3(ob.hy,lo,hi);for(const u of [0,ob.hy*0.6,-ob.hy*0.6])for(const z of [lo+(hi-lo)*0.3,lo+(hi-lo)*0.7]){const key=ob.mat({u,z,face:0});if(key.startsWith('sign-')&&key!=='sign-back')signKind=D.MAT_KEYS.indexOf(key);}}
@@ -332,7 +333,7 @@ export function objects(renderer, uniforms, onModelsReady) {
     if(g)drop(g);
     const capacity=Math.max(16,2**Math.ceil(Math.log2(count))),geometry=new T.PlaneGeometry(1,1),attrs={};
     for(const [name,n]of Object.entries(fields)){attrs[name]=new T.InstancedBufferAttribute(new Float32Array(n*capacity),n).setUsage(T.DynamicDrawUsage);geometry.setAttribute(name,attrs[name]);}
-    const local={...uniforms,materialMap:{value:map?map.tex:zero},mapExtent:{value:map?map.extent:new T.Vector3(1,0,1)},mapped:{value:map?map.mode:0},signKind:{value:map?map.signKind:0},maskMode:{value:0},samples:{value:1},detailed:{value:false},sdfNodes:{value:null},treeCard:{value:null},underCard:{value:null},treeFx:{value:new T.Vector3()},preDepth:{value:null}};
+    const local={...uniforms,materialMap:{value:map?map.tex:zero},mapExtent:{value:map?map.extent:new T.Vector3(1,0,1)},mapped:{value:map?map.mode:0},wallBase:{value:0},signKind:{value:map?map.signKind:0},maskMode:{value:0},samples:{value:1},detailed:{value:false},sdfNodes:{value:null},treeCard:{value:null},underCard:{value:null},treeFx:{value:new T.Vector3()},preDepth:{value:null}};
     const material=new T.ShaderMaterial({uniforms:local,vertexShader:objectVertex,fragmentShader:frag,depthTest:true,depthWrite:true,depthFunc:T.LessDepth});
     const mesh=new T.InstancedMesh(geometry,material,capacity);mesh.frustumCulled=false;scene.add(mesh);g={mesh,attrs,capacity,uniforms:local,leafy,frag,base,mapMesh:null};groups.set(key,g);return g;
   }
@@ -414,7 +415,7 @@ export function objects(renderer, uniforms, onModelsReady) {
         const source=typeof ob.mat==='function'?String(ob.mat):'',key=ob.natural?'NT-tree':leafy?'FO-leaves':source.includes('hivis-tape')?'vest':source.includes('face === 5')?'cabin':source?ob.mat:'constant';if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push({ob,index,bounds,leafy});count++;if(leafy)prototype.leafPrimitives++;if(ob.natural)prototype.naturalPieces++;if(ob.under)prototype.underPieces++;if(ob.underCard)prototype.underCards++;
       });
       for(const g of groups.values())g.mesh.count=0;
-      for(const [key,items]of buckets){const g=group(key,items.length,materialMap(items[0].ob),items[0].leafy,!!p.shadeOnce&&!p.touge);g.mesh.count=items.length;g.mesh.renderOrder=items[0].index;g.uniforms.samples.value=ss;g.uniforms.detailed.value=!!p.detailedModels;g.uniforms.sdfNodes.value=nodeTexture;g.uniforms.treeCard.value=key==='NT-tree'?naturalCard||card:card;if(key==='NT-tree'){g.uniforms.underCard.value=underCardTex;}if(key==='NT-tree')g.uniforms.treeFx.value.set(p.treeWedges?1:0,p.treeSeeThrough?1:0,p.treeTranslucency?1:0);
+      for(const [key,items]of buckets){const g=group(key,items.length,materialMap(items[0].ob),items[0].leafy,!!p.shadeOnce&&!p.touge);g.mesh.count=items.length;g.mesh.renderOrder=items[0].index;g.uniforms.samples.value=ss;g.uniforms.wallBase.value=items[0].ob.wallBase||0;g.uniforms.detailed.value=!!p.detailedModels;g.uniforms.sdfNodes.value=nodeTexture;g.uniforms.treeCard.value=key==='NT-tree'?naturalCard||card:card;if(key==='NT-tree'){g.uniforms.underCard.value=underCardTex;}if(key==='NT-tree')g.uniforms.treeFx.value.set(p.treeWedges?1:0,p.treeSeeThrough?1:0,p.treeTranslucency?1:0);
         items.forEach(({ob,index,bounds},i)=>{const k=ob.k,kind=k==='cone'?8:k==='sdf'?4:k==='impostor'?5:k==='rect'?6:k==='ell'?0:k==='box'?1:k==='cyl'?(ob.axis?7:2):3,zc=k==='box'||k==='cyl'?(ob.z0+ob.z1)/2:ob.z;
           const values={aCenter:[ob.x,ob.y,zc],aShape:k==='cone'?[ob.ra,ob.rb,ob.hl,kind]:k==='sdf'?[ob.r,ob.r,ob.r,kind]:k==='impostor'||k==='rect'?[ob.rx,ob.rx,ob.rz,kind]:k==='ell'?[ob.rx,ob.ry,ob.rz,kind]:k==='box'?[ob.hx,ob.hy,(ob.z1-ob.z0)/2,kind]:[ob.r,ob.r,k==='cyl'?(ob.z1-ob.z0)/2:ob.r,kind],aPose:[k==='impostor'?(ob.birch?1:0):(ob.yaw||0),...(ob.axis||[ob.nx||0,ob.ny||0,ob.nz||0])],aBounds:bounds,aTie:ob.ntTie||(p.touge ? (ob.passSlope||[0,0,0,0]) : tieRanks.get(ob)||[0,0,0,0]),aPlane:ob.ntPlane||(k==='sdf'?[ob.sdfRow,ob.nodeCount,0,0]:k==='impostor'?[0,0,ob.cardIndex,0]:[ob.x-(ob.hx||0),ob.x+(ob.hx||0),ob.y-(ob.hy||0),ob.y+(ob.hy||0)]),aEmit:[...(ob.emit||[0,0,0]),ob.emit?(ob.emitPow||1):-1],aMat:[Math.max(0,D.MAT_KEYS.indexOf(ob.mat)),ob.gameHazard||0,index],aFlags:[ob.sub?1:0,ob.glow?1:0,...(ob.lod||[ob.eyeFalloff?-ob.eyeFalloff:ob.facadeStyle||0,0])]};
           for(const [name,v]of Object.entries(values))g.attrs[name].array.set(v,i*fields[name]);

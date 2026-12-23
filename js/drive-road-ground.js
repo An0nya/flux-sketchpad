@@ -16,7 +16,7 @@
     const event = (S) => { const t = plan.tile(Math.floor(S / TILE)); return t.event ? { ...t.event, u: S - t.s0, t } : null; };
     const open = (S, soft) => { const e = event(S); return e ? Math.min(smooth((e.u - e.a + soft) / soft), smooth((e.b + soft - e.u) / soft)) : 0; };   // 1 inside a structure, easing to 0 over soft metres outside it
     function row(S) {   // everything about station S that does not depend on the offset
-      const key = Math.round(S * 1000); let r = cache.get(key); if (r) return r;
+      S = Math.round(S * 1e6) / 1e6; const key = S; let r = cache.get(key); if (r) return r;   // keyed by the exact station: a coarser key made the answer depend on who asked first
       const t = plan.tile(Math.floor(S / TILE)), sec = plan.section(S, lane), u = S - t.s0, e = event(S);
       const cl = t.curvature ? (t.sections[1][1]) : 0, m = (TILE - cl) / 2, fade = cl ? smooth(Math.min((u - m + 30) / 40, (m + cl + 30 - u) / 40)) : 0;   // banking runs in from 30 m before the bend
       const bank = -clamp(t.curvature * t.kmh * t.kmh / 127 * .4, -.06, .06) * fade, crown = sec.crown * (1 - Math.abs(bank) / .06);
@@ -39,10 +39,11 @@
       if (cache.size > 6000) cache.clear(); cache.set(key, r); return r;
     }
     // the carriageway itself: camber falls away from the middle of each carriageway (one middle without a reserve, two with), unevenness in three lengths
+    const strips = (o, x) => { const a = clamp(o, -9, 30) / 1.6, i = Math.floor(a), u = smooth(a - i); return noise(seed, 220 + i, x) * (1 - u) + noise(seed, 221 + i, x) * u; };   // each 1.6 m strip has its own ripple, eased into the next
     function road(r, off) {
       const s = r.sec, divided = s.median > 0, mid = divided ? (off < (s.oursL + s.theirsR) / 2 ? (s.right + s.oursL) / 2 : (s.theirsR + s.left) / 2) : (s.right + s.left) / 2, o = clamp(off, r.eR, r.eL);
       let h = r.bank * o - r.crown * (Math.abs(o - mid) - Math.abs(mid)); const S = r.S, q = s.rough;
-      if (q) h += q * ((noise(seed, 201, S / 11 + 40 * noise(seed, 207, o / 9)) - .5) * 2 + (noise(seed, 202 + Math.round(clamp(o, -9, 30) / 1.6), S / 4.5) - .5) * .8) + (s.road === 'backroad' ? .06 * (noise(seed, 205, S / 28) - .5) * o / 2 : 0);
+      if (q) h += q * ((noise(seed, 201, S / 11 + 40 * noise(seed, 207, o / 9)) - .5) * 2 + (strips(o, S / 4.5) - .5) * .8) + (s.road === 'backroad' ? .06 * (noise(seed, 205, S / 28) - .5) * o / 2 : 0);
       return h + r.bump * smooth((s.left + .3 - o) / .6) * smooth((o - s.right + .3) / .6);
     }
     function height(S, off) {

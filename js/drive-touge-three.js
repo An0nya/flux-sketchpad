@@ -99,11 +99,12 @@ function planBody(body) {
   if (i < 0 || j < i) throw new Error('endless road: surface() text moved');
   const head = `float planTex(float S,float off,float hl,float rough,out vec2 tilt){   /* brightness of the asphalt, and its small slopes (along, across) */
   float near=1.0-smoothstep(.02,.2,hl),mid=1.0-smoothstep(.15,1.2,hl),k=clamp(rough/.035,0.0,1.6);
-  float a=tdVN(vec2(S*7.0,off*7.0)),big=tdVN(vec2(S*.12,off*.45)),old=tdVN(vec2(S*.05+9.0,off*.2+3.0));
+  float a=tdVN(vec2(S*7.0,off*7.0)),big=tdVN(vec2(S*.12,off*.45));
   float w=1.7,e=.12,h0=tdVN(vec2(S*w,off*w*.6)),hs=tdVN(vec2((S+e)*w,off*w*.6)),ho=tdVN(vec2(S*w,(off+e)*w*.6));
   tilt=vec2(hs-h0,ho-h0)/e*(.006+.03*k)*mid+vec2(a-.5,tdVN(vec2(S*7.0+31.0,off*7.0))-.5)*(.03+.05*k)*near;
   float tone=.88+.24*big+(.16*a-.08)*near;
-  float patchy=smoothstep(.78-.18*k,.8-.18*k,old); tone*=1.0-.28*patchy*step(.05,k);                                  /* newer, darker repairs */
+  { vec2 q=vec2(S/7.0,off/1.75+.5),c=floor(q),g=abs(fract(q)-.5)*vec2(7.0,1.75),ed=vec2(3.1,.8)-g; float in_=min(ed.x,ed.y),has=step(.93-.1*k,tdVN(c+vec2(3.0,40.0)));   /* repairs: squared-off, newer and a little darker, with a sealed edge */
+    tone*=1.0-has*step(.05,k)*(.13*smoothstep(0.0,.05+hl,in_)+.2*near*smoothstep(.06,.0,abs(in_))); }
   float ck=off*.8+1.6*tdVN(vec2(S*.35,off*.5)),cr=abs(fract(ck)-.5); tone*=1.0-.55*near*smoothstep(.035,.0,cr)*smoothstep(.45,.62,tdVN(vec2(S*.09,floor(ck)*3.1)))*min(1.0,k*1.6);   /* wandering cracks */
   return tone; }
 float planDash(float s,float hl,float period,float on){return longitudinal(s,hl,vec4(-60.0-mod(distance,period),1e5,period,on));}
