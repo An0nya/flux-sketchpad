@@ -75,21 +75,25 @@ float tdVN(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.0-2.0*f);
 vec3 tdOuter(vec3 p,vec3 n,vec3 v,float s,float off,float e0,float hl){
   float S=mod(s+distance,1600.0),nz=clamp(n.z,0.0,1.0),c=tdVN(vec2(S*1.3,off*1.3)),c2=tdVN(vec2(S*4.1+7.0,off*4.1));
   if(off<e0 && off>e0-2.25-tdWideR(S)) return shade(p,n,v,int(verge.x))*(.88+.24*c2);   /* overlook pull-off: gravel */
-  float fa=off/max(nz,.25),big=tdVN(vec2(S*.3,fa*.3)),mid=tdVN(vec2(S*.9,fa*.6)+3.1),fine=tdVN(vec2(S*2.9,fa*2.9)+7.7),aa=1.0-smoothstep(.02,.1,hl);
-  float b1=tdVN(vec2(S*.55,fa*.55)+21.0),b2=tdVN(vec2(S*.55,fa*.55)+37.0);
-  vec3 nb=normalize(n+(1.0-nz)*.55*vec3(b1-.5,b2-.5,0.0));   /* bump: the steep faces' normal tilted by noise, so the lamps pick out facets (the lighting call stays one) */
+  /* rock (12-23, replacing soft blotches that read as camouflage): sharp-crested noise in four sizes, each dropped where a pixel covers it, over tilted layers with ledges */
+  float fa=off/max(nz,.25),big=tdVN(vec2(S*.11,fa*.13)); vec2 q=vec2(S*.3,fa*.42)+1.7*big; float r1=1.0-abs(2.0*tdVN(q)-1.0),r2=1.0-abs(2.0*tdVN(q*2.3+vec2(5.2,1.3)+.6*r1)-1.0);
+  vec2 qf=vec2(mod(S,50.0)*.3,fa*.42)+1.7*big;   /* the fine sizes repeat every 50 m: the hash goes flat at large inputs */
+  float f3=1.0-smoothstep(.12,.45,hl),f4=1.0-smoothstep(.03,.14,hl),r3=mix(.5,1.0-abs(2.0*tdVN(q*6.1+9.7)-1.0),f3),r4=mix(.5,1.0-abs(2.0*tdVN(qf*17.0+3.3+.8*r3)-1.0),f4),r5=mix(.5,tdVN(qf*61.0+1.7),1.0-smoothstep(.01,.045,hl));
+  float ly=fa*.45+S*.05+1.5*big+.5*r1,lf=fract(ly),ledge=smoothstep(0.0,.12+hl,lf)*(1.0-smoothstep(.75,1.0,lf)),steep=smoothstep(.85,.6,nz),lone=surfH(floor(ly)*3.7+1.0);   /* layers: each its own tone, dark under its lip */
+  vec3 nb=normalize(n+(1.0-nz)*vec3(.9*(r2-.5)+.55*(r3-.5)+.4*(r4-.5),.9*(r1-.5)+.45*(r3-.5)+.3*(r5-.5),.35*(ledge-.5)*steep));   /* the face's normal tilted by the crests, so the lamps pick out facets (the lighting call stays one) */
   vec3 lit=shade(p,nb,v,20);
-  vec3 rock=lit*(.3+.85*big*big)*(.7+.6*mid)*(1.0+aa*(.5*fine-.25));
-  float ck=S*.31+1.3*big,cr=abs(fract(ck)-.5)*(.7+.6*b1);   /* cracks down the faces: only some of the lines, each its own width */
-  rock*=1.0-.6*step(.62,surfH(floor(ck)*7.13))*smoothstep(.05,0.0,cr)*smoothstep(.85,.6,nz)*(1.0-smoothstep(.05,.25,hl));
-  float g=smoothstep(.78,.93,nz+.2*(big-.5)+.14*(mid-.5));
+  float tone=.12+.24*r1*r1+.22*r2+.28*r3+.26*r4+.2*r5; tone*=mix(1.0,(.72+.28*ledge)*(.84+.3*lone),steep*(1.0-smoothstep(.3,1.2,hl)));
+  vec3 rock=lit*tone*mix(vec3(1.0),vec3(1.06,.99,.9),lone*steep);   /* warm and cool layers */
+  float g=smoothstep(.78,.93,nz+.22*(r1-.5)+.16*(r3-.5));
   vec3 grass=lit*vec3(.25,.45,.15)*vec3(.8+.35*c,.85+.3*c,.75+.2*(1.0-c))*(.85+.3*c2);
-  float sh=smoothstep(.6,.75,tdVN(vec2(S*.8,fa*.8)+11.0))*smoothstep(.3,.5,nz)*(1.0-g);
-  rock=mix(rock,lit*vec3(.17,.28,.11)*(.7+.4*c2),sh*.85);
+  float sh=smoothstep(.62,.78,.5*(1.0-r1)+.3*(1.0-r2)+.3*c2+.25*big)*smoothstep(.35,.6,nz)*(1.0-g);   /* moss and low growth sits in the hollows */
+  rock=mix(rock,lit*vec3(.2,.27,.13)*(.6+.6*c2),sh*.7);
   return mix(rock,grass,g);
 }
 `;
-  return rep(rep(body, 'vec3 surface(vec3 p,vec3 v,float t,float sinB) {', fn + 'vec3 surface(vec3 p,vec3 v,float t,float sinB) {'), 'shade(p,n,v,int(verge.y))', 'tdOuter(p,n,v,s,off,e0,hl)');
+  const out = rep(rep(body, 'vec3 surface(vec3 p,vec3 v,float t,float sinB) {', fn + 'vec3 surface(vec3 p,vec3 v,float t,float sinB) {'), 'shade(p,n,v,int(verge.y))', 'tdOuter(p,n,v,s,off,e0,hl)');
+  // the shared road grain is three sine waves multiplied together and reads as knitting: smooth noise instead, the same strength (terrain detail only, 12-23)
+  return rep(out, 'sin((s+distance)/scale*2.7+sin(off/scale*3.1))*sin(off/scale*2.3+0.7)', '(2.0*tdVN(vec2(mod(s+distance,i==2?1600.0:48.0),off)*1.4/scale+float(i)*7.3)-1.0)*.8');
 }
 // The endless road (12-23, option freeRoad): the same ribbon, with the road's edges carried on its points instead of fixed at two lanes. roadA = [right edge, our side's
 // left edge, their side's right edge, left edge]; roadB = [line style (+10 = European lines), paved shoulder, water beside or under, metres past the nearest speed bump];

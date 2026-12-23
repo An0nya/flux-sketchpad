@@ -190,6 +190,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const els0 = {};
       for (const opt of controlled) {
         if (opt.id in ALLOW_MISSING) continue;
+        if (opt.id === 'freeRoad') { els0[opt.id] = all('[data-dv="scene"]')[0] || null; if (!els0[opt.id] || ![...els0[opt.id].options].some((o) => o.value === '__free')) ok('exists', 'ARM0 freeRoad scene choice', false); continue; }   // a pick in the scene select, as mountainPass
         if (opt.id === 'mountainPass') { els0[opt.id] = all('[data-dv="scene"]')[0] || null; if (!els0[opt.id]) ok('exists', 'ARM0 mountainPass scene select', false); continue; }
         if (opt.id in SPEC_ROW) { F.specRow.push(opt.id + ': ' + SPEC_ROW[opt.id]); continue; }
         try { RF.DriveLayout.reveal(u, opt.control); } catch (e) {}
@@ -260,7 +261,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         await clickTab(t);
         for (const opt of controlled) {
           if (done.has(opt.id)) continue;
-          if (opt.cost === 'scene-regenerate' || opt.id in ALLOW_MISSING || opt.id in SPEC_ROW || opt.id in CPUSTILL || opt.id === 'mountainPass') continue;
+          if (opt.cost === 'scene-regenerate' || opt.id in ALLOW_MISSING || opt.id in SPEC_ROW || opt.id in CPUSTILL || opt.id === 'mountainPass' || opt.id === 'freeRoad' || opt.id === 'freeRoadSettings') continue;
           const el = els0[opt.id];
           if (!el) continue;
           if (gated(el)) { if (!gatedStill.includes(opt.id)) gatedStill.push(opt.id); continue; }
@@ -278,6 +279,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         if (sc) { const origScene = u.dvOpts.scene, origMP = u.dvOpts.mountainPass;
           sc.value = '__pass'; sc.dispatchEvent(new Event('change', { bubbles: true })); await sleep(500);
           ok('descriptor', 'ARM1d mountainPass via scene=__pass', u.dvOpts.mountainPass === true, { mp: str(u.dvOpts.mountainPass), scene: str(u.dvOpts.scene) });
+          if (els0['freeRoad']) { const oF = u.dvOpts.freeRoad, oO = u.dvOpts.oncoming, oP = u.dvOpts.preceding, oS = u.dvOpts.freeRoadSettings; sc.value = '__free'; sc.dispatchEvent(new Event('change', { bubbles: true })); await sleep(500);
+            ok('descriptor', 'ARM1d freeRoad via scene=__free', u.dvOpts.freeRoad === true && u.dvOpts.mountainPass === true, { free: str(u.dvOpts.freeRoad) });
+            const b = [...document.querySelectorAll('[data-anim="free-road"] select')], pick = b[0] && [...b[0].options].find((x) => x.value !== b[0].value && !/custom/i.test(x.value + x.textContent)); if (pick) { b[0].value = pick.value; b[0].dispatchEvent(new Event('change', { bubbles: true })); } await sleep(300);
+            ok('descriptor', 'ARM1d freeRoadSettings: a panel preset writes the settings', !!pick && str(u.dvOpts.freeRoadSettings) !== str(oS), { settings: str(u.dvOpts.freeRoadSettings).slice(0, 80) });
+            Object.assign(u.dvOpts, { freeRoad: oF, oncoming: oO, preceding: oP, freeRoadSettings: oS }); }
           u.dvOpts.mountainPass = origMP; u.dvOpts.scene = origScene; await lightSync();
           sc.value = origScene; sc.dispatchEvent(new Event('change', { bubbles: true })); await sleep(500); await lightSync(); }
       } else truncated = true;
@@ -344,7 +350,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         await clickTab(t);
         for (const opt of controlled) {
           if (done.has(opt.id)) continue;
-          if (opt.cost !== 'scene-regenerate' || opt.id in ALLOW_MISSING || opt.id in SPEC_ROW || opt.id in CPUSTILL || opt.id === 'mountainPass') continue;
+          if (opt.cost !== 'scene-regenerate' || opt.id in ALLOW_MISSING || opt.id in SPEC_ROW || opt.id in CPUSTILL || opt.id === 'mountainPass' || opt.id === 'freeRoad' || opt.id === 'freeRoadSettings') continue;
           const el = els0[opt.id];
           if (!el) continue;
           if (gated(el)) { const rid = opt.id + ' (regen)'; if (!gatedStill.includes(rid)) gatedStill.push(rid); continue; }
