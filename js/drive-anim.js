@@ -4082,7 +4082,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
   }, true);
   function perfLabel() {
     if (V.fpsLab && V.info && V.info.o.fpsCounter) { const f = frameMsSummary(V.frameMs || []); V.fpsLab.textContent = V.pausedSeen ? 'paused' : Math.round(stats().fps) + ' fps · ' + (f.n ? f.mean.toFixed(1) + ' ms mean · ' + f.p95.toFixed(1) + ' ms p95' : '– ms'); const tr = !V.pausedSeen && V.three && V.three.triangles ? V.three.triangles() : 0; if (tr) V.fpsLab.textContent += ' · ' + (tr >= 1e6 ? (tr / 1e6).toFixed(2) + 'M' : Math.round(tr / 1e3) + 'k') + ' ▲'; }
-    if (V.fpsLab && V.info && V.info.o.fpsCounter && tableOn()) V.fpsLab.textContent += ' · ' + globalThis.SD_SCATTER.badge;
+    if (V.fpsLab && V.info && V.info.o.fpsCounter && tableOn() && globalThis.SD_SCATTER.badge) V.fpsLab.textContent += ' · ' + globalThis.SD_SCATTER.badge;
     if (!V.perfLab || !profileOn()) return;
     const s = stats(), b = s.breakdown, c = b.components, ms = (k) => c[k].ms.toFixed(1), scope = s.workers ? 'worker CPU sum' : 'CPU';
     V.perfLab.textContent = s.fps.toFixed(1) + ' fps · p95 ' + s.p95Ms.toFixed(1) + ' ms · ceiling ' + s.simCeiling + ' · scale ' + (s.resolution ? s.resolution.scale : 1).toFixed(2) + ' · sim ' + (s.sim ? s.sim.join('×') : '–') + ' · min ' + s.minFps + ' fps · SS ' + s.ss + '\n' +
@@ -4091,7 +4091,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
       'cache ' + b.cache.hits + ' hit / ' + b.cache.misses + ' miss · upload ' + ms('uploadMs') + ' ms\n' +
       'GL submit: compose ' + ms('composeMs') + ' · glare ' + ms('glareMs') + ' · final/veil ' + ms('finalVeilMs') + ' ms\n' +
       'AFS ' + ((V.p && V.p.yaw || 0) * 180 / Math.PI).toFixed(1) + '° · ' + 'traffic ' + ms('trafficMs') + ' · placement ' + ms('placementMs') + ' · dispatch ' + ms('dispatchMs') + ' · detector ' + ms('detectorMs') + ' · pacing ' + ms('pacingMs') + ' · other ' + ms('otherMs') + ' ms';
-    if (tableOn()) V.perfLab.textContent += '\n' + globalThis.SD_SCATTER.badge + ' · gain ' + (Math.min(4, Math.max(0.25, +V.info.o.scatterGain || 1))).toFixed(2) + ' · beam table: ' + (globalThis.SD_SCATTER.cache ? 'cache on, ' + (globalThis.SD_SCATTER.cycle || 1) + ' version(s), ' + globalThis.SD_SCATTER.valid + ' valid' : 'cache off') + ' · recomputes ' + globalThis.SD_SCATTER.recomputes + ' · skips ' + globalThis.SD_SCATTER.skips;
+    if (tableOn()) V.perfLab.textContent += '\n' + (globalThis.SD_SCATTER.badge || 'air beam: not running') + ' · gain ' + (Math.min(4, Math.max(0.25, +V.info.o.scatterGain || 1))).toFixed(2) + ' · beam table: ' + (globalThis.SD_SCATTER.cache ? 'cache on, ' + (globalThis.SD_SCATTER.cycle || 1) + ' version(s), ' + globalThis.SD_SCATTER.valid + ' valid' : 'cache off') + ' · recomputes ' + globalThis.SD_SCATTER.recomputes + ' · skips ' + globalThis.SD_SCATTER.skips;
     // NE3: the 12 slice counts the table pass got (SD_SCATTER.binN), with debug timings on.
     if (tableOn() && V.info.o.debugTimings && globalThis.SD_SCATTER.binN) { const bn = globalThis.SD_SCATTER.binN; V.perfLab.textContent += '\nslices ' + bn.join(',') + ' = ' + bn.reduce((a, b) => a + b, 0); }
     if (V.info.o.gpuStages) { V.perfLab.textContent += '\n' + stageText(); const tt = timeText(); if (tt) V.perfLab.textContent += '\n' + tt; const bt = RF.DriveBench ? RF.DriveBench.text() : ''; if (bt) V.perfLab.textContent += '\n' + bt; }   // GST, GST2, BEN

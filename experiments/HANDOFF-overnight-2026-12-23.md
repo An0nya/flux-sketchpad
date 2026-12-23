@@ -92,3 +92,9 @@ Still open: junctions and side roads, fuel, layby, works, toll, gantries; grass 
   NEXT: Anya's GPU stage readout on the phone, open road vs tunnel.
 - WITHDRAWN: "tunnel walls look almost black". They are lit; that still was too dark to judge.
 - CARS, Anya: build tail lamps in the sim, put them on the cars. Light = candela map x distance; drawn as the outer shape. Types: clear "altezza", tinted cover lens, diffused cover lens, LED direct-view clusters, LED reflector, light guide with diffuser.
+- TUNNELS, SOLVED WITH ANYA'S PHONE READINGS (18 Pro Max, 880x494, dry, no traffic, her saved state, seed 7). Synced stage sums: dry streaks ON open 15.0-17.2, inside 29.2-30.1 ms; dry streaks OFF open 9.7, inside 19.8-21.4 ms. So dry streaks cost ~6-7 ms on open road and ~9-10 inside.
+  Reproduced on the Mac only by rendering big (2460x1384), where the GPU dominates. Sums, two runs: open 23.5 / 28.0; inside, all 16 lamps 45.8 / 43.8; nearest pairs 32.8 / 32.9; pairs, no tunnel-lamp streaks 29.7 / 29.5; pairs, no wall boxes 26.5 / 26.3. This REPLACES the "no measurable gain" verdict on the nearest-pairs change: it is the biggest win of the three with her settings (lamp table on).
+  Built: tunnel lamps never throw streaks (dry streaks included); walls + ceiling are one mesh from portal to portal (furn key `tunnel`, with any mesh furniture on), which also closes the ceiling and portal gaps. After: inside 27.2 / 27.1, open 23.5 / 26.8. Not timed on the phone yet.
+  "crest map" in the stage readout is the first lap: CPU preparation plus any wait for the previous frame's GPU work, not only the crest map.
+  OPEN: the ceiling is unlit (the lamps hang below it, no bounced light). Dry streaks on open road are still dear.
+- Fixed: Advanced drew over the Timings tab on phones; "undefined" in the fps and timing readouts when the air beam is not running.

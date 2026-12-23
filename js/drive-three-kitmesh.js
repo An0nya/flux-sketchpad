@@ -77,7 +77,7 @@ void main(){
 
 export const kitShaders = { vertex, fragment };   // the skinned actors draw with the same pair (drive-three-actormesh.js)
 // build(key) -> { geometry, triangles }; sets: [[key, ...], ...]; prefix: caster key prefix (caster key = prefix + key)
-export function kitMeshes(scene, uniforms, build, sets, prefix) {
+export function kitMeshes(scene, uniforms, build, sets, prefix, casts = () => true) {   // casts(key): does this piece go into the shadow maps
   const samplesU = { value: 1 }, pools = new Map(), order = [];
   const state = { pieces: 0, triangles: 0 };
   function pool(built) {
@@ -109,7 +109,7 @@ export function kitMeshes(scene, uniforms, build, sets, prefix) {
     },
     mask(on) { for (const pl of pools.values()) pl.mask(on); },
     // casters for the car shadow maps and the street-lamp maps (solid: nothing cut out)
-    casters() { const out = []; for (const k of order) { const q = pools.get(k).part(); if (q) out.push({ key: prefix + k, geometry: q.geometry, matrix: q.matrix, count: q.count, pic: null, cut: 0 }); } return out; },
+    casters() { const out = []; for (const k of order) { const q = casts(k) && pools.get(k).part(); if (q) out.push({ key: prefix + k, geometry: q.geometry, matrix: q.matrix, count: q.count, pic: null, cut: 0 }); } return out; },
     dispose() { for (const pl of pools.values()) pl.dispose(); pools.clear(); order.length = 0; },
   };
 }

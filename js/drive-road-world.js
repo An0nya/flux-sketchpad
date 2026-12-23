@@ -40,17 +40,20 @@
           if (mesh) furn.push({ key: eu ? 'delin-de' : 'delin-us', o: [c.x, c.y, g], x: [fx, fy, 0], y: [-fy, fx, 0], z: [0, 0, 1] });
           obs.push({ k: 'cyl', x: c.x, y: c.y, r: .05, z0: 0, z1: eu ? 1 : 1.45, mat: 'sign-back', cls: 'post', ...(mesh ? { meshed: true } : {}) });
           for (const [f, z, r] of faces) obs.push({ k: 'disc', x: c.x + f * tk * fx, y: c.y + f * tk * fy, z, r, nx: f * fx, ny: f * fy, nz: 0, sub: true, mat: 'mreflector-white', cls: 'post' }); } }); }
-    // ---- structures: bridge and viaduct edges, tunnels
+    // ---- structures: bridge and viaduct edges, tunnels. bore: with mesh furniture on, a tunnel's walls and ceiling are one mesh from portal to portal; the boxes stay for the CPU's sight tests
+    const bore = !!(p.touge && (meshLamps || meshSigns || p.meshDelineators || p.meshPowerlines));
     const box = (S, off, hx, hy, z0, z1, mat, extra) => { const q = K.at(S - dist, off), g = A.height(S - dist, 0); obs.push({ k: 'box', x: q.x, y: q.y, hx, hy, z0: z0 + g, z1: z1 + g, yaw: q.yaw, mat, cls: 'structure', tougePlaced: true, ...extra }); };   // structures stand at the road's height, not on the hillside
     each(8, lo, hi, (S0) => {
       const S = S0 + 4;
       if (inside(S, ['bridge', 'viaduct'])) for (const sd of [-1, 1]) { const o = side(S, sd, 2.05); box(S, o, 4.02, .16, -1.3, .45, 'concrete'); }
       if (inside(S, ['tunnel'])) {
-        const a = side(S, -1, 2), b = side(S, 1, 2), m = (a + b) / 2, w = (b - a) / 2; for (const o of [a, b]) box(S, o, 4.02, .25, -.8, 5.6, 'concrete'); box(S, m, 4.02, w + .4, 5.6, 6.4, 'concrete');
+        const a = side(S, -1, 2), b = side(S, 1, 2), m = (a + b) / 2, w = (b - a) / 2; const mm = bore ? { meshed: true } : {}; for (const o of [a, b]) box(S, o, 4.02, .25, -.8, 5.6, 'concrete', mm); box(S, m, 4.02, w + .4, 5.6, 6.4, 'concrete', mm);
         if (Math.round(S0 / 8) % 2 === 0) for (const o of [a + 1.2, b - 1.2]) { const q = K.at(S - dist, o); obs.push({ k: 'ell', x: q.x, y: q.y, z: 5.5 + A.height(S - dist, 0), tougePlaced: true, rx: .6, ry: .12, rz: .05, mat: 'lamp-head', emit: [3200, 2700, 1900], cls: 'street-lamp' }); lights.push({ x: q.x, y: q.y, z: 5.4 + A.height(S - dist, o), cd: 260, rgb: [1, .85, .6], lampStreet: [0, 0], dry: true }); }
       }
     });
     for (let k = Math.floor(lo / TILE); k <= Math.floor(hi / TILE); k++) { const q = plan.tile(k); if (!q.event || q.event.type !== 'tunnel') continue;
+      if (bore) { const A0 = q.s0 + q.event.a, n = Math.ceil((q.event.b - q.event.a) / 8), L = (q.event.b - q.event.a) / n, end = (S) => { const a = side(S, -1, 2), b = side(S, 1, 2), c = K.at(S - dist, (a + b) / 2); return { p: [c.x, c.y, A.height(S - dist, 0)], yaw: c.yaw, w: (b - a) / 2 - .25 }; };
+        for (let i = 0; i < n; i++) { const S = A0 + i * L; if (S + L < lo - 10 || S > hi) continue; const e = end(S), f = end(S + L); furn.push({ key: 'tunnel', o: e.p, x: [f.p[0] - e.p[0], f.p[1] - e.p[1], f.p[2] - e.p[2]], y: [-Math.sin(e.yaw) * e.w, Math.cos(e.yaw) * e.w, 0], z: [0, 0, 1] }); } }
       for (const S of [q.s0 + q.event.a, q.s0 + q.event.b]) { if (S < lo - 10 || S > hi) continue; const a = side(S, -1, 2), b = side(S, 1, 2), m = (a + b) / 2, w = (b - a) / 2; for (const [o, sd] of [[a, -1], [b, 1]]) box(S, o + sd * 4.5, .5, 4.6, -1, 9, 'concrete'); box(S, m, .5, w + .3, 5.6, 9, 'concrete'); } }
     // ---- set pieces (the plan says where): zebra crossings, sign gantries, roadworks
     for (let k = Math.max(0, Math.floor(lo / TILE)); k <= Math.floor(hi / TILE); k++) { const q = plan.tile(k), S = q.s0 + 100, e = sec(S), rel = S - dist; if (!q.piece || S < lo - 60 || S > hi) continue;

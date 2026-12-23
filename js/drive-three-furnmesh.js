@@ -181,7 +181,14 @@ function signal(key) {
   }
   return B.finish();
 }
-const build = (key) => key === 'lamp' ? lamp() : key.startsWith('board-') ? board(key) : key.startsWith('sig') ? signal(key) : key.startsWith('upole-') ? upole(key) : key.startsWith('delin-') || key.startsWith('drail-') ? delineator(key) : sign(key);
+// tunnel: one piece of the bore, only the faces a driver sees (two walls and the ceiling), so nothing overlaps down its length. x 0..1 and y -1..1 are stretched by
+// the record to the piece's length and the bore's half width; z is metres above the road.
+function tunnel() {
+  const B = shapeBuilder(), C = MAT('concrete'), face = (...P) => { const b = B.count; for (const q of P) B.v(...q, C); B.quad(b, b + 1, b + 2, b + 3); };
+  for (const y of [-1, 1]) face([0, y, -.8], [1, y, -.8], [1, y, 5.6], [0, y, 5.6]);
+  face([0, -1, 5.6], [1, -1, 5.6], [1, 1, 5.6], [0, 1, 5.6]); return B.finish();
+}
+const build = (key) => key === 'tunnel' ? tunnel() : key === 'lamp' ? lamp() : key.startsWith('board-') ? board(key) : key.startsWith('sig') ? signal(key) : key.startsWith('upole-') ? upole(key) : key.startsWith('delin-') || key.startsWith('drail-') ? delineator(key) : sign(key);
 export const furnGeometry = build;   // test hook: the geometry of one key
 // records: [{ key, o, x, y, z }] (drive-touge.js world().furn); caster keys furn-lamp, furn-sign-...
-export function furnMeshes(scene, uniforms) { return kitMeshes(scene, uniforms, build, [['lamp']], 'furn-'); }
+export function furnMeshes(scene, uniforms) { return kitMeshes(scene, uniforms, build, [['lamp']], 'furn-', (key) => key !== 'tunnel');   /* the bore casts nothing: its lamps hang inside it */ }
