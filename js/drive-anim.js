@@ -171,22 +171,36 @@
   function trafficSeed(tr, kind, k) {
     return D.rng((Math.imul(tr.seed, 2654435761) ^ Math.imul(k, 0x9E3779B1) ^ (kind === 'oncoming' ? 0x51ED270B : 0x165667B1)) >>> 0)();
   }
+  // ---- traffic on the endless road (12-23): lanes. A car keeps a lane number (0 = nearest its own edge); where lanes run out it counts as the outermost one left from
+  // 120 m before, so it has already found its gap when the road narrows. Every function here is used only while RF.Touge.plan is set.
+  const roadPlan = (src) => (RF.Touge.plan && src.tiles && src.tiles.mountain ? RF.Touge.plan : null);
+  const lanesAt = (src, kind, x) => { const e = RF.Touge.plan.section(x, src.lane); return Math.max(1, Math.round((kind === 'oncoming' ? e.left - e.theirsR : e.oursL - e.right) / src.lane)); };
+  const laneOf = (src, c) => { const i = c.ln === undefined ? RF.RoadPlan.hash(c.id) % 3 : c.ln; return i && Math.min(i, lanesAt(src, c.kind, c.x) - 1, lanesAt(src, c.kind, c.x + (c.kind === 'oncoming' ? -120 : 120)) - 1); };
+  function laneSpeed(src, c, cap) {   // oncoming keep about the limit; cars going our way drive near our own speed, the outer lanes faster
+    const ln = laneOf(src, c), u = RF.RoadPlan.hash(c.id + 'v') % 100 / 100, top = cap * (1 + .1 * ln); if (c.kind === 'oncoming') return top * (.88 + .1 * u);
+    return Math.min(top, Math.max(30, src.traffic.speed) / 3.6 * ([.8, 1.12, 1.24][ln] + .08 * u));
+  }
+  function seedPassing(src, state, dist, t) {   // faster cars come up from behind in the lanes beside ours
+    const tr = src.traffic, m = Math.floor(t / 3 + 1e-6); if (!tr.preceding || state.passing === m) return; state.passing = m;
+    const n = lanesAt(src, 'preceding', dist), H = (s) => RF.RoadPlan.hash(tr.seed + s + m); if (n < 2 || H('p') % 1000 > 1000 * Math.min(.9, tr.density * (.2 + RF.Touge.plan.tile(Math.max(0, Math.floor(dist / TILE_LEN))).traffic) * .5 * (n - 1))) return;
+    const c = { id: 'preceding:p' + m, kind: 'preceding', x: dist - 95, v: 0, ln: 1 + H('l') % (n - 1) }; c.v = laneSpeed(src, c, approachSpeed(src, c)); if (!state.cars.some((o) => o.kind === 'preceding' && laneOf(src, o) === laneOf(src, c) && Math.abs(o.x - c.x) < 45)) state.cars.push(c);
+  }
   function seedTraffic(src, state, dist, t, initial) {
-    const tr = src.traffic, spacing = PERIOD / tr.density;
+    const tr = src.traffic, plan = roadPlan(src), spacing = PERIOD / tr.density / (plan ? 3 : 1); if (plan && !initial) seedPassing(src, state, dist, t);
     for (const kind of ['oncoming', 'preceding']) {
       const dir = kind === 'oncoming' ? -1 : 1, ahead = kind === 'oncoming' ? 1900 : 1400, shift = dist - dir * TRAFFIC_SPEED[kind] * t, lo = Math.floor((shift - 400) / spacing), hi = Math.ceil((shift + ahead) / spacing);
       for (let k = lo; k <= hi; k++) {
         const id = kind + ':' + k; if (state.seen.has(id)) continue;
         const x = (k + 0.2 + 0.6 * trafficSeed(tr, kind, k)) * spacing + dir * TRAFFIC_SPEED[kind] * t;
         if (x > dist + ahead) continue; state.seen.add(id);
-        if (RF.Touge.plan && src.tiles && src.tiles.mountain && RF.RoadPlan.hash(id + '#') % 1000 > 1000 * Math.min(1, .15 + RF.Touge.plan.tile(Math.floor(x / TILE_LEN)).traffic)) continue;   // the endless road: busier in town than in the wild
+        if (plan && RF.RoadPlan.hash(id + '#') % 1000 > 1000 * Math.min(1, (.2 + plan.tile(Math.floor(x / TILE_LEN)).traffic) * lanesAt(src, kind, x) / 2.2)) continue;   // busier in town than in the wild, and more cars on more lanes
         if ((!initial && x < dist + (tr.cull || CULL) + 100) || x < dist - 100) continue;
         if (kind === 'preceding' && x < dist + Math.max(25, 2 * tr.speed / 3.6)) continue;
         // Reject insertion into an existing driver's braking space; nominal stream positions are not a safe merge.
-        if (state.cars.some((c) => c.kind === kind && Math.abs(c.x - x) < IDM.length + IDM.s0 + Math.pow(Math.max(c.v, TRAFFIC_SPEED[kind]), 2) / (2 * TRAFFIC_BRAKE) + IDM.T * Math.max(c.v, TRAFFIC_SPEED[kind]))) continue;
+        if (state.cars.some((c) => c.kind === kind && (!plan || laneOf(src, c) === laneOf(src, { id, kind, x })) && Math.abs(c.x - x) < IDM.length + IDM.s0 + Math.pow(Math.max(c.v, TRAFFIC_SPEED[kind]), 2) / (2 * TRAFFIC_BRAKE) + IDM.T * Math.max(c.v, TRAFFIC_SPEED[kind]))) continue;
         const car = { id, kind, x, v: TRAFFIC_SPEED[kind] }, sig = trafficSignal(src, car, t);
         const route = junctionPlan(src, car);
-        car.v = Math.min(car.v, approachSpeed(src, car));
+        car.v = plan ? laneSpeed(src, car, approachSpeed(src, car)) : Math.min(car.v, approachSpeed(src, car));
         if (route && route.take) car.v = Math.min(car.v, Math.sqrt(TURN_SPEED * TURN_SPEED + 2 * IDM.b * Math.max(0, route.start - car.x)));
         if (sig && sig.lit !== 'green') {
           car.v = Math.min(car.v, Math.sqrt(2 * IDM.b * Math.max(0, sig.gap - IDM.s0)));
@@ -328,10 +342,11 @@
     return true;
   }
   function advanceTraffic(src, state, own, t) {
-    const next = [];
+    const next = [], plan = roadPlan(src);
     for (const kind of ['oncoming', 'preceding']) {
-      const dir = kind === 'oncoming' ? -1 : 1, cars = state.cars.filter((c) => c.kind === kind).sort((a,b) => dir * (b.x - a.x)); let leader = null;
+      const dir = kind === 'oncoming' ? -1 : 1, cars = state.cars.filter((c) => c.kind === kind).sort((a,b) => dir * (b.x - a.x)), ahead = []; let leader = null;
       for (const c of cars) {
+        const ln = plan ? laneOf(src, c) : 0; if (plan) leader = ahead[ln] || null;
         if (c.turn) {
           const v = c.v + Math.max(-TRAFFIC_BRAKE * IDM.dt, Math.min(IDM.a * IDM.dt, TURN_SPEED - c.v));
           c.turn.s += (c.v + v) * IDM.dt / 2; c.a = (v - c.v) / IDM.dt; c.v = v;
@@ -341,6 +356,7 @@
         }
         const route = junctionPlan(src, c), turning = route && route.take;
         let desired = Math.min(approachSpeed(src, c), src.traffic.logic || !(src.tiles && src.tiles.mountain) ? Infinity : TRAFFIC_SPEED[c.kind]), stop = stopFor(src, c, t);
+        if (plan) desired = laneSpeed(src, c, approachSpeed(src, c));
         if (turning) {
           desired = Math.min(desired, Math.sqrt(TURN_SPEED * TURN_SPEED + 2 * IDM.b * Math.max(0, route.start - c.x)));
           const distance = Math.max(0, route.start - c.x), eta = 2 * distance / Math.max(1, c.v + TURN_SPEED);
@@ -355,7 +371,7 @@
           n.turn = { k: route.k, t, x: route.start, side: route.side, radius: route.side > 0 ? 5.1 : 3, s: Math.max(0, n.x - route.start) };
           n.x = turnPose(n).x;
         }
-        next.push(n); leader = { x: dir * n.x, v: n.v };
+        next.push(n); leader = { x: dir * n.x, v: n.v }; if (plan) ahead[ln] = leader;
       }
     }
     state.cars = next.filter((c) => c.x > own - 100 && c.x < own + 2100 && (!c.turn || Math.abs(turnPose(c).off) < 35));
@@ -368,8 +384,8 @@
     if (desired <= 0) { const v = Math.max(0, camera.v - IDM.b * dt); return Object.assign({}, camera, { x: camera.x + 0.5 * (camera.v + v) * dt, v, a: dt > 0 ? (v - camera.v) / dt : 0 }); }
     trafficCars(src, camera.x, t);
     let leader = null;
-    if (src.traffic.logic && src.traffic.preceding) for (const c of src.traffic.state ? src.traffic.state.cars : []) {
-      if (c.kind !== 'preceding' || c.x <= camera.x || (c.turn && Math.abs(turnPose(c).off) >= 3.2)) continue;
+    const plan = roadPlan(src); if ((src.traffic.logic || plan) && src.traffic.preceding) for (const c of src.traffic.state ? src.traffic.state.cars : []) {
+      if (c.kind !== 'preceding' || c.x <= camera.x || (c.turn && Math.abs(turnPose(c).off) >= 3.2) || plan && laneOf(src, c)) continue;
       if (!leader || c.x < leader.x) leader = { x: c.x, v: c.turn ? c.v * Math.cos(turnPose(c).yaw) : c.v };
     }
     const c = Object.assign({}, camera, { id: 'camera', kind: 'preceding' }), stop = src.traffic.logic ? stopFor(src, c, t) : undefined;
@@ -421,7 +437,7 @@
   }
   // The endless road: which lane a car keeps to, from its id; sideways places follow the road's own width, so a lane that ends squeezes the car over smoothly.
   function roadLane(car, x, lane) {
-    const e = RF.Touge.plan.section(x, lane), i = RF.RoadPlan.hash(car.id) % 3, room = (w) => Math.max(0, Math.min(i, w / lane - 1));
+    const e = RF.Touge.plan.section(x, lane), i = car.ln === undefined ? RF.RoadPlan.hash(car.id) % 3 : car.ln, room = (w) => Math.max(0, Math.min(i, w / lane - 1));
     return car.kind === 'oncoming' ? e.theirsR + lane * (.5 + room(e.left - e.theirsR)) : lane * room(e.oursL - e.right);
   }
   function trafficObjects(src, cars, A, p) {

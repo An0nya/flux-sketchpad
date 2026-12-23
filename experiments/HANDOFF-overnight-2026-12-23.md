@@ -28,3 +28,18 @@
 - Tool lesson: `V.dist` does nothing. The car's position is `RF.DriveAnim._.S(V.ui).dist`.
 - Step 3, deer and people: `js/drive-three-actormesh.js`, option `meshActors` (off by default, on in the Mesh roadside group). `D.Models.build()` now also returns `pose` (its joints); the skin is lofted tubes through those joints, rebuilt each frame into one fixed buffer, up to 3,400 triangles each. Moving deer now carry a stable id, so antlers do not flicker. Checked by eye up close and in the city; not timed.
 - Step 4, endless road: `js/drive-road-plan.js` (new, pure data) plans the road to the 11-09 spec; `tests/drive-road-plan.js` holds the spec as checks. It replaces the swarm's scheduler rather than extending it: theirs took the highest weight almost every time, and cover and water shared a random seed. Added rung: `backroad`. The heading stays within 85 degrees of the road's overall direction, so the road cannot cross itself. Next: `drive-touge.js` draws from the plan (tile, height, terrain, lanes), then road surface, then events.
+
+## Endless road 3D: drawn, drivable, with traffic (step 4)
+Scene picker: "Endless road 3D (new)". Panel on the Look tab (`js/drive-road-ui.js`): kind of road (11 presets), five from/to pairs, curviness, bumps, New road, save by name.
+Files: `drive-road-plan.js` (what comes next), `drive-road-ground.js` (heights, camber, bumps, hillsides), `drive-road-world.js` (scenery), shader in `drive-touge-three.js` (`planBody`).
+
+OBSERVED (Mac, 1300x800, 1x, real driving, mesh scenery on)
+- 10 to 11 ms a frame without traffic in mixed, motorway and city roads; about 15 ms with traffic and their beams. The pass is 7 ms. **Not timed on the phone.**
+- Town was 370 ms a frame at first: each building got a new wall function every frame, so its window texture was repainted every frame. Now 180 fixed building designs. A test guards it.
+- The road cache was thrown away every few metres: `row(S)` was keyed to the nearest millimetre, so the answer depended on who asked first. Exact key now, no resets.
+- The headlamp patch had black stripes twice: once from the lamp-shadow test using the textured normal (now the drawn surface, `geoN`), once from ripple slopes too steep for real asphalt (cut to about a third).
+
+Traffic: cars keep to a lane, follow only that lane, merge 120 m before a lane ends, faster ones pass from behind, our car follows the one ahead. Picking the scene turns oncoming and preceding on.
+Tests: `drive-road-plan`, `drive-road-ground`, `drive-road-world` (60 km of scenery with nothing on the road; 90 s of traffic; presets).
+
+Still open: junctions and side roads, fuel, layby, works, toll, gantries; grass and water look flat in daylight; live reroll seen only in tests; phone timing.

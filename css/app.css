@@ -673,7 +673,8 @@ body.mode-D .canvas-wrap.drive > .drive-tools.dl, .dp-stage > .drive-tools.dl { 
 .look-row[hidden] { display: none; }
 .look-groups[hidden] { display: none !important; }
 .road-pair { display: flex; gap: 6px; justify-content: flex-end; min-width: 0; }
-.drive-tools.dl .road-pair > select { min-height: 32px; min-width: 0; max-width: 150px; font-size: 13px; }
+.look-row:has(> .road-pair) { grid-template-columns: auto minmax(0, 1fr); }
+.drive-tools.dl .road-pair > select { min-height: 32px; min-width: 0; flex: 0 1 150px; width: 0; font-size: 13px; }
 .drive-tools.dl .road-pair > input[type=text] { min-height: 30px; }
 .look-row > small { grid-column: 1 / -1; color: var(--dl-dim); font-size: 11.5px; line-height: 1.35; }
 .drive-tools.dl .look-row > select { min-height: 32px; font-size: 13px; }

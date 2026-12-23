@@ -2568,7 +2568,7 @@
       owner: ['js/drive-three-furnmesh.js', 'js/drive-touge.js', 'js/drive-three-objects.js'],
       requires: [need('gpuOn')],
       tests: [],
-      note: 'PROTOTYPE (proto/mesh-trees, 12-02), mountain pass only: street-lamp poles draw as instanced meshes (tapered pole, base plate, curved arm, cobra-head housing) instead of a traced cylinder and box. The glowing lens stays traced. The traced pole and arm stay in the world for the CPU users. Casts into the car and street-lamp shadow maps (the housing sits above the light, so a lamp does not shadow its own road). Control: Scene > Prototype trees (12-02).',
+      note: 'PROTOTYPE (proto/mesh-trees, 12-02), mountain pass, endless road and the flat scenes: street-lamp poles draw as instanced meshes (tapered pole, base plate, curved arm, cobra-head housing) instead of a traced cylinder and box. The glowing lens stays traced. The traced pole and arm stay in the world for the CPU users. Casts into the car and street-lamp shadow maps (the housing sits above the light, so a lamp does not shadow its own road). Control: Scene > Prototype trees (12-02).',
     },
     {
       id: 'meshSigns', kind: 'profile', type: 'bool', values: null,
@@ -2578,7 +2578,7 @@
       owner: ['js/drive-three-furnmesh.js', 'js/drive-touge.js', 'js/drive-three-objects.js'],
       requires: [need('gpuOn')],
       tests: [],
-      note: 'PROTOTYPE (proto/mesh-trees, 12-02), mountain pass only: the warning signs draw as meshes, US yellow diamond or EU red-bordered triangle (following the US / ECE flag), with a curve arrow pointing the way of the next bend. The traced board stays in the world for the CPU glare users. Control: Scene > Prototype trees (12-02).',
+      note: 'PROTOTYPE (proto/mesh-trees, 12-02), mountain pass, endless road and the flat scenes: the warning signs draw as meshes, US yellow diamond or EU red-bordered triangle (following the US / ECE flag), with a curve arrow pointing the way of the next bend. The traced board stays in the world for the CPU glare users. Control: Scene > Prototype trees (12-02).',
     },
     {
       id: 'meshDelineators', kind: 'profile', type: 'bool', values: null,
@@ -2588,7 +2588,7 @@
       owner: ['js/drive-three-furnmesh.js', 'js/drive-touge.js', 'js/drive-three-objects.js'],
       requires: [need('gpuOn')],
       tests: [],
-      note: 'PROTOTYPE (proto/mesh-trees, 12-02), mountain pass only: delineator posts on the left, spaced by the MUTCD 3G rules (US) or German defaults (EU, following the US / ECE flag): closer in bends, stepped spacing into and out of them. With the mesh guardrail on, the rail reflectors move onto brackets above the beam at the same spacing (they used to sit behind the beam). Reflectors fade with the marking R_L. Needs road posts on. Control: Scene > Prototype trees (12-02).',
+      note: 'PROTOTYPE (proto/mesh-trees, 12-02), mountain pass, endless road and the flat scenes: delineator posts on the left, spaced by the MUTCD 3G rules (US) or German defaults (EU, following the US / ECE flag): closer in bends, stepped spacing into and out of them. With the mesh guardrail on, the rail reflectors move onto brackets above the beam at the same spacing (they used to sit behind the beam). Reflectors fade with the marking R_L. Needs road posts on. Control: Scene > Prototype trees (12-02).',
     },
     {
       id: 'meshPowerlines', kind: 'profile', type: 'bool', values: null,
@@ -2598,7 +2598,7 @@
       owner: ['js/drive-three-wiremesh.js', 'js/drive-three-furnmesh.js', 'js/drive-touge.js', 'js/drive-three-objects.js'],
       requires: [need('gpuOn'), need('powerlinesOn')],
       tests: [],
-      note: 'PROTOTYPE (proto/mesh-trees, 12-03), mountain pass only, with power lines on: utility poles as meshes behind the guardrail (wooden US pole or concrete EU pole, crossarm, three insulators) and three conductors drawn as camera-facing ribbons with phone-wire anti-aliasing (never thinner than a pixel; opacity = true width over drawn width), alpha-blended. The traced poles and wires stay in the world for the CPU users. Control: Scene > Prototype trees (12-03).',
+      note: 'PROTOTYPE (proto/mesh-trees, 12-03), mountain pass, endless road and the flat scenes, with power lines on: utility poles as meshes behind the guardrail (wooden US pole or concrete EU pole, crossarm, three insulators) and three conductors drawn as camera-facing ribbons with phone-wire anti-aliasing (never thinner than a pixel; opacity = true width over drawn width), alpha-blended. The traced poles and wires stay in the world for the CPU users. Control: Scene > Prototype trees (12-03).',
     },
     {
       id: 'terrainDetail', kind: 'profile', type: 'bool', values: null,
