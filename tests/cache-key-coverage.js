@@ -50,6 +50,7 @@ const EXEMPT = {
   lampConeRes:     'GPU-only per-frame; in V.p',
   apsfGlow:        'GPU-only per-frame; in V.p',
   distantLights:   'GPU-only per-frame; in V.p.look',
+  nightSky:        'GPU-only recompile + per-frame uniforms; in V.p.look (12-23)',
   signalLight:     'GPU-only per-frame; in V.p.look',
   streakLampPattern: 'GPU-only per-frame; in V.p.look',
   wetVeilStreak:   'GPU-only per-frame; glare sources (glareOpts)',

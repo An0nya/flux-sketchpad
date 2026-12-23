@@ -192,6 +192,7 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
   const skyFragment = prefix + 'void main(){vec3 ray=worldFromCar*normalize(vec3(1,-screen.x*tanH,screen.y*tanH*size.y/size.x));vec3 c=vec3(ambient*.012*(1.0+.8*max(0.0,1.0-abs(ray.z)*8.0)));if(scatterSteps>0) c+=inScatter(ray,1e20,scatterJitter());if(haloOn>0) c+=haloScatter(1e20);gl_FragColor=vec4(c,1);}';
   const skyMaterial = new T.ShaderMaterial({ uniforms: u, vertexShader: 'varying vec2 screen;void main(){screen=position.xy;gl_Position=vec4(position.xy,.999999,1);}', fragmentShader: skyFragment, depthTest: false, depthWrite: false });
   const sky = new T.Mesh(new T.PlaneGeometry(2,2), skyMaterial); sky.frustumCulled = false; sky.renderOrder = -1; scene.add(sky);
+  const skyLast = (on) => { if (skyMaterial.depthTest !== on) { skyMaterial.depthTest = on; sky.renderOrder = on ? 1 : -1; } };   // NIGHT SKY: drawn after the road and only where nothing covers it (the detailed sky costs more per pixel)
   const stat={ms:0,runs:0,skips:0};   // BRIEF J: shadow-pass counters (timing hook + skip count), read by shadowStats()
   // E2 crest occlusion: a top-down orthographic height map of the ribbon (world xy -> z of the NEAREST leg), a float red target. Rendered only when asked (option crestOcclusion on), and only when the ribbon's
   // stored values moved since the last render (geomVer, as the lamp shadow maps). The depth test keeps the surface whose own centre line is nearest (|off| is written as depth), the rule A.frame uses on the CPU
@@ -270,7 +271,7 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
     if(changed){geomVer++;for(const k in at)at[k].needsUpdate=true;}
   }
   let geomVer=0, shKey=null;   // BRIEF J: geomVer moves when update() changes a stored ribbon value; shKey = the inputs of the last shadow render
-  return { scene, camera, material, skyMaterial, geometry, get geomVer(){return geomVer;}, shadowStats(){return {...stat};},   // SM: the ribbon and its version (drive-three-shadowmaps.js renders it per car)
+  return { scene, camera, material, skyMaterial, skyLast, geometry, get geomVer(){return geomVer;}, shadowStats(){return {...stat};},   // SM: the ribbon and its version (drive-three-shadowmaps.js renders it per car)
     shadows(renderer){
       // BRIEF J: the depth maps read only the lamp eyes (u.lamp, nLamp), carFromWorld and the ribbon position (eye, tanH, size are set here).
       // Same inputs as the last render = the maps already hold that depth, so the two renders are skipped. The texture assignments stay unconditional.
