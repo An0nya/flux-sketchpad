@@ -28,6 +28,18 @@
       each(8, lo, hi, (S) => { if (!want(S)) return; const q = K.at(S - dist, offOf(S)); obs.push({ k: 'box', x: q.x, y: q.y, z0: .62, z1: .9, hx: 4.05, hy: .065, yaw: q.yaw, mat: 'sign-back', cls: 'rail', ...(meshRail ? { meshed: true } : {}) });
         if (flags.posts !== false) obs.push({ k: 'disc', x: q.x - .08 * Math.cos(q.yaw), y: q.y - .08 * Math.sin(q.yaw), z: .98, r: .05, nx: -Math.cos(q.yaw), ny: -Math.sin(q.yaw), nz: 0, mat: 'reflector-white', sub: true, cls: 'post' }); });
     }
+    // ---- lane studs: in the gaps of the dashes on every lane line, every 24 m along the edges. None on a road without paint.
+    if (flags.rpm !== false) each(12, lo, hi, (S0, i) => { const S = S0 + 7.5, s = sec(S), rel = S - dist, half = s.lines === 'motorway' ? .2 : 0; if (s.lines === 'none' || tileAt(S).road === 'street') return;
+      if (s.lines === 'motorway') { if (i % 2) { K.rpm(rel, s.oursL - half, p.us); } } else { K.rpm(rel, s.oursL, p.us); if (s.lines === 'turn') K.rpm(rel, s.theirsR, p.us); }
+      for (let j = 1; j < 3; j++) { if (s.right + j * lane < s.oursL - 1.5) K.rpm(rel, s.right + j * lane); }
+      if (i % 2) K.rpm(rel, s.right + .2); });
+    // ---- roadside posts out of town, where no rail stands: every 50 m, every 20 m in bends, a reflector facing each way
+    if (flags.posts !== false) { const mesh = !!p.meshDelineators, faces = eu ? [[-1, .87, .042], [1, .86, .048]] : [[-1, 1.32, .07], [1, 1.32, .07]];
+      each(10, lo, hi, (S, i) => { const q = tileAt(S); if (i % (q.curvature ? 2 : 5) || G.town(S) || inside(S, null, 16)) return;
+        for (const sd of [-1, 1]) { if (needs(S, sd) || needs(S + 4, sd) || needs(S - 4, sd)) continue; const rel = S - dist, off = side(S, sd, Math.max(1, sec(S).shoulder + .6)), c = K.at(rel, off), g = A.height(rel, off), fx = Math.cos(c.yaw), fy = Math.sin(c.yaw), tk = eu ? .052 : .032; if (!clear(rel, off, -1.4)) continue;
+          if (mesh) furn.push({ key: eu ? 'delin-de' : 'delin-us', o: [c.x, c.y, g], x: [fx, fy, 0], y: [-fy, fx, 0], z: [0, 0, 1] });
+          obs.push({ k: 'cyl', x: c.x, y: c.y, r: .05, z0: 0, z1: eu ? 1 : 1.45, mat: 'sign-back', cls: 'post', ...(mesh ? { meshed: true } : {}) });
+          for (const [f, z, r] of faces) obs.push({ k: 'disc', x: c.x + f * tk * fx, y: c.y + f * tk * fy, z, r, nx: f * fx, ny: f * fy, nz: 0, sub: true, mat: 'mreflector-white', cls: 'post' }); } }); }
     // ---- structures: bridge and viaduct edges, tunnels
     const box = (S, off, hx, hy, z0, z1, mat, extra) => { const q = K.at(S - dist, off), g = A.height(S - dist, 0); obs.push({ k: 'box', x: q.x, y: q.y, hx, hy, z0: z0 + g, z1: z1 + g, yaw: q.yaw, mat, cls: 'structure', tougePlaced: true, ...extra }); };   // structures stand at the road's height, not on the hillside
     each(8, lo, hi, (S0) => {
