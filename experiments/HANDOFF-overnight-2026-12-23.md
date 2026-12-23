@@ -43,3 +43,10 @@ Traffic: cars keep to a lane, follow only that lane, merge 120 m before a lane e
 Tests: `drive-road-plan`, `drive-road-ground`, `drive-road-world` (60 km of scenery with nothing on the road; 90 s of traffic; presets).
 
 Still open: junctions and side roads, fuel, layby, works, toll, gantries; grass and water look flat in daylight; live reroll seen only in tests; phone timing.
+
+### Later the same night
+- Lane studs and roadside posts on the endless road. FOUND: small reflectors already never drop under a pixel and dim to their true size (`sub: true` discs, `drive-three-objects.js`), so no mesh version was built; the old plan note was out of date.
+- Set pieces, chosen by the planner on straight tiles: zebra crossings (painted by the road shader), sign gantries, roadworks. Traffic does not stop for the crossings yet.
+- Asphalt: the shared grain is three sine waves multiplied together and reads as knitting. The endless road has its own grain, repairs and cracks. The other scenes still use the old one.
+- Spec map at 1280x720 collapsed to nothing because the A/B compare rows filled the pane: hidden on small windows unless the pane is expanded.
+- First full test run on `b295b4f` found six stale lists and one real rule break (New road used Math.random; now the same dice as the seed button).

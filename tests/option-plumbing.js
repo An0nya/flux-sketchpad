@@ -111,6 +111,7 @@ for (const o of profile) {
     if (allSrc.includes("btn('" + o.id + "'") || allSrc.includes('btn("' + o.id + '"')) found = true;
     // Special case: mountainPass uses [data-dv="scene"] value __pass
     if (o.control.includes('value __pass') && allSrc.includes("'__pass'")) found = true;
+    if (o.control.includes('value __free') && allSrc.includes("'__free'")) found = true;   // the endless 3D road (12-23)
   }
   // Skip descriptive controls (contain spaces, not selectors)
   if (!found && !o.control.startsWith('[')) {
