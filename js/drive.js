@@ -1278,6 +1278,7 @@ const surfTexCPU = (s, off, mat) => {
     const reflNew = wetVeil && opts.wetGlareFlat !== true;
     const reflBlocked = (opts && opts.reflBlocked) || ((Lp, P) => occluded(Lp, P, occ, 1.5) || occluded([P[0], P[1], P[2] + 0.05], eye, occ));
     const mirrorLamp = withEll((L, rgb) => {
+      if (L.dry) return;   // a tunnel lamp: the road under it is dry
       ellCd = ell ? L.cdAt || (L.street || L.lampStreet ? (Q) => lampEyeCd(L, Q, opts) : null) : null;   // ELLCD (a plain point light: flat, its cd)
       if (ribbon && !veilStreak) {   // MULTIMIRROR: each reflection with its own candela and path test
         for (const m of ribbon.mirrors(L.x, L.y, L.z)) { const cd = L.cdAt ? L.cdAt(m.p) : L.eyeCd === undefined || L.street || L.lampStreet ? lampEyeCd(L, m.p, opts) : L.eyeCd; if (cd > 0 && !reflBlocked([L.x, L.y, L.z], m.p)) pushImage(m, L.x, L.y, L.z, cd, rgb); }

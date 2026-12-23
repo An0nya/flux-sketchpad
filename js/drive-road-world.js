@@ -47,7 +47,7 @@
       if (inside(S, ['bridge', 'viaduct'])) for (const sd of [-1, 1]) { const o = side(S, sd, 2.05); box(S, o, 4.02, .16, -1.3, .45, 'concrete'); }
       if (inside(S, ['tunnel'])) {
         const a = side(S, -1, 2), b = side(S, 1, 2), m = (a + b) / 2, w = (b - a) / 2; for (const o of [a, b]) box(S, o, 4.02, .25, -.8, 5.6, 'concrete'); box(S, m, 4.02, w + .4, 5.6, 6.4, 'concrete');
-        if (Math.round(S0 / 8) % 2 === 0) for (const o of [a + 1.2, b - 1.2]) { const q = K.at(S - dist, o); obs.push({ k: 'ell', x: q.x, y: q.y, z: 5.5 + A.height(S - dist, 0), tougePlaced: true, rx: .6, ry: .12, rz: .05, mat: 'lamp-head', emit: [3200, 2700, 1900], cls: 'street-lamp' }); lights.push({ x: q.x, y: q.y, z: 5.4 + A.height(S - dist, o), cd: 260, rgb: [1, .85, .6], lampStreet: [0, 0] }); }
+        if (Math.round(S0 / 8) % 2 === 0) for (const o of [a + 1.2, b - 1.2]) { const q = K.at(S - dist, o); obs.push({ k: 'ell', x: q.x, y: q.y, z: 5.5 + A.height(S - dist, 0), tougePlaced: true, rx: .6, ry: .12, rz: .05, mat: 'lamp-head', emit: [3200, 2700, 1900], cls: 'street-lamp' }); lights.push({ x: q.x, y: q.y, z: 5.4 + A.height(S - dist, o), cd: 260, rgb: [1, .85, .6], lampStreet: [0, 0], dry: true }); }
       }
     });
     for (let k = Math.floor(lo / TILE); k <= Math.floor(hi / TILE); k++) { const q = plan.tile(k); if (!q.event || q.event.type !== 'tunnel') continue;
