@@ -641,7 +641,7 @@ body.mode-D .canvas-wrap.drive > .drive-tools.dl, .dp-stage > .drive-tools.dl { 
 .dl-top, .dl-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; background: var(--dl-panel); border-bottom: 1px solid var(--dl-line); pointer-events: auto; flex: none; }
 .dl-top { padding-right: 44px; }   /* the pane's corner button (large view) sits top right */
 .dl-strip .anim-speed, .dl-strip .drive-speed { font: 12px ui-monospace, Menlo, monospace; color: var(--dl-dim); text-shadow: none; }
-.dl-strip .drive-speed { flex-wrap: nowrap; white-space: nowrap; }
+.dl-strip .drive-speed { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: nowrap; white-space: nowrap; }
 .dl-strip .drive-speed .anim-speed { min-width: 17ch; text-align: right; font-variant-numeric: tabular-nums; }   /* room for '130 km/h · actual 130': the slider does not move when actual appears (nicholl QOL1 audit, ayrton 11-04; mirrors the .dl-tall rule at :718) */
 .dl-sep { width: 1px; align-self: stretch; background: var(--dl-line); margin: 0 2px; }
 .dl-body { flex: 1 1 0; display: flex; min-height: 0; }
@@ -666,9 +666,10 @@ body.mode-D .canvas-wrap.drive > .drive-tools.dl, .dp-stage > .drive-tools.dl { 
 .drive-tools.dl .dl-tabs > .dl-adv[aria-pressed=true] { color: var(--dl-ink); text-decoration: underline; text-underline-offset: 3px; }
 .drive-tools.dl .look-levels > button { flex: 1 1 0; min-height: 40px; font-size: 14px; }
 .drive-tools.dl .look-levels > button[aria-pressed=true] { background: #16312f; color: #b3f3ea; border-color: #b3f3ea; font-weight: 600; }
+.drive-tools.dl [data-dl-adv] { position: sticky; right: 0; z-index: 1; background: var(--dl-panel); }   /* stays reachable when the tab row scrolls (phones) */
 .look-custom { flex: none; padding: 0 6px; color: var(--dl-dim); }
-.look-groups { flex-direction: column; align-items: stretch; gap: 0; }
-.look-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(128px, auto); gap: 1px 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--dl-line); color: var(--dl-ink); font-size: 13px; }
+.drive-tools.dl .look-groups { display: flex; flex-flow: column nowrap; align-items: stretch; gap: 0; }
+.look-row { width: 100%; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) minmax(128px, auto); gap: 1px 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--dl-line); color: var(--dl-ink); font-size: 13px; }
 .look-row[hidden] { display: none; }
 .look-row > small { grid-column: 1 / -1; color: var(--dl-dim); font-size: 11.5px; line-height: 1.35; }
 .drive-tools.dl .look-row > select { min-height: 32px; font-size: 13px; }

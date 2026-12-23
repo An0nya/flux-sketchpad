@@ -26,7 +26,7 @@ const scene = fs.readFileSync(path.join(__dirname, '../fixtures/MG2-default-lamp
     // UI step C (10-29): the More panel is gone; controls live in the layout shell's tabs. RF.DriveLayout.reveal opens the tab holding one.
     const reveal = (selector) => page.evaluate((s) => RF.DriveLayout.reveal(RF.UI, s), selector);
     const advanced = async (selector) => { await reveal(selector); await page.locator(selector).click(); };
-    ok('UX1 shell starts on the Lighting tab', await page.evaluate(() => RF.UI.driveLayout.state.tab === 'lighting'));
+    ok('UX1 shell starts on the Look tab', await page.evaluate(() => RF.UI.driveLayout.state.tab === 'look'));
     await page.evaluate(() => { RF.UI.dvAnim.playing = false; RF.UI.redrawSpec(); }); // paused animation is the fixed picture
     const controls = await page.evaluate(() => [...document.querySelectorAll('.drive-tools button,.drive-tools input,.drive-tools select,.drive-extras button,.drive-extras input,.drive-extras select,[data-anim=popout]')].map((e) => e.dataset.dv || e.dataset.anim || e.dataset.game));
     ok('UX1 all distinct drive options remain after dedupe', ['scene','shape','wetness','wetSheen','onMode','expMode','evm','ev','evp','glare','oncoming','preceding','popout','tiles','toggle','play','large-card','speed','traffic-logic','gap','street-lamps','c-people','c-animals','c-signs','c-posts','c-veg','c-obstacle','c-rpm','c-tex','c-wild','c-mt','seed','dice','density','cline','traffic-density','reset-flashes'].every((k) => controls.includes(k)), controls);

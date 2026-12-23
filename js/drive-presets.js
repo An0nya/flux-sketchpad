@@ -41,7 +41,7 @@
       ['simple', 'Simple', WET1, 'streaks from lamps'],
       ['good', 'Good', WET2, 'streaks dim behind things; signs, ripples and wet paint too'],
       ['full', 'Full', Object.assign({}, WET2, { wetRipple: 0.5, wetWobble: 0.25, wetPatches: true, wetVeil: true, wetVeilStreak: true }), 'adds puddles, wobble and glare off the road']],
-    note: 'Shows on a damp or wet road (Weather, above).' },
+    note: 'Shows on a damp or wet road (set under Weather and traffic).' },
     { id: 'shadows', label: 'Shadows', steps: [
       ['off', 'Off', { trafficShadows: 'off', lampShadows: 'off' }, 'no shadows from oncoming cars or street lamps'],
       ['cars', 'Oncoming cars', { trafficShadows: 'all', shadowRes: '512x512', trafficShadowSoft: 'off', lampShadows: 'off' }, 'shadows from oncoming headlamps'],
