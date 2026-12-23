@@ -75,6 +75,7 @@ void main(){
  gl_FragColor=vec4(color,1);
 }`;
 
+export const kitShaders = { vertex, fragment };   // the skinned actors draw with the same pair (drive-three-actormesh.js)
 // build(key) -> { geometry, triangles }; sets: [[key, ...], ...]; prefix: caster key prefix (caster key = prefix + key)
 export function kitMeshes(scene, uniforms, build, sets, prefix) {
   const samplesU = { value: 1 }, pools = new Map(), order = [];

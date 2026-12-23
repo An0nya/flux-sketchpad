@@ -13,7 +13,7 @@
   const TREES0 = { leafyFoliage: false, treeStyle: 'classic', treeDist: 140, undergrowth: false, meshTrees: false, meshFar: 'traced', meshHoles: 'off', meshDetail: 'off', meshDetailNear: 20, meshUnder: false };
   // far trees as flat cards, leaf holes depth-first and lod detail were free on the 18 Pro Max (experiments/halo-perf/HANDOFF-mesh-trees.md, 12-02)
   const TREES = Object.assign({}, TREES0, { leafyFoliage: true, treeStyle: 'natural', meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod' });
-  const ROADSIDE = ['detailedModels', 'meshRail', 'meshLamps', 'meshSigns', 'meshDelineators', 'meshPowerlines'];
+  const ROADSIDE = ['detailedModels', 'meshRail', 'meshLamps', 'meshSigns', 'meshDelineators', 'meshPowerlines', 'meshActors'];
   const all = (ks, v) => Object.fromEntries(ks.map((k) => [k, v]));
   const WET0 = { wetSheen: false, surfaceSheen: false, streakLampPattern: false, streakOcclusion: false, markingWet: 'off', wetRipple: 0, wetWobble: 0, wetPatches: false, wetVeil: false, wetVeilStreak: false };
   const WET1 = Object.assign({}, WET0, { wetSheen: true });
@@ -32,7 +32,7 @@
       ['max', 'Mesh, max', Object.assign({}, TREES, { treeDist: 140, meshDetailNear: 40, undergrowth: true, meshUnder: true }), '3D to 140 m, with undergrowth']] },
     { id: 'roadside', label: 'Cars and roadside', steps: [
       ['classic', 'Classic', all(ROADSIDE, false), 'simple cars, traced rails and poles'],
-      ['mesh', 'Mesh', all(ROADSIDE, true), 'detailed cars, mesh lamps, signs, signals, posts and wires; the guardrail on the mountain pass']] },
+      ['mesh', 'Mesh', all(ROADSIDE, true), 'detailed cars, mesh people and deer, lamps, signs, signals, posts and wires; the guardrail on the mountain pass']] },
     { id: 'terrain', label: 'Terrain', shown: onPass, steps: [
       ['smooth', 'Smooth', { terrainDetail: false }, 'plain hillsides'],
       ['detailed', 'Detailed', { terrainDetail: true }, 'rock, benches, shrubs and overlooks']] },

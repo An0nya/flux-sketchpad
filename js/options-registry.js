@@ -2608,6 +2608,16 @@
       tests: [],
       note: 'PROTOTYPE (proto/mesh-trees, 12-03; Anya: rocky uphill with shrubs, grass and trees where flatter, rock face where steeper; shallower stretches downhill; flat roadside past the rail in places), mountain pass only: each hillside is a piecewise-linear profile whose faces and benches drift along the road (seeded, lap-periodic); the ground ribbon puts a column pair at every knot so objects sit on what is drawn. Ground shading picks rock or grass by slope; trees grow on the benches and shallow shelves, shrubs on the middle slopes; four wide-verge stretches on the straights, the two downhill ones as gravel overlooks with the rail flared out to their edge. Off: the plain two-panel hillside, byte-identical.',
     },
+    {
+      id: 'meshActors', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'mesh deer and people (prototype)',
+      control: '[data-anim="proto-actormesh"]', where: 'more', query: null,
+      group: 'scenery', cost: 'per-frame-gpu',
+      owner: ['js/drive-three-actormesh.js', 'js/drive-models.js', 'js/drive-three-objects.js'],
+      requires: [need('gpuOn')],
+      tests: ['node:drive-actormesh'],
+      note: 'PROTOTYPE (12-23): deer and people drawn as skinned meshes over the skeleton the detailed models already pose (planted feet, bending knees and hocks, the deer turning its head and bolting). Works in every scene, with or without detailed models. The eyes stay traced retroreflecting discs; the CPU glare users keep the traced shapes. Shapes are modelled by eye.',
+    },
   ];
 
   // ---- functions (pure)

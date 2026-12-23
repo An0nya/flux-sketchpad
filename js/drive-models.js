@@ -304,7 +304,8 @@
     const point=tilt?p=>tilt(yawPoint(p)):yawPoint, id=k=>D.MAT_KEYS.indexOf(k);
     const ell=(p,r,m,angle=0)=>{p=point(p);nodes.push([...p,0,...r,1,0,0,angle,id(m)]);};
     const cap=(a,b,r,m)=>{a=point(a);b=point(b);nodes.push([...a,r,...b,0,0,0,0,id(m)]);};
-    const attention=o.attention;let eyeNormal=null;
+    const attention=o.attention;let eyeNormal=null,pose=null;   // pose: the joints, for the skinned mesh (drive-three-actormesh.js, option meshActors)
+    const look=()=>stableId(o.id===undefined||o.id===null?(o.modelId===undefined?kind:o.modelId):o.id);
     const legacy=(o.gait||0)/(kind==='deer'?.14:.11),state=o.motion?.state||(o.bound?'bound':Math.abs(legacy)>0?'walk':'stand'),settings=GAITS[state]||GAITS.walk;
     const phase=o.motion?o.motion.distance/(o.motion.stride||settings.stride):fract(legacy*.25),blend=o.motion?.blend??1,feet=[];
     if(kind==='person') {
@@ -312,15 +313,16 @@
       // pm.strips (mix and small clothing modes, drive-scenes.js): reflective tape, 'hivis-tape'. Two torso bands 5 cm tall (flattened ellipsoids just outside the
       // torso at z 1.02 and 1.28, the torso's width at each height plus about 1.2 cm), a cuff on each forearm, a band on each shin above the ankle, and a patch
       // on each shoe. Each band is a few nodes; the whole body stays under MAX_NODES (15 nodes without tape, 23 with).
+      pose={kind,point,look:look(),mats:{torso,legs:legsM,vest:o.ptype==='hivis'||!!pm.vest,strips:!!pm.strips},legs:[],arms:[]};
       const tape=!!pm.strips, along=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t);
       ell([0,0,1.19],[.16,.21,.31],torso);cap([0,0,1.43],[0,0,1.55],.06,'skin');ell([.015,0,1.66],[.1,.095,.13],'skin');
       if(tape){ell([0,0,1.02],[.145,.195,.025],'hivis-tape');ell([0,0,1.28],[.165,.213,.025],'hivis-tape');}
       for(const side of [-1,1]) {
         const f=foot(state,phase,side===1?0:.5,o.motion?.stride,blend),hip=[0,side*.11,.89],ankle=[f.x,side*.11,f.z+.035],k=knee(hip,ankle,.43,.43,1);
-        cap(hip,k,.075,legsM);cap(k,ankle,.052,legsM);cap([f.x-.04,side*.11,f.z],[f.x+.12,side*.11,f.z],.045,legsM);feet.push({...f,p:point([f.x,side*.11,f.z])});
+        cap(hip,k,.075,legsM);cap(k,ankle,.052,legsM);cap([f.x-.04,side*.11,f.z],[f.x+.12,side*.11,f.z],.045,legsM);feet.push({...f,p:point([f.x,side*.11,f.z])});pose.legs.push({hip,knee:k,ankle,foot:[f.x,side*.11,f.z]});
         if(tape){cap(along(k,ankle,.8),along(k,ankle,.95),.06,'hivis-tape');cap([f.x+.04,side*.11,f.z],[f.x+.12,side*.11,f.z],.047,'hivis-tape');}
         const swing=state==='stand'?0:Math.sin(2*Math.PI*(phase+(side===1?0:.5)))*.32*blend,shoulder=[0,side*.23,1.4],elbow=[-swing*.55,side*.24,1.13],hand=[-.04-swing,side*.24,.9];
-        cap(shoulder,elbow,.06,torso);cap(elbow,hand,.045,torso);ell(hand,[.05,.045,.06],'skin');
+        pose.arms.push({shoulder,elbow,hand});cap(shoulder,elbow,.06,torso);cap(elbow,hand,.045,torso);ell(hand,[.05,.045,.06],'skin');
         if(tape)cap(along(elbow,hand,.6),along(elbow,hand,.8),.052,'hivis-tape');
       }
     } else if(kind==='deer') {
@@ -330,6 +332,7 @@
       const target=Math.atan2(-(o.y||0),-(o.x||1))-yaw,delta=Math.atan2(Math.sin(target-Math.PI),Math.cos(target-Math.PI)),angle=attention?F*Math.PI/2*(1-turn)+delta*turn:0;
       if(attention)eyeNormal=[-Math.cos(yaw+angle),-Math.sin(yaw+angle),0];
       const hc=[-.03,-F*(1.02-.25*up),.36+1.06*up+z],co=Math.cos(angle),si=Math.sin(angle),head=p=>[hc[0]+co*p[0]-si*p[1],hc[1]+si*p[0]+co*p[1],hc[2]+p[2]];
+      pose={kind,point,look:look(),F,lift:z,flex,up,dir:[0,-F,0],head,body:p=>[p[1],-F*p[0],p[2]],legs:[]};
       cap([0,-F*.42,1.13+z],attention?head([0,F*.12,-.03]):[-.025,-F*.65,1.39+z],.115,'fur');ell(hc,[.095,.20,.115],'fur',angle);
       cap(head([-.04,-F*.07,-.02]),head([-.16,-F*.10,-.05]),.065,'fur');
       for(const side of [-1,1]) {
@@ -337,7 +340,7 @@
         for(const end of [-1,1]) {
           const offset=bound?(end===-1?0:.16):state==='trot'?(side*end===1?0:.5):(side===1?0:.5)+(end===1?.25:0),f=foot(state,phase,offset),hip=[0,side*.13,.90+z+(end===1?flex:0)],ankle=[f.x,side*.13,f.z];
           const hock=[f.x-(end===1?.11:.025),side*.13,f.z+.25],k=knee(hip,hock,.34,.34,end===1?-1:1),map=p=>[p[1],F*(end*.40-p[0]),p[2]];
-          cap(map(hip),map(k),end===1?.07:.055,'fur');cap(map(k),map(hock),.035,'fur');cap(map(hock),map(ankle),.021,'fur');ell(map(ankle),[.035,.05,.045],'tyre');feet.push({...f,p:point(map(ankle))});
+          pose.legs.push({hind:end===1,hip:map(hip),knee:map(k),hock:map(hock),ankle:map(ankle)});cap(map(hip),map(k),end===1?.07:.055,'fur');cap(map(k),map(hock),.035,'fur');cap(map(hock),map(ankle),.021,'fur');ell(map(ankle),[.035,.05,.045],'tyre');feet.push({...f,p:point(map(ankle))});
         }
         if(!attention)eyes.push(point([-.145,-F*.81+side*.065,1.475+z]));else if(up>.15)eyes.push(point(head([-.115,-F*.04+side*.065,.055])));
       }
@@ -357,7 +360,8 @@
     for(const n of nodes){const r=n[7]===1?Math.max(n[4],n[5],n[6]):n[3];for(let j=0;j<3;j++){lo[j]=Math.min(lo[j],n[j]-r,n[7]===0?n[4+j]-r:Infinity);hi[j]=Math.max(hi[j],n[j]+r,n[7]===0?n[4+j]+r:-Infinity);}}
     const z=(lo[2]+hi[2])/2,r=Math.hypot(Math.max(Math.abs(lo[0]),Math.abs(hi[0])),Math.max(Math.abs(lo[1]),Math.abs(hi[1])),(hi[2]-lo[2])/2)+BLEND*nodes.length/4;
     const data=new Float32Array(nodes.flat());for(let i=0;i<nodes.length;i++){data[i*12+2]-=z;if(data[i*12+7]===0)data[i*12+6]-=z;}
-    return {k:'sdf',x:o.x||0,y:o.y||0,z,r,nodes:data,nodeCount:nodes.length,mat:kind==='deer'?'fur':kind==='tree'?'foliage':'cloth-dark',cls:kind==='tree'?'veg':kind,ptype:o.ptype,state,phase,feet,eyes:eyes.map(p=>[p[0]+(o.x||0),p[1]+(o.y||0),p[2]]),gameHazard:o.gameHazard||0,attention,eyeNormal};
+    if(pose)pose.zc=z;
+    return {k:'sdf',x:o.x||0,y:o.y||0,z,r,pose,nodes:data,nodeCount:nodes.length,mat:kind==='deer'?'fur':kind==='tree'?'foliage':'cloth-dark',cls:kind==='tree'?'veg':kind,ptype:o.ptype,state,phase,feet,eyes:eyes.map(p=>[p[0]+(o.x||0),p[1]+(o.y||0),p[2]]),gameHazard:o.gameHazard||0,attention,eyeNormal};
   }
   function cylinder(ob,ox,oy,oz,dx,dy,dz,tmax){
     const A=ob.axis,p=[ox-ob.x,oy-ob.y,oz-(ob.z0+ob.z1)/2],d=[dx,dy,dz],half=(ob.z1-ob.z0)/2,pa=p.reduce((s,v,i)=>s+v*A[i],0),da=d.reduce((s,v,i)=>s+v*A[i],0),q=p.map((v,i)=>v-A[i]*pa),v=d.map((v,i)=>v-A[i]*da),a=v.reduce((s,n)=>s+n*n,0),b=q.reduce((s,n,i)=>s+2*n*v[i],0),c=q.reduce((s,n)=>s+n*n,0)-ob.r*ob.r;
@@ -383,12 +387,13 @@
     for(;steps<STEPS && t<end;steps++) {const d=distance(ob,ox+t*dx,oy+t*dy,oz+t*dz);if(d<EPS){const id=material,x=ox+t*dx,y=oy+t*dy,z=oz+t*dz,e=.001,n=[distance(ob,x+e,y,z)-distance(ob,x-e,y,z),distance(ob,x,y+e,z)-distance(ob,x,y-e,z),distance(ob,x,y,z+e)-distance(ob,x,y,z-e)],L=Math.hypot(...n)||1;return {t,n:n.map(v=>v/L),id,steps:steps+1};}t+=Math.max(d*.8,.0005);}
     return {t:Infinity,steps};
   }
+  // on = 'mesh' (option meshActors without detailed models): only deer and people are built, trees are left alone
   function actors(obs,on) {
-    if(!on)return obs;const out=[];
+    if(!on)return obs;const out=[],only=on==='mesh';
     for(const ob of obs) {
-      if(ob.detailPart==='tree'){if(ob.detail)out.push(...tree(ob.detail));continue;}
+      if(ob.detailPart==='tree'&&!only){if(ob.detail)out.push(...tree(ob.detail));continue;}
       if(ob.detailPart!=='person' && ob.detailPart!=='deer'){out.push(ob);continue;}
-      if(!ob.detail)continue;const m=build(ob.detail.kind,{...ob.detail,x:ob.detail.x,y:ob.detail.y,gameHazard:ob.gameHazard});out.push(m);
+      if(!ob.detail)continue;const m=build(ob.detail.kind,{...ob.detail,x:ob.detail.x,y:ob.detail.y,gameHazard:ob.gameHazard}),lz=only&&ob.detail.z||0;m.z+=lz;for(const e of m.eyes)e[2]+=lz;out.push(m);
       // Behavioural pupil: tuned 13 mm diameter; legacy keeps its 13 mm radius.
       // cos^8 incidence acceptance is tuning (half power ~23.5 degrees), not calibrated biology.
       for(const e of m.eyes)out.push({k:'disc',x:e[0],y:e[1],z:e[2],r:m.attention?.0065:.013,nx:m.eyeNormal?m.eyeNormal[0]:-Math.cos(ob.detail.yaw),ny:m.eyeNormal?m.eyeNormal[1]:-Math.sin(ob.detail.yaw),nz:0,eyeFalloff:m.attention?8:0,sub:true,mat:'eyeshine',cls:'deer',gameHazard:ob.gameHazard,surfaceAnchor:[ob.detail.x,ob.detail.y]});   // pass: lift the eye with the deer's body, not with the terrain under the eye (touge lift)
