@@ -96,6 +96,11 @@ function classify(body, tryBody, varName) {
 // 448→449). bodySig is the trimmed catch body, stable across line shifts.
 // Each entry: { file, bodySig, why }
 const EXEMPT = [
+  // from main, 12-12 to 12-16 (listed 12-23 at the drive merge)
+  { file: 'solver-host.js', bodySig: 'benchIndex = null;', why: 'fetch of solvers/bench-index.json fails: the Benchmark solvers dropdown is empty. Metadata only.' },
+  { file: 'ui.js', bodySig: '/* bad escape: no label */', why: 'open-scene link: a malformed name only loses the label; the scene still opens.' },
+  { file: 'ui.js', bodySig: '/* the saved choice is dropped */', why: 'boot: a saved benchmark solver that will not load falls back to the default solver.' },
+  { file: 'ui.js', bodySig: '/* layout without an Optics pane */', why: 'open-scene link: bringing the Optics pane forward is cosmetic.' },
   // solve-cache.js:79 — glm5.2 T7 F1 fix (11-01 ~23:55): a script URL that fails `new URL(s.src, baseURI)` is treated as cross-origin
   // and pushed as a sentinel — the fingerprint then falls back to URL-only for that entry, exactly the intended behaviour.
   // Not data-affecting: it only widens the hash inputs. Exempted per Claude host result 11-02 ~02:05 (frenchie, 11-02 ~01:00).

@@ -15,7 +15,9 @@ const scene = fs.readFileSync(path.join(__dirname, '../fixtures/MG2-default-lamp
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const checks = [], ok = (name, pass, detail) => { checks.push(!!pass); console.log((pass ? '[PASS] ' : '[FAIL] ') + name + (detail !== undefined ? ' ' + JSON.stringify(detail) : '')); };
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex').slice(0, 16);
-const PIN_DIP = 'b93567722039b519';   // BRIEF J: pass_dip_1332 on main d20fe9d (clip y 140, 912x373), before the skip; unchanged after
+// RE-PIN 12-23 (merge of main): main's beam judge (js/spec.js 056beb1, 12-12: bootstrap cut-off finder with an aim-band tie-break) re-aims this test's headlamp, so its light moves.
+// Proof: the merged tree with only js/spec.js put back reproduces the old values; the new ones repeat over two runs. No drive code changed.
+const PIN_DIP = 'db4840c943db6a06';   // BRIEF J: pass_dip_1332 on main d20fe9d (clip y 140, 912x373), before the skip; unchanged after
 const errors = [];
 (async () => {
   const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--enable-unsafe-swiftshader'] });

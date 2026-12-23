@@ -85,12 +85,12 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 |---|---|---|---|---|---|---|---|---|
 | `view` | Camera and playback | 20 | 3 | 17 | 0 | 0 | 0 | 0 |
 | `road` | Road and route | 18 | 2 | 14 | 0 | 0 | 0 | 2 |
-| `surface` | Road surface | 13 | 0 | 10 | 0 | 0 | 1 | 2 |
-| `air` | Fog and air beam | 17 | 0 | 5 | 10 | 1 | 0 | 1 |
+| `surface` | Road surface | 30 | 0 | 27 | 0 | 0 | 1 | 2 |
+| `air` | Fog and air beam | 18 | 0 | 6 | 10 | 1 | 0 | 1 |
 | `halo` | Traffic halo | 40 | 0 | 4 | 0 | 36 | 0 | 0 |
-| `street-lamps` | Street lamps | 8 | 0 | 8 | 0 | 0 | 0 | 0 |
-| `traffic` | Traffic | 17 | 0 | 14 | 0 | 0 | 1 | 2 |
-| `scenery` | Scenery and objects | 24 | 0 | 24 | 0 | 0 | 0 | 0 |
+| `street-lamps` | Street lamps | 9 | 0 | 9 | 0 | 0 | 0 | 0 |
+| `traffic` | Traffic | 19 | 0 | 16 | 0 | 0 | 1 | 2 |
+| `scenery` | Scenery and objects | 37 | 0 | 37 | 0 | 0 | 0 | 0 |
 | `own-lamp` | Our lamp | 7 | 0 | 6 | 0 | 0 | 1 | 0 |
 | `exposure` | Exposure and eye | 34 | 1 | 33 | 0 | 0 | 0 | 0 |
 | `performance` | Speed and quality | 11 | 0 | 9 | 0 | 0 | 0 | 2 |
@@ -162,6 +162,23 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `heatShimmer` | heat shimmer | profile | More | "off" | - |
 | `roadSurfaces` | road surfaces (per-surface smoothness physics) | profile | More | false | - |
 | `roadSurface` | road surface | profile | More | "stock" | needs `roadSurfacesOn` [disabled] |
+| `wetGain` | streak gain | profile | More | 1 | needs `wetOn` [disabled], `wetSheenOn` [disabled] |
+| `wetAlong` | streak length (along roughness) | profile | More | 0.25 | needs `wetOn` [disabled], `wetSheenOn` [disabled] |
+| `wetAcross` | streak width (across roughness) | profile | More | 0.05 | needs `wetOn` [disabled], `wetSheenOn` [disabled] |
+| `wetTail` | streak tail | profile | More | "ggx" | needs `wetOn` [disabled], `wetSheenOn` [disabled] |
+| `streakLampPattern` | streaks follow lamp light pattern | profile | More | false | needs `wetOn` [disabled], `wetSheenOn` [disabled] |
+| `streakOcclusion` | blocked streaks | profile | More | false | needs `wetOn` [disabled], `wetSheenOn` [disabled] |
+| `wetVeilStreak` | wet glare follows the streak | profile | More | false | needs `wetOn` [disabled], `wetSheenOn` [disabled], `wetVeilOn` [disabled] |
+| `markingCondition` | marking condition | profile | More | "new" | - |
+| `markingWet` | wet markings | profile | More | "off" | needs `wetOn` [disabled] |
+| `wetPatches` | patchy wet road | profile | More | false | needs `wetOn` [disabled] |
+| `wetGlareFlat` | flat wet glare (old) | profile | More | false | needs `wetOn` [disabled], `wetSheenOn` [disabled], `wetVeilOn` [disabled] |
+| `wetGlareEllipse` | wet glare ellipse | profile | More | false | needs `wetOn` [disabled], `wetSheenOn` [disabled], `wetVeilOn` [disabled] |
+| `wetRoughDry` | dry-road roughness | profile | More | 1 | needs `wetOn` [disabled], `wetSheenOn` [disabled] |
+| `wetRipple` | streak ripple | profile | More | 0 | needs `wetOn` [disabled], `wetSheenOn` [disabled] |
+| `wetRippleSize` | ripple size | profile | More | 4 | needs `wetOn` [disabled], `wetSheenOn` [disabled] |
+| `wetWobble` | streak edge wobble | profile | More | 0 | needs `wetOn` [disabled], `wetSheenOn` [disabled] |
+| `retroStreakCone` | retroreflector streak cone | profile | More | 0 | needs `wetSheenOn` [disabled] |
 
 #### Fog and air beam (`air`)
 
@@ -184,6 +201,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `wetBouncePlane` | bounce off the local road plane (crest fix) | profile | More | false | needs `wetBounceOn` [disabled] |
 | `wetBounce` | wet-road bounce (own beam mirrored into the fog) | profile | More | false | - |
 | `weather` | weather | profile | More | "legacy" | - |
+| `distantLights` | distant lights | profile | More | "off" | needs `passOnly` [hidden] |
 
 #### Traffic halo (`halo`)
 
@@ -242,6 +260,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `trafficLighting` | traffic lighting | profile | More | "off" | - |
 | `lampConeRes` | cone res | profile | More | "legacy" | needs `coneOn` [hidden] |
 | `apsfGlow` | APSF glow | profile | More | "off" | needs `coneOn` [hidden], `coneLow` [hidden] |
+| `lampShadows` | street lamp shadows (prototype) | profile | More | "off" | needs `gpuOn` [none] |
 
 #### Traffic (`traffic`)
 
@@ -264,6 +283,8 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `trafficLightRange` | traffic light range | profile | More | "250" | needs `trafficBeamsLight` [none] |
 | `trafficNearest` | nearest cars with traffic light | profile | More | "8" | needs `trafficBeamsLight` [none] |
 | `signalConesOn` | signal cones | profile | More | false | - |
+| `crossSignals` | cross signals | profile | More | false | - |
+| `signalLight` | signal light | profile | More | false | - |
 
 #### Scenery and objects (`scenery`)
 
@@ -293,6 +314,19 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `underCards` | plant cards past (m) | profile | More | 0 | needs `gpuOn` [none] |
 | `groundGrass` | ground grass | profile | More | false | needs `gpuOn` [none] |
 | `deerBehaviour` | deer behaviour | extra | More | (unset) | - |
+| `meshTrees` | mesh trees (prototype) | profile | More | false | needs `gpuOn` [none] |
+| `meshTreeRate` | forest tree density (prototype) | profile | More | 1 | - |
+| `meshFar` | far trees (prototype) | profile | More | "traced" | needs `gpuOn` [none] |
+| `meshHoles` | leaf holes (prototype) | profile | More | "off" | needs `gpuOn` [none] |
+| `meshDetail` | detailed trees (prototype) | profile | More | "off" | needs `gpuOn` [none] |
+| `meshDetailNear` | full-detail trees within (m, prototype) | profile | More | 20 | needs `gpuOn` [none] |
+| `meshUnder` | mesh undergrowth (prototype) | profile | More | false | needs `gpuOn` [none] |
+| `meshRail` | mesh guardrail (prototype) | profile | More | false | needs `gpuOn` [none] |
+| `meshLamps` | mesh lamp poles (prototype) | profile | More | false | needs `gpuOn` [none] |
+| `meshSigns` | mesh warning signs (prototype) | profile | More | false | needs `gpuOn` [none] |
+| `meshDelineators` | mesh delineators (prototype) | profile | More | false | needs `gpuOn` [none] |
+| `meshPowerlines` | mesh power lines (prototype) | profile | More | false | needs `gpuOn` [none], `powerlinesOn` [hidden] |
+| `terrainDetail` | terrain detail (prototype) | profile | More | false | needs `gpuOn` [none] |
 
 #### Our lamp (`own-lamp`)
 
