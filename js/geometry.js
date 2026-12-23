@@ -407,6 +407,9 @@
   // Returns t of the nearest valid hit on surface k within (tmin, tmax), else -1.  The local
   // hit point is left in HIT[0..2] for the caller (normal evaluation).
   const HIT = new Float64Array(3);
+  // Is height Z on the far sheet, given the other root zOther at the same (X, Y)?  Ties (and rounding where the sheets
+  // meet at the rim) count as near, so the seam keeps its hits.
+  const farSheet = (Z, zOther) => Math.abs(Z) - Math.abs(zOther) > 1e-12 * (Math.abs(Z) + Math.abs(zOther));
   function intersect(D, poly, k, ox, oy, oz, dx, dy, dz, tmin, tmax) {
     const o = k * STRIDE;
     const rx = ox - D[o], ry = oy - D[o + 1], rz = oz - D[o + 2];
@@ -451,6 +454,10 @@
         ok = Z >= D[o + 23] && Z <= D[o + 24] && r2 >= D[o + 25] && r2 <= D[o + 26];
       } else if (Math.abs(Z) > D[o + 27]) {
         ok = false;
+      } else if (D[o + 14] !== 0 && farSheet(Z, -(2 * (D[o + 16] * X + D[o + 17] * Y) + D[o + 20]) / D[o + 14] - Z)) {
+        // Near sheet only, the one localSag (and so the renderer) draws: at this (X, Y) the quadric's two heights sum to
+        // -b/a, so the other one is a subtraction away.  A deep cut used to let the far sheet into the slab (phantom mirror).
+        ok = false;
       } else if (ct === 0) {
         ok = Math.abs(X) <= D[o + 23] && Math.abs(Y) <= D[o + 24];
       } else if (ct === 1) {
@@ -493,6 +500,16 @@
     if (env.shape === 'ellipsoid') return (d[0] / h[0]) ** 2 + (d[1] / h[1]) ** 2 + (d[2] / h[2]) ** 2 <= (1 + t) * (1 + t);
     const ax = env.axis === undefined ? 2 : env.axis, i = (ax + 1) % 3, j = (ax + 2) % 3;
     return Math.abs(d[ax]) <= h[ax] * (1 + t) && (d[i] / h[i]) ** 2 + (d[j] / h[j]) ** 2 <= (1 + t) * (1 + t);
+  }
+  // How far p lies outside the envelope, mm (0 inside).  Exact for a box and a round cylinder; an elliptic cross-section or
+  // ellipsoid is scaled by its smallest half-axis (a verify message, not a measurement).
+  function envExcess(env, p) {
+    const c = env.center, h = env.half, d = [p[0] - c[0], p[1] - c[1], p[2] - c[2]];
+    if (env.shape === 'box') return Math.max(0, Math.abs(d[0]) - h[0], Math.abs(d[1]) - h[1], Math.abs(d[2]) - h[2]);
+    if (env.shape === 'ellipsoid') return Math.max(0, (Math.hypot(d[0] / h[0], d[1] / h[1], d[2] / h[2]) - 1) * Math.min(...h));
+    const ax = env.axis === undefined ? 2 : env.axis, i = (ax + 1) % 3, j = (ax + 2) % 3;
+    const rad = h[i] === h[j] ? Math.hypot(d[i], d[j]) - h[i] : (Math.hypot(d[i] / h[i], d[j] / h[j]) - 1) * Math.min(h[i], h[j]);
+    return Math.max(0, Math.abs(d[ax]) - h[ax], rad);
   }
   // Interval [tin, tout] of ray S + t dir inside the envelope (tout < tin ⇒ empty).
   function envInterval(env, S, dir) {
@@ -637,7 +654,7 @@
 
   RF.Geo = {
     STRIDE, CLIP, INTER, INTER_NAMES, DEFAULT_OPTICS, HIT,
-    facetQuadric, facetQuadric2, quadricRay, conicSag, compile, compileSurface, intersect, frontNormal, localSag,
+    facetQuadric, facetQuadric2, quadricRay, conicSag, compile, compileSurface, intersect, frontNormal, localSag, envExcess,
     envInside, envInterval, envVolume, envWire, outline, mesh, buildBVH,
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

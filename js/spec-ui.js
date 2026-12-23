@@ -19,10 +19,16 @@
   const evalKey = (m, tg) => JSON.stringify([m.items, m.kernel, m.aimTol, m.aimMode, m.aimLine, m.aimManual, m.aimScan, m.itemReaim, m.aimBox, m.aimMoveCost, m.traffic, m.conv, m.step, RF.Spec.measureAt({ modeD: m, target: tg })]);
   // (re)judge the current run; cheap to call often: rebuilds only when the run grew or the spec changed
   function update(ui, force) {
-    const run = ui.run, sc = ui.store.scene;
+    const run = ui.run, sc = ui.store.scene, gb = run && sc.mode === 'D' && RF.GradedBeam ? RF.GradedBeam.current(ui) : null;
+    if (gb) {                                          // a graded beam came with the link: show it, whatever this browser's own (coarser) trace says
+      const s = ui.spec; if (s && s.graded === gb && s.ctx === run.ctx && s.done === run.ctx.done) return s;
+      if (s && s.graded === gb) return (ui.spec = Object.assign({}, s, { ctx: run.ctx, next: run.ctx.next, done: run.ctx.done }));
+      const ev = RF.GradedBeam.evaluate(gb, sc.modeD);
+      return (ui.spec = { graded: gb, ctx: run.ctx, key: evalKey(sc.modeD, sc.target), next: run.ctx.next, done: run.ctx.done, full: true, t: performance.now(), G: gb.G, Gw: gb.W, Gf: gb.G, Gwf: gb.W, ev, evF: ev, map: null });
+    }
     if (!run || sc.mode !== 'D' || !(run.ctx.ex || run.ctx.ff) || !(run.ctx.next > 0)) return ui.spec || null;
     const key = evalKey(sc.modeD, sc.target), now = performance.now(), c = run.ctx;
-    const s = ui.spec, live = !c.done;
+    const s = ui.spec && !ui.spec.graded ? ui.spec : null, live = !c.done;
     // a judgement made while the run was still tracing (aim held) is not final: when the run ends it is judged again, fully
     if (!force && s && s.ctx === c && s.key === key && ((s.next === c.next && (s.full || live)) || (live && now - s.t < 700))) return s;
     try {
@@ -198,11 +204,12 @@
     if (!src.preset || src.preset === 'sketch') box.append(el('div', { class: 'note' }, 'Emitter: ' + (src.preset === 'sketch' ? 'the sketch LED' : 'custom') + (Lsrc ? ' (' + Math.round(Lsrc) + ' cd/mm²)' : '') + '. Spec mode reads absolute cd, so the emitter decides the numbers; the sketch LED is brighter per mm² than any real LED in the presets (Light source → Emitter).'));
     if (!s || !s.ev) { box.append(el('div', { class: 'note' }, s && s.error ? 'Report failed: ' + s.error : 'The report appears when the trace runs.')); return; }
     const ev = s.ev, pc = (x) => Math.round(100 * x) + '%';
+    if (s.graded) box.append(gradedNote(ui, s.graded));
     const head = { pass: '✓ PASS', fail: '✗ FAIL', unsure: '? UNSURE', empty: '— no constraints' }[ev.verdict];
     box.append(el('div', { class: 'spec-verdict v-' + ev.verdict },
       el('b', {}, head), ' ', el('span', {}, ev.n.pass + ' pass · ' + ev.n.fail + ' fail · ' + ev.n.unsure + ' unsure'), ' ',
       el('span', { class: 'note', title: 'Soft score: each constraint scores 1 when met, falling linearly (in log) to 0 at a factor of 2 off; weighted mean.' }, 'score ' + pc(ev.score))));
-    box.append(el('div', { class: 'note' }, 'Measured at ' + fmtDist(s.G.distance) + ' · kernel ±' + ev.kernel + '° · ' + (s.done ? '' : 'partial: ') + s.G.coverage.toLocaleString() + ' rays' +
+    box.append(el('div', { class: 'note' }, 'Measured at ' + fmtDist(s.G.distance) + ' · kernel ±' + ev.kernel + '° · ' + (s.done || s.graded ? '' : 'partial: ') + s.G.coverage.toLocaleString() + ' rays' +
       ' · aimed: ' + ev.aim.note +
       (Math.hypot(ev.reaim[0], ev.reaim[1]) > 1e-9 ? ' · then re-aimed (beam) ' + fmtMove(ev.reaim, m.traffic) + ' (before: ' + ev.atAim.n.fail + ' fail)' : m.aimBox ? ((m.aimMode || 'design') === 'manual' ? ' · re-aim box not used (manual aim)' : s.full ? ' · no re-aim helps' : '') : '') +
       (m.verified === false ? ' · ⚠ preset values unverified' : '')));
@@ -237,7 +244,7 @@
           el('span', {}, e.n.pass + '/' + e.rows.length + ' · ' + pc(e.score)), el('span', { class: 'off' }, worst && worst.margin < 0 ? 'worst ' + worst.name : '')));
       }
     });
-    if (ui.run && ui.run.ctx.done) box.append(el('div', { class: 'btnrow' }, cmp), out);
+    if (ui.run && ui.run.ctx.done && !s.graded) box.append(el('div', { class: 'btnrow' }, cmp), out);   // it reads this browser's own trace
   }
   // one judged row in words — the report table and the hover card say the same thing
   function rowText(r) {
@@ -254,6 +261,18 @@
     const N = ui.run ? ui.run.ctx.N : 0, b = el('button', { type: 'button', class: 'text', title: 'Keep tracing this run up to twice the rays. The new rays are GUIDED: emission directions whose light lands in the dim parts of the spec window (sign points, zone III, B50L) get more of them, each weighted so every intensity stays unbiased — ~3–50× the effective rays at the dim points for ~30 % fewer in the hot spot.' }, 'Refine → ' + RF.U.fmtInt(2 * N) + ' rays (guided)');
     b.addEventListener('click', () => ui.refine(2));
     return b;
+  }
+  const fmtRays = (n) => (n >= 1e6 ? +(n / 1e6).toPrecision(3) + 'M' : RF.U.fmtInt(n));
+  // the banner over a graded beam's report: what it is, its grade, and the way back to a trace made here
+  function gradedNote(ui, g) {
+    const n = fmtRays(g.rays), b = el('button', { type: 'button', id: 'btn-retrace-graded', title: 'Put the graded beam away and trace this lamp here, up to the same ray count. Asks first.' }, 'Re-trace at ' + n);
+    b.disabled = !(ui.canRefine && ui.canRefine());
+    b.addEventListener('click', () => ui.retraceGraded());
+    const s = g.grade, box = el('div', { class: 'graded-beam', id: 'graded-beam', role: 'note' }, el('b', {}, 'Graded beam, ' + n + ' rays'),
+      el('div', { class: 'note' }, 'This beam and its rows came with the link: they were traced beforehand, not by this browser. Road distances are read from a compressed copy and can be a few percent off. Change the lamp and the app goes back to its own trace.'));
+    if (s) box.append(el('div', { class: 'note' }, 'Official grade ' + s.score.toFixed(3) + ' · ' + s.pass + ' pass · ' + s.fail + ' fail · ' + s.unsure + ' unsure (regulation rows only)' + (s.held ? '. This is a held-out scene: it was graded at slightly shifted test points, so rows can differ from the ones below.' : '.')));
+    box.append(el('div', { class: 'btnrow' }, b));
+    return box;
   }
   function render(ui) {
     if (ui.store.scene.mode !== 'D') return;
@@ -1351,7 +1370,7 @@
     box.append(el('span', { class: 'btn-pair' }, wt));
   }
 
-  RF.SpecUI = { dvOpts, setDV, setDVMany, streams, previewFF, refineButton, section, render, update, evalAt, drawFarField, drawFarFieldPreview, itemAt, showCard, hideCard, rowText, roadModel, drawRoad, roadReadout, drawDrive, driveReadout, driveTools, editorOverlay, readout, leftTools, COL,
+  RF.SpecUI = { evalKey, fmtRays, dvOpts, setDV, setDVMany, streams, previewFF, refineButton, section, render, update, evalAt, drawFarField, drawFarFieldPreview, itemAt, showCard, hideCard, rowText, roadModel, drawRoad, roadReadout, drawDrive, driveReadout, driveTools, editorOverlay, readout, leftTools, COL,
     // LAZYCPU hooks. forceCpuStill = true paints the CPU still on every redraw (tests that compare the CPU picture); cpuStillRenders() counts CPU renders; ensureCpuStill(ui) renders on demand.
     forceCpuStill: false, cpuStillRenders: () => cpuStillRenders, ensureCpuStill };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

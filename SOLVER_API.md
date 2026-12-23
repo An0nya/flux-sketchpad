@@ -162,6 +162,26 @@ Optics fields (every surface):
   rest at full energy. More bounces needed; ghost and stray light become visible.
 - Bounce cap: **16** (was 8).
 
+**Lens elements and medium tracking.** A `{ type: 'lens', id, O, W, r, front, back, ior, ref?, fresnelT? | fresnel? }`
+entry in `surfaces` is built by the host (`RF.Solvers.expandLenses`, in verify, `tools.trace` and the app) into a
+closed glass body: two `quad` faces clipped to the disc `r` (front: air toward −W; back: air toward +W) and an
+absorbing ground edge between the rims. A face is `{ z }` (vertex along W from O) plus nothing (flat), `R` and `k`
+(conic of revolution; R > 0 = centre of curvature toward +W) or `curv: [cx, cy, cxy]` (toric). Thin is fine; faces
+that cross inside the aperture, or a conic that ends before `r`, are verify errors that say where and by how much.
+Each lens adds 2 to `needsBounces`. Scenes with **`sim.media: true`** (off by default) make each ray carry the index
+it is in: a refracting face whose declared sides disagree with the ray stops it (`energy.mediumMismatch`), a ray that
+reaches the target or leaves while still in glass is not counted (`energy.trappedInGlass`), and overlapping bodies of
+the same glass are one body (their internal faces pass light straight through, no loss). `tests/lens-media.js`.
+
+**Solid elements.** `{ type: 'solid', id, O, W, ref?, profile: [[r, z], …], edges?: [{ kind: 'line' | 'arc' | 'conic',
+zv?, R?, k?, optics? }, …], ior, fresnelT? | fresnel? }` is a closed glass body of revolution (TIR collimators, domes,
+stepped lenses, light pipes): the profile is a closed outline in the (r, z) half-plane (r ≥ 0; the last point joins the
+first), each edge revolved about W into a `rev` face. `line` = cone / cylinder / disc; `arc` = a sphere centred on the
+axis through both endpoints; `conic` = `{ zv, R, k }` with both endpoints on it. Edges along the axis are skipped.
+`edges[i].optics` overrides one face (`{ interaction: 'absorb' }` for a flange, `'reflect'` for a mirrored back). The host
+finds each face's glass side itself. A self-crossing outline, r < 0, or an endpoint off its arc / conic is a verify error
+that says where. Each solid adds 3 to `needsBounces`.
+
 **Polygon clips must be convex.** `clip: { kind: 'poly' }` tests a hit against every edge's inner side, so a
 non-convex outline (an L-shaped shield, a notch, a window) silently lets light through its concave parts. Split
 non-convex shapes into convex pieces (projector-v2 builds its shield as one strip per edge segment).

@@ -92,6 +92,51 @@
     async filamentHB3() { const s = withSource((src) => RF.SourcePresets.apply(src, 'hb3')); const r = await both(s.sc, s.surfaces, 300000); return Object.assign(compare(r.c, r.g), { cpuMs: r.cpuMs, gpuMs: r.gpuMs, source: s.sc.source.kind + '/' + s.sc.source.shape + '/' + (s.sc.source.emission || '') }); },
     async multiEmitter() { const s = modeA(); s.sc.emitters = [Object.assign(RF.U.deepCopy(s.sc.source), { id: 'e2', enabled: true, pos: [0, 4, 0], power: s.sc.source.power * 0.5 })]; const r = await both(s.sc, s.surfaces, 300000); return Object.assign(compare(r.c, r.g), { cpuMs: r.cpuMs, gpuMs: r.gpuMs }); },
     async lensShieldDish() { const s = lens(); const r = await both(s.sc, s.surfaces, 300000); return Object.assign(compare(r.c, r.g), { cpuMs: r.cpuMs, gpuMs: r.gpuMs }); },
+    // A deep ellipsoid bowl (cut to 0.999 of its widest point, so its far sheet sits inside the quad depth slab): the GPU
+    // tracing it as two half-disc quads must match the CPU tracing it as one rev conic.  Without the near-sheet test the
+    // quads also reflect off the undrawn far sheet (+14 % hits from the source).  Per-ray surface ids differ by design
+    // (one rev vs two quads), so only the ledger and the grid are compared.
+    // sim.media (projector v1.1): lens elements (closed), a same-glass union, a different-glass overlap, a glass tunnel (lone face)
+    async media() {
+      const s = modeA(); s.sc.sim.bounces = 12; s.sc.sim.media = true;
+      const T = s.sc.target, x0 = Math.min(60, T.distance * 0.2);
+      const L = (id, O, z1, extra) => Object.assign({ type: 'lens', id, O, W: [1, 0, 0], r: 25, front: { z: 0 }, back: { z: z1 }, ior: 1.5 }, extra || {});
+      const X = RF.Solvers.expandLenses([
+        L('pc', [x0, 0, 0], 8, { back: { z: 8, R: -60 } }),
+        L('u1', [x0, 0, 55], 8), L('u2', [x0 + 4, 0, 55], 8),
+        L('d1', [x0, 55, 0], 8), L('d2', [x0 + 4, 55, 0], 8, { ior: 1.7 }),
+        L('tun', [x0, -55, 0], 8),
+        { type: 'solid', id: 'tirc', O: [x0, -55, 55], W: [1, 0, 0], ior: 1.5, profile: [[0, 4], [3, 4], [3, 1], [6, 1], [20, 22], [0, 22]], edges: [null, null, { optics: { interaction: 'absorb' } }] },
+        { type: 'solid', id: 'domec', O: [x0, 55, 55], W: [1, 0, 0], ior: 1.5, profile: [[0, 0], [10, 0], [10, 4], [0, 10]], edges: [null, null, { kind: 'arc' }] },
+      ]);
+      const surfaces = s.surfaces.concat(X.surfaces.filter((q) => q.id !== 'tun/back' && q.id !== 'tun/edge'));
+      const r = await both(s.sc, surfaces, 300000);
+      const out = Object.assign(compare(r.c, r.g), { cpuMs: r.cpuMs, gpuMs: r.gpuMs, source: 'media buckets CPU ' + ['mediumMismatch', 'trappedInGlass'].map((k) => (100 * r.c.E[k] / r.c.E.emitted).toFixed(3) + ' %').join(' / ') + ', GPU ' + ['mediumMismatch', 'trappedInGlass'].map((k) => (100 * r.g.E[k] / r.g.E.emitted).toFixed(3) + ' %').join(' / ') });
+      out.mediaCpu = [r.c.E.mediumMismatch / r.c.E.emitted, r.c.E.trappedInGlass / r.c.E.emitted];
+      return out;
+    },
+    // Small slightly tilted tiles (3 mm wide, 70 mm out: the tinted slide of a projector lamp): the depth slab of a tile is nanometres, below f32 there,
+    // so the GPU used to let up to half their light through untouched.
+    async smallTiles() {
+      const s = modeA(), T = s.sc.target, x0 = Math.min(70, T.distance * 0.2), w = 3; s.sc.sim.bounces = 8;
+      for (let i = -8; i < 8; i++) for (let j = -8; j < 8; j++) { const a = 0.004 * i, c = Math.cos(a), q = Math.sin(a), P = [x0, (i + 0.5) * w, (j + 0.5) * w], n = [-c, -q, 0], e = [-q, c, 0], h = w / 2;
+        const at = (u, v) => [P[0] + u * h * e[0], P[1] + u * h * e[1], P[2] + v * h];
+        s.surfaces.push({ type: 'plane', id: 'tile' + i + '_' + j, P, n, clip: { kind: 'poly', pts3: [at(-1, 1), at(1, 1), at(1, -1), at(-1, -1)] }, optics: { interaction: 'refract', ior: 1, iorFront: 1, reflectivity: 0, fresnelT: 0.05, twoSided: false } }); }
+      const r = await both(s.sc, s.surfaces, 300000); return Object.assign(compare(r.c, r.g), { cpuMs: r.cpuMs, gpuMs: r.gpuMs });
+    },
+    async quadDeep() {
+      const s = modeA(); s.sc.sim.bounces = 8;
+      const zv = -15, R = 25.90909090909091, k = -0.5289256198347108, r1 = 0.999 * R / Math.sqrt(1 + k), optics = { interaction: 'reflect', reflectivity: 0.9 };
+      const half = (top) => { const z = RF.Geo.conicSag(R, k, r1), pts = []; for (let i = 0; i <= 128; i++) { const a = (top ? 0 : Math.PI) + Math.PI * i / 128; pts.push([zv + z, r1 * Math.cos(a), r1 * Math.sin(a)]); }
+        return { type: 'quad', id: top ? 'top' : 'bot', P: [zv, 0, 0], n: [1, 0, 0], ref: [0, 1, 0], quadric: { A: [1, 1, 1 + k, 0, 0, 0], b: [0, 0, -2 * R] }, clip: { kind: 'poly', pts3: pts }, front: 1, optics }; };
+      const rev = [{ type: 'rev', id: 'refl', O: [0, 0, 0], W: [1, 0, 0], ref: [0, 1, 0], seg: { kind: 'conic', zv, R, k, r0: 0.001, r1 }, front: -1, optics }];
+      const N = 300000, mk = (surfs) => { const P = E.prepare(s.sc, surfs); P.recordHits = false; return P; };
+      const t0 = performance.now(), c = E.newCtx(mk(rev), N, 0); E.traceRange(c, 0, N); c.next = N; c.done = true; const cpuMs = performance.now() - t0;
+      await RF.GpuTrace.traceRange(E.newCtx(mk([half(true), half(false)]), N, 0), 0, 4096);
+      const g = E.newCtx(mk([half(true), half(false)]), N, 0), t1 = performance.now(); await RF.GpuTrace.traceRange(g, 0, N); g.next = N; g.done = true; const gpuMs = performance.now() - t1;
+      c.rayK = g.rayK = null;
+      return Object.assign(compare(c, g), { cpuMs, gpuMs, source: 'CPU rev bowl vs GPU quad halves' });
+    },
     // Spec mode: a solved design, the judge's own far-field streams + guided rounds, compared through RF.Solvers.trace vs traceAsync
     async specBox() {
       const s = await specSolved('box', 'ece-r112-b', 'auto');

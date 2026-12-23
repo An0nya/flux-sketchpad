@@ -64,7 +64,7 @@
   }
   function applySolve(store, r) {
     const sc = store.scene, out = r.output || {}, f = r.facts, extras = out.extras || {};
-    sc.groups.A.surfaces = f.errors.length ? [] : out.surfaces;
+    sc.groups.A.surfaces = f.errors.length ? [] : (f.surfaces || out.surfaces);   // f.surfaces: lens elements built into closed bodies (RF.Solvers.verify)
     delete sc.modeA.cleared;
     if (!f.errors.length && f.needsBounces) ensureBounces(store, f.needsBounces, 'the ' + r.meta.id + ' optic needs ' + f.needsBounces + ' interactions per ray (' + (f.parts && f.placed ? 'reflector + lens / shield parts' : f.parts ? 'lens / TIR parts' : 'several reflections') + ')');
     sc.solve = r.meta;

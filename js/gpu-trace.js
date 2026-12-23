@@ -27,8 +27,8 @@
 (function (root) {
   'use strict';
   const RF = root.RF;
-  const STRIDE = 40, NB = 1024, GB = 32, MAXFF = 8, LED = 15, WLS = LED + 3 * MAXFF;   // ledger slots (64-bit each)
-  const LEDGER = ['emitted', 'direct', 'reflected', 'absorbed', 'backface', 'interfaceLoss', 'escaped', 'targetBack', 'truncated', 'intercepted', 'reHit', 'tir', 'fresnelR'];   // 13 → occ.blocked, occ.out1
+  const STRIDE = 40, NB = 1024, GB = 32, MAXFF = 8, LED = 17, WLS = LED + 3 * MAXFF;   // ledger slots (64-bit each)
+  const LEDGER = ['emitted', 'direct', 'reflected', 'absorbed', 'backface', 'interfaceLoss', 'escaped', 'targetBack', 'truncated', 'intercepted', 'reHit', 'tir', 'fresnelR'];   // 13 → occ.blocked, occ.out1; 15 → mediumMismatch, 16 → trappedInGlass (sim.media)
   const Q1 = 16777216, Q2 = 65536;            // deposit quanta: energy × 2²⁴, energy² × 2¹⁶ (in units of one ray's emitted energy)
   const CHUNK = 262144;                       // rays per dispatch (several dispatches per submit)
   const BIG = 3e38;
@@ -123,6 +123,7 @@ fn qz2(e: f32) -> u32 { let c = clamp(e, 0.0, 255.0); return u32(c * c * 65536.0
 const L_EMIT: u32 = 0u; const L_DIRECT: u32 = 1u; const L_REFL: u32 = 2u; const L_ABS: u32 = 3u; const L_BACK: u32 = 4u;
 const L_IFL: u32 = 5u; const L_ESC: u32 = 6u; const L_TBACK: u32 = 7u; const L_TRUNC: u32 = 8u; const L_INTER: u32 = 9u;
 const L_REHIT: u32 = 10u; const L_TIR: u32 = 11u; const L_FRES: u32 = 12u; const L_BLOCK: u32 = 13u; const L_OUT1: u32 = 14u;
+const L_MM: u32 = 15u; const L_TRAP: u32 = 16u;
 
 // params (gpu-trace.js PRM)
 const P_I0: u32 = 0u; const P_COUNT: u32 = 1u; const P_SEED: u32 = 2u; const P_NSURF: u32 = 3u; const P_CAP: u32 = 4u; const P_RES: u32 = 5u;
@@ -277,6 +278,8 @@ fn sampleRay(b: u32, u: array<u32, 6>) -> Ray {
 }
 
 // ---- exact ray / quadric patch (geometry.js intersect): (t, local hit) or t < 0
+// far sheet of a quadric at this (X, Y)? f32: ties within 1e-5 count as near (CPU f64: 1e-12)
+fn farSheet(z: f32, zOther: f32) -> bool { return abs(z) - abs(zOther) > 1e-5 * (abs(z) + abs(zOther)); }
 fn isect(k: u32, o: vec3f, d: vec3f, tmin: f32, tmax: f32) -> vec4f {
   let s = k * STRIDE;
   let r = o - vec3f(surf[s], surf[s + 1u], surf[s + 2u]);
@@ -312,6 +315,8 @@ fn isect(k: u32, o: vec3f, d: vec3f, tmin: f32, tmax: f32) -> vec4f {
       ok = X.z >= surf[s + 23u] && X.z <= surf[s + 24u] && r2 >= surf[s + 25u] && r2 <= surf[s + 26u];
     } else if (abs(X.z) > surf[s + 27u]) {
       ok = false;
+    } else if (surf[s + 14u] != 0.0 && farSheet(X.z, -(2.0 * (surf[s + 16u] * X.x + surf[s + 17u] * X.y) + surf[s + 20u]) / surf[s + 14u] - X.z)) {
+      ok = false;                                     // near sheet only (geometry.js intersect: the heights sum to -b/a)
     } else if (ct == 0.0) {
       ok = abs(X.x) <= surf[s + 23u] && abs(X.y) <= surf[s + 24u];
     } else if (ct == 1.0) {
@@ -415,6 +420,7 @@ fn traceRay(i: u32, slot: u32) {
   let TC = pv3(P_TC); let Tn = pv3(P_TN); let Tu = pv3(P_TU); let Tv = pv3(P_TV); let half = pf(P_HALF);
   let nsurf = prm[P_NSURF]; let cap = prm[P_CAP]; let items = prm[P_ITEMS];
   let rec = (flags & 1u) != 0u;
+  let media = (flags & 16u) != 0u; var nM: f32 = 1.0; var depth = 0u;   // sim.media: the index the ray is in, overlapping same-glass bodies (engine.js traceOne)
   var bounces = 0u; var firstK: i32 = -1; var lastK: i32 = -1; var hitRec = 0u; var hu = 0.0; var hv = 0.0; var he = 0.0;
   var stack: array<i32, 64>;
   for (var guard = 0u; guard < 64u; guard++) {
@@ -449,6 +455,7 @@ fn traceRay(i: u32, slot: u32) {
       if (t > eps && t < tBest) {
         let pp = o + t * d - TC; let uu = dot(pp, Tu); let vv = dot(pp, Tv);
         if (abs(uu) <= half && abs(vv) <= half) {
+          if (media && nM != 1.0) { addW(L_TRAP, qz(E)); break; }   // still in glass: the light never came out
           exitAll(o, d, E, gbin);
           if (den < 0.0) {
             let r = prm[P_RES];
@@ -463,7 +470,7 @@ fn traceRay(i: u32, slot: u32) {
         }
       }
     }
-    if (kBest < 0) { addW(L_ESC, qz(E)); exitAll(o, d, E, gbin); break; }
+    if (kBest < 0) { if (media && nM != 1.0) { addW(L_TRAP, qz(E)); break; } addW(L_ESC, qz(E)); exitAll(o, d, E, gbin); break; }
     // surface interaction
     let wpt = o + tBest * d;
     let kb = u32(kBest);
@@ -487,6 +494,14 @@ fn traceRay(i: u32, slot: u32) {
     } else {
       var n1: f32; var n2: f32; var m: vec3f; var ci: f32;
       let nF = 1.0 + surf[so + 36u]; let nB = surf[so + 30u];
+      if (media) {
+        let nIn = select(nB, nF, cosI < 0.0); let nOut = select(nF, nB, cosI < 0.0);
+        var thru = false;
+        if (abs(nM - nIn) <= 1e-5) { if (depth > 1u && abs(nOut - nM) > 1e-5) { depth--; thru = true; } }
+        else if (abs(nM - nOut) <= 1e-5 && depth >= 1u) { depth++; thru = true; }
+        else { addW(L_MM, qz(E)); addW(L_BLOCK, qz(E)); add64(prm[P_BLK] + 2u * u32(firstK), qz(E)); break; }
+        if (thru) { o = wpt; lastK = kBest; continue; }
+      }
       if (cosI < 0.0) { n1 = nF; n2 = nB; m = n; ci = -cosI; } else { n1 = nB; n2 = nF; m = -n; ci = cosI; }
       let eta = n1 / n2; let kk = 1.0 - eta * eta * (1.0 - ci * ci);
       var reflectIt = kk < 0.0;
@@ -502,6 +517,7 @@ fn traceRay(i: u32, slot: u32) {
         if (surf[so + 37u] != 1.0) { let Tf = surf[so + 31u]; addW(L_IFL, qz(E * (1.0 - Tf))); E *= Tf; }
         let ct = sqrt(kk); let f = eta * ci - ct;
         d = eta * d + f * m;
+        if (media) { nM = n2; depth = select(max(depth, 1u), 0u, n2 == 1.0); }
       }
     }
     if (bounces == 1u) { addW(L_OUT1, qz(E)); add64(prm[P_OUT1] + 2u * kb, qz(E)); }
@@ -574,6 +590,9 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_ind
     if (P._gpuGeo && P._gpuGeo.device === st.device) return P._gpuGeo;
     const G = P.G, dev = st.device, n = Math.max(1, G.n);
     const surf = new Float32Array(n * STRIDE); for (let i = 0; i < G.n * STRIDE; i++) surf[i] = f32safe(G.D[i]);
+    // The depth slab (slot 27: |local z| of a hit) is ~1e-6 of the part's own size, i.e. nanometres for a 2 mm tile, but an f32 hit point is only
+    // good to ~1e-7 of its distance: small parts far from the origin randomly let rays through. Widen it by 1e-6 of the scene (the box padding below).
+    for (let k = 0; k < G.n; k++) if (G.D[k * STRIDE + 22] !== 3) surf[k * STRIDE + 27] += 1e-6 * P.scale;
     const poly = Float32Array.from(G.poly, f32safe);
     const b = G.bvh, M = Math.max(1, b.M || 0);
     const bf = new Float32Array(6 * M), bi = new Int32Array(4 * M + Math.max(1, b.items ? b.items.length : 0));
@@ -661,7 +680,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_ind
     const T = P.T, gl = ctx.gl;
     const prm = new Array(64).fill(0), F = (i, x) => { prm[i] = { f: x }; };
     prm[2] = P.seed | 0; prm[3] = P.G.n; prm[4] = P.cap; prm[5] = P.res;
-    prm[6] = (P.recordHits || P.gpuEmitDump ? 1 : 0) | (P.S.mix ? 2 : 0) | (gl ? 4 : 0) | (P.gpuEmitDump ? 8 : 0);
+    prm[6] = (P.recordHits || P.gpuEmitDump ? 1 : 0) | (P.S.mix ? 2 : 0) | (gl ? 4 : 0) | (P.gpuEmitDump ? 8 : 0) | (P.media ? 16 : 0);
     prm[7] = (ctx.ff || []).length; prm[8] = guides.length; prm[9] = src.base; prm[10] = gOff; prm[11] = ffOff; prm[12] = geo.itemsOff;
     prm[13] = L.gd; prm[14] = L.gr; prm[15] = L.sin; prm[16] = L.blk; prm[17] = L.out1; prm[18] = L.glh; prm[19] = L.glhn;
     if (gl) { prm[20] = gl.kc; prm[21] = gl.nci; prm[22] = gl.NC; prm[23] = gl.nh; }
@@ -705,6 +724,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_ind
     const v64 = (o) => A[o + 1] * 4294967296 + A[o];
     LEDGER.forEach((name, s) => { E[name] += v64(2 * s) * k1; });
     ctx.occ.blocked += v64(26) * k1; ctx.occ.out1 += v64(28) * k1;
+    E.mediumMismatch += v64(30) * k1; E.trappedInGlass += v64(32) * k1;
     const add = (arr, off, k) => { for (let i = 0, n = arr.length; i < n; i++) { const o = off + 2 * i; if (A[o] || A[o + 1]) arr[i] += v64(o) * k; } };
     add(ctx.gridD, L.gd, k1); add(ctx.gridR, L.gr, k1);
     if (P.G.n) { add(ctx.surfIn, L.sin, k1); add(ctx.occ.blockedK, L.blk, k1); add(ctx.occ.out1K, L.out1, k1); }
