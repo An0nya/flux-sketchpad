@@ -142,7 +142,8 @@ float planDash(float s,float hl,float period,float on){return longitudinal(s,hl,
     float ou=coverage(off,ho,-1e9,e0-vR)+coverage(off,ho,e1+vR,1e9);
     if(ou>0.0) { float d=max(e0-off,off-e1)-2.2,k=abs(roadB.z),sd=sign(roadB.z)*sign(off-lane*.5),from=k<1.5?5.5:10.5,to=k<1.5?11.0:1e3;
       bool water=k>3.5?d>2.6:(k>.5&&sd>0.0&&d>from+.8*sin(S0*.21)&&d<to+.8*sin(S0*.17));
-      if(water) { vec2 wv=vec2(tdVN(vec2(S0*.9+iWater,off*1.7)),tdVN(vec2(S0*1.3+5.0,off*1.1+iWater)))-.5; r+=rest*ou*shade(p,normalize(vec3(wv*.10,1.0)),v,WATER_ID); }
+      if(water) { vec2 wv=vec2(tdVN(vec2(S0*.9+iWater,off*1.7)),tdVN(vec2(S0*1.3+5.0,off*1.1+iWater)))-.5; vec3 wn=normalize(vec3(wv*.10,1.0)); float up=max(dot(wn,v),0.0),fr=.02+.98*pow(1.0-up,5.0);   /* still water: a dim body colour, and the sky mirrored by the Fresnel law (12-23; before, flat bright blue) */
+        vec3 body=shade(p,wn,v,WATER_ID); float bl=dot(body,vec3(.2126,.7152,.0722)); r+=rest*ou*(mix(vec3(bl),body,.45)*.6*(1.0-fr)+fr*vec3(ambient*0.012*(1.0+0.8*max(0.0,1.0-up*8.0)))*vec3(.94,.98,1.05)); }
       else r+=rest*ou*tdOuter(p,n,v,s,off,-1e6,hl); }
   }
   `.split('WATER_ID').join(String(globalThis.RF.Drive.MAT_KEYS.indexOf('water'))).split('iWater').join('0.0');
