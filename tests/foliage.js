@@ -2,7 +2,8 @@
 const fs = require('fs'), vm = require('vm'), cp = require('child_process');
 function run(RF, ok) {
   const D = RF.Drive, A = RF.DriveAnim;
-  const encode = x => JSON.stringify(x, (_, v) => typeof v === 'function' ? String(v) : v);
+  // 12-23: a deer's modelId was its position (a new id every frame it moved); it is now its actor id, so meshes can follow it. An id only, never drawn: left out here.
+  const encode = x => JSON.stringify(x, (k, v) => typeof v === 'function' ? String(v) : (k === 'modelId' || k === 'id') && /^deer:|^-?\d+:d\d/.test(String(v)) ? undefined : v);
   const ctx = { Lw: 3.5, seed: 7, density: 1.5 }, flags = { leafyFoliage: true };
   const plants = D.vergeFoliage(ctx, flags);
   ok('FO seeded undergrowth repeats exactly', encode(plants) === encode(D.vergeFoliage(ctx, flags)));
@@ -53,7 +54,9 @@ function run(RF, ok) {
   const HALO_LINE = ' if(haloOn>0 && flags.y<=0.0) color+=haloScatter(t);\n';
   // The 11-05 material-id fix (ayrton, mergeq 0490) restored the original wall-light constants and annotated that line (harbert's root cause). Comment-only; strip the annotation suffix so the code compares against the pinned literal.
   const ID_NOTE = '   // P1/C4 (harbert root cause): this case has always meant wall-light:wall (25/26 pre-marker-insert); the 10-30 marker insert renumbered 25/26 to road paint; M1\'s restore makes the ORIGINAL 26:25 correct again — do not shift this constant with the ids >=23.';
-  const stripped = shader(current).split(FOG_LINE).join('').split(SCAT_LINE).join('').split(HALO_LINE).join('').split(ID_NOTE).join('');
+  // 12-23, the endless road: storeys count from the building's own ground when wallBase is set. With wallBase 0 (every other scene) wz is p.z and the text below is the old one.
+  const WZ = s => s.split(',wallBase;').join(';').split(/ float wz=[^\n]*\n/).join('').split('wz<(wallBase>0.0?0.0:3.0)').join('p.z<3.0').split('wz/3.2').join('p.z/3.2');
+  const stripped = WZ(shader(current)).split(FOG_LINE).join('').split(SCAT_LINE).join('').split(HALO_LINE).join('').split(ID_NOTE).join('');
   ok('FO default shader literal unchanged apart from the FG fog line, the SC scatter line, the SL traffic-scatter line and the 0490 id-fix annotation', stripped.split('// Only leaf buckets')[0].trim() === shader(base).trim() && shader(current).split(FOG_LINE).length === 2 && shader(current).split(SCAT_LINE).length === 2 && shader(current).split(HALO_LINE).length === 2);
 }
 module.exports = { run };

@@ -3052,7 +3052,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     var curv = E('input', { type: 'number', 'data-anim': 'endlessCurviness', 'aria-label': 'endless road curviness', min: '0.25', max: '4', step: '0.05', title: 'Endless road curviness: how strongly the walk favours (>) or avoids (<) curved tiles, 0.25..4, 1 = neutral' });
     curv.addEventListener('change', axCommit);
     axWrap.append(curv);
-    V.roadUI = RF.RoadUI.build(E, (k, v) => setDV(ui, k, v), () => info().o, 'free-road'); ui.driveExtras.append(V.roadUI.box);   // the endless 3D road's panel (js/drive-road-ui.js)
+    V.roadUI = RF.RoadUI.build(E, (k, v) => setDV(ui, k, v), () => info().o, E('div', { 'data-anim': 'free-road', class: 'look-groups' })); ui.driveExtras.append(V.roadUI.box);   // the endless 3D road's panel (js/drive-road-ui.js)
     ui.driveExtras.append(axWrap);   // endlessAxes axis-settings group (placed by drive-layout into the scene pane)
     preset.addEventListener('change', () => setDV(ui, 'endlessPreset', preset.value));
     ui.driveExtras.append(preset);   // endlessPreset select

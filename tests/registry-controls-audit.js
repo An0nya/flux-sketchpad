@@ -242,7 +242,7 @@ for (const o of boolOpts) {
   el.click();                                   // flip back
 }
 ok('every bool control that is a button has a working click handler', !stuck.length, stuck);
-ok('every bool control is a button or a named select', notToggles.length <= 1, notToggles);
+ok('every bool control is a button or a named select', notToggles.length <= 2 && notToggles.every((n) => /^(mountainPass|freeRoad) /.test(n)), notToggles)   /* both are picks in the scene select */;
 
 // ---------------- 3. the option's value comes back out as the control's own state ----------------
 console.log('\n--- 3. the option value comes back as the control state (the sync half) ---');

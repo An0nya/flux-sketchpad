@@ -54,7 +54,7 @@ export function passShader(source, vertex = false) {
   s = rep(s, 'if(abs(pose.x)<1e-8) hit=', 'if(false) hit=', true);
   s = rep(s, 'if(!(t>1e-4 && t<5000.0))discard;vec3 p=eye+t*ray;', 'n=basis*n; ray=originalRay; v=-ray; if(!(t>1e-4 && t<5000.0))discard;vec3 p=eye+t*ray;', true);
   if (PT.depthZ === 'on') s = rep(s, 'gl_FragColor=vec4(c,1);\n gl_FragDepth=min(.99999,t/5000.0); }', 'gl_FragColor=vec4(c,1); }', true);   // PT: the ribbon's lit main only
-  if (s.includes('vec3 geoN;')) s = s.replace('float den=dot(sr,n), expected=dot(d,n)/den;', 'float den=dot(sr,geoN), expected=dot(d,geoN)/den;');   // the endless road: the lamp-shadow test compares against the drawn surface, not the textured normal (which striped the beam)
+  if (s.includes('vec3 geoN;')) s = rep(s, 'float den=dot(sr,n), expected=dot(d,n)/den;', 'float den=dot(sr,geoN), expected=dot(d,geoN)/den;');   // the endless road: the lamp-shadow test compares against the drawn surface, not the textured normal (which striped the beam)
   if (repHits.n < 4) throw new Error('touge pass: only ' + repHits.n + ' shader anchors matched — source family changed');
   return s;
 }
@@ -95,14 +95,14 @@ vec3 tdOuter(vec3 p,vec3 n,vec3 v,float s,float off,float e0,float hl){
 // left edge, their side's right edge, left edge]; roadB = [line style (+10 = European lines), paved shoulder, water beside or under, metres past the nearest speed bump];
 // roadC = how uneven this class is (metres). Lines, reserve, shoulders, water, cracks, patches and ripples are all drawn here from those. TUNING values throughout.
 function planBody(body) {
-  const b = tdBody(body, true).replace('mod(s+distance,1600.0)', 'mod(s+distance,8000.0)'), i = b.indexOf('float e0=-lane/2.0, e1=1.5*lane;'), j = b.indexOf('if(grain>0.0');
+  const b = tdBody(body, true), i = b.indexOf('float e0=-lane/2.0, e1=1.5*lane;'), j = b.indexOf('if(grain>0.0');
   if (i < 0 || j < i) throw new Error('endless road: surface() text moved');
   const head = `float planTex(float S,float off,float hl,float rough,out vec2 tilt){   /* brightness of the asphalt, and its small slopes (along, across) */
   float near=1.0-smoothstep(.02,.2,hl),mid=1.0-smoothstep(.15,1.2,hl),k=clamp(rough/.035,0.0,1.6);
-  float a=tdVN(vec2(S*7.0,off*7.0)),big=tdVN(vec2(S*.12,off*.45));
+  float F=mod(S,64.0),stone=1.0-smoothstep(.002,.02,hl),a=tdVN(vec2(F*7.0,off*7.0)),g1=tdVN(vec2(F*55.0,off*55.0)),g2=tdVN(vec2(F*55.0+17.0,off*55.0+5.0)),big=tdVN(vec2(S*.12,off*.45));
   float w=1.7,e=.12,h0=tdVN(vec2(S*w,off*w*.6)),hs=tdVN(vec2((S+e)*w,off*w*.6)),ho=tdVN(vec2(S*w,(off+e)*w*.6));
-  tilt=vec2(hs-h0,ho-h0)/e*(.003+.008*k)*mid+vec2(a-.5,tdVN(vec2(S*7.0+31.0,off*7.0))-.5)*(.02+.03*k)*near;
-  float tone=.88+.24*big+(.16*a-.08)*near;
+  tilt=vec2(hs-h0,ho-h0)/e*(.003+.008*k)*mid+vec2(g1-.5,g2-.5)*(.05+.05*k)*stone;
+  float tone=.88+.24*big+(.05*a-.025)*near+(.4*g1-.2)*stone+(.1*tdVN(vec2(F*1.9,off*1.9)+9.0)-.05)*mid;
   { vec2 q=vec2(S/7.0,off/1.75+.5),c=floor(q),g=abs(fract(q)-.5)*vec2(7.0,1.75),ed=vec2(3.1,.8)-g; float in_=min(ed.x,ed.y),has=step(.93-.1*k,tdVN(c+vec2(3.0,40.0)));   /* repairs: squared-off, newer and a little darker, with a sealed edge */
     tone*=1.0-has*step(.05,k)*(.13*smoothstep(0.0,.05+hl,in_)+.2*near*smoothstep(.06,.0,abs(in_))); }
   float ck=off*.8+1.6*tdVN(vec2(S*.35,off*.5)),cr=abs(fract(ck)-.5); tone*=1.0-.55*near*smoothstep(.035,.0,cr)*smoothstep(.45,.62,tdVN(vec2(S*.09,floor(ck)*3.1)))*min(1.0,k*1.6);   /* wandering cracks */
@@ -110,7 +110,7 @@ function planBody(body) {
 float planDash(float s,float hl,float period,float on){return longitudinal(s,hl,vec4(-60.0-mod(distance,period),1e5,period,on));}
 `;
   const road = `float e0=roadA.x,eO=roadA.y,eT=roadA.z,e1=roadA.w,S0=s+distance; bool town=roadB.x>19.0,eu=mod(floor(roadB.x/10.0),2.0)>.5; int style=int(floor(mod(roadB.x,10.0)+.5)); float sh=roadB.y,mid=.5*(eO+eT);
-  geoN=n; vec2 tilt; float tone=planTex(mod(S0,8000.0),off,hl,roadC,tilt); vec2 T=f.zw; vec3 nr=normalize(n-vec3(T*tilt.x+vec2(-T.y,T.x)*tilt.y,0.0));
+  geoN=n; vec2 tilt; float tone=planTex(mod(S0,1600.0),off,hl,roadC,tilt); vec2 T=f.zw; vec3 nr=normalize(n-vec3(T*tilt.x+vec2(-T.y,T.x)*tilt.y,0.0));
   float white=0.0,yellow=0.0,W=.06;
   if(style>0) white+=coverage(off,ho,e0+.2-W,e0+.2+W)+coverage(off,ho,e1-.2-W,e1-.2+W);
   if(style==1||style==3) { if(eu) white+=coverage(off,ho,eO-W,eO+W)*(style==3?1.0:planDash(s,hl,12.0,4.0)); else yellow+=coverage(off,ho,eO-.16,eO-.05)+coverage(off,ho,eO+.05,eO+.16); }
@@ -140,8 +140,8 @@ float planDash(float s,float hl,float period,float on){return longitudinal(s,hl,
       if(water) { vec2 wv=vec2(tdVN(vec2(S0*.9+iWater,off*1.7)),tdVN(vec2(S0*1.3+5.0,off*1.1+iWater)))-.5; r+=rest*ou*shade(p,normalize(vec3(wv*.10,1.0)),v,WATER_ID); }
       else r+=rest*ou*tdOuter(p,n,v,s,off,-1e6,hl); }
   }
-  `.replace('WATER_ID', String(globalThis.RF.Drive.MAT_KEYS.indexOf('water'))).replace(/iWater/g, '0.0');
-  let t = b.slice(0, i) + road + b.slice(j);
+  `.split('WATER_ID').join(String(globalThis.RF.Drive.MAT_KEYS.indexOf('water'))).split('iWater').join('0.0');
+  let t = b.slice(0, i) + road + rep(b.slice(j), 'if(grain>0.0 && off>', 'if(false && off>')   /* the shared grain (three sine waves) reads as knitting; this road has its own */;
   t = rep(t, 'vec3 surface(vec3 p,vec3 v,float t,float sinB) {', head + 'vec3 surface(vec3 p,vec3 v,float t,float sinB) {');
   return t;
 }

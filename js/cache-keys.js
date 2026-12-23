@@ -276,6 +276,7 @@
     { id: 'crossSignals' },
     { id: 'tiles', type: 'f' },
     { id: 'mountainPass', type: 'f' },
+    { id: 'freeRoad', type: 'f' },   // the endless 3D road (12-23); its settings are read each frame by RF.Touge.usePlan
     { id: 'leafyFoliage', type: 'f' },
     { id: 'multilaneRoad', type: 'f' },
     { id: 'endlessTunnel', type: 'f' },

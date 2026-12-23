@@ -16,8 +16,8 @@
   const saved = () => { try { return JSON.parse(root.localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } };
   const canon = (s) => JSON.stringify(P().parse(s || ''));
   function which(s) { const c = canon(s), i = PRESETS.findIndex(([, o]) => canon(text(o)) === c); if (i >= 0) return 'p' + i; const m = saved(); for (const n in m) if (canon(m[n]) === c) return 's' + n; return 'custom'; }
-  function build(E, set, get, id) {
-    const sel = E('select', { 'data-road': 'kind', 'aria-label': 'Kind of road' }), rows = {}, box = E('div', { 'data-anim': id, class: 'look-groups' });
+  function build(E, set, get, box) {
+    const sel = E('select', { 'data-road': 'kind', 'aria-label': 'Kind of road' }), rows = {};
     const row = (name, ...kids) => { const r = E('div', { class: 'look-row' }, E('span', {}, name)); const w = E('span', { class: 'road-pair' }); w.append(...kids); r.append(w); box.append(r); return r; };
     const state = () => { const c = {}; for (const a of P().AXES) { const L = P().LADDERS[a], x = rows[a][0].value, y = rows[a][1].value; let i = x === '' ? 0 : L.indexOf(x), j = y === '' ? L.length - 1 : L.indexOf(y); if (i > j) [i, j] = [j, i]; if (i === j) c[a] = L[i]; else if (i > 0 || j < L.length - 1) c[a] = { min: L[i], max: L[j] }; } c.curviness = Math.round(100 * Math.pow(2, +curv.value)) / 100; c.bumps = +bumps.value; return c; };
     const commit = () => set('freeRoadSettings', text(state()));
