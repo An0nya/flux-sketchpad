@@ -15,13 +15,22 @@
     }
     return { z: z + g * (s - x), grade: g };
   }
-  function profile(s) { const lap = Math.floor(s / PERIOD), q = localProfile(s - lap * PERIOD); return { z: q.z + lap * localProfile(PERIOD).z, grade: q.grade }; }
+  // The endless road (12-23, option freeRoad): with a plan set, the pass pipeline draws that road instead of the 1.6 km lap. null = the pass, unchanged.
+  let PLAN = null, GROUND = null;
+  function usePlan(want) {   // want: null | { seed, settings, dist, lane }; called before each frame's route. New settings re-plan only what is past the view.
+    if (!want) { PLAN = GROUND = null; return null; } const key = String(want.settings || '');
+    if (!PLAN || PLAN.seed !== (want.seed | 0)) { PLAN = RF.RoadPlan.make(want.seed, key); PLAN.key = key; GROUND = null; } else if (PLAN.key !== key) { PLAN.reroll(key, RF.RoadPlan.rerollFrom(want.dist || 0)); PLAN.key = key; if (GROUND) GROUND.clear(); }
+    if (!GROUND || GROUND.lane !== want.lane) GROUND = RF.RoadGround.make(PLAN, want.lane); return PLAN;
+  }
+  function profile(s) { if (PLAN) return { z: PLAN.z(s), grade: PLAN.grade(s) }; const lap = Math.floor(s / PERIOD), q = localProfile(s - lap * PERIOD); return { z: q.z + lap * localProfile(PERIOD).z, grade: q.grade }; }
   const kinds = ['straight', 'straight', 'straight', '30L', '150R', 'straight', '40R', '250L'];
   function tile(seed, k) {
+    if (PLAN) return PLAN.tile(k);
     const kind = kinds[((k % kinds.length) + kinds.length) % kinds.length];
     return { k, s0: k * 200, kind, curvature: /[RL]$/.test(kind) ? (kind.endsWith('L') ? 1 : -1) / parseInt(kind, 10) : 0, side: -1, phase: 0 };
   }
   function bank(s) {
+    if (PLAN) return GROUND.bank(s);
     const k = Math.floor(s / 200), q = tile(0, k), u = s - k * 200;
     // Superelevation runs in/out before/after the circular portion; positive = left edge raised.
     const fade = Math.max(0, Math.min(1, (u - 15) / 35, (185 - u) / 35));
@@ -205,6 +214,7 @@
     return A;
   }
   function route(dist, lane, elevated = true, detail = false) {
+    if (PLAN) { const A = elevate(RF.DriveAnim.tileRoute(0, dist, false, tile), dist, lane, elevated, GROUND.height, false); A.ground = GROUND; return A; }
     return elevate(RF.DriveAnim.tileRoute(0, dist, false, tile), dist, lane, elevated, undefined, detail);
   }
   // Spatial smoothing across a 2.8 m wheelbase: deterministic when seeking and identical at any frame rate.
@@ -257,6 +267,7 @@
   }
   // Bolt clocks for the crest deer, started when the car comes within the deer's own trigger distance (the same rule as the flat scenes, drive-anim.js activate).
   function activate(src, dist, t, act) {
+    if (PLAN) { const sd = (src.traffic && src.traffic.seed) || 0; for (const c of RF.RoadWorld.deer(PLAN, dist)) if (!act.has('@' + c.id) && c.rel <= D.Models.deerProfile(sd + ':' + c.id).trigger) act.set('@' + c.id, t); return; }
     const seed = (src.traffic && src.traffic.seed) || 0, lap = Math.floor(dist / PERIOD);
     for (const c of [160, 969]) for (let L = lap; L <= lap + 1; L++) {
       const id = L + ':crest:' + c, rel = L * PERIOD + c - dist;
@@ -313,6 +324,12 @@
     // sources and autoSense saw flat terrain while the picture showed hills (qwen3.8max's flag). A raw I.A arc
     // has no .height, so it still takes the fallback — hand-built test p's are unchanged.
     const A = (p.A && p.A.height) ? p.A : route(dist, p.lane, !!p.mountainPass, !!(p.touge && p.terrainDetail)), K = D.kit({ Lw: p.lane, A, rand: D.rng(701) }), obs = [], flags = p.src.tiles.flags, pass = !!p.mountainPass;   // pass=false (elevatedView on a flat/tile road): no pass furniture; the route itself is the caller's when supplied
+    if (PLAN && A.ground) {   // the endless road: its own scenery, then the pass's own placing and lighting
+      A.euLines = !p.us; const W = RF.RoadWorld.build(p, A, GROUND, dist, t, tauOf), all = [...W.obs, ...D.Models.actors(W.K.O, !!p.detailedModels), ...RF.DriveAnim.trafficObjects(p.src, RF.DriveAnim.trafficCars(p.src, dist, t), A, p)];
+      const at = new Map(all.filter(ob => ob.treeId && ob.detail).map(ob => [ob.treeId, [ob.x, ob.y]])), cars = p.touge && p.detailedModels ? new Map(all.filter(ob => ob.detailPart === 'car' && ob.detail).map(ob => [ob.modelId, ob.detail])) : null;
+      const objects = all.map(ob => lift(ob.treeId ? { ...ob, surfaceAnchor: at.get(ob.treeId) } : ob, A, cars && ob.detailPart === 'car' ? cars.get(ob.modelId) : undefined)); if (A.touge) trafficLight(objects, A, p);
+      return { A, objects, markings: [], crossings: [], lights: W.lights, furn: W.furn, wires: W.wires, ...(p.meshRail ? { rail: W.rail } : {}) };
+    }
     const lo = Math.floor((dist - 10) / 8) * 8, hi = dist + 300;
     const meshDelin = pass && !!p.touge && !!p.meshDelineators;   // PROTOTYPE meshDelineators (12-02): planner delineators; with meshRail too, the rail's reflectors move onto the planner and onto the mesh
     const meshRail = pass && !!p.touge && !!p.meshRail, rail = [], styleEu = globalThis.SL_RAIL_STYLE ? globalThis.SL_RAIL_STYLE === 'eu' : !p.us, railEu = meshRail && styleEu;   /* styleEu: European rail (lower beam) and signs, from the drive's US / ECE flag; SL_RAIL_STYLE 'us' | 'eu': test override */   // PROTOTYPE meshRail: GPU renderer only (p.touge); off: nothing below changes
@@ -625,5 +642,5 @@
     }
     return { x, y, a };
   }
-  RF.Touge = { signPlan, delineatorPlan, TD_WIDE, terrainDetail, tdProfile, tdColumns, tdFlats, tdWide, ribbonGlare, elevate, absPose, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
+  RF.Touge = { usePlan, get plan() { return PLAN; }, get ground() { return GROUND; }, signPlan, delineatorPlan, TD_WIDE, terrainDetail, tdProfile, tdColumns, tdFlats, tdWide, ribbonGlare, elevate, absPose, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
 })(typeof self !== 'undefined' ? self : globalThis);

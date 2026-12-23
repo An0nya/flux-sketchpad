@@ -54,6 +54,7 @@ export function passShader(source, vertex = false) {
   s = rep(s, 'if(abs(pose.x)<1e-8) hit=', 'if(false) hit=', true);
   s = rep(s, 'if(!(t>1e-4 && t<5000.0))discard;vec3 p=eye+t*ray;', 'n=basis*n; ray=originalRay; v=-ray; if(!(t>1e-4 && t<5000.0))discard;vec3 p=eye+t*ray;', true);
   if (PT.depthZ === 'on') s = rep(s, 'gl_FragColor=vec4(c,1);\n gl_FragDepth=min(.99999,t/5000.0); }', 'gl_FragColor=vec4(c,1); }', true);   // PT: the ribbon's lit main only
+  if (s.includes('vec3 geoN;')) s = s.replace('float den=dot(sr,n), expected=dot(d,n)/den;', 'float den=dot(sr,geoN), expected=dot(d,geoN)/den;');   // the endless road: the lamp-shadow test compares against the drawn surface, not the textured normal (which striped the beam)
   if (repHits.n < 4) throw new Error('touge pass: only ' + repHits.n + ' shader anchors matched — source family changed');
   return s;
 }
@@ -63,8 +64,8 @@ export function passShader(source, vertex = false) {
 // across the face (off over the normal's z, roughly the distance along the face, so a steep face is not squashed into streaks). Grass where flatter than about
 // 35-45 degrees (ragged edge): the lit rock times grass rho over rock rho, clumped (as the flat grass strip). Dark shrub patches on middle slopes. The two downhill
 // overlooks (RF.Touge.TD_WIDE, side -1) are gravel out to their edge. Grass, rock and gravel differ in lightness and texture, not only hue. TUNING values throughout.
-function tdBody(body) {
-  const wide = ((globalThis.RF && globalThis.RF.Touge && globalThis.RF.Touge.TD_WIDE) || []).filter((w) => w[0] < 0);
+function tdBody(body, flatWide) {   // flatWide: the endless road has no fixed overlooks
+  const wide = flatWide ? [] : ((globalThis.RF && globalThis.RF.Touge && globalThis.RF.Touge.TD_WIDE) || []).filter((w) => w[0] < 0);
   const f = (x) => (+x).toFixed(1), R = wide.length ? wide.map(([, a, b, w]) => `${f(w)}*min(tdSm((u-${f(a)})/35.0),tdSm((${f(b)}-u)/35.0))`).reduce((x, y) => `max(${x},${y})`) : '0.0';
   const fn = `float tdSm(float x){x=clamp(x,0.0,1.0);return x*x*(3.0-2.0*x);}
 float tdWideR(float u){return ${R};}
@@ -89,6 +90,59 @@ vec3 tdOuter(vec3 p,vec3 n,vec3 v,float s,float off,float e0,float hl){
 }
 `;
   return rep(rep(body, 'vec3 surface(vec3 p,vec3 v,float t,float sinB) {', fn + 'vec3 surface(vec3 p,vec3 v,float t,float sinB) {'), 'shade(p,n,v,int(verge.y))', 'tdOuter(p,n,v,s,off,e0,hl)');
+}
+// The endless road (12-23, option freeRoad): the same ribbon, with the road's edges carried on its points instead of fixed at two lanes. roadA = [right edge, our side's
+// left edge, their side's right edge, left edge]; roadB = [line style (+10 = European lines), paved shoulder, water beside or under, metres past the nearest speed bump];
+// roadC = how uneven this class is (metres). Lines, reserve, shoulders, water, cracks, patches and ripples are all drawn here from those. TUNING values throughout.
+function planBody(body) {
+  const b = tdBody(body, true).replace('mod(s+distance,1600.0)', 'mod(s+distance,8000.0)'), i = b.indexOf('float e0=-lane/2.0, e1=1.5*lane;'), j = b.indexOf('if(grain>0.0');
+  if (i < 0 || j < i) throw new Error('endless road: surface() text moved');
+  const head = `float planTex(float S,float off,float hl,float rough,out vec2 tilt){   /* brightness of the asphalt, and its small slopes (along, across) */
+  float near=1.0-smoothstep(.02,.2,hl),mid=1.0-smoothstep(.15,1.2,hl),k=clamp(rough/.035,0.0,1.6);
+  float a=tdVN(vec2(S*7.0,off*7.0)),big=tdVN(vec2(S*.12,off*.45)),old=tdVN(vec2(S*.05+9.0,off*.2+3.0));
+  float w=1.7,e=.12,h0=tdVN(vec2(S*w,off*w*.6)),hs=tdVN(vec2((S+e)*w,off*w*.6)),ho=tdVN(vec2(S*w,(off+e)*w*.6));
+  tilt=vec2(hs-h0,ho-h0)/e*(.006+.03*k)*mid+vec2(a-.5,tdVN(vec2(S*7.0+31.0,off*7.0))-.5)*(.03+.05*k)*near;
+  float tone=.88+.24*big+(.16*a-.08)*near;
+  float patchy=smoothstep(.78-.18*k,.8-.18*k,old); tone*=1.0-.28*patchy*step(.05,k);                                  /* newer, darker repairs */
+  float ck=off*.8+1.6*tdVN(vec2(S*.35,off*.5)),cr=abs(fract(ck)-.5); tone*=1.0-.55*near*smoothstep(.035,.0,cr)*smoothstep(.45,.62,tdVN(vec2(S*.09,floor(ck)*3.1)))*min(1.0,k*1.6);   /* wandering cracks */
+  return tone; }
+float planDash(float s,float hl,float period,float on){return longitudinal(s,hl,vec4(-60.0-mod(distance,period),1e5,period,on));}
+`;
+  const road = `float e0=roadA.x,eO=roadA.y,eT=roadA.z,e1=roadA.w,S0=s+distance; bool town=roadB.x>19.0,eu=mod(floor(roadB.x/10.0),2.0)>.5; int style=int(floor(mod(roadB.x,10.0)+.5)); float sh=roadB.y,mid=.5*(eO+eT);
+  geoN=n; vec2 tilt; float tone=planTex(mod(S0,8000.0),off,hl,roadC,tilt); vec2 T=f.zw; vec3 nr=normalize(n-vec3(T*tilt.x+vec2(-T.y,T.x)*tilt.y,0.0));
+  float white=0.0,yellow=0.0,W=.06;
+  if(style>0) white+=coverage(off,ho,e0+.2-W,e0+.2+W)+coverage(off,ho,e1-.2-W,e1-.2+W);
+  if(style==1||style==3) { if(eu) white+=coverage(off,ho,eO-W,eO+W)*(style==3?1.0:planDash(s,hl,12.0,4.0)); else yellow+=coverage(off,ho,eO-.16,eO-.05)+coverage(off,ho,eO+.05,eO+.16); }
+  if(style==2) { float d=planDash(s,hl,12.0,3.0); yellow+=coverage(off,ho,eO-.16,eO-.05)+coverage(off,ho,eT+.05,eT+.16)+d*(coverage(off,ho,eO+.05,eO+.16)+coverage(off,ho,eT-.16,eT-.05)); }
+  if(style==4) { float c=coverage(off,ho,eO-.2-W,eO-.2+W)+coverage(off,ho,eT+.2-W,eT+.2+W); if(eu)white+=c; else yellow+=c; }
+  if(style>2) { float d=eu?planDash(s,hl,18.0,6.0):planDash(s,hl,12.0,3.0); for(int i=1;i<3;i++) { float a=e0+float(i)*lane,b=e1-float(i)*lane; if(a<eO-1.5)white+=d*coverage(off,ho,a-W,a+W); if(b>eT+1.5)white+=d*coverage(off,ho,b-W,b+W); } }
+  float bp=roadB.w; if(abs(bp)<1.9 && off>e0 && off<e1) { float q=fract((off-e0)/1.2),tri=1.0-abs(q-.5)*2.0; white=max(white,.85*step(abs(bp)/1.9,tri)*smoothstep(0.0,.3,tri)); }   /* painted teeth on a speed bump */
+  white=clamp(white,0.0,1.0); yellow=clamp(yellow,0.0,1.0-white);
+#ifdef MARKFADE
+  { float mc=markCover(S0,off,hl); white*=mc; yellow*=mc; }
+#endif
+  if(white>0.0)r+=white*shade(p,nr,v,5); if(yellow>0.0)r+=yellow*shade(p,nr,v,6); rest-=white+yellow;
+  if(rest>0.0) {
+    bool res=style==4; float paved=res?coverage(off,ho,e0-sh,eO+.4)+coverage(off,ho,eT-.4,e1+sh):coverage(off,ho,e0-sh,e1+sh);
+    if(paved>0.0) {
+#ifdef WETPATCH
+      wpSet(S0,off); r+=rest*paved*tone*shade(p,nr,v,roadId); wpOn=false; wpK=1.0; wpA=1.0;
+#else
+      r+=rest*paved*tone*shade(p,nr,v,roadId);
+#endif
+    }
+    if(res) { float m=coverage(off,ho,eO+.4,eT-.4); if(m>0.0)r+=rest*m*shade(p,n,v,int(verge.y))*(.7+.6*tdVN(vec2(mod(S0,8000.0)*2.1,off*2.1))); }
+    float vR=town?sh+2.6:max(sh+.3,vergeWidth),ga=coverage(off,ho,e0-vR,e0-sh)+coverage(off,ho,e1+sh,e1+vR); if(ga>0.0)r+=rest*ga*shade(p,n,v,town?4:int(verge.x))*(town?1.0-.35*max(coverage(off,ho,e0-sh-.14,e0-sh-.10)+coverage(off,ho,e1+sh+.10,e1+sh+.14),planDash(s,hl,1.5,.03)):.8+.4*tdVN(vec2(mod(S0,8000.0)*5.0,off*5.0)));   /* in town a paved walk with a kerb line and slab joints */
+    float ou=coverage(off,ho,-1e9,e0-vR)+coverage(off,ho,e1+vR,1e9);
+    if(ou>0.0) { float d=max(e0-off,off-e1)-2.2,k=abs(roadB.z),sd=sign(roadB.z)*sign(off-lane*.5),from=k<1.5?5.5:10.5,to=k<1.5?11.0:1e3;
+      bool water=k>3.5?d>2.6:(k>.5&&sd>0.0&&d>from+.8*sin(S0*.21)&&d<to+.8*sin(S0*.17));
+      if(water) { vec2 wv=vec2(tdVN(vec2(S0*.9+iWater,off*1.7)),tdVN(vec2(S0*1.3+5.0,off*1.1+iWater)))-.5; r+=rest*ou*shade(p,normalize(vec3(wv*.10,1.0)),v,WATER_ID); }
+      else r+=rest*ou*tdOuter(p,n,v,s,off,-1e6,hl); }
+  }
+  `.replace('WATER_ID', String(globalThis.RF.Drive.MAT_KEYS.indexOf('water'))).replace(/iWater/g, '0.0');
+  let t = b.slice(0, i) + road + b.slice(j);
+  t = rep(t, 'vec3 surface(vec3 p,vec3 v,float t,float sinB) {', head + 'vec3 surface(vec3 p,vec3 v,float t,float sinB) {');
+  return t;
 }
 export const CREST_OFF_MAX = 80, CREST_SIZE = 1024;
 const TD_COLS = 29;   // PROTOTYPE terrainDetail: the ribbon's columns per row (RF.Touge.tdColumns: 2 x (5 knot pairs + edge pair) + far ends + 3 road columns)
@@ -115,6 +169,9 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
  gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),0,q.x);}`;
   const material = new T.ShaderMaterial({ uniforms: u, vertexShader: vertex, fragmentShader: fragment, side: T.DoubleSide, depthTest: true, depthWrite: true });
   material.userData.fragPlain = fragment; material.userData.fragDetail = prefix + 'varying vec3 worldPoint, roadNormal; varying vec4 roadUV;\n' + bodyTD + tail;   // drive-three.js swaps the base text on the route's terrainDetail flag
+  const PV = 'varying vec4 roadA, roadB; varying float roadC;\n';
+  material.userData.fragRoad = () => 'vec3 geoN;\n' + prefix + 'varying vec3 worldPoint, roadNormal; varying vec4 roadUV;\n' + PV + planBody(rep(rep(ground.slice(ground.indexOf('uniform sampler2D marks;'), ground.indexOf('void main()')), 'vec4 f=roadFrame(p.xy);', 'vec4 f=roadUV;', true), 'n=vec3(0,0,1);', 'n=normalize(roadNormal);', true)) + tail;   // the endless road, built only when it is first used
+  material.userData.vertexRoad = 'attribute vec4 secA, secB; attribute float secC;\n' + PV + rep(vertex, 'void main(){', 'void main(){roadA=secA;roadB=secB;roadC=secC;');
   // PT depthZ: the lit material's vertex text with a real depth (t/5000 at each vertex, as gl_FragDepth wrote per pixel); drive-three.js shading() swaps it in
   material.userData.vertexBase = vertex; material.userData.vertexZ = rep(vertex, 'gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),0,q.x);', 'gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),(2.0*min(.99999,length(position-eye)/5000.0)-1.0)*q.x,q.x);');
   const shadowMaterial = new T.ShaderMaterial({uniforms:u,vertexShader:vertex,fragmentShader:'uniform vec3 eye;varying vec3 worldPoint;void main(){gl_FragDepth=min(.99999,length(worldPoint-eye)/5000.0);gl_FragColor=vec4(0);}',side:T.DoubleSide});
@@ -156,9 +213,9 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
     for(let k=0;k<P.length;k+=3){const x=P[k]-F.o[0],y=P[k+1]-F.o[1];p[k]=x*F.c+y*F.sn;p[k+1]=-x*F.sn+y*F.c;p[k+2]=P[k+2]-F.z;const a=N[k],b=N[k+1];n[k]=a*F.c+b*F.sn;n[k+1]=-a*F.sn+b*F.c;n[k+2]=N[k+2];}
     return {p,n,t:[r.t[0]*F.c+r.t[1]*F.sn,-r.t[0]*F.sn+r.t[1]*F.c],off:r.off};};
   const rowErr=(a,b)=>{let e=0;for(let k=0;k<a.p.length;k++)e=Math.max(e,Math.abs(a.p[k]-b.p[k]),100*Math.abs(a.n[k]-b.n[k]));return e;};   // metres; a normal error of 1e-3 counts as 0.1 m
-  function cachedRows(A,dist,start,rows,cols,offsets,pos,normals,uv,put){
+  function cachedRows(A,dist,start,rows,cols,offsets,pos,normals,uv,put,tag=''){
     RC.frames++;
-    const key=A.lane+'|'+(typeof offsets==='function'?'terrainDetail':offsets.join(','))+'|'+!!A.touge+'|'+!!A.heightFn;
+    const key=A.lane+'|'+(typeof offsets==='function'?'terrainDetail':offsets.join(','))+'|'+!!A.touge+'|'+!!A.heightFn+tag;
     if(rc&&(rc.key!==key||Math.abs(dist-rc.dA)>150)){rc=null;RC.resets++;}
     const frameOf=()=>{const q=A.at(rc.dA-dist);return {o:q.p,c:q.t[0],sn:q.t[1],z:A.height(rc.dA-dist,0)};};
     if(!rc)rc={key,dA:dist,rows:new Map(),turn:0};
@@ -189,6 +246,20 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
     const put=(arr,at,src,n)=>{for(let c=0;c<n;c++){const v=Math.fround(src[c]);if(arr[at+c]!==v){arr[at+c]=v;changed=true;}}};
     cachedRows(A,dist,start,rows,cols,(station)=>globalThis.RF.Touge.tdColumns(station,lane),pos,normals,uv,put);
     if(changed){geomVer++;for(const key of ['position','normal','routeUV'])geometry.attributes[key].needsUpdate=true;}
+  }
+  // The endless road: rows as above, each with its own columns (drive-road-ground.js) and the road's shape at that station on every point. Always through the row cache.
+  function updateRoad(A,dist){
+    const G=A.ground,start=Math.floor((dist-35)/2)*2,rows=191,cols=G.cols,count=rows*cols;
+    if(!geometry.attributes.position){
+      for(const [k,n] of [['position',3],['normal',3],['routeUV',4],['secA',4],['secB',4],['secC',1]])geometry.setAttribute(k,new T.BufferAttribute(new Float32Array(count*n),n).setUsage(T.DynamicDrawUsage));
+      const idx=[];for(let i=0;i<rows-1;i++)for(let j=0;j<cols-1;j++){const a=i*cols+j,b=a+cols;idx.push(a,b,a+1,a+1,b,b+1);}geometry.setIndex(idx);
+    }
+    const at=geometry.attributes,pos=at.position.array,normals=at.normal.array,uv=at.routeUV.array;let changed=false;
+    const put=(arr,i,src,n)=>{for(let c=0;c<n;c++){const v=Math.fround(src[c]);if(arr[i+c]!==v){arr[i+c]=v;changed=true;}}};
+    cachedRows(A,dist,start,rows,cols,G.columns,pos,normals,uv,put,'road'+G.plan.seed);
+    const a=at.secA.array,b=at.secB.array,c=at.secC.array;
+    for(let i=0;i<rows;i++){const S=start+i*2,[x,y]=G.attrs(S),eu=(A.euLines?10:0)+(G.town(S)?20:0),q=[y[0]+eu,y[1],y[2],y[3]],ro=[G.row(S).sec.rough];for(let j=0;j<cols;j++){const k=i*cols+j;put(a,k*4,x,4);put(b,k*4,q,4);put(c,k,ro,1);}}
+    if(changed){geomVer++;for(const k in at)at[k].needsUpdate=true;}
   }
   let geomVer=0, shKey=null;   // BRIEF J: geomVer moves when update() changes a stored ribbon value; shKey = the inputs of the last shadow render
   return { scene, camera, material, skyMaterial, geometry, get geomVer(){return geomVer;}, shadowStats(){return {...stat};},   // SM: the ribbon and its version (drive-three-shadowmaps.js renders it per car)
@@ -259,8 +330,9 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
     crestStats(){return {runs:crest.runs,skips:crest.skips,ms:crest.ms,box:crest.box.toArray(),z:crest.z.toArray(),size:CREST_SIZE};},
     update(A, dist, cache = false) {
       // PROTOTYPE terrainDetail (12-03): its own column count (TD_COLS), so the buffers are rebuilt whenever the count changes (the option toggled at run time)
-      const tdOn=!!A.terrainDetail&&!A.heightFn,want=191*(tdOn?TD_COLS:11);
-      if(geometry.attributes.position&&geometry.attributes.position.count!==want){geometry.dispose();for(const key of ['position','normal','routeUV'])geometry.deleteAttribute(key);geometry.setIndex(null);rc=null;geomVer++;}
+      const tdOn=!!A.terrainDetail&&!A.heightFn,want=191*(A.ground?A.ground.cols:tdOn?TD_COLS:11);
+      if(geometry.attributes.position&&geometry.attributes.position.count!==want){geometry.dispose();for(const key of Object.keys(geometry.attributes))geometry.deleteAttribute(key);geometry.setIndex(null);rc=null;geomVer++;}
+      if(A.ground)return updateRoad(A,dist);
       if(tdOn)return updateDetail(A,dist);
       const lane=A.lane, offsets=[-75,-18,-lane/2-2.3,-lane/2-2.2,-lane/2,0,1.5*lane,1.5*lane+2.2,1.5*lane+2.3,25,70];
       const start=Math.floor((dist-35)/2)*2, rows=191, cols=offsets.length, count=rows*cols;

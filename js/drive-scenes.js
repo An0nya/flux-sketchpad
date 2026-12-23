@@ -456,5 +456,6 @@
     return out;
   }
   RF.Drive.vergeFoliage = vergeFoliage;
+  RF.Drive.cityWindow = cityWindow;
   RF.Drive.pedMode = pedMode; RF.Drive.scenes = SCENES; RF.Drive.buildScene = buildScene; RF.Drive.rng = rng; RF.Drive.kit = kit; RF.Drive.wildChunk = wildChunk;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

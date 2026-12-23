@@ -151,7 +151,7 @@
   }
   const isJunction = (tile) => tile.kind === 'intersection' || tile.kind === 't-junction';
   function speedLimit(src, x) {
-    if (src.tiles && src.tiles.mountain) return Math.min(80 / 3.6, curveSpeed(curvatureAt(src, x)));
+    if (src.tiles && src.tiles.mountain) return Math.min((RF.Touge.plan ? RF.Touge.plan.tile(Math.floor(x / TILE_LEN)).kmh : 80) / 3.6, curveSpeed(curvatureAt(src, x)));
     if (!src.tiles) return 80 / 3.6;
     const tile = tileOf(src, Math.floor(x / TILE_LEN));
     const cap = tile.props ? tile.props.speed : 80;   // §2-endless: the biome caps the speed (mountain 40, city 50, ...)
@@ -179,6 +179,7 @@
         const id = kind + ':' + k; if (state.seen.has(id)) continue;
         const x = (k + 0.2 + 0.6 * trafficSeed(tr, kind, k)) * spacing + dir * TRAFFIC_SPEED[kind] * t;
         if (x > dist + ahead) continue; state.seen.add(id);
+        if (RF.Touge.plan && src.tiles && src.tiles.mountain && RF.RoadPlan.hash(id + '#') % 1000 > 1000 * Math.min(1, .15 + RF.Touge.plan.tile(Math.floor(x / TILE_LEN)).traffic)) continue;   // the endless road: busier in town than in the wild
         if ((!initial && x < dist + (tr.cull || CULL) + 100) || x < dist - 100) continue;
         if (kind === 'preceding' && x < dist + Math.max(25, 2 * tr.speed / 3.6)) continue;
         // Reject insertion into an existing driver's braking space; nominal stream positions are not a safe merge.
@@ -200,6 +201,7 @@
   const TRAFFIC_BRAKE = 3.5, TURN_SPEED = 4, TURN_PROBABILITY = 0.25, TURN_GAP = 5;
   // Same sections as the drawn route, in horizontal station metres. Shared with Touge.curvature.
   function curveSections(tile) {
+    if (tile.sections) return tile.sections;   // the endless road plans its own bend lengths
     return tile.curvature ? [[tile.s0, 50, 0], [tile.s0 + 50, 100, tile.curvature], [tile.s0 + 150, 50, 0]] : [[tile.s0, TILE_LEN, 0]];
   }
   function curveSpeed(c) { return Math.abs(c) > 1e-6 ? Math.sqrt(3 / Math.abs(c)) : Infinity; }
@@ -239,7 +241,7 @@
   // Braking envelope v² = v_bend² + 2 b distance; no metre-grid sampling can miss a short bend.
   function curveEnvelope(src, car) {
     const dir = car.kind === 'oncoming' ? -1 : 1, off = dir < 0 ? src.lane : 0;
-    let cap = 80 / 3.6, acceleration = IDM.a;
+    let cap = (RF.Touge.plan ? RF.Touge.plan.tile(Math.floor(car.x / TILE_LEN)).kmh : 80) / 3.6, acceleration = IDM.a;
     const k0 = Math.floor(car.x / TILE_LEN);
     for (let i = -1; i <= 4; i++) {
       const tile = RF.Touge.tile(src.tiles.seed, k0 + dir * i);
@@ -398,7 +400,7 @@
       if (SUBTICK && frac > 0 && !c.turn && st.prevX && st.prevX.has(c.id)) { const px = st.prevX.get(c.id); cx = px + (c.x - px) * frac; }
       const pose = c.turn ? turnPose(c, t) : { x: cx, off: 0, yaw: 0 }, rel = pose.x - dist;
       if (rel < -6 || rel > (tr.cull || CULL)) continue;
-      cars.push({ id: c.id, kind: c.kind, rel, off: (c.kind === 'oncoming' ? src.lane : 0) + pose.off, yaw: pose.yaw, v: c.v, turning: !!c.turn });
+      cars.push({ id: c.id, kind: c.kind, rel, off: (RF.Touge.plan ? roadLane(c, pose.x, src.lane) : c.kind === 'oncoming' ? src.lane : 0) + pose.off, yaw: pose.yaw, v: c.v, turning: !!c.turn });
     }
     return cars;
   }
@@ -416,6 +418,11 @@
       if (base.mode === 'high-dip') { D.Headlamp.apply(obs, { ...base, lut: pk.lut, conv: pk.conv, pickLow: true, tint: pk.tint }); continue; }   // HB: the colour tints the low half only; apply does it
       D.Headlamp.apply(obs, { ...base, lut: pk.lut, conv: pk.conv }); for (const ob of obs) ob.emit = ob.emit.map((v, i) => v * pk.tint[i]);
     }
+  }
+  // The endless road: which lane a car keeps to, from its id; sideways places follow the road's own width, so a lane that ends squeezes the car over smoothly.
+  function roadLane(car, x, lane) {
+    const e = RF.Touge.plan.section(x, lane), i = RF.RoadPlan.hash(car.id) % 3, room = (w) => Math.max(0, Math.min(i, w / lane - 1));
+    return car.kind === 'oncoming' ? e.theirsR + lane * (.5 + room(e.left - e.theirsR)) : lane * room(e.oursL - e.right);
   }
   function trafficObjects(src, cars, A, p) {
     const out = [];
@@ -1879,7 +1886,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     if (V.protoState || !V.cv) return;
     V.protoState = 'showing';
     if (!V.protoEl) V.protoEl = E('div', { class: 'drive-notice drive-proto', 'data-anim': 'proto-notice', role: 'status' });
-    const el = V.protoEl; el.textContent = 'Mountain pass · prototype'; el.classList.remove('fading'); el.hidden = false;
+    const el = V.protoEl; el.textContent = info().o.freeRoad ? 'Endless road · prototype' : 'Mountain pass · prototype'; el.classList.remove('fading'); el.hidden = false;
     const host = V.popStage || V.cv.parentElement; if (el.parentElement !== host) host.append(el);
     V.protoTimer = setTimeout(() => { el.classList.add('fading'); V.protoTimer = setTimeout(protoEnd, 450); }, 6000);
   }
@@ -1971,6 +1978,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     const key = JSON.stringify([I.groundKey, W, H, hfovFor(o.fov, sz.aspect), simCeiling(o), I.us && o.cline === 'broken', !!o.tiles, !!V.three, !!o.trafficBeams, lightRangeOf(o), lightCarsOf(o), !!o.surfaceSheen, !!o.lampPitch, !!o.afs, !!o.corneringLamps, I.lampRGB, !!V.high, ownLowKey, ownHighKey, lampTintOf(I, ownNow).rgb, pool && pool.key, o.wetBounce, o.wetBouncePlane, !!o.roadSurfaces, o.roadSurface || 'stock']);     // V.high: the switch changes the lamp table; own beams (BA2) change it too, so the cached ground and picture rows are rebuilt
     if (V.shuf) V.shuf.title = shuffleTip(o);   // the tooltip follows the renderer, every frame
     const skey = RF.Options.cacheKey('animScene', o, [I.rd.laneDrive, I.us, SUBTICK]), tkey = skey;   // the traffic tail lives in the animScene recipe (js/cache-keys.js) — one key, one source
+    RF.Touge.usePlan(o.mountainPass && o.freeRoad && V.three ? { seed: o.seed, settings: o.freeRoadSettings, dist: S(V.ui).dist || 0, lane: I.rd.laneDrive } : null);   // the endless road, before anything asks the route
     if (V.skey !== tkey || !V.src) { if (V.akey !== skey) V.act.clear(); V.akey = skey; V.srcArgs = [o.scene, I.rd.laneDrive, I.us, { people: o.people, animals: o.animals, signs: o.signs, posts: o.posts, signalConesOn: !!o.signalConesOn, crossSignals: !!o.crossSignals, powerlines: o.powerlines, veg: o.veg, obstacle: o.obstacle, rpm: o.rpm }, { leafyFoliage: !!o.leafyFoliage, reflectiveClothing: o.reflectiveClothing, wild: !!o.wild, seed: o.seed, density: o.density, scenery: +o.meshTreeRate > 1 ? { roadside: { treeRate: +o.meshTreeRate } } : undefined, cline: o.cline, oncoming: o.oncoming, preceding: o.preceding, onKcd: o.onKcd, onMode: o.onMode, trafficDensity: o.trafficDensity, trafficRange: o.trafficRange, safeGap: o.safeGap, trafficLogic: !!o.trafficLogic, trafficMarkers: !!o.trafficMarkers, trafficLighting: o.trafficLighting, endlessRoad: !!o.endlessRoad, elevatedView: !!o.elevatedView, speed: o.speed, mountainPass: !!o.mountainPass, tiles: !!o.tiles, tileCache: !!o.tileCache, streetLamps: o.streetLamps, tex: o.tex, wet: D.wetnessOf(o) > 0, endlessAxes: o.endlessAxes || '', endlessPreset: o.endlessPreset || 'off', endlessPresetCustom: o.endlessPresetCustom || '', tileTerrain: !!o.tileTerrain, multilaneRoad: !!o.multilaneRoad, endlessTunnel: !!o.endlessTunnel, endlessCrossing: !!o.endlessCrossing, junctionGantries: !!o.junctionGantries, yawSmooth: !!o.yawSmooth, driftMode: !!o.driftMode, lampRule: o.lampRule }]; const old = V.src; V.src = source.apply(null, V.srcArgs); if (old && old.traffic.logic && o.trafficLogic && old.traffic.seed === V.src.traffic.seed && old.traffic.density === V.src.traffic.density && !!old.tiles === !!V.src.tiles && old._tileSig === V.src._tileSig) V.src.traffic.state = old.traffic.state; V.skey = tkey; if ((old && old.traffic.logic) || V.src.traffic.logic) Wk.busy = null; }
     const fkey = JSON.stringify([o.scene, o.seed, o.trafficDensity, !!o.trafficLogic]);
     if (V.fkey !== fkey) { V.flash = flashState(); V.fkey = fkey; }
@@ -2991,7 +2999,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     if (!V.flash) V.flash = flashState();
     countFlashes(V.flash, V.p, dist, t); flashText();
     speedLabel(V.ui);
-    if (V.tileLab && V.src.tiles) { const tile = V.src.tiles.mountain ? RF.Touge.tile(0,Math.floor(dist/TILE_LEN)) : tileOf(V.src, Math.floor(dist / TILE_LEN)); V.tileLab.textContent = (V.src.tiles.mountain ? 'Mountain pass · ' + (100*RF.Touge.profile(dist).grade).toFixed(1) + '% · ' : '') + tile.kind + (['intersection', 't-junction'].includes(tile.kind) ? ' · ' + signalState(tile, t).lit : ''); }   // B5: readout uses the rendered tile V.tileLab.textContent = (V.src.tiles.mountain ? 'Mountain pass · ' + (100*RF.Touge.profile(dist).grade).toFixed(1) + '% · ' : '') + tile.kind + (['intersection', 't-junction'].includes(tile.kind) ? ' · ' + signalState(tile, t).lit : ''); }
+    if (V.tileLab && V.src.tiles) { const tile = V.src.tiles.mountain ? RF.Touge.tile(0,Math.floor(dist/TILE_LEN)) : tileOf(V.src, Math.floor(dist / TILE_LEN)); V.tileLab.textContent = RF.Touge.plan ? RF.RoadUI.label(dist) : (V.src.tiles.mountain ? 'Mountain pass · ' + (100*RF.Touge.profile(dist).grade).toFixed(1) + '% · ' : '') + tile.kind + (['intersection', 't-junction'].includes(tile.kind) ? ' · ' + signalState(tile, t).lit : ''); }   // B5: readout uses the rendered tile V.tileLab.textContent = RF.Touge.plan ? RF.RoadUI.label(dist) : (V.src.tiles.mountain ? 'Mountain pass · ' + (100*RF.Touge.profile(dist).grade).toFixed(1) + '% · ' : '') + tile.kind + (['intersection', 't-junction'].includes(tile.kind) ? ' · ' + signalState(tile, t).lit : ''); }
   }
   function topButtons(ui, tb, setDV) {
     if (tb.querySelector('[data-game="toggle"]')) return;
@@ -3028,6 +3036,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     var curv = E('input', { type: 'number', 'data-anim': 'endlessCurviness', 'aria-label': 'endless road curviness', min: '0.25', max: '4', step: '0.05', title: 'Endless road curviness: how strongly the walk favours (>) or avoids (<) curved tiles, 0.25..4, 1 = neutral' });
     curv.addEventListener('change', axCommit);
     axWrap.append(curv);
+    V.roadUI = RF.RoadUI.build(E, (k, v) => setDV(ui, k, v), () => info().o, 'free-road'); ui.driveExtras.append(V.roadUI.box);   // the endless 3D road's panel (js/drive-road-ui.js)
     ui.driveExtras.append(axWrap);   // endlessAxes axis-settings group (placed by drive-layout into the scene pane)
     preset.addEventListener('change', () => setDV(ui, 'endlessPreset', preset.value));
     ui.driveExtras.append(preset);   // endlessPreset select
@@ -3174,6 +3183,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     for (const b of q('[data-anim="imperial-units"]')) b.setAttribute('aria-pressed', String(!!o.imperialUnits));
     for (const s2 of q('[data-anim="endlessPresetCustom"]')) s2.value = o.endlessPresetCustom || '';
     {   // endless-road-v2 (harbert): sync the axis-settings group from the option (parse fail-soft, so a hand-edited bad JSON still shows something sane). Looks the selects up by data-anim — axPairs lives inside driveTools' scope, not here (the SB1 page-test class: labels() runs before/without driveTools).
+      if (V.roadUI) V.roadUI.sync(o);
       const cfg = RF.EndlessAxes.parse(o.endlessAxes || '');
       for (const axis of RF.EndlessAxes.AXES) { const pr = RF.EndlessAxes.axisPair(cfg, axis); for (const s2 of q('[data-anim="endlessAxes_' + axis + 'lo"]')) s2.value = pr.lo; for (const s2 of q('[data-anim="endlessAxes_' + axis + 'hi"]')) s2.value = pr.hi; }
       for (const s2 of q('[data-anim="endlessCurviness"]')) s2.value = String(cfg.userCurviness);

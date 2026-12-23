@@ -1,0 +1,41 @@
+/* RU (12-23): the endless road's panel: a kind of road, five from/to pairs, curviness, bumps, a new-road button and saved roads. It only reads and writes two options
+   (freeRoadSettings, seed). Picking a kind pins some axes and leaves the rest automatic; changing anything by hand shows "Custom". */
+(function (root) {
+  'use strict';
+  const RF = root.RF, KEY = 'flux/roadPresets', P = () => RF.RoadPlan;
+  const NAMES = { settlement: 'Surroundings', road: 'Road', relief: 'Hills', cover: 'Greenery', water: 'Water' };
+  const RUNG = { 'dense-highway': 'motorway, 3 lanes', 'remote-highway': 'highway, 2 lanes', 'surface-2+2': 'main street, 2 lanes', 'suburban-1+1': 'with turn lane', 'two-lane': 'two-lane', street: 'street', backroad: 'back road', 'steep-pass': 'steep pass', large: 'lake or sea', none: 'none' };
+  const PRESETS = [
+    ['Anything goes', {}], ['City', { settlement: 'city', relief: { min: 'flat', max: 'rolling' } }], ['Suburbs', { settlement: 'suburb', relief: { min: 'flat', max: 'rolling' }, cover: { min: 'grass', max: 'park' } }],
+    ['Motorway', { road: 'dense-highway', settlement: { min: 'suburb', max: 'rural' }, relief: { min: 'flat', max: 'hilly' } }], ['Remote highway', { road: 'remote-highway', settlement: { min: 'rural', max: 'wild' }, relief: { min: 'flat', max: 'mountain' } }],
+    ['Open country', { road: 'two-lane', settlement: { min: 'rural', max: 'wild' }, relief: { min: 'flat', max: 'hilly' }, cover: { min: 'bare', max: 'grass' } }], ['Hilly forest', { road: { min: 'two-lane', max: 'backroad' }, settlement: 'wild', relief: { min: 'rolling', max: 'hilly' }, cover: 'forest' }],
+    ['Back roads', { road: 'backroad', settlement: { min: 'rural', max: 'wild' }, relief: { min: 'rolling', max: 'mountain' }, bumps: 1.4 }], ['Riverside', { water: { min: 'creek', max: 'river' }, road: { min: 'two-lane', max: 'backroad' }, settlement: { min: 'rural', max: 'wild' } }],
+    ['Mountain pass', { road: 'two-lane', settlement: 'wild', relief: { min: 'mountain', max: 'pass' } }], ['Steep pass', { road: 'two-lane', settlement: 'wild', relief: 'steep-pass', curviness: 1.3 }],
+  ];
+  const text = (o) => { const out = {}; for (const a of P().AXES) if (o[a] && o[a] !== 'auto') out[a] = o[a]; for (const k of ['curviness', 'bumps']) if (o[k] !== undefined && +o[k] !== 1) out[k] = +o[k]; return Object.keys(out).length ? JSON.stringify(out) : ''; };
+  const saved = () => { try { return JSON.parse(root.localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } };
+  const canon = (s) => JSON.stringify(P().parse(s || ''));
+  function which(s) { const c = canon(s), i = PRESETS.findIndex(([, o]) => canon(text(o)) === c); if (i >= 0) return 'p' + i; const m = saved(); for (const n in m) if (canon(m[n]) === c) return 's' + n; return 'custom'; }
+  function build(E, set, get, id) {
+    const sel = E('select', { 'data-road': 'kind', 'aria-label': 'Kind of road' }), rows = {}, box = E('div', { 'data-anim': id, class: 'look-groups' });
+    const row = (name, ...kids) => { const r = E('div', { class: 'look-row' }, E('span', {}, name)); const w = E('span', { class: 'road-pair' }); w.append(...kids); r.append(w); box.append(r); return r; };
+    const state = () => { const c = {}; for (const a of P().AXES) { const L = P().LADDERS[a], x = rows[a][0].value, y = rows[a][1].value; let i = x === '' ? 0 : L.indexOf(x), j = y === '' ? L.length - 1 : L.indexOf(y); if (i > j) [i, j] = [j, i]; if (i === j) c[a] = L[i]; else if (i > 0 || j < L.length - 1) c[a] = { min: L[i], max: L[j] }; } c.curviness = Math.round(100 * Math.pow(2, +curv.value)) / 100; c.bumps = +bumps.value; return c; };
+    const commit = () => set('freeRoadSettings', text(state()));
+    row('Kind of road', sel); sel.addEventListener('change', () => { const v = sel.value; if (v[0] === 'p') set('freeRoadSettings', text(PRESETS[+v.slice(1)][1])); else if (v[0] === 's') set('freeRoadSettings', saved()[v.slice(1)] || ''); });
+    for (const a of P().AXES) { rows[a] = ['from', 'to'].map((end) => { const s = E('select', { 'data-road': a + '-' + end, 'aria-label': NAMES[a] + ' ' + end }, E('option', { value: '' }, end + ': any'), ...P().LADDERS[a].map((r) => E('option', { value: r }, RUNG[r] || r))); s.addEventListener('change', () => { if (end === 'from' && rows[a][1].value === '' && s.value !== '') rows[a][1].value = s.value; commit(); }); return s; }); row(NAMES[a], ...rows[a]); }
+    const range = (name, min, max, step) => { const s = E('input', { type: 'range', min, max, step, 'data-road': name, 'aria-label': name }); s.addEventListener('change', commit); return s; };
+    const curv = range('curviness', -2, 2, .25), bumps = range('bumps', 0, 3, .25); row('Curviness', curv); row('Bumps', bumps);
+    const fresh = E('button', { type: 'button', class: 'toggle', 'data-road': 'new' }, 'New road'), save = E('button', { type: 'button', class: 'toggle', 'data-road': 'save' }, 'Save this road type'), name = E('input', { type: 'text', 'data-road': 'name', 'aria-label': 'Name for this road type', placeholder: 'name', size: 10, maxlength: 24 });
+    fresh.addEventListener('click', () => set('seed', 1 + Math.floor(Math.random() * 99999))); save.addEventListener('click', () => { const n = name.value.trim(); if (!n) { name.focus(); return; } const m = saved(); m[n] = text(state()); try { root.localStorage.setItem(KEY, JSON.stringify(m)); } catch (e) { return; } name.value = ''; sync(get()); });
+    row('', fresh); row(name, save); box.append(E('small', {}, 'Changes start just past what you can see, so the road under you never jumps.'));
+    function sync(o) {
+      box.hidden = !(o.freeRoad && o.mountainPass); if (box.hidden) return; const s = o.freeRoadSettings || '', c = P().parse(s), v = which(s), opts = [...PRESETS.map(([n], i) => ['p' + i, n]), ...Object.keys(saved()).map((n) => ['s' + n, n]), ...(v === 'custom' ? [['custom', 'Custom']] : [])], sig = JSON.stringify(opts);
+      if (sel._sig !== sig) { sel._sig = sig; sel.replaceChildren(...opts.map(([a, b]) => E('option', { value: a }, b))); } sel.value = v;
+      for (const a of P().AXES) { const L = P().LADDERS[a], [i, j] = c[a], any = i === 0 && j === L.length - 1; rows[a][0].value = any ? '' : L[i]; rows[a][1].value = any ? '' : L[j]; } curv.value = Math.log2(c.curviness); bumps.value = c.bumps;
+    }
+    return { box, sync };
+  }
+  // one line for the tile readout: where we are
+  const label = (dist) => { const t = RF.Touge.plan.tile(Math.floor(dist / P().TILE)), n = (v) => RUNG[v] || v; return (dist / 1000).toFixed(1) + ' km · ' + t.settlement + ' · ' + n(t.road) + ' · ' + n(t.relief) + ' ' + (100 * RF.Touge.plan.grade(dist)).toFixed(0) + '% · ' + t.cover + (t.water !== 'none' ? ' · ' + (t.water === 'large' ? 'waterside' : t.water) : '') + (t.event ? ' · ' + t.event.type : '') + ' · ' + t.kmh + ' km/h'; };
+  RF.RoadUI = { build, label, PRESETS, text, which, saved };
+})(typeof globalThis !== 'undefined' ? globalThis : this);

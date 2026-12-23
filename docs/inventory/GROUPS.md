@@ -84,7 +84,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | group | label | options | toolbar | More | advanced air | advanced halo | sidebar | no control |
 |---|---|---|---|---|---|---|---|---|
 | `view` | Camera and playback | 20 | 3 | 17 | 0 | 0 | 0 | 0 |
-| `road` | Road and route | 18 | 2 | 14 | 0 | 0 | 0 | 2 |
+| `road` | Road and route | 20 | 3 | 15 | 0 | 0 | 0 | 2 |
 | `surface` | Road surface | 30 | 0 | 27 | 0 | 0 | 1 | 2 |
 | `air` | Fog and air beam | 18 | 0 | 6 | 10 | 1 | 0 | 1 |
 | `halo` | Traffic halo | 40 | 0 | 4 | 0 | 36 | 0 | 0 |
@@ -144,6 +144,8 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `endlessCrossing` | level crossings on endless open-road tiles | profile | More | false | needs `tiles` [none], `endlessRoad` [none] |
 | `cline` | centre line | profile | More | "solid" | needs `usRoad` [disabled] |
 | `res` | still picture width | profile | no control | 640 | - |
+| `freeRoad` | endless road on the 3D ribbon (prototype) | profile | toolbar | false | needs `gpuOn` [none] |
+| `freeRoadSettings` | endless road settings JSON (five axes, curviness, bumps) | profile | More | "" | needs `freeRoadOn` [hidden] |
 
 #### Road surface (`surface`)
 

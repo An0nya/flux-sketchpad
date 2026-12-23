@@ -1,0 +1,62 @@
+/* RG (12-23): the ground of the endless road: the height of any point (station S, offset off) for a plan from drive-road-plan.js, and the columns the ribbon draws.
+   Road: camber (crown), banking in bends, unevenness by road class, ripples, speed bumps, bridge joints. Beside it: a flat verge, then hillsides by relief, a bank down
+   to water, a drop under bridges and viaducts. Beyond the verge the height is straight between fixed knots, and the ribbon puts a column on every knot,
+   so what is drawn is what trees and posts stand on. Pure data, no drawing. Heights are TUNING (look), in metres. */
+(function (root) {
+  'use strict';
+  const RF = root.RF || (root.RF = {}), RP = RF.RoadPlan, TILE = 200, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+  const OUT = [0, 3, 7, 12, 19, 28, 40, 55, 75], VERGE = 2.2;   // knots: metres out from the flat verge's edge
+  const h32 = (a, b, c) => { let h = Math.imul(a | 0, 0x9e3779b1) ^ Math.imul(b | 0, 0x85ebca6b) ^ Math.imul(c | 0, 0xc2b2ae35); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15; return (h >>> 0) / 4294967296; };
+  const noise = (seed, salt, x) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return h32(seed, salt, i) * (1 - u) + h32(seed, salt, i + 1) * u; };   // 0..1
+  const WATER_DROP = { creek: 2.2, river: 5, large: 6 };
+  function make(plan, lane) {
+    const seed = plan.seed, cache = new Map();
+    // values that belong to a tile, blended over the 80 m each side of a tile edge
+    const blend = (S, f) => { const k = Math.floor(S / TILE), u = S - k * TILE, a = f(plan.tile(k)); if (u < 80) return f(plan.tile(k - 1)) * (.5 - .5 * smooth(u / 80)) * (1) + a * (.5 + .5 * smooth(u / 80)); if (u > 120) { const w = .5 * smooth((u - 120) / 80); return a * (1 - w) + f(plan.tile(k + 1)) * w; } return a; };
+    const event = (S) => { const t = plan.tile(Math.floor(S / TILE)); return t.event ? { ...t.event, u: S - t.s0, t } : null; };
+    const open = (S, soft) => { const e = event(S); return e ? Math.min(smooth((e.u - e.a + soft) / soft), smooth((e.b + soft - e.u) / soft)) : 0; };   // 1 inside a structure, easing to 0 over soft metres outside it
+    function row(S) {   // everything about station S that does not depend on the offset
+      const key = Math.round(S * 1000); let r = cache.get(key); if (r) return r;
+      const t = plan.tile(Math.floor(S / TILE)), sec = plan.section(S, lane), u = S - t.s0, e = event(S);
+      const cl = t.curvature ? (t.sections[1][1]) : 0, m = (TILE - cl) / 2, fade = cl ? smooth(Math.min((u - m + 30) / 40, (m + cl + 30 - u) / 40)) : 0;   // banking runs in from 30 m before the bend
+      const bank = -clamp(t.curvature * t.kmh * t.kmh / 127 * .4, -.06, .06) * fade, crown = sec.crown * (1 - Math.abs(bank) / .06);
+      let bump = 0; if (t.bump) { const x = Math.abs(S - t.bump.s), L = t.bump.len / 2; bump = t.bump.table ? t.bump.h * smooth((L + 1.8 - x) / 1.8) : x < L ? t.bump.h * (1 - (x / L) * (x / L)) : 0; }
+      const side = [-1, 1].map((sd) => {   // heights at the knots, relative to the road's height
+        const n = (salt, cell) => noise(seed, salt + (sd > 0 ? 100 : 0), S / cell), amp = blend(S, (q) => RP.RELIEF[q.relief].side), steep = smooth((amp - 6) / 25);
+        const lean = clamp((noise(seed, 7, S / 700) - .5) * 5, -1, 1) * sd, own = (n(3, 170) - .5) * 1.6, dirn = lean * (.45 + .55 * steep) + own * (1 - .6 * steep);   // in high ground one side climbs and the other falls; in low ground each side does its own thing
+        const structure = open(S, 14), type = e && e.type, tunnel = type === 'tunnel' ? open(S, 22) : 0, drop = structure > 0 && !tunnel ? (type === 'viaduct' ? 24 : WATER_DROP[e.over] || 4) : 0;
+        const wet = blend(S, (q) => (q.water !== 'none' && q.side === sd && !q.event ? 1 : 0)), wd = WATER_DROP[t.water] || 3;
+        const out = OUT.map((d, i) => {
+          const f = d / 75, face = Math.pow(f, .55 + .5 * n(20, 90)), ledge = (n(30 + i, 38) - .5) * amp * .22 * Math.min(1, d / 12), rough = (n(50 + i, 9) - .5) * Math.min(1.6, amp * .06) * Math.min(1, d / 7); let h = dirn * amp * face + ledge + rough; if (d === 0) h = 0;
+          const cap = (.18 + 1.9 * steep) * d; h = clamp(h, -cap, cap);   // no wall beside a gentle road
+          if (wet > 0) h = h * (1 - wet) + wet * (d <= 3 ? -.25 * d : -Math.min(wd, .75 + (d - 3) * .55));   // a bank down to the water, flat beyond
+          if (drop) h = h * (1 - structure) - drop * structure * (d === 0 ? .02 : Math.min(1, d / 3)); if (tunnel) h = h * (1 - tunnel) + tunnel * (8 + 14 * Math.min(1, d / 19) + ledge) * (d === 0 ? 0 : 1);
+          return h;
+        });
+        return { h: out, wet, drop: drop * structure };
+      });
+      r = { S, sec, bank, crown, bump, eR: sec.right - VERGE, eL: sec.left + VERGE, R: side[0], L: side[1], z: plan.z(S), event: e };
+      if (cache.size > 6000) cache.clear(); cache.set(key, r); return r;
+    }
+    // the carriageway itself: camber falls away from the middle of each carriageway (one middle without a reserve, two with), unevenness in three lengths
+    function road(r, off) {
+      const s = r.sec, divided = s.median > 0, mid = divided ? (off < (s.oursL + s.theirsR) / 2 ? (s.right + s.oursL) / 2 : (s.theirsR + s.left) / 2) : (s.right + s.left) / 2, o = clamp(off, r.eR, r.eL);
+      let h = r.bank * o - r.crown * (Math.abs(o - mid) - Math.abs(mid)); const S = r.S, q = s.rough;
+      if (q) h += q * ((noise(seed, 201, S / 11 + 40 * noise(seed, 207, o / 9)) - .5) * 2 + (noise(seed, 202 + Math.round(clamp(o, -9, 30) / 1.6), S / 4.5) - .5) * .8) + (s.road === 'backroad' ? .06 * (noise(seed, 205, S / 28) - .5) * o / 2 : 0);
+      return h + r.bump * smooth((s.left + .3 - o) / .6) * smooth((o - s.right + .3) / .6);
+    }
+    function height(S, off) {
+      const r = row(S), base = r.z + road(r, off), d = off > r.eL ? off - r.eL : off < r.eR ? r.eR - off : 0; if (!d) return base;
+      const h = (off > 0 ? r.L : r.R).h; let i = 1; while (i < OUT.length - 1 && d > OUT[i]) i++; return base + h[i - 1] + (h[i] - h[i - 1]) * (d - OUT[i - 1]) / (OUT[i] - OUT[i - 1]);
+    }
+    // the ribbon's columns: hillside knots, verge, the road's own edges and middles (always the same count)
+    function columns(S) { const r = row(S), s = r.sec, out = []; for (let i = OUT.length - 1; i >= 0; i--) out.push(r.eR - OUT[i]); out.push(s.right, 0, s.oursL, (s.oursL + s.theirsR) / 2, Math.max(s.theirsR, s.oursL), (s.theirsR + s.left) / 2, s.left); for (const d of OUT) out.push(r.eL + d); return out; }
+    const LINES = { none: 0, two: 1, turn: 2, divided: 3, motorway: 4 };
+    // what the road shader needs at S: [right, oursL, theirsR, left], [line style, shoulder, water side (-1, 0, 1), metres to the nearest speed bump (99 = none)]
+    function attrs(S) { const r = row(S), s = r.sec, t = plan.tile(Math.floor(S / TILE)); return [[s.right, s.oursL, s.theirsR, s.left], [LINES[s.lines], s.shoulder, r.event && r.event.over && r.L.drop > 1 ? 4 : (r.L.wet > .5 ? 1 : r.R.wet > .5 ? -1 : 0) * ({ creek: 1, river: 2, large: 3 }[t.water] || 0), t.bump ? clamp(S - t.bump.s, -99, 99) : 99]]; }
+    const town = (S) => { const q = plan.tile(Math.floor(S / TILE)).settlement; return q === 'city' || q === 'suburb'; };
+    return { town, plan, lane, height, columns, attrs, row, cols: OUT.length * 2 + 7, bank: (S) => row(S).bank, clear: () => cache.clear() };
+  }
+  RF.RoadGround = { make, OUT, VERGE };
+  if (typeof module === 'object' && module && module.exports) module.exports = RF.RoadGround;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

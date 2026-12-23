@@ -1,0 +1,81 @@
+/* RW (12-23): what stands beside the endless road, from the plan (drive-road-plan.js) and its ground (drive-road-ground.js). Called by RF.Touge.world when a plan is set.
+   Every choice is a hash of (seed, absolute place), never a running random stream, so nothing shifts as the car drives. Counts and sizes are TUNING values.
+   build(p, A, G, dist, t, tauOf) -> { obs, furn, rail, wires, lights } in the pass world's own formats; the caller lifts obs onto the ground. */
+(function (root) {
+  'use strict';
+  const RF = root.RF, D = RF.Drive, TILE = 200;
+  const h = (...v) => { let q = 0x811c9dc5; for (const x of v) { q = Math.imul(q ^ (x | 0), 0x01000193); q ^= q >>> 15; q = Math.imul(q, 0x85ebca6b); q ^= q >>> 13; } return (q >>> 0) / 4294967296; };
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], unit = (a) => { const L = Math.hypot(...a) || 1; return a.map((v) => v / L); }, cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const AHEAD = 320, COVER = { bare: .05, grass: .16, park: .5, forest: 1 };
+  function build(p, A, G, dist, t, tauOf) {
+    const plan = G.plan, seed = plan.seed, lane = p.lane, flags = p.src.tiles.flags, eu = !p.us, K = D.kit({ Lw: lane, A, rand: D.rng(701), seed, reflectiveClothing: p.src.tiles.pedMode }), obs = [], furn = [], rail = [], wires = [], lights = [];
+    const lo = dist - 12, hi = dist + AHEAD, tileAt = (S) => plan.tile(Math.floor(S / TILE)), sec = (S) => plan.section(S, lane), meshRail = !!p.meshRail, meshLamps = !!p.meshLamps, meshSigns = !!p.meshSigns;
+    const inside = (S, type, pad = 0) => { const q = tileAt(S), e = q.event; return e && (!type || type.includes(e.type)) && S > q.s0 + e.a - pad && S < q.s0 + e.b + pad ? e : null; };
+    // clear of every stretch of road, not only the one it was measured from (the road folds back at a hairpin)
+    const clear = (rel, off, pad) => { const q = A.at(rel, off).p, f = A.frame(q[0], q[1]), s = sec(f.s + dist); return f.off > s.left + 2.2 + pad || f.off < s.right - 2.2 - pad; };
+    const side = (S, sd, d) => { const s = sec(S); return sd > 0 ? s.left + d : s.right - d; };
+    const each = (step, from, to, f) => { for (let i = Math.floor(from / step); i * step <= to; i++) f(i * step, i); };
+    // ---- rail: beside a drop, on structures, and down the reserve of a motorway
+    const needs = (S, sd) => { const r = G.row(S), q = sd > 0 ? r.L : r.R; return inside(S, ['bridge', 'viaduct'], 14) || (!inside(S, ['tunnel'], 4) && (q.h[2] < -2.6 || q.h[3] < -4.5)); };
+    const railAt = (S, offOf, inward) => {
+      const P = (s, o) => { const q = A.at(s - dist, o); return [q.p[0], q.p[1], A.height(s - dist, o)]; }, dir = inward > 0 ? 1 : -1, o = P(S, offOf(S)), a = P(S + 2 * dir, offOf(S + 2 * dir)), b = P(S, offOf(S) + inward), x = unit(sub(a, o)), z = unit(cr(x, sub(b, o)));
+      const n = Math.round(S / 2), k = Math.floor(h(seed, n, 3) * 17); rail.push({ o, x, y: cr(z, x), z, key: (eu ? 'eu-' : '') + (k === 0 ? 2 : n % 2 === 0 ? 1 : 0) });
+    };
+    const lines = [[(S) => side(S, -1, Math.max(1.2, sec(S).shoulder + .5)), 1, (S) => needs(S, -1)], [(S) => side(S, 1, Math.max(1.2, sec(S).shoulder + .5)), -1, (S) => needs(S, 1)],
+      [(S) => sec(S).oursL + 1, -1, (S) => sec(S).theirsR - sec(S).oursL > 4], [(S) => sec(S).theirsR - 1, 1, (S) => sec(S).theirsR - sec(S).oursL > 4]];
+    for (const [offOf, inward, want] of lines) {
+      if (meshRail) each(2, lo, hi, (S) => { if (want(S) && want(S + 2)) railAt(inward > 0 ? S : S + 2, offOf, inward); });
+      each(8, lo, hi, (S) => { if (!want(S)) return; const q = K.at(S - dist, offOf(S)); obs.push({ k: 'box', x: q.x, y: q.y, z0: .62, z1: .9, hx: 4.05, hy: .065, yaw: q.yaw, mat: 'sign-back', cls: 'rail', ...(meshRail ? { meshed: true } : {}) });
+        if (flags.posts !== false) obs.push({ k: 'disc', x: q.x - .08 * Math.cos(q.yaw), y: q.y - .08 * Math.sin(q.yaw), z: .98, r: .05, nx: -Math.cos(q.yaw), ny: -Math.sin(q.yaw), nz: 0, mat: 'reflector-white', sub: true, cls: 'post' }); });
+    }
+    // ---- structures: bridge and viaduct edges, tunnels
+    const box = (S, off, hx, hy, z0, z1, mat, extra) => { const q = K.at(S - dist, off), g = A.height(S - dist, 0); obs.push({ k: 'box', x: q.x, y: q.y, hx, hy, z0: z0 + g, z1: z1 + g, yaw: q.yaw, mat, cls: 'structure', tougePlaced: true, ...extra }); };   // structures stand at the road's height, not on the hillside
+    each(8, lo, hi, (S0) => {
+      const S = S0 + 4;
+      if (inside(S, ['bridge', 'viaduct'])) for (const sd of [-1, 1]) { const o = side(S, sd, 2.05); box(S, o, 4.02, .16, -1.3, .45, 'concrete'); }
+      if (inside(S, ['tunnel'])) {
+        const a = side(S, -1, 2), b = side(S, 1, 2), m = (a + b) / 2, w = (b - a) / 2; for (const o of [a, b]) box(S, o, 4.02, .25, -.8, 5.6, 'concrete'); box(S, m, 4.02, w + .4, 5.6, 6.4, 'concrete');
+        if (Math.round(S0 / 8) % 2 === 0) for (const o of [a + 1.2, b - 1.2]) { const q = K.at(S - dist, o); obs.push({ k: 'ell', x: q.x, y: q.y, z: 5.5 + A.height(S - dist, 0), tougePlaced: true, rx: .6, ry: .12, rz: .05, mat: 'lamp-head', emit: [3200, 2700, 1900], cls: 'street-lamp' }); lights.push({ x: q.x, y: q.y, z: 5.4 + A.height(S - dist, o), cd: 260, rgb: [1, .85, .6], lampStreet: [0, 0] }); }
+      }
+    });
+    for (let k = Math.floor(lo / TILE); k <= Math.floor(hi / TILE); k++) { const q = plan.tile(k); if (!q.event || q.event.type !== 'tunnel') continue;
+      for (const S of [q.s0 + q.event.a, q.s0 + q.event.b]) { if (S < lo - 10 || S > hi) continue; const a = side(S, -1, 2), b = side(S, 1, 2), m = (a + b) / 2, w = (b - a) / 2; for (const [o, sd] of [[a, -1], [b, 1]]) box(S, o + sd * 4.5, .5, 4.6, -1, 9, 'concrete'); box(S, m, .5, w + .3, 5.6, 9, 'concrete'); } }
+    // ---- street lamps
+    if (p.src.tiles.lamps !== 'off') { const led = p.src.tiles.lamps === 'led', rgb = led ? [1, .85, .66] : [1, .43, .10]; each(36, lo, hi, (S, i) => {
+      const q = tileAt(S); if (!q.lamps || inside(S, ['tunnel'], 6)) return; const wide = sec(S).left - sec(S).right > 12;
+      for (const sd of wide ? [1, -1] : [i % 2 ? 1 : -1]) { const rel = S - dist, b = side(S, sd, 1.6), arm = 1.8, head = b - sd * arm, pole = K.at(rel, b), hd = K.at(rel, head), mid = K.at(rel, (b + head) / 2), g0 = A.height(rel, b), g1 = A.height(rel, head), m = meshLamps ? { meshed: true } : {}; if (!clear(rel, b, -1.4)) continue;
+        obs.push({ k: 'cyl', x: pole.x, y: pole.y, r: .065, z0: 0, z1: 7, mat: 'pole', cls: 'street-lamp', ...m }, { k: 'box', x: mid.x, y: mid.y, hx: .08, hy: arm / 2, z0: 6.9, z1: 7, yaw: mid.yaw, mat: 'pole', cls: 'street-lamp', ...m });
+        if (meshLamps) { const y = [(hd.x - pole.x) / .8, (hd.y - pole.y) / .8, (g1 - g0) / .8], L = Math.hypot(y[0], y[1]); furn.push({ key: 'lamp', o: [pole.x, pole.y, g0], x: [y[1] / L, -y[0] / L, 0], y, z: [0, 0, 1] }); }
+        const street = [sd * Math.sin(hd.yaw), -sd * Math.cos(hd.yaw)]; obs.push({ k: 'ell', x: hd.x, y: hd.y, z: 6.9, rx: .3, ry: .18, rz: .05, mat: 'lamp-head', emit: rgb.map((v) => 9000 * v), cls: 'street-lamp', street }); lights.push({ x: hd.x, y: hd.y, z: 6.85 + g1, cd: 900, rgb, lampStreet: street }); } }); }
+    // ---- plants: a tree may stand every 7 m on each side in four bands going out; odds by cover, thinner by buildings, none on steep faces or water
+    const dens = Math.max(.3, Math.min(3, p.src.tiles.density || 1.5)) / 1.5;
+    if (flags.veg !== false) {
+      each(7, lo, hi, (S, i) => { const q = tileAt(S), odds = COVER[q.cover] * dens * (1 - .75 * q.buildings); if (inside(S, null, 6)) return;
+        for (const sd of [-1, 1]) for (let b = 0; b < 4; b++) { const u = (j) => h(seed, i, sd * 7 + b, j); if (u(1) > odds * [.62, .75, .6, .45][b]) continue;
+          const d = [2.5, 8, 17, 29][b] + [5, 8, 11, 16][b] * u(2), S2 = S + 6 * u(3), off = side(S2, sd, 2.2 + d), rel = S2 - dist, r = G.row(S2), sd0 = sd > 0 ? r.L : r.R; if (sd0.wet > .1 && d > 3) continue;
+          const slope = Math.abs(A.height(rel, off + .4) - A.height(rel, off - .4)) / .8; if (slope > .75 || !clear(rel, off, 1.5)) continue;
+          const high = ['mountain', 'pass', 'steep-pass'].includes(q.relief); K.tree(rel, off, { h: (q.cover === 'park' ? 8 : 7) + (high ? 7 : 6) * u(4), id: 'road-tree:' + i + ':' + sd + ':' + b, conifer: high ? 75 : q.cover === 'forest' ? 45 : 10 }); } });
+      if (p.meshTrees && p.undergrowth && D.vergeFoliage) for (let c = Math.floor(lo / 300); c * 300 < hi; c++) {
+        const vf = D.vergeFoliage({ Lw: lane, density: p.src.tiles.density || 1.5, foliageSeed: (0x5a17 + seed + c * 2654435761) >>> 0, A: { at: (along, off) => { const S = c * 300 + along, s = sec(S), o = off > lane / 2 ? off - 1.5 * lane + s.left : off + lane / 2 + s.right, q = K.at(S - dist, o); return { p: [q.x, q.y], S, o }; } } }, { leafyFoliage: true });
+        const keep = new Map(); for (const ob of vf) { const id = ob.foliageId.replace(/:-?1$/, ''), was = keep.get(id); if (was === false) continue; if (was) { ob.foliageId = ob.foliageId.replace(/^(-?1):/, '$1:c' + c + '_'); obs.push(ob); continue; } keep.set(id, false);   /* a plant is two lobes: both or neither */
+          const f = A.frame(ob.x, ob.y), S = f.s + dist, s = sec(S), q = tileAt(S), r = G.row(S), pave = G.town(S) ? s.shoulder + 3.4 : Math.max(1.6, s.shoulder + .9); if (needs(S, f.off > 0 ? 1 : -1) && Math.min(Math.abs(f.off - s.right), Math.abs(f.off - s.left)) < pave + 1.2) continue; if (S < lo || S > hi || inside(S, null, 4) || (f.off > s.right - pave && f.off < s.left + pave) || q.buildings > .5 || (f.off > 0 ? r.L : r.R).wet > .1) continue; const u = h(seed, Math.floor(S / 9), f.off > 0 ? 1 : 2, 77); if (u > { bare: .2, grass: .7, park: .35, forest: 1 }[q.cover]) continue; keep.set(id, true);
+          ob.foliageId = ob.foliageId.replace(/^(-?1):/, '$1:c' + c + '_'); obs.push(ob); } }
+    }
+    // ---- buildings, parked cars, people
+    const facade = D.cityWindow; each(26, lo - 20, hi, (S, i) => { const q = tileAt(S); if (inside(S, null, 20)) return;
+      for (const sd of [-1, 1]) { const u = (j) => h(seed, i, sd + 5, j + 20); if (u(1) > q.buildings) continue; const city = q.settlement === 'city', hx = city ? 9 + 3.6 * u(2) : 4.5 + 3 * u(2), hy = city ? 6 + 4 * u(3) : 4 + 2 * u(3), z1 = city ? 9 + 20 * u(4) : 3.6 + 3.4 * u(4), back = city ? 4.5 : 9 + 7 * u(5), off = side(S + 13, sd, back + hy), rel = S + 13 - dist; if ((sd > 0 ? G.row(S + 13).L : G.row(S + 13).R).wet > .1 || !clear(rel, off, hy * .8) || !clear(rel, side(S + 13, sd, back), .5)) continue;
+        const f = K.at(rel, off), n = Math.floor(u(6) * 90); K.add({ k: 'box', x: f.x, y: f.y, z0: -3, z1, hx, hy, yaw: f.yaw, facadeStyle: n % 3, mat: (w) => facade(w, n), cls: 'building' }); } });
+    if (flags.people !== false) each(17, lo, hi, (S, i) => { const q = tileAt(S); if (h(seed, i, 5, 90) > q.people * .55 || inside(S)) return; const sd = h(seed, i, 6, 90) < .5 ? -1 : 1, dir = h(seed, i, 7, 90) < .5 ? 1 : -1, v = 1.1 + .5 * h(seed, i, 8, 90), w = dir * ((t * v + 40 * h(seed, i, 9, 90)) % 40 - 20), m = D.Models.pedestrian(Math.abs(w)); K.person(S + w - dist, side(S + w, sd, 1.5 + 1.2 * h(seed, i, 10, 90)), 'seeded', { id: 'road-ped:' + i, dir: [dir, 0], gait: m.gait, motion: m.motion }); });
+    // ---- signs: a warning before each sharp bend, chevrons round its outside, the limit where it changes
+    const plate = (S, off, key, extra) => { const rel = S - dist; if (rel < -10 || rel > 300) return; const q = K.at(rel, off), g = A.height(rel, off); let fx = Math.cos(q.yaw), fy = Math.sin(q.yaw); if (extra) { const b = K.at(rel - 25, 0), n = Math.hypot(q.x - b.x, q.y - b.y); fx = (q.x - b.x) / n; fy = (q.y - b.y) / n; }
+      if (meshSigns) furn.push({ key, o: [q.x, q.y, g], x: [fx, fy, 0], y: [-fy, fx, 0], z: [0, 0, 1] }); const m = meshSigns ? { meshed: true } : {}; K.add({ k: 'cyl', x: q.x, y: q.y, r: .035, z0: 0, z1: extra ? 1.7 : 2.5, mat: 'sign-back', ...m }); K.add({ k: 'box', x: q.x - .07 * fx, y: q.y - .07 * fy, z0: extra ? 1.3 : 1.8, z1: extra ? 1.76 : 2.8, hx: .02, hy: extra ? .23 : .5, yaw: Math.atan2(fy, fx), mat: eu && !extra ? 'sign-white' : 'sign-yellow', ...m }); };
+    if (flags.signs !== false) for (let k = Math.floor(lo / TILE); k <= Math.floor(hi / TILE) + 1; k++) { const q = plan.tile(k), prev = plan.tile(k - 1), c = Math.abs(q.curvature); if (!c) continue; const v = Math.sqrt(2.2 / c) * 3.6; if (v > q.kmh - 12) continue; const LR = q.curvature > 0 ? 'L' : 'R', turn = c * q.sections[1][1] * 180 / Math.PI, a = q.sections[1][0];
+      if (!inside(a - 90)) plate(a - 90, side(a - 90, -1, 1.9), eu ? 'de-103-' + LR : (turn > 120 ? 'w-hairpin-' : v < 48 ? 'w-turn-' : 'w-curve-') + LR); if (v < q.kmh - 25 || c > 1 / 80) for (let S = a; S <= a + q.sections[1][1]; S += Math.max(10, 14 + (1 / c - 40) * .12)) plate(S, side(S, q.curvature > 0 ? -1 : 1, 1.9), (eu ? 'de-625-' : 'w-chev-') + LR, true); void prev; }
+    // ---- deer: grazing by the road where it is wild or wooded, with the flat scenes' own attention and bolt
+    if (flags.animals !== false) for (const c of deer(plan, dist)) { const on = D.Models.deerEnabled(p), s0 = p.src.traffic ? p.src.traffic.seed : 0, att = on ? D.Models.deerAttention(s0 + ':' + c.id, tauOf ? tauOf('@' + c.id) : -1) : null, bolt = !!att && att.state === 'bolt', d = bolt ? Math.max(0, att.elapsed - att.bolt) * 3.8 : 0, off = side(c.S, c.side, 2.4 + d);
+      K.deer(c.rel, off, on ? { id: c.id, attention: att, normal: A.surface(c.rel, off).normal, face: bolt ? -c.side : c.side, motion: D.Models.locomotion('deer', d, 3.8, bolt, 'bound') } : { id: c.id }); }
+    return { K, obs, furn, rail, wires, lights };
+  }
+  function deer(plan, dist) { const out = []; for (let k = Math.floor((dist - 10) / TILE); k <= Math.floor((dist + 300) / TILE); k++) { const q = plan.tile(k); if (k < 1 || q.event || !(q.settlement === 'wild' || q.settlement === 'rural') || h(plan.seed, k, 1, 500) > (q.cover === 'forest' ? .3 : .12)) continue; const S = q.s0 + 30 + 140 * h(plan.seed, k, 2, 500), rel = S - dist; if (rel > -10 && rel < 300) out.push({ S, rel, id: 'road-deer:' + k, side: h(plan.seed, k, 3, 500) < .5 ? -1 : 1 }); } return out; }
+  RF.RoadWorld = { build, deer };
+})(typeof globalThis !== 'undefined' ? globalThis : this);

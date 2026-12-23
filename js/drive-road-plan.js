@@ -104,13 +104,13 @@
       // road's overall direction, so the road always makes progress one way and can never cross itself (a hairpin turns from one side to the other).
       const H = p ? p.heading1 : 0, LIM = 85 * Math.PI / 180, steep = v.relief === 'pass' || v.relief === 'steep-pass', bend = clamp(re.bend * cfg.curviness * (rd.minR > 300 ? 1.1 : 1), 0, .95); t.heading0 = H; let ang = 0, len = 0;
       if (k > 0 && !(t.event && t.event.type !== 'culvert') && R(8) < bend) {
-        const tight = clamp(Math.max(re.R, rd.minR * (steep ? .55 : 1)) / Math.sqrt(cfg.curviness), 24, 2000), radius = tight * (1 + 2.2 * R(9) * R(9)); len = radius > 140 ? 180 : 110; ang = Math.min(len / radius, 160 * Math.PI / 180);
+        const tight = clamp(Math.max(re.R, rd.minR * (v.relief === 'steep-pass' && rd.minR <= 90 ? .3 : steep ? .55 : 1)) / Math.sqrt(cfg.curviness), 24, 2000), radius = tight * (1 + 2.2 * R(9) * R(9)); len = radius > 140 ? 180 : 110; ang = Math.min(len / radius, 160 * Math.PI / 180);
         let sg = R(10) < .5 + .45 * H / LIM ? -1 : 1; const room = (g) => LIM - g * H; if (room(sg) < Math.min(ang, .15)) sg = -sg; ang = Math.min(ang, room(sg)); if (ang < .03) ang = 0; ang *= sg;
         if (ang) { const c = ang / len, m = (TILE - len) / 2; t.curvature = c; t.sections = [[t.s0, m, 0], [t.s0 + m, len, c], [t.s0 + m + len, m, 0]]; t.kind = Math.round(1 / Math.abs(c)) + (c > 0 ? 'L' : 'R'); }
       }
       t.heading1 = H + ang;
       t.junction = k > 1 && !t.event && !ang && rd.median === 0 && v.road !== 'backroad' && !(p && p.junction) && R(11) < mix('junctions');
-      if ((v.road === 'street' || (v.settlement === 'suburb' && v.road === 'suburban-1+1')) && !t.junction && !t.event && R(12) < .4) t.bump = { s: t.s0 + 60 + 80 * R(13), h: .09, len: 3.7, table: R(14) < .35 };   // speed bump: 9 cm high, 3.7 m long; some are flat-topped tables
+      if ((v.road === 'street' || (v.settlement === 'suburb' && v.road === 'suburban-1+1')) && !t.junction && !t.event && R(12) < .4) t.bump = { s: t.s0 + 60 + 2 * Math.round(40 * R(13)), h: .09, len: 3.7, table: R(14) < .35 };   // speed bump: 9 cm high, 3.7 m long; some are flat-topped tables
       t.zc = p ? p.zc + (p.grade + t.grade) / 2 * TILE : 0; return t;
     }
     const first = () => tiles[0];
@@ -134,6 +134,7 @@
   }
   // the first tile a live change may touch: past the drawn ribbon (347 m ahead of the car) plus the 100 m its height needs
   const rerollFrom = (dist) => Math.ceil((dist + 347 + 100) / TILE);
-  RF.RoadPlan = { LADDERS, AXES, ROAD, SETTLE, RELIEF, TILE, parse, make, rerollFrom, pair };
+  const hash = (id) => { let h = 2166136261; for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); return (h ^ (h >>> 15)) >>> 0; };
+  RF.RoadPlan = { hash, LADDERS, AXES, ROAD, SETTLE, RELIEF, TILE, parse, make, rerollFrom, pair };
   if (typeof module === 'object' && module && module.exports) module.exports = RF.RoadPlan;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
