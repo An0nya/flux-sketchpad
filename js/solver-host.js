@@ -44,7 +44,7 @@
   }
   const limitMs = () => testMs || userMs || BUDGET.ms;
   const setLimit = (ms) => { userMs = Math.max(0, +ms || 0); try { localStorage.setItem('flux/solveLimitMs', String(userMs)); } catch (e) { /* ignore */ } };
-  let worker = null, sources = [], srcIds = [], bundled = [], lazy = [], benchIndex = null, ready = Promise.resolve(), live = null, testMs = 0, lastStats = null, loading = typeof Worker !== "undefined";   // true from page load until restore() has the bundled solvers in
+  let worker = null, sources = [], srcIds = [], bundled = [], lazy = [], benchIndex = null, hlIndex = null, ready = Promise.resolve(), live = null, testMs = 0, lastStats = null, loading = typeof Worker !== "undefined";   // true from page load until restore() has the bundled solvers in
   // sources[i] = a loaded file's text, srcIds[i] = the ids it registered;  bundled = [{ src, meta }] from solvers/
   // Requests: every message to the worker carries rid = ++seq and the worker echoes it on every reply, so replies find their request
   // however many are out.  reqs: rid → { onMsg, reject, timer }.  Stopping anything means killing the worker, which fails every request
@@ -170,6 +170,7 @@
       return;
     }
     try { benchIndex = await (await fetch('solvers/bench-index.json')).json(); } catch (e) { benchIndex = null; }   // the Benchmark solvers dropdown: metadata only, the files load when picked
+    try { hlIndex = await (await fetch('solvers/hl-index.json')).json(); } catch (e) { hlIndex = null; }   // the headlamp benches' dropdowns (Reflector bench, Projector bench): same rule
     for (const m of list) {
       try {
         const src = await (await fetch('solvers/' + m.file)).text(), meta = { model: m.model, run: m.run, file: m.file, note: m.note || '', group: m.group || null, groups: m.groups || null };      // group: default | benchmark | legacy (the dropdown's sections)
@@ -183,6 +184,16 @@
     const src = await (await fetch('solvers/' + e.file)).text(), meta = { model: e.model, run: e.run, file: e.file, note: '', group: 'bench', groups: null, bench: e.seat };
     await whenReady();
     await loadInto(src, meta); lazy.push({ src, meta });
+  }
+  // a headlamp bench solver by its id (hl-<seat>--…), or null
+  function hlEntry(id) { for (const [key, b] of Object.entries((hlIndex && hlIndex.benches) || {})) { const e = b.seats.find((x) => x.id === id); if (e) return { key, bench: b, e }; } return null; }
+  async function loadHl(e) {
+    if (RF.Solvers.get(e.id)) return;
+    const r = await fetch('solvers/' + e.file); if (!r.ok) throw new Error('its file did not load (' + r.status + ')');
+    const src = await r.text(), meta = { model: e.model, run: e.run, file: e.file, note: '', group: 'bench', groups: null, bench: e.seat };
+    await whenReady();
+    await loadInto(src, meta); lazy.push({ src, meta });
+    if (!RF.Solvers.get(e.id)) throw new Error('its file registered another id');
   }
   async function restore() {
     let saved = []; try { saved = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { saved = null; }
@@ -205,5 +216,5 @@
   }
   // test hook: run the next solves with a shorter time budget (ms; 0 = back to BUDGET.ms).  BUDGET itself never changes.
   const testBudget = (ms) => { testMs = Math.max(0, +ms || 0); };
-  RF.SolverHost = { benchIndex: () => benchIndex, loadBench, recovery, setRecovery, threads, threadsDefault: defThreads, threadsChosen: () => threadsPref !== null, setThreads, keepAwake: keepOn, setKeepAwake, askAwake, answerAwake, lastStats: () => lastStats, load, restore, forget, abort, busy, loading: () => loading, BUDGET, testBudget, limitMs, setLimit };
+  RF.SolverHost = { benchIndex: () => benchIndex, loadBench, hlIndex: () => hlIndex, hlEntry, loadHl, recovery, setRecovery, threads, threadsDefault: defThreads, threadsChosen: () => threadsPref !== null, setThreads, keepAwake: keepOn, setKeepAwake, askAwake, answerAwake, lastStats: () => lastStats, load, restore, forget, abort, busy, loading: () => loading, BUDGET, testBudget, limitMs, setLimit };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

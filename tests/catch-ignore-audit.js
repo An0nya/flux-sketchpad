@@ -96,6 +96,9 @@ function classify(body, tryBody, varName) {
 // 448→449). bodySig is the trimmed catch body, stable across line shifts.
 // Each entry: { file, bodySig, why }
 const EXEMPT = [
+  { file: 'solver-host.js', bodySig: 'hlIndex = null;', why: 'fetch of solvers/hl-index.json fails: the headlamp bench dropdowns are empty. Metadata only.' },
+  { file: 'ui.js', bodySig: "if (seq === hlSeq) { say('Could not load ' + e.seat + ': ' + err.message); renderSolverBox(); }", why: 'not silent: say() shows the reason; a newer pick owns the message otherwise.' },
+  { file: 'ui.js', bodySig: '/* the design stays; the solver is just not loaded */', why: 'opening a scene graded by a bench solver: the saved design is shown either way.' },
   { file: 'solvers.js', bodySig: "return bad('edge ' + c.i + ' does not compile: ' + e2.message);", why: 'lens element check: not silent, bad() reports the reason on the element.' },
   { file: 'solvers.js', bodySig: "bad('faces do not compile: ' + e.message); continue;", why: 'lens element check: not silent, bad() reports the reason on the element.' },
   // from main, 12-12 to 12-16 (listed 12-23 at the drive merge)
