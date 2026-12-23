@@ -569,8 +569,8 @@ body.solving .canvas-wrap:has(> #heat-canvas)::after { content: 'solving…'; po
   body.mode-D .pair:not(.stacked) > .pane:not(.collapsed):not(.expanded) > figure.map > figcaption { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   body.mode-D .result-pane:not(.expanded):not(.collapsed) .canvas-wrap::after { content: 'Expand for more options'; position: absolute; left: 6px; bottom: 4px; z-index: 2; font-size: 11px; color: var(--faint);
     pointer-events: none; opacity: 0; animation: expand-hint .6s ease 5s forwards; }
-  @media (max-width: 1400px), (max-height: 800px) { body.mode-D .result-pane:not(.expanded) .ab-tools { display: none; } }   /* small windows: these three rows left the map no height at all (B4b-layout, 1280x720) */
-  @media (max-width: 1400px), (max-height: 800px) {   /* the same rows left the expanded drive picture 0 px tall: keep a usable picture and let the pane scroll */
+  @media (max-height: 800px) { body.mode-D .result-pane:not(.expanded) .ab-tools { display: none; } }   /* small windows: these three rows left the map no height at all (B4b-layout, 1280x720) */
+  @media (max-height: 800px) {   /* the same rows left the expanded drive picture 0 px tall: keep a usable picture and let the pane scroll */
     body.mode-D .result-pane.expanded:has(.canvas-wrap.drive) { overflow-y: auto; }
     body.mode-D .result-pane.expanded > figure.map:has(> .canvas-wrap.drive) { min-height: 300px; }
     body.mode-D .result-pane.expanded > figure.map > .canvas-wrap.drive { min-height: 220px; }
