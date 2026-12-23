@@ -661,6 +661,17 @@ body.mode-D .canvas-wrap.drive > .drive-tools.dl, .dp-stage > .drive-tools.dl { 
 .drive-tools.dl .dl-seg > button { border: 0; border-radius: 0; background: transparent; color: var(--dl-dim); padding: 3px 11px; min-height: 26px; }
 .drive-tools.dl .dl-seg > button + button { border-left: 1px solid var(--dl-line); }
 .drive-tools.dl .dl-seg > button[aria-selected=true] { background: #16312f; color: #b3f3ea; }
+/* DRIVE PRESETS (12-23): the Look tab. Pressed = filled and underlined, so it never rests on hue alone */
+.drive-tools.dl .dl-tabs > .dl-adv { order: 1; margin-left: auto; color: var(--dl-faint); }
+.drive-tools.dl .dl-tabs > .dl-adv[aria-pressed=true] { color: var(--dl-ink); text-decoration: underline; text-underline-offset: 3px; }
+.drive-tools.dl .look-levels > button { flex: 1 1 0; min-height: 40px; font-size: 14px; }
+.drive-tools.dl .look-levels > button[aria-pressed=true] { background: #16312f; color: #b3f3ea; border-color: #b3f3ea; font-weight: 600; }
+.look-custom { flex: none; padding: 0 6px; color: var(--dl-dim); }
+.look-groups { flex-direction: column; align-items: stretch; gap: 0; }
+.look-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(128px, auto); gap: 1px 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--dl-line); color: var(--dl-ink); font-size: 13px; }
+.look-row[hidden] { display: none; }
+.look-row > small { grid-column: 1 / -1; color: var(--dl-dim); font-size: 11.5px; line-height: 1.35; }
+.drive-tools.dl .look-row > select { min-height: 32px; font-size: 13px; }
 .dl-content { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 10px; background: var(--dl-panel2); }
 .dl-pane, .dl-sub { display: flex; flex-direction: column; gap: 12px; }
 .dl-grp { display: flex; flex-direction: column; gap: 6px; }

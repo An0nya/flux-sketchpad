@@ -1,0 +1,129 @@
+// DRIVE PRESETS (12-23, Anya: too many competing controls). Two levels over the options in js/options-registry.js:
+//   LEVELS  one choice for the whole look (Classic / Balanced / Full); it only picks a step for every group
+//   GROUPS  eight controls (trees, roadside, terrain, wet road, shadows, fog, eye glare, resolution); a step writes a bundle of options
+// Nothing here is stored: the step shown is read back from the options (stepOf), so a hand-made change reads as Custom and old profiles still work.
+// Classic is the shipped default of every option it names (tests/drive-presets.js holds that), so the look nobody touched reads as Classic.
+// Weather, wetness, traffic and the scene are not in any preset: "how wet" is the weather's, "how good the wet looks" is the Wet road group's.
+(function (root) {
+  'use strict';
+  const RF = root.RF = root.RF || {};
+  const D = () => RF.Drive, onPass = (o) => !!(o && o.mountainPass);
+  const omit = (o, ks) => { const r = Object.assign({}, o); for (const k of ks) delete r[k]; return r; };
+
+  const TREES0 = { leafyFoliage: false, treeStyle: 'classic', treeDist: 140, undergrowth: false, meshTrees: false, meshFar: 'traced', meshHoles: 'off', meshDetail: 'off', meshDetailNear: 20, meshUnder: false };
+  // far trees as flat cards, leaf holes depth-first and lod detail were free on the 18 Pro Max (experiments/halo-perf/HANDOFF-mesh-trees.md, 12-02)
+  const TREES = Object.assign({}, TREES0, { leafyFoliage: true, treeStyle: 'natural', meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod' });
+  const ROADSIDE = ['detailedModels', 'meshRail', 'meshLamps', 'meshSigns', 'meshDelineators', 'meshPowerlines'];
+  const all = (ks, v) => Object.fromEntries(ks.map((k) => [k, v]));
+  const WET0 = { wetSheen: false, surfaceSheen: false, streakLampPattern: false, streakOcclusion: false, markingWet: 'off', wetRipple: 0, wetWobble: 0, wetPatches: false, wetVeil: false, wetVeilStreak: false };
+  const WET1 = Object.assign({}, WET0, { wetSheen: true });
+  const WET2 = Object.assign({}, WET1, { surfaceSheen: true, streakLampPattern: true, streakOcclusion: true, markingWet: 'standard', wetRipple: 0.25 });
+  const SHADOW_KEYS = ['trafficShadows', 'shadowRes', 'trafficShadowSoft'];   // the Shadows group owns these; the halo bundles also carry them
+  const RANGE_KEYS = ['haloRange', 'trafficRange', 'trafficLightRange'];       // written with a fog step, not compared (like haloLevelOf)
+  const fog = (level, res) => Object.assign({ trafficHalo: 16, lampConeRes: res }, D().airLevelBundle(level), omit(D().haloLevelBundle(level), SHADOW_KEYS));
+  const GLARE = (o) => (o && o.glare && o.glare !== 'off' ? {} : { glare: 'dry' });   // a glare strength already chosen in the top strip stays
+
+  // step: [id, label, bundle | (options) => bundle, what it does]
+  const GROUPS = [
+    { id: 'trees', label: 'Trees and plants', steps: [
+      ['classic', 'Classic', TREES0, 'the original traced trees'],
+      ['near', 'Mesh, near', Object.assign({}, TREES, { treeDist: 30, meshDetailNear: 10 }), '3D to 30 m, flat cards beyond, no undergrowth'],
+      ['far', 'Mesh, far', Object.assign({}, TREES, { treeDist: 60, undergrowth: true, meshUnder: true }), '3D to 60 m, with undergrowth'],
+      ['max', 'Mesh, max', Object.assign({}, TREES, { treeDist: 140, meshDetailNear: 40, undergrowth: true, meshUnder: true }), '3D to 140 m, with undergrowth']] },
+    { id: 'roadside', label: 'Cars and roadside', steps: [
+      ['classic', 'Classic', all(ROADSIDE, false), 'simple cars, traced rails and poles'],
+      ['mesh', 'Mesh', all(ROADSIDE, true), 'detailed cars; on the mountain pass also mesh rail, lamps, signs, posts and wires']] },
+    { id: 'terrain', label: 'Terrain', shown: onPass, steps: [
+      ['smooth', 'Smooth', { terrainDetail: false }, 'plain hillsides'],
+      ['detailed', 'Detailed', { terrainDetail: true }, 'rock, benches, shrubs and overlooks']] },
+    { id: 'wet', label: 'Wet road', steps: [
+      ['off', 'Off', WET0, 'no light streaks'],
+      ['simple', 'Simple', WET1, 'streaks from lamps'],
+      ['good', 'Good', WET2, 'streaks dim behind things; signs, ripples and wet paint too'],
+      ['full', 'Full', Object.assign({}, WET2, { wetRipple: 0.5, wetWobble: 0.25, wetPatches: true, wetVeil: true, wetVeilStreak: true }), 'adds puddles, wobble and glare off the road']],
+    note: 'Shows on a damp or wet road (Weather, above).' },
+    { id: 'shadows', label: 'Shadows', steps: [
+      ['off', 'Off', { trafficShadows: 'off', lampShadows: 'off' }, 'no shadows from oncoming cars or street lamps'],
+      ['cars', 'Oncoming cars', { trafficShadows: 'all', shadowRes: '512x512', trafficShadowSoft: 'off', lampShadows: 'off' }, 'shadows from oncoming headlamps'],
+      ['lamps', 'Cars and lamps', { trafficShadows: 'all', shadowRes: '512x512', trafficShadowSoft: '2x2', lampShadows: '4' }, 'softer, plus four street lamps (needs mesh trees)']] },
+    { id: 'fog', label: 'Fog and beams', skip: RANGE_KEYS, steps: [
+      ['basic', 'Basic', { scatter: 0, trafficHalo: 0, lampConeRes: 'legacy' }, 'no headlamp beams in the air'],
+      ['low', 'Low', () => fog('low', 'quarter'), 'coarse beams from the two nearest cars'],
+      ['medium', 'Medium', () => fog('medium', 'quarter'), 'beams from four cars'],
+      ['high', 'High', () => fog('high', 'half'), 'fine beams from eight cars']],
+    note: 'A beam step in clear air starts a light haze.' },
+    { id: 'glare', label: 'Eye glare', steps: [
+      ['off', 'Off', { glare: 'off', glareModel: 'current' }, 'lamps never dazzle'],
+      ['simple', 'Simple', (o) => Object.assign({ glareModel: 'current' }, GLARE(o)), 'haze around bright lamps'],
+      ['perceptual', 'Perceptual', (o) => Object.assign({ glareModel: 'perceptual' }, GLARE(o), RF.Options.GLARE_MODELS.perceptual), 'starbursts and scatter, as an eye sees them']] },
+    { id: 'resolution', label: 'Resolution', steps: [
+      ['battery', 'Battery', { simCeiling: 'medium', dynamicResolution: true, qualityGovernor: 'on', samples: '1' }, 'smaller picture, sheds detail to hold the frame rate'],
+      ['standard', 'Standard', { simCeiling: 'high', dynamicResolution: false, qualityGovernor: 'off', samples: '1' }, 'the usual size'],
+      ['sharp', 'Sharp', { simCeiling: 'ultra', dynamicResolution: false, qualityGovernor: 'off', samples: '1' }, 'up to 2560 wide']] },
+  ];
+  const LEVELS = [
+    ['classic', 'Classic', { trees: 'classic', roadside: 'classic', terrain: 'smooth', wet: 'off', shadows: 'cars', fog: 'basic', glare: 'off', resolution: 'standard' }, 'the original look'],
+    ['balanced', 'Balanced', { trees: 'far', roadside: 'mesh', terrain: 'detailed', wet: 'simple', shadows: 'cars', fog: 'low', glare: 'perceptual', resolution: 'standard' }, 'mesh everything, light effects kept cheap'],
+    ['full', 'Full', { trees: 'max', roadside: 'mesh', terrain: 'detailed', wet: 'full', shadows: 'lamps', fog: 'high', glare: 'perceptual', resolution: 'standard' }, 'everything on: heavy'],
+  ];
+  const groupOf = (id) => GROUPS.find((g) => g.id === id);
+  const defs = (() => { let d = null; return () => d || (d = RF.Options.defaults ? RF.Options.defaults() : {}); })();
+  const val = (o, k) => (o && o[k] !== undefined ? o[k] : k === 'glareModel' ? 'current' : defs()[k]);
+  const same = (a, b) => (typeof b === 'boolean' ? !!a === b : typeof b === 'number' ? Number(a) === b : String(a) === String(b));
+  const bundle = (g, id, o) => { const s = g.steps.find((x) => x[0] === id); return s ? Object.assign({}, typeof s[2] === 'function' ? s[2](o || {}) : s[2]) : null; };
+  // the step whose bundle the options already hold, else 'custom'. Eye glare Simple and Perceptual accept any glare strength but off.
+  function stepOf(o, gid) {
+    const g = groupOf(gid);
+    for (const [id] of g.steps) {
+      const b = omit(bundle(g, id, o), g.skip || []);
+      if (Object.keys(b).every((k) => same(val(o, k), b[k]))) return id;
+    }
+    return 'custom';
+  }
+  // the options one group step writes. Fog in clear air also starts the light haze (3 km), as the air beam level does; otherwise nothing would show.
+  function stepPatch(o, gid, id) {
+    const b = bundle(groupOf(gid), id, o); if (!b) return null;
+    if (gid === 'fog' && id !== 'basic' && val(o, 'visibility') == null && val(o, 'weather') === 'legacy') b.visibility = 3000;
+    return b;
+  }
+  function levelPatch(o, id) {
+    const l = LEVELS.find((x) => x[0] === id); if (!l) return null;
+    return Object.assign({}, ...GROUPS.map((g) => stepPatch(o, g.id, l[2][g.id])));
+  }
+  // the whole-look level: every group at that level's step. A group hidden in this scene does not count.
+  function levelOf(o) {
+    const at = {}; for (const g of GROUPS) if (!g.shown || g.shown(o)) at[g.id] = stepOf(o, g.id);
+    const l = LEVELS.find((x) => Object.keys(at).every((k) => x[2][k] === at[k])); return l ? l[0] : 'custom';
+  }
+
+  // ---- the Look tab: one row of level buttons, one select per group. sync() runs on every redraw and touches the page only when the text changes.
+  const E = (tag, attrs, ...kids) => { const e = document.createElement(tag); for (const k in attrs || {}) e.setAttribute(k, attrs[k]); e.append(...kids); return e; };
+  function build(ui, levelRow, groupBox) {
+    const apply = (patch) => { if (patch) RF.SpecUI.setDVMany(ui, patch); };
+    const U = { levels: {}, groups: {}, sig: '' };
+    for (const [id, label, , what] of LEVELS) {
+      const b = E('button', { type: 'button', 'data-look': id, 'aria-pressed': 'false', title: label + ': ' + what }, label);
+      b.addEventListener('click', () => apply(levelPatch(ui.dvOpts, id))); levelRow.append(b); U.levels[id] = b;
+    }
+    U.custom = E('span', { class: 'look-custom', 'data-look': 'custom', hidden: '' }, 'Custom'); levelRow.append(U.custom);
+    for (const g of GROUPS) {
+      const s = E('select', { 'data-look-group': g.id, 'aria-label': g.label }, ...g.steps.map(([id, label]) => E('option', { value: id }, label)), E('option', { value: 'custom', disabled: '', hidden: '' }, 'Custom'));
+      const what = E('small', {}); s.addEventListener('change', () => apply(stepPatch(ui.dvOpts, g.id, s.value)));
+      const row = E('label', { class: 'look-row' }, E('span', {}, g.label), s, what); groupBox.append(row); U.groups[g.id] = { row, s, what };
+    }
+    ui.drivePresets = U; sync(ui); return U;
+  }
+  function sync(ui) {
+    const U = ui.drivePresets, o = ui.dvOpts; if (!U || !o) return;
+    const lv = levelOf(o), at = GROUPS.map((g) => (g.shown && !g.shown(o) ? '-' : stepOf(o, g.id))), sig = lv + '|' + at.join();
+    if (sig === U.sig) return; U.sig = sig;
+    for (const id in U.levels) U.levels[id].setAttribute('aria-pressed', String(id === lv));
+    U.custom.hidden = lv !== 'custom';
+    GROUPS.forEach((g, i) => {
+      const { row, s, what } = U.groups[g.id], step = g.steps.find((x) => x[0] === at[i]);
+      row.hidden = at[i] === '-'; if (row.hidden) return;
+      s.value = at[i]; what.textContent = step ? step[3] + '.' + (g.note && at[i] !== g.steps[0][0] ? ' ' + g.note : '') : 'changed by hand in Advanced.';
+    });
+  }
+  RF.DrivePresets = { GROUPS, LEVELS, stepOf, stepPatch, levelOf, levelPatch, build, sync };
+})(typeof window !== 'undefined' ? window : globalThis);

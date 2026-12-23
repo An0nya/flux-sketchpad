@@ -10,21 +10,22 @@
   const C = (ks) => ks.map((k) => an('c-' + k));
   // [tab, sub|null, group title, selectors]. The order inside a group is the order on screen.
   const LAYOUT = [
+    ['look', null, 'Weather and traffic', [dv('weather'), dv('wetness'), an('street-lamps'), an('traffic-density')]],   // DRIVE PRESETS (12-23): the everyday controls sit under the presets (js/drive-presets.js)
     ['lighting', 'oncoming', 'Oncoming headlamp scatter', [dv('trafficHalo'), dv('haloCars'), dv('haloQuality'), dv('haloRangeRow'), '.drive-halo-adv']],
     ['lighting', 'oncoming', 'Oncoming lamps', [dv('onMode'), '[data-dv-aim]', an('traffic-shuffle'), an('traffic-beam-list'), an('traffic-light-range'), an('traffic-nearest')]],
     ['lighting', 'ours', 'Air beam', [dv('airLevel'), '.drive-air-adv']],
     ['lighting', 'ours', 'Our beams', [an('own-low'), an('own-high'), '[data-dl=beam-label]', an('beam-name'), an('save-grid'), an('save-design'), an('import-beam'), an('export-beams'), an('beam-file'), an('beam-status'), an('beam-manager')]],
-    ['lighting', 'lamps', 'Street lamps', [an('street-lamps'), dv('lampClass'), dv('lampRoad'), dv('lampCone'), dv('lampConeGain'), dv('lampConeRes'), dv('apsfGlow'), dv('trafficLighting')]],
+    ['lighting', 'lamps', 'Street lamps', [dv('lampClass'), dv('lampRoad'), dv('lampCone'), dv('lampConeGain'), dv('lampConeRes'), dv('apsfGlow'), dv('trafficLighting')]],
     // frenchie: trafficLighting preset select sits with the lamp controls
     ['lighting', 'lamps', 'Ambient', [an('ambient')]],
     ['lighting', 'glare', 'Glare model', ['.drive-gm']],   // hdr-spike port (11-27): the select and every knob, built from RF.Options.GLARE_PARAMS
     ['lighting', 'glare', 'Wet road', [dv('wetSheen'), dv('wetModel'), dv('wetGain'), dv('wetAlong'), dv('wetAcross'), dv('wetTail'), dv('wetRoughDry'), dv('wetRipple'), dv('wetRippleSize'), dv('wetWobble'), dv('retroStreakCone'), dv('streakLampPattern'), dv('streakOcclusion'), dv('wetVeilStreak'), dv('wetGlareFlat'), dv('wetGlareEllipse'), dv('markingCondition'), dv('markingWet'), dv('wetPatches'), dv('dryStreaks'), dv('wetBounce'), dv('wetBouncePlane'), dv('roadSurfaces'), dv('roadSurface'), an('surface-sheen')]],   // frenchie: dryStreaks + wetBounce sit with the wet-road controls
     ['lighting', 'glare', 'Power lines', [an('powerline-reflectance')]],
-    ['scene', null, 'Weather and air', [dv('wetness'), dv('wetnessSlider'), dv('weather'), dv('visibility'), dv('distantLights')]],
+    ['scene', null, 'Weather and air', [dv('wetnessSlider'), dv('visibility'), dv('distantLights')]],
     ['scene', null, 'Objects', [an('enable-all'), ...C(['posts', 'signs', 'people', 'animals', 'veg', 'obstacle', 'rpm']), an('detailed-models'), an('leafy-foliage'), an('tree-style'), an('tree-wedges'), an('tree-see-through'), an('tree-translucency'), an('tree-dist'), an('undergrowth'), an('undergrowth-spread'), an('under-cards'), an('ground-grass'), an('shade-once'), an('deer-behaviour'), an('powerlines'), an('reflective-clothing')]],
     ['scene', null, 'Prototype trees', [an('proto-today'), an('proto-mesh'), an('proto-everything'), an('mesh-trees'), an('proto-far'), an('proto-holes'), an('proto-detail'), an('proto-under'), an('proto-lamps'), an('proto-rail'), an('proto-lampmesh'), an('proto-signmesh'), an('proto-delinmesh'), an('proto-plmesh'), an('proto-terrain'), an('mesh-tree-rate'), an('mesh-detail-near')]],
     ['scene', null, 'Road', [dv('shape'), an('tiles'), an('tile-status'), ...C(['wild']), an('seed'), an('dice'), an('density'), an('cline'), ...C(['tex'])]],
-    ['scene', null, 'Traffic', [an('traffic-logic'), an('gap'), an('traffic-density'), an('traffic-range'), an('flashes'), an('reset-flashes'), dv('signalConesOn'), dv('crossSignals'), dv('signalLight')]],   // frenchie: signalConesOn lives with traffic
+    ['scene', null, 'Traffic', [an('traffic-logic'), an('gap'), an('traffic-range'), an('flashes'), an('reset-flashes'), dv('signalConesOn'), dv('crossSignals'), dv('signalLight')]],   // frenchie: signalConesOn lives with traffic
     ['scene', null, 'Our car', [an('afs'), an('cornering-lamps'), an('lamp-pitch')]],
     ['performance', null, 'Exposure', [dv('expMode'), dv('evm'), dv('evp')]],
     ['performance', null, 'Resolution', [an('resolution'), an('dynamic-resolution'), an('min-fps'), an('quality-governor'), an('distance-lod'), an('heat-shimmer'), dv('samples')]],   // 3-P/3-LOD/heatShimmer selects sit with the frame-time controls   // 3-P/3-LOD: governor + distance-LOD selects sit with the other frame-time controls   // 3-P: the governor select sits with the other frame-time controls
@@ -41,10 +42,11 @@
   ];
   const TOP = [dv('scene'), an('play'), '[data-game=toggle]'];
   const STRIP = [an('traffic-beams'), dv('oncoming'), dv('preceding'), '|', an('high-beam'), '|', '.drive-speed', '|', dv('glare'), dv('ev')];
-  const TABS = [['lighting', 'Lighting'], ['scene', 'Scene'], ['performance', 'Performance'], ['details', 'Details'], ['timings', 'Timings']];
+  const ADV = ['lighting', 'scene', 'performance'];   // the tabs behind the Advanced switch
+  const TABS = [['look', 'Look'], ['lighting', 'Lighting'], ['scene', 'Scene'], ['performance', 'Performance'], ['details', 'Details'], ['timings', 'Timings']];
   const SUBS = [['oncoming', 'Oncoming'], ['ours', 'Ours'], ['lamps', 'Lamps'], ['glare', 'Glare']];
   const RIGHT = ['details', 'timings'];
-  const KEY = { tab: 'flux/driveTab', sub: 'flux/driveSub', rtab: 'flux/driveRightTab' };
+  const KEY = { tab: 'flux/driveTab', sub: 'flux/driveSub', rtab: 'flux/driveRightTab', adv: 'flux/driveAdvanced', advTab: 'flux/driveAdvancedTab' };
   // panel open state is remembered per mode (push and overlay start differently); key e.g. flux/driveLeftOpen:push
   const openKey = (side, mode) => 'flux/drive' + (side === 'left' ? 'Left' : 'Right') + 'Open:' + mode;
   const load = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } };
@@ -85,6 +87,14 @@
     for (const [id] of TABS) L.panes[id] = E('div', { class: 'dl-pane', 'data-dl-pane': id, role: 'tabpanel' });
     for (const [id] of SUBS) { L.subs[id] = E('div', { class: 'dl-sub', 'data-dl-subpane': id }); L.panes.lighting.append(L.subs[id]); }
     L.panes.lighting.prepend(L.subRow);
+    // DRIVE PRESETS (12-23): the Look tab first; Lighting, Scene and Performance show once Advanced is pressed (or when one of them is open)
+    L.adv = E('button', { type: 'button', class: 'dl-adv', 'data-dl-adv': '', title: 'Show every single option: the Lighting, Scene and Performance tabs' }, 'Advanced');
+    L.adv.addEventListener('click', () => { const on = !advOpen(L); save(KEY.adv, on); L.state.adv = on; if (on) select(ui, { tab: load(KEY.advTab, 'lighting') }); else select(ui, { tab: 'look' }); });
+    L.tabs.firstElementChild.after(L.adv);
+    if (RF.DrivePresets) {
+      const lv = group(L, 'look', null, 'Look'), gr = group(L, 'look', null, 'Detail'); lv.row.classList.add('look-levels'); gr.row.classList.add('look-groups');
+      RF.DrivePresets.build(ui, lv.row, gr.row);
+    }
     L.other = group(L, 'performance', null, 'Other');
     L.left.append(grab('left'), L.tabs, L.content); L.right.append(grab('right'), L.rtabs, L.rcontent);
     L.body = E('div', { class: 'dl-body' }, L.left, L.stage, L.right);
@@ -96,9 +106,10 @@
     sheetDrag(ui, L);
     // the detents are px from the host's size: a host that changes height (the game dock, the large view, a rotated phone) re-places the sheet
     if (typeof ResizeObserver === 'function') { let k = ''; new ResizeObserver(() => { const n = bar.clientWidth + 'x' + bar.clientHeight; if (n !== k && L.tall && !L.dragging && ui.driveLayout) { k = n; sheetLayout(ui); } }).observe(bar); }
-    L.state = { tab: load(KEY.tab, 'lighting'), sub: load(KEY.sub, 'oncoming'), rtab: load(KEY.rtab, 'details') };
+    L.state = { adv: load(KEY.adv, 'false') === 'true', tab: load(KEY.tab, 'look'), sub: load(KEY.sub, 'oncoming'), rtab: load(KEY.rtab, 'details') };
     ui.driveLayout = L; return L;
   }
+  const advOpen = (L) => !!L.state.adv || ADV.includes(L.state.tab);
   function group(L, tab, sub, title) {
     const k = tab + '/' + (sub || '') + '/' + title; if (L.groups.has(k)) return L.groups.get(k);
     const g = E('section', { class: 'dl-grp', 'data-dl-group': k }); if (title) g.append(E('h4', {}, title));
@@ -130,6 +141,7 @@
     const fps = find(an('fps-readout')); if (fps) put(L.stage, fps);
     for (const c of containers(L)) for (const e of [...c.children]) if (!e.matches('.drive-primary, .drive-anim-tools, .dl-top, .dl-strip, .dl-body, .dl-sheet, .dl-staging, [data-dl-ignore]')) put(L.other.row, e);
     L.other.hidden = !L.other.row.children.length;
+    if (RF.DrivePresets) RF.DrivePresets.sync(ui);
     layout(ui);
     if (!L.woke) { L.woke = true; setTimeout(() => { if (!L.noWake) wake(ui); }, 0); }   // a stored Details/Timings tab opens with its readout on (after this draw, not inside it); a caller that revealed a tab in the meantime claimed that choice, so its switch stays as the caller left it (P0: the click must turn it on, not off)
   }
@@ -162,8 +174,9 @@
   }
   function show(ui) {
     const L = ui.driveLayout, s = L.state;
-    if (!L.tall && RIGHT.includes(s.tab)) s.tab = 'lighting';
-    for (const b of L.tabs.children) { const id = b.getAttribute('data-dl-tab'); b.hidden = !L.tall && RIGHT.includes(id); b.setAttribute('aria-selected', String(id === s.tab)); }
+    if (!L.tall && RIGHT.includes(s.tab)) s.tab = 'look';
+    const adv = advOpen(L); L.adv.setAttribute('aria-pressed', String(adv));
+    for (const b of L.tabs.children) { const id = b.getAttribute('data-dl-tab'); if (!id) continue; b.hidden = (!L.tall && RIGHT.includes(id)) || (!adv && ADV.includes(id)); b.setAttribute('aria-selected', String(id === s.tab)); }
     for (const b of L.rtabs.children) b.setAttribute('aria-selected', String(b.getAttribute('data-dl-rtab') === s.rtab));
     for (const b of L.subRow.children) b.setAttribute('aria-selected', String(b.getAttribute('data-dl-sub') === s.sub));
     for (const [id, p] of Object.entries(L.panes)) p.hidden = L.tall || !RIGHT.includes(id) ? id !== s.tab : id !== s.rtab;
@@ -172,6 +185,7 @@
   function select(ui, patch) {
     const L = ui.driveLayout; Object.assign(L.state, patch);
     for (const k of Object.keys(patch)) save(KEY[k], patch[k]);
+    if (ADV.includes(patch.tab)) save(KEY.advTab, patch.tab);
     show(ui);
   }
   // Details and Timings switch their readout on when their tab is opened (owner 10-29: on a phone they opened empty). Only ever on: the
