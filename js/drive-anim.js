@@ -415,7 +415,7 @@
       let cx = c.x;
       if (SUBTICK && frac > 0 && !c.turn && st.prevX && st.prevX.has(c.id)) { const px = st.prevX.get(c.id); cx = px + (c.x - px) * frac; }
       const pose = c.turn ? turnPose(c, t) : { x: cx, off: 0, yaw: 0 }, rel = pose.x - dist;
-      if (rel < -6 || rel > (tr.cull || CULL)) continue;
+      if (rel < (RF.Touge.plan && c.kind === 'preceding' ? -95 : -6) || rel > (tr.cull || CULL)) continue;   // endless road: a car coming up behind lights the road before it is level with us
       cars.push({ id: c.id, kind: c.kind, rel, off: (RF.Touge.plan ? roadLane(c, pose.x, src.lane) : c.kind === 'oncoming' ? src.lane : 0) + pose.off, yaw: pose.yaw, v: c.v, turning: !!c.turn });
     }
     return cars;

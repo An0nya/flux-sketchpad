@@ -123,8 +123,8 @@
     // the road across: offsets in metres, + = left, our lane centred on 0 (we keep right). A change of class tapers over the first 80 m of the new tile.
     const edges = (rd, lane) => { const oursL = (rd.ours - .5) * lane, mid = rd.median ? rd.median : rd.turn ? lane : 0; return { right: -lane / 2, oursL, theirsR: oursL + mid, left: oursL + mid + rd.theirs * lane, shoulder: rd.shoulder }; };
     function section(s, lane) {
-      const t = tile(Math.floor(s / TILE)), b = ROAD[t.road], e = edges(b, lane), u = (s - t.s0) / 80; let out = { ...e, crown: b.crown, rough: b.rough };
-      if (u < 1) { const q = ROAD[tile(t.k - 1).road]; if (q !== b) { const f = edges(q, lane), w = smooth(u); for (const key in f) out[key] = f[key] + (e[key] - f[key]) * w; out.crown = q.crown + (b.crown - q.crown) * w; out.rough = q.rough + (b.rough - q.rough) * w; } }
+      const t = tile(Math.floor(s / TILE)), b = ROAD[t.road], e = edges(b, lane), u = (s - t.s0) / 80; let out = { ...e, crown: b.crown, rough: b.rough, split: b.median ? 1 : 0, back: t.road === 'backroad' ? 1 : 0 };   // split: 1 = each direction has its own crown; back: 1 = a back road's extra unevenness
+      if (u < 1) { const q = ROAD[tile(t.k - 1).road]; if (q !== b) { const f = edges(q, lane), w = smooth(u); for (const key in f) out[key] = f[key] + (e[key] - f[key]) * w; out.crown = q.crown + (b.crown - q.crown) * w; out.rough = q.rough + (b.rough - q.rough) * w; out.split = (q.median ? 1 : 0) * (1 - w) + (b.median ? 1 : 0) * w; out.back = (q === ROAD.backroad ? 1 : 0) * (1 - w) + (b === ROAD.backroad ? 1 : 0) * w; } }
       out.rough *= cfg.bumps; out.road = t.road; out.lines = b.lines; out.ours = b.ours; out.theirs = b.theirs; out.turn = b.turn; out.median = b.median; return out;
     }
     function reroll(next, fromK) {   // new settings from tile fromK on; everything before it (behind the car and in view) stays exactly as it is

@@ -73,3 +73,11 @@ Still open: junctions and side roads, fuel, layby, works, toll, gantries; grass 
 - The small-window layout fix now applies only to windows 800 px tall or less (it also hit narrow tall ones, for no reason).
 - OBSERVED, not explained: the solved headlamp varies between page loads, on main too (three different beams in 9 loads of main, one with 1.7x the total). Screenshots from separate loads are only comparable when the beam matches. Worth a look by whoever owns the solver.
 - FINAL full test run on `8e5f128`: 265 tests, the same 17 old failures, nothing new.
+
+## Anya's phone notes, 12-23 morning
+- FIXED, rear lamps: the sedan's and SUV's lamp ray missed the rear panel and landed on the front wings (x +0.59 / +0.68 m, i.e. ahead of the car's middle). Now on the rear panel; the hatchback was right.
+- FIXED, cut between left and right bends (endless road): banking was worked out per 200 m tile and dropped to the next tile's value at the join: 223 of 745 joins stepped, up to 6 % (3.4 deg). It now sums the neighbours' run-in. Same test found surface steps up to 15 cm where one crown becomes two (divided roads) and 5 cm at back roads; both eased.
+- FIXED, late beams from behind (endless road): cars were dropped beyond 6 m behind us, lamps included. Cars going our way are now kept to 95 m behind.
+- There are no brake or turn signal lamps on traffic at all yet, only tail lamps, reflectors and side markers.
+- OPEN: car models feel lacking (three low-poly Kenney bodies); basic suspension for our car (bumps and steering); wet road + traffic cost on the phone (Anya is testing).
+- Not rerun since these fixes: the full test run. Related tests pass (road, touge, CR2, M2, TR, TOUGE-ELEV-B, BT).
