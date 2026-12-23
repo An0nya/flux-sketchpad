@@ -186,11 +186,28 @@
   }
   // the ribbon's columns at station S (increasing offset; always the same count): a crease pair round each knot, 12 cm apart (so each face's own slope reaches
   // its vertices, as the plain ribbon's edge pair does), the edge pair, and the plain ribbon's road columns.
+  // tdReach (12-23, the grey-green sheet in the sky at 440 m): how far a bank may reach from station S on one side before the ground belongs to another part of the
+  // road. At a hairpin the legs are closer than TD_FAR, so the upper leg's bank hung over the lower one. Worked out once per 2 m of the lap from the plan view.
+  let tdReachMemo = null;
+  function tdReach(S, side) {
+    if (!tdReachMemo) {
+      const N = PERIOD / 2, n = N * 3, X = new Float64Array(n), Y = new Float64Array(n), H = new Float64Array(n);
+      for (let i = 1; i < n; i++) { const k = RF.Touge.curvature((i * 2 - 1) % PERIOD), h = H[i - 1] + k; X[i] = X[i - 1] + 2 * Math.cos(h); Y[i] = Y[i - 1] + 2 * Math.sin(h); H[i] = H[i - 1] + 2 * k; }
+      tdReachMemo = { 1: new Float64Array(N), '-1': new Float64Array(N) };
+      for (const sd of [1, -1]) for (let q = 0; q < N; q++) { const i = q + N; let lim = TD_FAR;
+        for (let o = 12; o < TD_FAR && lim === TD_FAR; o += 1) { const x = X[i] - Math.sin(H[i]) * o * sd, y = Y[i] + Math.cos(H[i]) * o * sd;
+          for (let j = i - 200; j <= i + 200; j++) if (Math.hypot(X[j] - x, Y[j] - y) < o - .5) { lim = o - 1; break; } }
+        tdReachMemo[sd][q] = lim; }
+      for (const sd of [1, -1]) { const M = tdReachMemo[sd]; for (let r = 0; r < 2; r++) { for (let q = 0; q < N; q++) M[q] = Math.min(M[q], M[(q + N - 1) % N] + 1.6); for (let q = N - 1; q >= 0; q--) M[q] = Math.min(M[q], M[(q + 1) % N] + 1.6); } }   // widen gradually: .8 m out per metre along
+    }
+    const u = tdMod(S) / 2, a = Math.floor(u), M = tdReachMemo[side], N = M.length; return M[a % N] + (M[(a + 1) % N] - M[a % N]) * (u - a);
+  }
   function tdColumns(S, lane) {
     const P = tdProfile(S, lane), R = [], L = [];
     for (let i = TD_N; i >= 1; i--) R.push(P.R.edge - P.R.d[i] - .06, P.R.edge - P.R.d[i] + .06);
     for (let i = 1; i <= TD_N; i++) L.push(P.L.edge + P.L.d[i] - .06, P.L.edge + P.L.d[i] + .06);
-    return [-TD_FAR, ...R, P.R.edge - .1, P.R.edge, -lane / 2, 0, 1.5 * lane, P.L.edge, P.L.edge + .1, ...L, TD_FAR];
+    const r = -tdReach(S, -1), l = tdReach(S, 1);
+    return [-TD_FAR, ...R, P.R.edge - .1, P.R.edge, -lane / 2, 0, 1.5 * lane, P.L.edge, P.L.edge + .1, ...L, TD_FAR].map((o) => Math.max(r, Math.min(l, o)));
   }
   // what grows where: the pieces of one side's profile flatter than maxSlope (rise over run) and at least minLen long, as [d0, d1, slope]
   function tdFlats(S, lane, side, maxSlope = .45, minLen = 1.5) {
@@ -290,7 +307,7 @@
   // rock. Every draw is a hash of the station, side and piece, never the kit's random stream, so nothing shifts as the window slides. TUNING values.
   // tdClear (12-23, Anya: trees in the road before the 30 m hairpin): offsets reach 75 m, and the road folds back at the hairpins, so a spot beside one leg can lie on the
   // other. Keep it only if it is off the paved strip (+ pad) of whichever leg is nearest.
-  function tdClear(A, along, off, lane, pad) { const q = A.at(along, off).p, f = A.frame(q[0], q[1]); return f.off > 1.5 * lane + TD_EDGE + pad || f.off < -lane / 2 - TD_EDGE - pad; }
+  function tdClear(A, along, off, lane, pad) { if (Math.abs(off) + pad > tdReach(A.dist + along, off > 0 ? 1 : -1)) return false; const q = A.at(along, off).p, f = A.frame(q[0], q[1]); return f.off > 1.5 * lane + TD_EDGE + pad || f.off < -lane / 2 - TD_EDGE - pad; }
   function tdPlants(p, A, K, obs, dist, hi, conifer) {
     const TS = 8, dens = Math.max(.5, Math.min(3, p.src.tiles.density || 1.5)) / 1.5, lane = p.lane, shrubs = !!(p.meshTrees && p.undergrowth);
     for (let S = Math.floor((dist - 10) / TS) * TS; S < hi; S += TS) for (const side of [1, -1]) {
@@ -405,7 +422,8 @@
     // drives. Only with mesh trees + undergrowth on (the objects hook turns these lobes into plants on the terrain); otherwise nothing is built and no numbers drawn.
     if (flags.veg !== false && p.meshTrees && p.undergrowth && D.vergeFoliage) for (let c = Math.floor((dist - 10) / 300); c * 300 < hi; c++) {
       const vf = D.vergeFoliage({ Lw: p.lane, density: p.src.tiles.density || 1.5, foliageSeed: (0x5a17 + c * 2654435761) >>> 0, A: { at: (along, off) => { const q = K.at(c * 300 + along - dist, off); return { p: [q.x, q.y] }; } } }, { leafyFoliage: true });
-      for (const ob of vf) { ob.foliageId = ob.foliageId.replace(/^(-?1):/, '$1:c' + c + '_'); obs.push(ob); }   // the side stays first (undergrowth reads it)
+      const past = (c + 1) * 300 > dist + 340;   // the drawn ground ends ~345 m ahead: plants of this stretch beyond it hung in the sky (12-23)
+      for (const ob of vf) { if (past && A.frame(ob.x, ob.y).s > 340) continue; ob.foliageId = ob.foliageId.replace(/^(-?1):/, '$1:c' + c + '_'); obs.push(ob); }   // the side stays first (undergrowth reads it)
     }
     const deerOn = D.Models.deerEnabled(p), lampRGB = p.src.tiles.lamps === 'led' ? [1, .85, .66] : [1, .43, .10], lights = [];
     if (flags.animals !== false) for (const c of crestDeer(dist)) {
@@ -642,5 +660,5 @@
     }
     return { x, y, a };
   }
-  RF.Touge = { usePlan, get plan() { return PLAN; }, get ground() { return GROUND; }, signPlan, delineatorPlan, TD_WIDE, terrainDetail, tdProfile, tdColumns, tdFlats, tdWide, ribbonGlare, elevate, absPose, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
+  RF.Touge = { usePlan, get plan() { return PLAN; }, get ground() { return GROUND; }, signPlan, delineatorPlan, TD_WIDE, terrainDetail, tdProfile, tdColumns, tdReach, tdFlats, tdWide, ribbonGlare, elevate, absPose, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -205,6 +205,7 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
     const s=station-dist,tile=globalThis.RF.Touge.tile(0,Math.floor(station/200)),u=station-tile.s0,t=A.at(s).t,p=new Float64Array(cols*3),n=new Float64Array(cols*3),off=new Float64Array(cols);
     const fade=Math.max(0,Math.min(1,(u-15)/35,(185-u)/35)),limit=tile.curvature ? 70*(1-fade)+.7/Math.abs(tile.curvature)*fade : 75;
     for(let j=0;j<cols;j++){const o=tile.curvature>0?Math.min(offsets[j],limit):tile.curvature<0?Math.max(offsets[j],-limit):offsets[j],q=A.surface(s,o);p.set(q.p,j*3);n.set(q.normal,j*3);off[j]=o;}
+    if(A.terrainDetail&&!A.ground)for(const [sd,j] of [[-1,0],[1,cols-1]])if(globalThis.RF.Touge.tdReach(station,sd)<75)p[j*3+2]-=14;   // a bank cut short where another leg's begins: its outermost column hangs down, closing the seam
     return {p,n,t:[t[0],t[1]],off};
   }
   // frame maps: F = the anchor origin seen from the car (o = position, c/sn = its heading, z = its height). anchor->car and back.

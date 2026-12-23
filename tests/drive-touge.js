@@ -73,7 +73,7 @@ function run(RF, ok) {
   }
   // TD (terrainDetail, 12-03): station-varying hillside profiles; the ribbon's columns carry every knot; the road and the flat strip are the plain terrain's
   { const L=3.5,on=P.route(1000,L,true,true),off=P.route(1000,L,true,false);
-    let mono=true,count=true;for(let S=0;S<1600;S+=1){const c=P.tdColumns(S,L);count&&=c.length===29;for(let j=1;j<c.length;j++)mono&&=c[j]>c[j-1];}
+    let mono=true,count=true;for(let S=0;S<1600;S+=1){const c=P.tdColumns(S,L);count&&=c.length===29;const lo=-P.tdReach(S,-1),hi=P.tdReach(S,1);for(let j=1;j<c.length;j++)mono&&=c[j]>c[j-1]||(c[j]===c[j-1]&&(c[j]===lo||c[j]===hi));mono&&=c[0]===Math.max(-75,lo)&&c[28]===Math.min(75,hi);}   // columns past a cut bank (tdReach) stack on its edge
     ok('TD columns: 29 per row, strictly increasing at every station of the lap',mono&&count);
     let road=true;for(let s=-30;s<300;s+=7)for(const o of [-L/2-2.2,-1,0,2,1.5*L,1.5*L+2.2])road&&=near(on.height(s,o),off.height(s,o),1e-9);
     ok('TD the road and the plain flat strip keep the plain height',road&&!off.terrainDetail&&on.terrainDetail);
@@ -81,7 +81,7 @@ function run(RF, ok) {
     ok('TD lap seam: no step in the hillside at 1600 m',seam<1e-2,{seam});
     // the drawn ground: rows every 2 m, linear between columns. Between two rows, compare the function with the blend of the two rows' linear profiles.
     const rowAt=(S,o)=>{const c=P.tdColumns(S,L);if(o<=c[0])return P.terrainDetail(S,c[0],L);for(let j=1;j<c.length;j++)if(o<=c[j]){const a=P.terrainDetail(S,c[j-1],L),b=P.terrainDetail(S,c[j],L);return a+(b-a)*(o-c[j-1])/(c[j]-c[j-1]);}return P.terrainDetail(S,c[c.length-1],L);};
-    let inRow=0;for(let S=0;S<1600;S+=6)for(let o=-74;o<74;o+=.73)inRow=Math.max(inRow,Math.abs(rowAt(S,o)-P.terrainDetail(S,o,L)));
+    let inRow=0;for(let S=0;S<1600;S+=6)for(let o=-74;o<74;o+=.73)if(o>-P.tdReach(S,-1)&&o<P.tdReach(S,1))inRow=Math.max(inRow,Math.abs(rowAt(S,o)-P.terrainDetail(S,o,L)));
     ok('TD within a row the drawn ground is the function but for the 12 cm crease pairs (a column each side of every knot; the corner cut there is under 10 cm)',inRow<.1,{inRow});
     // between rows the drawn surface follows the columns (knot j of one row joins knot j of the next), so compare the function at the drawn point (bilinear in the cell)
     let drawn=0,over=0,cells=0;for(let S=0;S<1600;S+=2){const c0=P.tdColumns(S,L),c1=P.tdColumns(S+2,L),h0=c0.map(o=>P.terrainDetail(S,o,L)),h1=c1.map(o=>P.terrainDetail(S+2,o,L));for(let j=0;j+1<c0.length;j++)for(const f of [.25,.5,.75])for(const g of [.25,.5,.75]){
@@ -100,6 +100,12 @@ function run(RF, ok) {
     const a=W(400,{terrainDetail:true,meshTrees:true,undergrowth:true}),b=W(412,{terrainDetail:true,meshTrees:true,undergrowth:true}),idOf=(w)=>new Map(w.objects.filter(ob=>ob.foliageId&&/:td/.test(ob.foliageId)).map(ob=>[ob.foliageId,ob]));
     const ia=idOf(a),ib=idOf(b);let shared=0,same=true;for(const [k,ob] of ia)if(ib.has(k)){shared++;const o2=ib.get(k);same&&=near(ob.rx,o2.rx)&&near(ob.rz,o2.rz);}
     ok('TD shrubs: lobe pairs on the slopes, the same plants as the window slides 12 m',ia.size>10&&shared>ia.size/2&&same,{n:ia.size,shared});
+    // 12-23 (the sheet in the sky at 440 m, and shrubs hanging in the air): banks stop halfway to the other leg, plants stop where the drawn ground does
+    {let over=0,cut=0;for(let S=0;S<1600;S+=10){const A2=P.route(S,L,true,true);for(const sd of [1,-1]){const o=P.tdReach(S,sd);if(o<75)cut++;const q=A2.at(0,sd*o).p;for(let s2=-150;s2<=340;s2+=2){const c=A2.at(s2,0).p;if(Math.hypot(c[0]-q[0],c[1]-q[1])<o-2.5)over++;}}}
+      ok('TD a bank never reaches past the ground nearest another part of the road; the hairpins are cut',!over&&cut>20,{over,cut});
+      let n=0,air=0;for(let d0=0;d0<1600;d0+=80){const A2=P.route(d0,L,true,true),pts=[];for(let s2=-60;s2<=600;s2+=2)pts.push([s2,...A2.at(s2,0).p]);
+        for(const ob of W(d0,{terrainDetail:true,meshTrees:true,undergrowth:true}).objects)if(ob.cls==='veg'&&/:c\d/.test(ob.foliageId||'')){n++;let b=1e9,at=0;for(const q of pts){const h=Math.hypot(q[1]-ob.x,q[2]-ob.y);if(h<b){b=h;at=q[0];}}if(b<8&&at>344)air++;}}
+      ok('TD no verge plant stands beyond the drawn ground',n>500&&!air,{n,air});}
     // 12-23 (Anya: trees in the road before the 30 m hairpin): the road folds back, so a plant placed up one leg's hillside could stand on the other leg
     {let n=0;const bad=[];for(let d0=0;d0<1600;d0+=100){const A2=P.route(d0,L,true,true),pts=[];for(let s2=-150;s2<=420;s2+=.5)pts.push(A2.at(s2,1.75).p);
       for(const ob of W(d0,{terrainDetail:true,meshTrees:true,undergrowth:true}).objects){if(ob.cls!=='veg')continue;n++;let b=1e9;for(const q of pts)b=Math.min(b,Math.hypot(q[0]-ob.x,q[1]-ob.y));if(b-(ob.foliageId?ob.rx:0)<3.5)bad.push(ob.foliageId||'tree');}}
