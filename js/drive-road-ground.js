@@ -22,7 +22,7 @@
       const k = Math.floor(S / TILE), bank = clamp(lean(plan.tile(k - 1), u + TILE) + lean(t, u) + lean(plan.tile(k + 1), u - TILE), -.06, .06),   // neighbours too: a bend near a tile's end banks past it, so left into right rolls over smoothly
         crown = sec.crown * (1 - Math.abs(bank) / .06);
       let bump = 0; if (t.bump) { const x = Math.abs(S - t.bump.s), L = t.bump.len / 2; bump = t.bump.table ? t.bump.h * smooth((L + 1.8 - x) / 1.8) : x < L ? t.bump.h * (1 - (x / L) * (x / L)) : 0; }
-      const side = [-1, 1].map((sd) => {   // heights at the knots, relative to the road's height
+      const side = (sd) => {   // heights at the knots, relative to the road's height. Worked out only when asked for (12-23): a point on the road itself needs neither hillside, and the wet-road mirror search asks for thousands of those a frame
         const n = (salt, cell) => noise(seed, salt + (sd > 0 ? 100 : 0), S / cell), amp = blend(S, (q) => RP.RELIEF[q.relief].side), steep = smooth((amp - 6) / 25);
         const lean = clamp((noise(seed, 7, S / 700) - .5) * 5, -1, 1) * sd, own = (n(3, 170) - .5) * 1.6, dirn = lean * (.45 + .55 * steep) + own * (1 - .6 * steep);   // in high ground one side climbs and the other falls; in low ground each side does its own thing
         const structure = open(S, 14), type = e && e.type, tunnel = type === 'tunnel' ? open(S, 22) : 0, drop = structure > 0 && !tunnel ? (type === 'viaduct' ? 24 : WATER_DROP[e.over] || 4) : 0;
@@ -35,8 +35,9 @@
           return h;
         });
         return { h: out, wet, drop: drop * structure };
-      });
-      r = { S, sec, bank, crown, bump, eR: sec.right - VERGE, eL: sec.left + VERGE, R: side[0], L: side[1], z: plan.z(S), event: e };
+      };
+      let sR = null, sL = null;
+      r = { S, sec, bank, crown, bump, eR: sec.right - VERGE, eL: sec.left + VERGE, get R() { return sR || (sR = side(-1)); }, get L() { return sL || (sL = side(1)); }, z: plan.z(S), event: e };
       if (cache.size > 6000) cache.clear(); cache.set(key, r); return r;
     }
     // the carriageway itself: camber falls away from the middle of each carriageway (one middle without a reserve, two with), unevenness in three lengths

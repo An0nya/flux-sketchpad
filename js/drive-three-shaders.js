@@ -867,3 +867,11 @@ void main() {
   gl_FragColor=acc/wsum;
 }
 `;
+
+// LAMPTINT (12-23, Anya): shade() ended in r*lampRGB, so our headlamp's colour also tinted street lamps, tunnel lamps, traffic, signals and the night sky. With a lamp that is
+// not white, the light of everything else is set aside before our own lamps' loop (always the last one) and added back untinted. White lamps: the text is not touched.
+export function tintText(s) {
+  const LOOP = '  for(int i=0;i<2;i++) { if(i>=nLamp) break; vec3 d=p-lamp[i];', END = '  return r*lampRGB;', EMIT = '(emission.w>1.0?pow(NoV,emission.w):NoV)*lampRGB;';
+  if (s.split(LOOP).length !== 2 || s.split(END).length !== 2) throw Error('LAMPTINT: the shade() text changed');
+  return s.replace(LOOP, '  vec3 others=r; r=vec3(0.0);\n' + LOOP).replace(END, '  return others+r*lampRGB;').replace(EMIT, EMIT.replace('*lampRGB', ''));
+}

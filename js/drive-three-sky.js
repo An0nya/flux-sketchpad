@@ -52,14 +52,13 @@ vec3 skyFull(vec3 d){
 const AIR = /ambient\*0?\.012\*\(1\.0\+0?\.8\*max\(0\.0,1\.0-abs\((ray|v)\.z\)\*8\.0\)\)/g;
 const FN = 'vec3 shade(vec3 p,vec3 n,vec3 v,int id) {', AMB = 'vec3 r=rho*ambient*(0.5+0.5*n.z)/PI;';
 // asphalt, crossing and centre paint: a water film mirrors the sky; wetness is the shader's own uniform
-const WET = ' if(wetness>0.0&&(id==0||id==5||id==6)&&n.z>.5) { float F=.02+.98*pow(1.0-max(dot(n,v),0.0),5.0); r+=skyU*wetness*F*skyVis(p)*skyMirror(v,n,.11); }';
-// skyU: shade() multiplies everything it returns by our headlamp's colour (an old fault: street lamps are tinted too), so the sky's light is divided by it first
+const WET = ' if(wetness>0.0&&(id==0||id==5||id==6)&&n.z>.5) { float F=.02+.98*pow(1.0-max(dot(n,v),0.0),5.0); r+=wetness*F*skyVis(p)*skyMirror(v,n,.11); }';
 export function skyText(s) {
   if (s.split(FN).length !== 2 || s.split(AMB).length !== 2) throw Error('nightSky: the shade() text changed');
   s = s.replace('vec3 c=vec3(ambient*.012*(1.0+.8*max(0.0,1.0-abs(ray.z)*8.0)));', 'vec3 c=skyFull(ray);')
     .replace('vec3(ambient*0.012*(1.0+0.8*max(0.0,1.0-up*8.0)))', 'skyVis(p)*skyMirror(v,wn,.06)')
     .replace(AIR, (m, d) => (d === 'v' ? 'skyAir(-v)' : 'skyAir(ray)')).replace('?0.0:skyAir(', '?vec3(0.0):skyAir(');
-  return s.replace(FN, () => SKY_DECL + FN).replace(AMB, () => 'vec3 skyU=1.0/max(lampRGB,.05),r=skyU*rho*skyLight(p,n)/PI;' + WET);
+  return s.replace(FN, () => SKY_DECL + FN).replace(AMB, () => 'vec3 r=rho*skyLight(p,n)/PI;' + WET);
 }
 
 // The tunnel nearest the car that overlaps the drawn road: { s, len } in stations, or null

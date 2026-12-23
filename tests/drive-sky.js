@@ -6,7 +6,9 @@ const S = esm('drive-three-sky.js', { T: { Vector2: V, Vector3: V, Vector4: V } 
 const fs = require('fs'), files = fs.readdirSync(__dirname + '/../js').filter((f) => /^drive-(three|touge).*\.js$/.test(f) && f !== 'drive-three-sky.js');
 const t = S.skyText(ground); ok('the flat night light is gone from the rewritten ground shader', !/ambient ?\* ?0?\.012/.test(t) && !/rho\*ambient/.test(t) && /skyLight\(p,n\)/.test(t));
 { const left = []; for (const f of files) for (const l of fs.readFileSync(__dirname + '/../js/' + f, 'utf8').split('\n')) if (/ambient\*0?\.012/.test(l)) { const u = S.skyText('vec3 shade(vec3 p,vec3 n,vec3 v,int id) {vec3 r=rho*ambient*(0.5+0.5*n.z)/PI;\n' + l); if (/ambient\*0?\.012/.test(u.split('\n').pop())) left.push(f); } ok('every shader with the flat fog or sky colour is covered', !left.length, left.join(' ')); }
-ok('our headlamp colour does not tint the moonlight', /r=skyU\*rho\*skyLight/.test(t) && /return r\*lampRGB;/.test(t));
+{ const { tintText, withLighting, withWetBounce } = esm('drive-three-shaders.js', null, ['tintText', 'withLighting', 'withWetBounce']);
+  for (const [n, src] of [['plain', t], ['traffic and wet bounce', withWetBounce(withLighting(t, true))]]) { const q = tintText(src), a = q.indexOf('vec3 others=r; r=vec3(0.0);');
+    ok('our headlamp colour tints our own light only (' + n + ')', a > q.indexOf('skyLight(p,n)/PI') && a > q.indexOf('i>=nLight') && a > q.indexOf('i>=nReflection') && (n === 'plain' || a > q.lastIndexOf('i>=nTraffic')) && a < q.indexOf('vec3 d=p-lamp[i];') && q.includes('return others+r*lampRGB;') && !q.includes('return r*lampRGB;')); } }
 let threw = false; try { S.skyText('nothing here'); } catch (e) { threw = true; } ok('a changed shade() text is reported, not skipped', threw);
 const P = (nightSky, x) => ({ touge: true, lane: 3.5, look: { nightSky, ambient: 0.2 }, ...x });
 ok('only on the 3D road, only when chosen, and not at dusk or noon', S.skyMode(P('real')) === 'real' && !S.skyMode(P('off')) && !S.skyMode(P(undefined)) && !S.skyMode(P('real', { touge: false })) && !S.skyMode(P('real', { look: { nightSky: 'real', ambient: 10000 } })));

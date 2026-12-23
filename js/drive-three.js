@@ -1,6 +1,6 @@
 /* Opt-in Drive ground renderer. CPU objects and the established display passes share its WebGL context. */
 import * as T from '../vendor/three/three.module.min.js';
-import { vertex, ground, withLighting, withShimmer, withGroundGrass, withWetBounce, withBouncePlane, tableSource, tablePassSource, tableBlurSource, withMaterialIds } from './drive-three-shaders.js';
+import { vertex, ground, withLighting, withShimmer, withGroundGrass, withWetBounce, withBouncePlane, tableSource, tablePassSource, tableBlurSource, withMaterialIds, tintText } from './drive-three-shaders.js';
 // frenchie 11-10 (Anya defect via cyrus 75a8): rewrite the shade() sheen/streak id gates from the live
 // MAT_DEF lists, so the appended road-surface materials (48-51) keep the wet sheen on the GPU like on the CPU.
 // Stock ids are unchanged and first in the lists, so the OFF picture is untouched.
@@ -106,6 +106,7 @@ export function create(canvas, gl, onModelsReady) {
   let skyD = false; const nightSky = createSky(set, u);   // NIGHT SKY: on = shading() rewrites the pass programs' sky, fog and ambient terms (skyText)
   let sigLightD = false, sigStat = 0;   // SIGLIGHT (option signalLight): the SIGLIGHT define, on only while the option is on and a signal is lit
   let haloTaaD = false;   // TAA (haloTaa): like HALO_M2, the HALO_TAA define must reach every program that embeds the scatter lookup
+  let tintD = false;   // LAMPTINT: our lamps are not white this frame
   let lampSmD = false;   // PROTOTYPE lampShadows: the LAMPSM define, on only while lamp shadow maps were drawn this frame (every shade() user reads them)
   let haloM2 = false;   // glm5.3flash review fix: the HALO_M2 define must reach EVERY program that embeds the scatter lookup (objects, pass, table pre-pass), not just the GROUND quad
   function shading(material, enabled, mountain = false, table = false, blend = true, smr = false) {
@@ -124,13 +125,14 @@ export function create(canvas, gl, onModelsReady) {
     if (!!material.userData.lsmd !== lampSmD) { material.defines = material.defines || {}; if (lampSmD) material.defines.LAMPSM = 1; else delete material.defines.LAMPSM; material.userData.lsmd = lampSmD; material.needsUpdate = true; }   // PROTOTYPE lampShadows
     if (!!material.userData.m2d !== haloM2) { material.defines = material.defines || {}; if (haloM2) material.defines.HALO_M2 = 1; else delete material.defines.HALO_M2; material.userData.m2d = haloM2; material.needsUpdate = true; }   // glm5.3flash review fix: the M2 lookup is #ifdef'd into every scatter-embedding program
     const wbNow = !!(lastLook && lastLook.wetBounce && D.wetnessOf(lastLook) > 0);   // frenchie (wetBounce): ext B also paints objects, so every world material carries the mirror loop
-    if (material.userData.p2 === enabled && material.userData.tg === mountain && material.userData.tbl === table && material.userData.at === atlas && material.userData.bl === bl && !!material.userData.smr === sr && !!material.userData.wb === wbNow && !!material.userData.sky === (skyD && mountain) && (material.userData.pt || '') === (mountain ? passTestKey() : '')) return;   // PT: pass test switches recompile the pass materials
+    if (material.userData.p2 === enabled && material.userData.tg === mountain && material.userData.tbl === table && material.userData.at === atlas && material.userData.bl === bl && !!material.userData.smr === sr && !!material.userData.wb === wbNow && !!material.userData.sky === (skyD && mountain) && !!material.userData.tint === tintD && (material.userData.pt || '') === (mountain ? passTestKey() : '')) return;   // PT: pass test switches recompile the pass materials
     let source = enabled ? withLighting(material.userData.baseFragment, atlas) : material.userData.baseFragment;
     if (wbNow && !source.includes('uniform vec3 lampM[2];')) source = withWetBounce(source);   // the ground quad's base may already carry it: update() composes wet/plane/shimmer/grass into its base (startup with wetBounce on spliced it twice, 12-02)   // frenchie (wetBounce): surface mirror loop (the road skips it by NoL<=0, objects take it)
     if (table) source = tableSource(source, blend);
     material.fragmentShader = mountain ? passShader(source) : source; material.userData.tg = mountain; material.userData.tbl = table; material.userData.bl = bl;
     if (sr) material.fragmentShader = smRoadText(material.fragmentShader, material !== pass.material); material.userData.smr = sr;
     if (skyD && mountain) material.fragmentShader = skyText(material.fragmentShader); material.userData.sky = skyD && mountain;   // NIGHT SKY
+    if (tintD) material.fragmentShader = tintText(material.fragmentShader); material.userData.tint = tintD;   // LAMPTINT
     if (material.userData.vertexZ) material.vertexShader = mountain && (globalThis.SL_PASS_TEST || {}).depthZ === 'on' ? material.userData.vertexZ : material.userData.vertexBase;   // PT depthZ (the ribbon only)
     material.userData.p2 = enabled; material.userData.at = atlas; material.userData.wb = wbNow; material.userData.pt = mountain ? passTestKey() : ''; material.needsUpdate = true;
   }
@@ -439,8 +441,9 @@ export function create(canvas, gl, onModelsReady) {
       u.nSig.value = near.length; sigLightD = near.length > 0; sigStat = near.length;
       // no wet-road entry here: a lit signal disc is already in the reflection list through surfaceSources (surfaceSheen, ~190 cd at the eye)
     }
-    const lights = world.lights || [], look0 = p.look || {}, refl0 = D.reflectionSources(world.objects, { ...p, pointLights: lights }).concat(lights.filter((q) => !q.dry)), reflections = look0.streakOcclusion === true ? D.streakVisible(refl0, p.eye || D.eyeFor(), world.objects) : refl0;   // STREAKOCC: drop sources whose light path to the road mirror point is blocked
+    const lights = world.lights || [], look0 = p.look || {}, refl0 = !(u.sheen.value > 0) ? [] /* every shader use is behind sheen > 0: a dry road needs no list (12-23, ~2 ms of JS a frame) */ : D.reflectionSources(world.objects, { ...p, pointLights: lights }).concat(lights.filter((q) => !q.dry)), reflections = look0.streakOcclusion === true ? D.streakVisible(refl0, p.eye || D.eyeFor(), world.objects) : refl0;   // STREAKOCC: drop sources whose light path to the road mirror point is blocked
     streakPatD = look0.streakLampPattern === true && p.lampRoad === 'table'; if (streakPatD) reflections.forEach((q, i) => u.reflStreet.value[i].set(q.street ? q.street[0] : 0, q.street ? q.street[1] : 0));   // STREAKPAT
+    { const c = p.lampRGB || [1, 1, 1]; tintD = c.some((v) => Math.abs(v - 1) > 1e-6); if (tintD) for (let i = 0; i < reflections.length; i++) { const q = reflections[i], k = +q.retro || 0; if (k > 0) reflections[i] = { ...q, rgb: q.rgb.map((v, j) => v * (1 + k * (c[j] - 1))) }; } }   // LAMPTINT: a sign's streak carries our lamps' colour only for the share they light
     for (const [name, values] of [['light', lights], ['reflection', reflections]]) { if (values.length > 64) throw Error('too many ' + name + ' sources'); set(name === 'light' ? 'nLight' : 'nReflection', values.length); values.forEach((q, i) => { u[name].value[i].set(q.x, q.y, q.z, q.cd); u[name + 'RGB'].value[i].fromArray(q.rgb); if (name === 'reflection') u.reflRetro4.value[i >> 2].setComponent(i & 3, +q.retro || 0); }); }   // RETROCONE: reflRetro
     { const P = p.touge && RF.Touge && RF.Touge.plan ? RF.RoadWorld.lampPairs(lights) : null; tunLampD = !!(p.touge && RF.Touge && RF.Touge.plan); u.tunN.value.set(P ? P.first : 0, P ? P.pairs : 0); if (P) { u.tunO.value.set(...P.o); u.nLight.value = P.first; } }   // TUNLAMP
     lights.forEach((q, i) => { if (q.street) u.lightStreet.value[i].set(q.street[0], q.street[1]); });
