@@ -155,7 +155,33 @@ function upole(key) {
   B.tube([[0, 0, 11], [0, 0, 11.18]], [0.045, 0.035], 8, PORC);
   return B.finish();
 }
-const build = (key) => key === 'lamp' ? lamp() : key.startsWith('upole-') ? upole(key) : key.startsWith('delin-') || key.startsWith('drail-') ? delineator(key) : sign(key);
+// ---------- flat scenes (12-23, drive-furnish.js): the scene kit's plain boards and the traffic signals, same sizes and sheeting as the traced ones.
+// 'board-<green|yellow|white>-<w>-<h>-<z0>' (cm). Frame as the signs; origin at the post's foot.
+const SG = { green: MAT('sign-green'), yellow: MAT('sign-yellow'), white: MAT('sign-white') };
+function board(key) {
+  const B = shapeBuilder(), [, face, ...cm] = key.split('-'), [w, h, z0] = cm.map((v) => v / 100), zc = z0 + h / 2, o = rect(w, h, zc), n = rect(w - .14, h - .14, zc), WH = SG.white;
+  const bar = (u0, u1, a, b, m) => fanU(B, XS, [[u0, b], [u1, b], [u1, a], [u0, a]], m);
+  post(B, z0 + h, zc - .3 * h, zc + .3 * h); fanU(B, XB, o, BACK); fanU(B, XF, o, SG[face]); loop(B, XE, o, n, face === 'green' ? WH : DARK);
+  if (face === 'green') { bar(-.3 * w, .3 * w, zc + .14, zc + .26, WH); bar(-.38 * w, .38 * w, zc - .16, zc - .04, WH); }
+  else if (face === 'yellow') { bar(-.07, .07, z0 + .2, z0 + h - .25, DARK); bar(-.07, .07, z0 + .1, z0 + .18, DARK); }
+  else bar(-.25, .25, zc - .12, zc + .12, DARK);
+  return B.finish();
+}
+// traffic signal. 'sighead': origin at the head's centre, face toward -x; the lit lenses stay the traced discs (0.18 m in front). 'sigpole': 5.8 m tall, stretched
+// by the record. 'sigarm': runs y -1..1, stretched by the record.
+function signal(key) {
+  const B = shapeBuilder();
+  if (key === 'sigpole') { B.box(-.16, .16, -.16, .16, -.05, .03, POLE); B.tube([[0, 0, -.3], [0, 0, 5.8]], [.09, .065], 10, POLE); return B.finish(); }
+  if (key === 'sigarm') { B.tube([[0, -1, 0], [0, 1, 0]], [.05, .05], 8, POLE); return B.finish(); }
+  B.box(-.17, .13, -.17, .17, -.52, .52, DARK); B.box(-.02, .0, -.3, .3, -.66, .66, DARK);   // housing and backplate
+  for (const z of [.34, 0, -.34]) for (let i = 0, n = 9; i < n; i++) {   // hoods: the upper 220 degrees of a tube round each lens, open at the front
+    const a = (j) => (-20 + 220 * j / n) * PI / 180, r = .125, b = B.count, e = (t) => -.17 - .22 * Math.max(.35, Math.sin(Math.max(0, t)));
+    for (const t of [a(i), a(i + 1)]) { B.v(-.17, r * Math.cos(t), z + r * Math.sin(t), DARK); B.v(e(t), r * Math.cos(t), z + r * Math.sin(t), DARK); }
+    B.quad(b, b + 1, b + 3, b + 2);
+  }
+  return B.finish();
+}
+const build = (key) => key === 'lamp' ? lamp() : key.startsWith('board-') ? board(key) : key.startsWith('sig') ? signal(key) : key.startsWith('upole-') ? upole(key) : key.startsWith('delin-') || key.startsWith('drail-') ? delineator(key) : sign(key);
 export const furnGeometry = build;   // test hook: the geometry of one key
 // records: [{ key, o, x, y, z }] (drive-touge.js world().furn); caster keys furn-lamp, furn-sign-...
 export function furnMeshes(scene, uniforms) { return kitMeshes(scene, uniforms, build, [['lamp']], 'furn-'); }

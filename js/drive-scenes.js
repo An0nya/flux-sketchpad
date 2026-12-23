@@ -82,6 +82,7 @@
           if (face === 'yellow') return Math.abs(u) < 0.07 && z > z0 + 0.2 && z < z0 + hh - 0.25 ? 'cloth-dark' : (Math.abs(u) < 0.07 && z > z0 + 0.1 && z < z0 + 0.18 ? 'cloth-dark' : (edge ? 'cloth-dark' : key));
           return edge ? 'cloth-dark' : (Math.abs(z - (z0 + hh / 2)) < 0.12 && Math.abs(u) < 0.25 ? 'cloth-dark' : key);
         };
+        legend.board = { face, w, h: hh, z0 };   // read by drive-furnish.js (mesh signs in the flat scenes)
         add({ k: 'box', x: p.x + 0.07 * Math.cos(p.yaw), y: p.y + 0.07 * Math.sin(p.yaw), z0, z1: z0 + hh, hx: 0.02, hy: w / 2, yaw: p.yaw, mat: legend });
       },
       tree(s, off, o) {

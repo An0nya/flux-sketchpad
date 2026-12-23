@@ -340,7 +340,9 @@ export function objects(renderer, uniforms, onModelsReady) {
     update(p,obs,ss,arc,rail,furn,wires) {
       const meshTreeList=[],meshFarList=[],meshUnderList=[];
       // PROTOTYPE meshRail (12-02): the traced beams and posts the mesh rail replaces leave the draw (they stay in the world for the CPU users)
-      const railOn=!!(p.touge&&p.meshRail&&rail),furnOn=!!(p.touge&&(p.meshLamps||p.meshSigns||p.meshDelineators||p.meshPowerlines)&&furn),wireOn=!!(p.touge&&p.meshPowerlines&&wires);if(railOn||furnOn||wireOn)obs=obs.filter(ob=>!ob.meshed);   /* furnOn: lamp poles / signs (meshLamps, meshSigns) */
+      if(RF.DriveFurnish&&RF.DriveFurnish.wants(p)){const q=RF.DriveFurnish.flat(obs,p);obs=q.objects;furn=q.furn;wires=q.wires;}   /* flat scenes (12-23): traced furniture out, mesh records in; the world's own list is untouched */
+      const flatFurn=!p.mountainPass&&!!furn;
+      const railOn=!!(p.touge&&p.meshRail&&rail),furnOn=!!((p.touge||flatFurn)&&(p.meshLamps||p.meshSigns||p.meshDelineators||p.meshPowerlines)&&furn),wireOn=!!((p.touge||flatFurn)&&p.meshPowerlines&&wires);if(railOn||furnOn||wireOn)obs=obs.filter(ob=>!ob.meshed);   /* furnOn: lamp poles / signs (meshLamps, meshSigns) */
       prototype.actors=prototype.nearTrees=prototype.farTrees=prototype.leafPrimitives=prototype.naturalPieces=prototype.underPieces=prototype.underCards=0;
       // Pass: only the car swap runs (the pass world already built its deer and trees; leafy foliage stays off on the pass).
       if(p.touge && p.detailedModels){models.load();obs=models.adapt(obs,p);}

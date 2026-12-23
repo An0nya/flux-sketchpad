@@ -32,7 +32,7 @@
       ['max', 'Mesh, max', Object.assign({}, TREES, { treeDist: 140, meshDetailNear: 40, undergrowth: true, meshUnder: true }), '3D to 140 m, with undergrowth']] },
     { id: 'roadside', label: 'Cars and roadside', steps: [
       ['classic', 'Classic', all(ROADSIDE, false), 'simple cars, traced rails and poles'],
-      ['mesh', 'Mesh', all(ROADSIDE, true), 'detailed cars; on the mountain pass also mesh rail, lamps, signs, posts and wires']] },
+      ['mesh', 'Mesh', all(ROADSIDE, true), 'detailed cars, mesh lamps, signs, signals, posts and wires; the guardrail on the mountain pass']] },
     { id: 'terrain', label: 'Terrain', shown: onPass, steps: [
       ['smooth', 'Smooth', { terrainDetail: false }, 'plain hillsides'],
       ['detailed', 'Detailed', { terrainDetail: true }, 'rock, benches, shrubs and overlooks']] },

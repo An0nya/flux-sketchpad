@@ -22,3 +22,7 @@
 (rock faces, bark, sheet in the sky at 440 m, Spec map collapse at 1280x720, shimmer)
 
 ## Log
+- Landed: main fast-forwarded f4d40b4 -> 0e45b55, Pages built that commit, live page opens with the GPU renderer and no errors, new options off. Full gate: 18 not clean, the same 18 with the same counts as before the merge. The gate was stopped during its solo re-runs; the 8 timing tests it had not reached were run separately on the final tree with 8 interface tests, 16 of 16 clean.
+- Step 1, presets: `3b8e0c1`, `26fabd4`. Checked on screen, phone and desktop size (OBSERVED). Not timed on a phone.
+- Step 2, flat-scene furniture: `js/drive-furnish.js` swaps traced lamps, signs, signals, posts and power lines for meshes in every flat scene, at the GPU draw only. Same four options as the pass (meshLamps, meshSigns, meshDelineators, meshPowerlines). Compared by eye in city, forest, open road and a junction. The guardrail is still pass only. The traced signs' posts used to run in front of their boards; the mesh ones do not.
+- Tool lesson: `V.dist` does nothing. The car's position is `RF.DriveAnim._.S(V.ui).dist`.
