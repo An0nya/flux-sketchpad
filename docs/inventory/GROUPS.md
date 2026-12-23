@@ -317,7 +317,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `groundGrass` | ground grass | profile | More | false | needs `gpuOn` [none] |
 | `deerBehaviour` | deer behaviour | extra | More | (unset) | - |
 | `meshTrees` | mesh trees (prototype) | profile | More | false | needs `gpuOn` [none] |
-| `meshTreeRate` | forest tree density (prototype) | profile | More | 1 | - |
+| `meshTreeRate` | tree density | profile | More | 1 | - |
 | `meshFar` | far trees (prototype) | profile | More | "traced" | needs `gpuOn` [none] |
 | `meshHoles` | leaf holes (prototype) | profile | More | "off" | needs `gpuOn` [none] |
 | `meshDetail` | detailed trees (prototype) | profile | More | "off" | needs `gpuOn` [none] |

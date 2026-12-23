@@ -302,7 +302,7 @@ Columns: **id .. owner** (generated) = from the registry; **default** is the DV_
 | `wetWobble` | profile | surface | per-frame-gpu | 0 | needs `wetOn` [disabled], `wetSheenOn` [disabled] | drive.js, drive-three.js, drive-three-shaders.js, spec-ui.js | - | - | - | - | - | - | `tests/wet-ripple.js`, `WRIP-wet-ripple` |
 | `retroStreakCone` | profile | surface | per-frame-gpu | 0 | needs `wetSheenOn` [disabled] | drive.js, drive-three.js, drive-three-shaders.js, spec-ui.js | - | - | - | - | - | - | `tests/retro-cone.js` |
 | `meshTrees` | profile | scenery | per-frame-gpu | false | needs `gpuOn` [none] | drive-three-objects.js, drive-three-treemesh.js | - | - | - | - | - | - | - |
-| `meshTreeRate` | profile | scenery | scene-regenerate | 1 | - | drive-anim.js, drive-scenes.js | - | - | - | - | - | - | - |
+| `meshTreeRate` | profile | scenery | scene-regenerate | 1 | - | drive-anim.js, drive-scenes.js | - | - | - | - | - | - | `tests/drive-road-world.js` |
 | `meshFar` | profile | scenery | per-frame-gpu | "traced" | needs `gpuOn` [none] | drive-three-objects.js, drive-three-treemesh.js | - | - | - | - | - | - | - |
 | `meshHoles` | profile | scenery | per-frame-gpu | "off" | needs `gpuOn` [none] | drive-three-treemesh.js | - | - | - | - | - | - | - |
 | `meshDetail` | profile | scenery | per-frame-gpu | "off" | needs `gpuOn` [none] | drive-three-treemesh.js, drive-tree-data.js, tools/bake-eztree.js | - | - | - | - | - | - | - |

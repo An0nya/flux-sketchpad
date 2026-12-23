@@ -76,13 +76,13 @@
         if (meshLamps) { const y = [(hd.x - pole.x) / .8, (hd.y - pole.y) / .8, (g1 - g0) / .8], L = Math.hypot(y[0], y[1]); furn.push({ key: 'lamp', o: [pole.x, pole.y, g0], x: [y[1] / L, -y[0] / L, 0], y, z: [0, 0, 1] }); }
         const street = [sd * Math.sin(hd.yaw), -sd * Math.cos(hd.yaw)]; obs.push({ k: 'ell', x: hd.x, y: hd.y, z: 6.9, rx: .3, ry: .18, rz: .05, mat: 'lamp-head', emit: rgb.map((v) => 9000 * v), cls: 'street-lamp', street }); lights.push({ x: hd.x, y: hd.y, z: 6.85 + g1, cd: 900, rgb, lampStreet: street }); } }); }
     // ---- plants: a tree may stand every 7 m on each side in four bands going out; odds by cover, thinner by buildings, none on steep faces or water
-    const dens = Math.max(.3, Math.min(3, p.src.tiles.density || 1.5)) / 1.5;
+    const dens = Math.max(.3, Math.min(3, p.src.tiles.density || 1.5)) / 1.5, rate = Math.max(1, Math.min(8, p.src.tiles.treeRate || 1));
     if (flags.veg !== false) {
       each(7, lo, hi, (S, i) => { const q = tileAt(S), odds = COVER[q.cover] * dens * (1 - .75 * q.buildings); if (inside(S, null, 6)) return;
-        for (const sd of [-1, 1]) for (let b = 0; b < 4; b++) { const u = (j) => h(seed, i, sd * 7 + b, j); if (u(1) > odds * [.62, .75, .6, .45][b]) continue;
+        for (let c = 0; c < rate; c++) for (const sd of [-1, 1]) for (let b = 0; b < 4; b++) { const u = (j) => h(seed, i, sd * 7 + b, j + c * 20); if (u(1) > odds * Math.min(1, rate - c) * [.62, .75, .6, .45][b]) continue;   // c: extra passes for the tree density setting
           const d = [2.5, 8, 17, 29][b] + [5, 8, 11, 16][b] * u(2), S2 = S + 6 * u(3), off = side(S2, sd, 2.2 + d), rel = S2 - dist, r = G.row(S2), sd0 = sd > 0 ? r.L : r.R; if (sd0.wet > .1 && d > 3) continue;
           const slope = Math.abs(A.height(rel, off + .4) - A.height(rel, off - .4)) / .8; if (slope > .75 || !clear(rel, off, 1.5)) continue;
-          const high = ['mountain', 'pass', 'steep-pass'].includes(q.relief); K.tree(rel, off, { h: (q.cover === 'park' ? 8 : 7) + (high ? 7 : 6) * u(4), id: 'road-tree:' + i + ':' + sd + ':' + b, conifer: high ? 75 : q.cover === 'forest' ? 45 : 10 }); } });
+          const high = ['mountain', 'pass', 'steep-pass'].includes(q.relief); K.tree(rel, off, { h: (q.cover === 'park' ? 8 : 7) + (high ? 7 : 6) * u(4), id: 'road-tree:' + i + ':' + sd + ':' + b + (c ? '+' + c : ''), conifer: high ? 75 : q.cover === 'forest' ? 45 : 10 }); } });
       if (p.meshTrees && p.undergrowth && D.vergeFoliage) for (let c = Math.floor(lo / 300); c * 300 < hi; c++) {
         const vf = D.vergeFoliage({ Lw: lane, density: p.src.tiles.density || 1.5, foliageSeed: (0x5a17 + seed + c * 2654435761) >>> 0, A: { at: (along, off) => { const S = c * 300 + along, s = sec(S), o = off > lane / 2 ? off - 1.5 * lane + s.left : off + lane / 2 + s.right, q = K.at(S - dist, o); return { p: [q.x, q.y], S, o }; } } }, { leafyFoliage: true });
         const keep = new Map(); for (const ob of vf) { const id = ob.foliageId.replace(/:-?1$/, ''), was = keep.get(id); if (was === false) continue; if (was) { ob.foliageId = ob.foliageId.replace(/^(-?1):/, '$1:c' + c + '_'); obs.push(ob); continue; } keep.set(id, false);   /* a plant is two lobes: both or neither */

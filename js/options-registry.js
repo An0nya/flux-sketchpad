@@ -2482,13 +2482,13 @@
     },
     {
       id: 'meshTreeRate', kind: 'profile', type: 'number', values: { min: 1, max: 8, step: 0.5 },
-      default: 1, label: 'forest tree density (prototype)',
+      default: 1, label: 'tree density',
       control: '[data-anim="mesh-tree-rate"]', where: 'more', query: null,
       group: 'scenery', cost: 'scene-regenerate',
       owner: ['js/drive-anim.js', 'js/drive-scenes.js'],
       requires: [],
-      tests: [],
-      note: 'PROTOTYPE (proto/mesh-trees, 11-30): multiplies the forest roadside tree count (SCENERY.forest.roadside.treeRate), traced or mesh, so the two can be compared at the same density. 1 = unchanged. Trees past treeNear become far cards.',
+      tests: ['node:drive-road-world'],
+      note: 'PROTOTYPE (proto/mesh-trees, 11-30): multiplies the roadside tree count, traced or mesh: the forest scene (SCENERY.forest.roadside.treeRate), and since 12-23 the mountain pass and the endless 3D road. 1 = unchanged. Trees past treeNear become far cards.',
     },
     {
       id: 'meshFar', kind: 'profile', type: 'enum', values: ['traced', 'card', 'lowmesh'],

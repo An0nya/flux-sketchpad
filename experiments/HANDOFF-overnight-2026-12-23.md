@@ -65,3 +65,5 @@ Still open: junctions and side roads, fuel, layby, works, toll, gantries; grass 
 | Classic | 6.6 | 7.1 | 8.8 |
 | Balanced | 9.2 | 9.7 | 10.3 |
 | Full | 19.8 | 12.1 | 21.5 |
+- Tree density (`meshTreeRate`, 1 to 8) now works on the mountain pass and the endless road as well as the forest scene. Trees already there stay put. The flat city and open-road scenes still ignore it. Not timed.
+- Mesh rails in flat scenes: NOTHING TO DO. The city, forest and open-road scenes have no guardrails; the only traced ones are in the old swarm tiles, which the endless road replaces.

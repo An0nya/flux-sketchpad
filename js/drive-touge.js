@@ -309,7 +309,7 @@
   // other. Keep it only if it is off the paved strip (+ pad) of whichever leg is nearest.
   function tdClear(A, along, off, lane, pad) { if (Math.abs(off) + pad > tdReach(A.dist + along, off > 0 ? 1 : -1)) return false; const q = A.at(along, off).p, f = A.frame(q[0], q[1]); return f.off > 1.5 * lane + TD_EDGE + pad || f.off < -lane / 2 - TD_EDGE - pad; }
   function tdPlants(p, A, K, obs, dist, hi, conifer) {
-    const TS = 8, dens = Math.max(.5, Math.min(3, p.src.tiles.density || 1.5)) / 1.5, lane = p.lane, shrubs = !!(p.meshTrees && p.undergrowth);
+    const TS = 8, dens = Math.max(.5, Math.min(3, p.src.tiles.density || 1.5)) / 1.5, rate = Math.max(1, Math.min(8, p.src.tiles.treeRate || 1)), lane = p.lane, shrubs = !!(p.meshTrees && p.undergrowth);
     for (let S = Math.floor((dist - 10) / TS) * TS; S < hi; S += TS) for (const side of [1, -1]) {
       const F = tdFlats(S, lane, side, 1.3, 1), salt = side > 0 ? 7 : 19, out = (d) => side > 0 ? F.edge + d : F.edge - d;
       const pieces = F.pieces.map(([d0, d1, m]) => ({ d0, d1, m: Math.abs(m) }));
@@ -317,9 +317,9 @@
       pieces.forEach((pc, i) => {
         const len = pc.d1 - pc.d0, H = (k) => tdHash(Math.round(S) * 31 + i * 7 + k, salt);
         const nearOK = (d) => side > 0 || d > 2.5;   // downhill: clear of the rail and the pole line
-        if (pc.m < .45 && len >= 1.5 && H(0) < Math.min(pc.d0 > 25 ? .2 : .45, len / 20 * dens)) {   // far pieces (the downhill floor, the uphill top) thinner: few are seen, each costs a tree
+        for (let c = 0; c < rate; c++) { const H = (k) => tdHash(Math.round(S) * 31 + i * 7 + k + c * 1009, salt); if (!(pc.m < .45 && len >= 1.5 && H(0) < Math.min(1, rate - c) * Math.min(pc.d0 > 25 ? .2 : .45, len / 20 * dens))) continue;   // far pieces (the downhill floor, the uphill top) thinner: few are seen, each costs a tree
           const d = pc.d0 + .6 + (len - 1.2) * H(1), S2 = S + (H(2) - .5) * 2, o = out(d), m = (terrainDetail(S2, o + .3, lane) - terrainDetail(S2, o - .3, lane)) / .6;   // the root's own slope (the profile drifts along the road)
-          if (nearOK(d) && Math.abs(m) < .45 && tdClear(A, S2 - dist, o, lane, 1)) K.tree(S2 - dist, o, { h: 7 + 6 * H(3), id: 'pass-tree-td:' + S + ':' + side + ':' + i, conifer });
+          if (nearOK(d) && Math.abs(m) < .45 && tdClear(A, S2 - dist, o, lane, 1)) K.tree(S2 - dist, o, { h: 7 + 6 * H(3), id: 'pass-tree-td:' + S + ':' + side + ':' + i + (c ? '+' + c : ''), conifer });
         }
         if (shrubs && pc.m >= .45 && H(4) < Math.min(.5, len / 14 * dens)) {
           const n = 1 + Math.floor(H(5) * 1.6);
@@ -412,7 +412,7 @@
       }
     }
     const PASS_CONIFER = 70;   // natural / mesh trees on the pass: conifer share in percent (12-02, Anya: more pines up here); the classic tree ignores it
-    const treeStep=18/Math.max(.5,Math.min(3,p.src.tiles.density || 1.5)/1.5);
+    const treeStep=18/Math.max(.5,Math.min(3,p.src.tiles.density || 1.5)/1.5)/Math.max(1,Math.min(8,p.src.tiles.treeRate||1));
     if (flags.veg !== false && tdOn) tdPlants(p, A, K, obs, dist, hi, PASS_CONIFER);   // PROTOTYPE terrainDetail: trees on the benches and shelves, shrubs on middle slopes (instead of the two lines below)
     else if (flags.veg !== false) for (let s = Math.floor((dist - 10) / treeStep) * treeStep; s < hi; s += treeStep) {
       K.tree(s - dist, 1.5 * p.lane + 6 + 3 * Math.sin(s), { h: 9 + 2 * Math.cos(s), id: 'pass-tree:' + s, conifer: PASS_CONIFER });
