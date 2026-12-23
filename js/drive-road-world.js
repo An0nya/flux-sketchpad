@@ -102,6 +102,7 @@
     // ---- deer: grazing by the road where it is wild or wooded, with the flat scenes' own attention and bolt
     if (flags.animals !== false) for (const c of deer(plan, dist)) { const on = D.Models.deerEnabled(p), s0 = p.src.traffic ? p.src.traffic.seed : 0, att = on ? D.Models.deerAttention(s0 + ':' + c.id, tauOf ? tauOf('@' + c.id) : -1) : null, bolt = !!att && att.state === 'bolt', d = bolt ? Math.max(0, att.elapsed - att.bolt) * 3.8 : 0, off = side(c.S, c.side, 2.4 + d);
       K.deer(c.rel, off, on ? { id: c.id, attention: att, normal: A.surface(c.rel, off).normal, face: bolt ? -c.side : c.side, motion: D.Models.locomotion('deer', d, 3.8, bolt, 'bound') } : { id: c.id }); }
+    lights.sort((a, b) => !!a.dry - !!b.dry);   // tunnel lamps last (lampPairs)
     return { K, obs, furn, rail, wires, lights };
   }
   // 90 building designs for the city and 90 for elsewhere. Each keeps ONE wall function for good: the renderer paints a window texture per function, so a new
@@ -113,5 +114,13 @@
     return d;
   }
   function deer(plan, dist) { const out = []; for (let k = Math.floor((dist - 10) / TILE); k <= Math.floor((dist + 300) / TILE); k++) { const q = plan.tile(k); if (k < 1 || q.event || !(q.settlement === 'wild' || q.settlement === 'rural') || h(plan.seed, k, 1, 500) > (q.cover === 'forest' ? .3 : .12)) continue; const S = q.s0 + 30 + 140 * h(plan.seed, k, 2, 500), rel = S - dist; if (rel > -10 && rel < 300) out.push({ S, rel, id: 'road-deer:' + k, side: h(plan.seed, k, 3, 500) < .5 ? -1 : 1 }); } return out; }
-  RF.RoadWorld = { build, deer };
+  // The tunnel lamps at the end of the light list, when they stand in pairs at one spacing along one line: { first, pairs, o: [x, y of the first pair's middle, direction / spacing] }.
+  // Otherwise null, and the renderer adds up every lamp (two tunnels in view, or a single pair).
+  function lampPairs(lights) {
+    const first = lights.findIndex((l) => l.dry), n = lights.length - first; if (first < 0 || n < 4 || n % 2) return null;
+    const m = []; for (let i = first; i < lights.length; i += 2) { const a = lights[i], b = lights[i + 1]; if (!a.dry || !b.dry) return null; m.push([(a.x + b.x) / 2, (a.y + b.y) / 2]); }
+    const dx = m[1][0] - m[0][0], dy = m[1][1] - m[0][1], q = dx * dx + dy * dy; if (!(q > 1) || m.some(([x, y], i) => Math.hypot(x - m[0][0] - i * dx, y - m[0][1] - i * dy) > .2)) return null;
+    return { first, pairs: m.length, o: [m[0][0], m[0][1], dx / q, dy / q] };
+  }
+  RF.RoadWorld = { lampPairs, build, deer };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

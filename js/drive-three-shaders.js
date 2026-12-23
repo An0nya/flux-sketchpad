@@ -75,6 +75,11 @@ bool wpOn=false; float wpL=0.0, wpK=1.0, wpA=1.0;
 #define WETK (wetness*wrK)
 #endif
 #endif
+#ifdef TUNLAMP
+// TUNLAMP (12-23, endless 3D road): a tunnel's lamps stand in pairs at one spacing, so a point adds up only the two pairs it lies between instead of all of them.
+// tunO = first pair's middle (xy), then the direction along the tunnel over the spacing; tunN = [index of the first tunnel lamp in light[], number of pairs (0 = no tunnel)].
+uniform vec4 tunO; uniform ivec2 tunN;
+#endif
 #ifdef SIGLIGHT
 // SIGLIGHT (option signalLight, 11-30): lit signal heads as lights. sigL = position + peak cd, sigN = face normal, beam exp(-th^2 / 2 sigma^2), sigma 15 deg
 // (the same beam the signal cone and the APSF assume). Not defined (option off, or no lit signal) = the shipped text.
@@ -430,6 +435,14 @@ vec3 shade(vec3 p,vec3 n,vec3 v,int id) {
   fl*=lsmLit(i,p,n);
 #endif
   if(d.z>0.0 && r2>=0.01) r+=rho*lightRGB[i]*light[i].w*fl*max(0.0,dot(d,n))/(PI*r2*sqrt(r2))*fogT(sqrt(r2)); }
+#ifdef TUNLAMP
+  if(tunN.y>1) { int b=tunN.x+2*int(clamp(floor(dot(p.xy-tunO.xy,tunO.zw)),0.0,float(tunN.y-2)));
+    for(int j=0;j<4;j++) { int i=b+j; vec3 d=light[i].xyz-p; float r2=dot(d,d); if(d.z<=0.0||r2<0.01) continue; float fl=1.08;   // 1.08 = the lamps left out, on average
+#ifdef LAMPSM
+      fl*=lsmLit(i,p,n);
+#endif
+      r+=rho*lightRGB[i]*light[i].w*fl*max(0.0,dot(d,n))/(PI*r2*sqrt(r2))*fogT(sqrt(r2)); } }
+#endif
 #ifdef SIGLIGHT
   for(int i=0;i<8;i++) { if(i>=nSig) break; vec3 d=sigL[i].xyz-p; float r2=dot(d,d); if(r2<0.01) continue; float rr=sqrt(r2), th=acos(clamp(dot(-d/rr,sigN[i]),-1.0,1.0)); r+=rho*sigRGB[i]*sigL[i].w*exp(-th*th*7.295)*max(0.0,dot(d,n))/(PI*r2*rr)*fogT(rr); }   // 7.295 = 1 / (2 x (15 deg in rad)^2). The wet-road streak already exists: lit signal discs are in the reflection list via surfaceSources
 #endif

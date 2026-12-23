@@ -36,5 +36,5 @@ const offProgram = (text, names) => {
   return out.join('\n');
 };
 // the option defines the shipped ground/pass shaders carry (each set by drive-three.js only while its option is on)
-const OPTION_DEFINES = ['HALO_TAA', 'HALO_M2', 'SIGLIGHT', 'STREAKPAT', 'WETTUNE', 'LAMPSM', 'RETROCONE', 'DRYSTREAK', 'WETRIPPLE', 'WETPATCH', 'MARKFADE'];   // 12-03: + halo-perf's 11-30..12-01 options (merge)
+const OPTION_DEFINES = ['HALO_TAA', 'HALO_M2', 'SIGLIGHT', 'TUNLAMP', 'STREAKPAT', 'WETTUNE', 'LAMPSM', 'RETROCONE', 'DRYSTREAK', 'WETRIPPLE', 'WETPATCH', 'MARKFADE'];   // 12-03: + halo-perf's 11-30..12-01 options (merge)
 module.exports = { esm, ROOT, offProgram, OPTION_DEFINES };

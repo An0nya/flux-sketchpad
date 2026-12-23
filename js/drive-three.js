@@ -101,6 +101,7 @@ export function create(canvas, gl, onModelsReady) {
   let wetPatchD = false;   // WETPATCH (option wetPatches): the define, on only while the option is on and the road is wet
   let markFadeD = false;   // MARKCOND (option markingCondition faded): the MARKFADE define, the paint coverage mask on the ground and ribbon markings
   let wetTuneD = false;   // WETTUNE (options wetAlong / wetAcross / wetTail): the define, on only while a tuned value differs from the shipped constants (GGX model)
+  let tunLampD = false; set('tunO', new T.Vector4()); set('tunN', new T.Vector2());   // TUNLAMP: the define stays on for the whole endless 3D road, so entering a tunnel compiles nothing
   let sigLightD = false, sigStat = 0;   // SIGLIGHT (option signalLight): the SIGLIGHT define, on only while the option is on and a signal is lit
   let haloTaaD = false;   // TAA (haloTaa): like HALO_M2, the HALO_TAA define must reach every program that embeds the scatter lookup
   let lampSmD = false;   // PROTOTYPE lampShadows: the LAMPSM define, on only while lamp shadow maps were drawn this frame (every shade() user reads them)
@@ -117,6 +118,7 @@ export function create(canvas, gl, onModelsReady) {
     if (!!material.userData.wtd !== wetTuneD) { material.defines = material.defines || {}; if (wetTuneD) material.defines.WETTUNE = 1; else delete material.defines.WETTUNE; material.userData.wtd = wetTuneD; material.needsUpdate = true; }   // WETTUNE
     if (!!material.userData.sigd !== sigLightD) { material.defines = material.defines || {}; if (sigLightD) material.defines.SIGLIGHT = 1; else delete material.defines.SIGLIGHT; material.userData.sigd = sigLightD; material.needsUpdate = true; }   // SIGLIGHT
     if (!!material.userData.taad !== haloTaaD) { material.defines = material.defines || {}; if (haloTaaD) material.defines.HALO_TAA = 1; else delete material.defines.HALO_TAA; material.userData.taad = haloTaaD; material.needsUpdate = true; }   // TAA: the history loop is #ifdef'd into every scatter-embedding program
+    if (!!material.userData.tund !== tunLampD) { material.defines = material.defines || {}; if (tunLampD) material.defines.TUNLAMP = 1; else delete material.defines.TUNLAMP; material.userData.tund = tunLampD; material.needsUpdate = true; }   // TUNLAMP
     if (!!material.userData.lsmd !== lampSmD) { material.defines = material.defines || {}; if (lampSmD) material.defines.LAMPSM = 1; else delete material.defines.LAMPSM; material.userData.lsmd = lampSmD; material.needsUpdate = true; }   // PROTOTYPE lampShadows
     if (!!material.userData.m2d !== haloM2) { material.defines = material.defines || {}; if (haloM2) material.defines.HALO_M2 = 1; else delete material.defines.HALO_M2; material.userData.m2d = haloM2; material.needsUpdate = true; }   // glm5.3flash review fix: the M2 lookup is #ifdef'd into every scatter-embedding program
     const wbNow = !!(lastLook && lastLook.wetBounce && D.wetnessOf(lastLook) > 0);   // frenchie (wetBounce): ext B also paints objects, so every world material carries the mirror loop
@@ -437,6 +439,7 @@ export function create(canvas, gl, onModelsReady) {
     const lights = world.lights || [], look0 = p.look || {}, refl0 = D.reflectionSources(world.objects, { ...p, pointLights: lights }).concat(look0.dryStreaks === true ? lights : lights.filter((q) => !q.dry)), reflections = look0.streakOcclusion === true ? D.streakVisible(refl0, p.eye || D.eyeFor(), world.objects) : refl0;   // STREAKOCC: drop sources whose light path to the road mirror point is blocked
     streakPatD = look0.streakLampPattern === true && p.lampRoad === 'table'; if (streakPatD) reflections.forEach((q, i) => u.reflStreet.value[i].set(q.street ? q.street[0] : 0, q.street ? q.street[1] : 0));   // STREAKPAT
     for (const [name, values] of [['light', lights], ['reflection', reflections]]) { if (values.length > 64) throw Error('too many ' + name + ' sources'); set(name === 'light' ? 'nLight' : 'nReflection', values.length); values.forEach((q, i) => { u[name].value[i].set(q.x, q.y, q.z, q.cd); u[name + 'RGB'].value[i].fromArray(q.rgb); if (name === 'reflection') u.reflRetro4.value[i >> 2].setComponent(i & 3, +q.retro || 0); }); }   // RETROCONE: reflRetro
+    { const P = p.touge && RF.Touge && RF.Touge.plan ? RF.RoadWorld.lampPairs(lights) : null; tunLampD = !!(p.touge && RF.Touge && RF.Touge.plan); u.tunN.value.set(P ? P.first : 0, P ? P.pairs : 0); if (P) { u.tunO.value.set(...P.o); u.nLight.value = P.first; } }   // TUNLAMP
     lights.forEach((q, i) => { if (q.street) u.lightStreet.value[i].set(q.street[0], q.street[1]); });
     // LAMP-DIST: each lamp's street side (line above)
     u.lampRoadOn.value = p.lampRoad === 'table' ? 1 : 0;
