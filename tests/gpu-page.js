@@ -115,6 +115,15 @@
       out.mediaCpu = [r.c.E.mediumMismatch / r.c.E.emitted, r.c.E.trappedInGlass / r.c.E.emitted];
       return out;
     },
+    // Small slightly tilted tiles (3 mm wide, 70 mm out: the tinted slide of a projector lamp): the depth slab of a tile is nanometres, below f32 there,
+    // so the GPU used to let up to half their light through untouched.
+    async smallTiles() {
+      const s = modeA(), T = s.sc.target, x0 = Math.min(70, T.distance * 0.2), w = 3; s.sc.sim.bounces = 8;
+      for (let i = -8; i < 8; i++) for (let j = -8; j < 8; j++) { const a = 0.004 * i, c = Math.cos(a), q = Math.sin(a), P = [x0, (i + 0.5) * w, (j + 0.5) * w], n = [-c, -q, 0], e = [-q, c, 0], h = w / 2;
+        const at = (u, v) => [P[0] + u * h * e[0], P[1] + u * h * e[1], P[2] + v * h];
+        s.surfaces.push({ type: 'plane', id: 'tile' + i + '_' + j, P, n, clip: { kind: 'poly', pts3: [at(-1, 1), at(1, 1), at(1, -1), at(-1, -1)] }, optics: { interaction: 'refract', ior: 1, iorFront: 1, reflectivity: 0, fresnelT: 0.05, twoSided: false } }); }
+      const r = await both(s.sc, s.surfaces, 300000); return Object.assign(compare(r.c, r.g), { cpuMs: r.cpuMs, gpuMs: r.gpuMs });
+    },
     async quadDeep() {
       const s = modeA(); s.sc.sim.bounces = 8;
       const zv = -15, R = 25.90909090909091, k = -0.5289256198347108, r1 = 0.999 * R / Math.sqrt(1 + k), optics = { interaction: 'reflect', reflectivity: 0.9 };

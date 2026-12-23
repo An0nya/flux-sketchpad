@@ -590,6 +590,9 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_ind
     if (P._gpuGeo && P._gpuGeo.device === st.device) return P._gpuGeo;
     const G = P.G, dev = st.device, n = Math.max(1, G.n);
     const surf = new Float32Array(n * STRIDE); for (let i = 0; i < G.n * STRIDE; i++) surf[i] = f32safe(G.D[i]);
+    // The depth slab (slot 27: |local z| of a hit) is ~1e-6 of the part's own size, i.e. nanometres for a 2 mm tile, but an f32 hit point is only
+    // good to ~1e-7 of its distance: small parts far from the origin randomly let rays through. Widen it by 1e-6 of the scene (the box padding below).
+    for (let k = 0; k < G.n; k++) if (G.D[k * STRIDE + 22] !== 3) surf[k * STRIDE + 27] += 1e-6 * P.scale;
     const poly = Float32Array.from(G.poly, f32safe);
     const b = G.bvh, M = Math.max(1, b.M || 0);
     const bf = new Float32Array(6 * M), bi = new Int32Array(4 * M + Math.max(1, b.items ? b.items.length : 0));
