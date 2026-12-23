@@ -277,6 +277,9 @@
   // 0.45, at least 1.5 m across: benches, the downhill shelves, an uphill wide verge) may hold a tree, with odds by its width; each middle-slope piece (0.45 to 1.3)
   // may hold shrubs (lobe pairs in the vergeFoliage format, so the undergrowth hook makes them plants on the terrain; mesh trees + undergrowth only). Steeper is bare
   // rock. Every draw is a hash of the station, side and piece, never the kit's random stream, so nothing shifts as the window slides. TUNING values.
+  // tdClear (12-23, Anya: trees in the road before the 30 m hairpin): offsets reach 75 m, and the road folds back at the hairpins, so a spot beside one leg can lie on the
+  // other. Keep it only if it is off the paved strip (+ pad) of whichever leg is nearest.
+  function tdClear(A, along, off, lane, pad) { const q = A.at(along, off).p, f = A.frame(q[0], q[1]); return f.off > 1.5 * lane + TD_EDGE + pad || f.off < -lane / 2 - TD_EDGE - pad; }
   function tdPlants(p, A, K, obs, dist, hi, conifer) {
     const TS = 8, dens = Math.max(.5, Math.min(3, p.src.tiles.density || 1.5)) / 1.5, lane = p.lane, shrubs = !!(p.meshTrees && p.undergrowth);
     for (let S = Math.floor((dist - 10) / TS) * TS; S < hi; S += TS) for (const side of [1, -1]) {
@@ -288,13 +291,13 @@
         const nearOK = (d) => side > 0 || d > 2.5;   // downhill: clear of the rail and the pole line
         if (pc.m < .45 && len >= 1.5 && H(0) < Math.min(pc.d0 > 25 ? .2 : .45, len / 20 * dens)) {   // far pieces (the downhill floor, the uphill top) thinner: few are seen, each costs a tree
           const d = pc.d0 + .6 + (len - 1.2) * H(1), S2 = S + (H(2) - .5) * 2, o = out(d), m = (terrainDetail(S2, o + .3, lane) - terrainDetail(S2, o - .3, lane)) / .6;   // the root's own slope (the profile drifts along the road)
-          if (nearOK(d) && Math.abs(m) < .45) K.tree(S2 - dist, o, { h: 7 + 6 * H(3), id: 'pass-tree-td:' + S + ':' + side + ':' + i, conifer });
+          if (nearOK(d) && Math.abs(m) < .45 && tdClear(A, S2 - dist, o, lane, 1)) K.tree(S2 - dist, o, { h: 7 + 6 * H(3), id: 'pass-tree-td:' + S + ':' + side + ':' + i, conifer });
         }
         if (shrubs && pc.m >= .45 && H(4) < Math.min(.5, len / 14 * dens)) {
           const n = 1 + Math.floor(H(5) * 1.6);
           for (let j = 0; j < n; j++) {
             const Q = (k) => tdHash(Math.round(S) * 53 + i * 11 + j * 5 + k, salt + 3), radius = .3 + .45 * Q(0), h = .4 + .8 * Q(1), along = S - dist + (Q(2) - .5) * TS, d = pc.d0 + .4 + (len - .8) * Q(3);
-            if (!nearOK(d)) continue;
+            if (!nearOK(d) || !tdClear(A, along, out(d), lane, radius)) continue;
             for (const lobe of [-1, 1]) {
               const q = A.at(along + lobe * radius * .42, out(d) + side * lobe * radius * .12);
               obs.push({ k: 'ell', x: q.p[0], y: q.p[1], z: h * .5, rx: radius * .78, ry: radius * .78, rz: h * .5, mat: 'foliage', cls: 'veg', foliage: true, foliageId: side + ':td' + S + '_' + i + '_' + j + ':' + lobe });
