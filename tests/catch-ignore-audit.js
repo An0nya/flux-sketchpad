@@ -96,6 +96,8 @@ function classify(body, tryBody, varName) {
 // 448→449). bodySig is the trimmed catch body, stable across line shifts.
 // Each entry: { file, bodySig, why }
 const EXEMPT = [
+  { file: 'solvers.js', bodySig: "return bad('edge ' + c.i + ' does not compile: ' + e2.message);", why: 'lens element check: not silent, bad() reports the reason on the element.' },
+  { file: 'solvers.js', bodySig: "bad('faces do not compile: ' + e.message); continue;", why: 'lens element check: not silent, bad() reports the reason on the element.' },
   // from main, 12-12 to 12-16 (listed 12-23 at the drive merge)
   { file: 'solver-host.js', bodySig: 'benchIndex = null;', why: 'fetch of solvers/bench-index.json fails: the Benchmark solvers dropdown is empty. Metadata only.' },
   { file: 'ui.js', bodySig: '/* bad escape: no label */', why: 'open-scene link: a malformed name only loses the label; the scene still opens.' },
