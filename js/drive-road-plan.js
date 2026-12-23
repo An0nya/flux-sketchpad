@@ -111,6 +111,8 @@
       t.heading1 = H + ang;
       t.junction = k > 1 && !t.event && !ang && rd.median === 0 && v.road !== 'backroad' && !(p && p.junction) && R(11) < mix('junctions');
       if ((v.road === 'street' || (v.settlement === 'suburb' && v.road === 'suburban-1+1')) && !t.junction && !t.event && R(12) < .4) t.bump = { s: t.s0 + 60 + 2 * Math.round(40 * R(13)), h: .09, len: 3.7, table: R(14) < .35 };   // speed bump: 9 cm high, 3.7 m long; some are flat-topped tables
+      // set pieces, on straight tiles with nothing else on them: zebra crossings in town, sign gantries over divided roads, roadworks on the edge of open ones
+      if (k > 1 && !ang && !t.event && !t.bump && !t.junction) { const q = R(15), big = rd.minR > 300, townish = v.settlement === 'city' || v.settlement === 'suburb'; if (townish && !big && q < (v.settlement === 'city' ? .5 : .25)) t.piece = 'crossing'; else if (big && q < .22) t.piece = 'gantry'; else if (!townish && v.road !== 'street' && q > .92) t.piece = 'works'; }
       t.zc = p ? p.zc + (p.grade + t.grade) / 2 * TILE : 0; return t;
     }
     const first = () => tiles[0];

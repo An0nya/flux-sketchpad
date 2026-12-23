@@ -118,6 +118,7 @@ float planDash(float s,float hl,float period,float on){return longitudinal(s,hl,
   if(style==4) { float c=coverage(off,ho,eO-.2-W,eO-.2+W)+coverage(off,ho,eT+.2-W,eT+.2+W); if(eu)white+=c; else yellow+=c; }
   if(style>2) { float d=eu?planDash(s,hl,18.0,6.0):planDash(s,hl,12.0,3.0); for(int i=1;i<3;i++) { float a=e0+float(i)*lane,b=e1-float(i)*lane; if(a<eO-1.5)white+=d*coverage(off,ho,a-W,a+W); if(b>eT+1.5)white+=d*coverage(off,ho,b-W,b+W); } }
   float bp=roadB.w; if(abs(bp)<1.9 && off>e0 && off<e1) { float q=fract((off-e0)/1.2),tri=1.0-abs(q-.5)*2.0; white=max(white,.85*step(abs(bp)/1.9,tri)*smoothstep(0.0,.3,tri)); }   /* painted teeth on a speed bump */
+  if(bp>500.0) { float zb=coverage(bp,hl,998.2,1001.0); if(zb>0.0) { float cz=0.0; for(int i=-1;i<2;i++) { float c=floor(off)+float(i)+.25; cz+=coverage(off,ho,c,c+.5); } white=mix(white,cz*step(e0+.1,off)*step(off,e1-.1),zb); yellow*=1.0-zb; } }   /* zebra crossing: bp is 1000 at its middle line */
   white=clamp(white,0.0,1.0); yellow=clamp(yellow,0.0,1.0-white);
 #ifdef MARKFADE
   { float mc=markCover(S0,off,hl); white*=mc; yellow*=mc; }

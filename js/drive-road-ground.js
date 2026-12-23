@@ -54,7 +54,7 @@
     function columns(S) { const r = row(S), s = r.sec, out = []; for (let i = OUT.length - 1; i >= 0; i--) out.push(r.eR - OUT[i]); out.push(s.right, 0, s.oursL, (s.oursL + s.theirsR) / 2, Math.max(s.theirsR, s.oursL), (s.theirsR + s.left) / 2, s.left); for (const d of OUT) out.push(r.eL + d); return out; }
     const LINES = { none: 0, two: 1, turn: 2, divided: 3, motorway: 4 };
     // what the road shader needs at S: [right, oursL, theirsR, left], [line style, shoulder, water side (-1, 0, 1), metres to the nearest speed bump (99 = none)]
-    function attrs(S) { const r = row(S), s = r.sec, t = plan.tile(Math.floor(S / TILE)); return [[s.right, s.oursL, s.theirsR, s.left], [LINES[s.lines], s.shoulder, r.event && r.event.over && r.L.drop > 1 ? 4 : (r.L.wet > .5 ? 1 : r.R.wet > .5 ? -1 : 0) * ({ creek: 1, river: 2, large: 3 }[t.water] || 0), t.bump ? clamp(S - t.bump.s, -99, 99) : 99]]; }
+    function attrs(S) { const r = row(S), s = r.sec, t = plan.tile(Math.floor(S / TILE)); return [[s.right, s.oursL, s.theirsR, s.left], [LINES[s.lines], s.shoulder, r.event && r.event.over && r.L.drop > 1 ? 4 : (r.L.wet > .5 ? 1 : r.R.wet > .5 ? -1 : 0) * ({ creek: 1, river: 2, large: 3 }[t.water] || 0), t.piece === 'crossing' ? 1000 - Math.min(99, Math.abs(S - t.s0 - 100)) : t.bump ? clamp(S - t.bump.s, -99, 99) : 99]]; }
     const town = (S) => { const q = plan.tile(Math.floor(S / TILE)).settlement; return q === 'city' || q === 'suburb'; };
     return { town, plan, lane, height, columns, attrs, row, cols: OUT.length * 2 + 7, bank: (S) => row(S).bank, clear: () => cache.clear() };
   }

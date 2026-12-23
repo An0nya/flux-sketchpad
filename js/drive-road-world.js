@@ -52,6 +52,22 @@
     });
     for (let k = Math.floor(lo / TILE); k <= Math.floor(hi / TILE); k++) { const q = plan.tile(k); if (!q.event || q.event.type !== 'tunnel') continue;
       for (const S of [q.s0 + q.event.a, q.s0 + q.event.b]) { if (S < lo - 10 || S > hi) continue; const a = side(S, -1, 2), b = side(S, 1, 2), m = (a + b) / 2, w = (b - a) / 2; for (const [o, sd] of [[a, -1], [b, 1]]) box(S, o + sd * 4.5, .5, 4.6, -1, 9, 'concrete'); box(S, m, .5, w + .3, 5.6, 9, 'concrete'); } }
+    // ---- set pieces (the plan says where): zebra crossings, sign gantries, roadworks
+    for (let k = Math.max(0, Math.floor(lo / TILE)); k <= Math.floor(hi / TILE); k++) { const q = plan.tile(k), S = q.s0 + 100, e = sec(S), rel = S - dist; if (!q.piece || S < lo - 60 || S > hi) continue;
+      const post = (s, off, top, r = .05) => { const c = K.at(s - dist, off); obs.push({ k: 'cyl', x: c.x, y: c.y, r, z0: 0, z1: top, mat: 'pole', cls: 'set-piece' }); }, board = (s, off, hy, z0, z1, mat, front = 0) => { const c = K.at(s - dist, off); obs.push({ k: 'box', x: c.x - front * Math.cos(c.yaw), y: c.y - front * Math.sin(c.yaw), hx: .03, hy, z0, z1, yaw: c.yaw, mat, cls: 'set-piece' }); };
+      if (q.piece === 'crossing') {
+        if (flags.signs !== false) for (const [sd, s] of [[-1, S - 3], [1, S + 3]]) { const o = side(s, sd, .7); post(s, o, 2.9); board(s, o, .34, 2.15, 2.83, 'sign-yellow', .07); }
+        if (flags.people !== false && h(seed, k, 31, 91) < .3 + .6 * q.people) { const sd = h(seed, k, 32, 91) < .5 ? -1 : 1, m = D.Models.pedestrian(0); K.person(rel, side(S, sd, .9), 'seeded', { id: 'road-wait:' + k, dir: [0, -sd], gait: m.gait, motion: m.motion }); }
+      } else if (q.piece === 'gantry' && flags.signs !== false) {
+        const a = side(S, -1, e.shoulder + 1.4), b = e.theirsR - e.oursL > 2 ? e.oursL + 1 : side(S, 1, e.shoulder + 1.4), m = (a + b) / 2, w = (b - a) / 2, n = Math.max(1, Math.round((e.oursL - e.right) / lane)); for (const o of [a, b]) box(S, o, .14, .14, -.3, 7, 'pole'); for (const z of [5.9, 6.8]) box(S, m, .1, w, z, z + .16, 'pole');
+        for (let i = 0; i < Math.min(2, n); i++) { const o = e.right + lane * (n === 1 ? .5 : i ? n - .5 : .6), wide = 1.5; box(S - .25, o, .04, wide, 5.6, 7.5, 'sign-green'); for (const [z, u, l] of [[6.85, .1, .8], [6.35, -.15, .55], [5.85, .05, .7]]) box(S - .31, o + u, .012, wide * l * (.8 + .2 * h(seed, k, i, z * 100)), z, z + .24, 'sign-white'); }
+      } else if (q.piece === 'works') {
+        const at = (u) => side(S + u, -1, .15 + Math.max(0, (Math.abs(u) - 26) / 14) * .9);
+        for (let u = -40; u <= 40; u += 5) { const c = K.at(rel + u, at(u)); obs.push({ k: 'cyl', x: c.x, y: c.y, r: .2, z0: 0, z1: .05, mat: 'tyre', cls: 'set-piece' }, { k: 'cyl', x: c.x, y: c.y, r: .13, z0: .05, z1: .3, mat: 'hivis', cls: 'set-piece' }, { k: 'cyl', x: c.x, y: c.y, r: .1, z0: .3, z1: .48, mat: 'hivis-tape', cls: 'set-piece' }, { k: 'cyl', x: c.x, y: c.y, r: .065, z0: .48, z1: .75, mat: 'hivis', cls: 'set-piece' });
+          if (Math.abs(u) % 10 === 0 && Math.floor(t * 1.2 + (u + 40) / 80) % 2 === 0) obs.push({ k: 'ell', x: c.x, y: c.y, z: .84, rx: .07, ry: .07, rz: .09, mat: 'marker-amber', emit: [900, 420, 20], cls: 'set-piece' }); }
+        if (flags.signs !== false) for (const u of [-120, -60]) if (!inside(S + u, null, 8)) { const o = side(S + u, -1, Math.max(1.1, sec(S + u).shoulder + .7)); post(S + u, o, 2.5); board(S + u, o, .42, 1.6, 2.44, 'sign-yellow', .07); }
+        for (const u of [-14, 14]) { const c = K.at(rel + u, side(S + u, -1, 1.5)); for (const z of [.35, .8]) obs.push({ k: 'box', x: c.x, y: c.y, hx: 1.2, hy: .03, z0: z, z1: z + .22, yaw: c.yaw + .5, mat: z < .5 ? 'hivis' : 'hivis-tape', cls: 'set-piece' }); }
+      } }
     // ---- street lamps
     if (p.src.tiles.lamps !== 'off') { const led = p.src.tiles.lamps === 'led', rgb = led ? [1, .85, .66] : [1, .43, .10]; each(36, lo, hi, (S, i) => {
       const q = tileAt(S); if (!q.lamps || inside(S, ['tunnel'], 6)) return; const wide = sec(S).left - sec(S).right > 12;
