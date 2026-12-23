@@ -98,14 +98,18 @@
   // the problem half of the scene: all a solver may see
   // a domed LED is handed over as the flat emitter it looks like from outside (RF.Source.apparent); traces keep the dome
   // Spec mode adds input.spec (RF.Spec.solverSpec): the constraints in degrees, for solvers that can use them.
+  // Max bounces as the user set it: an automatic raise (controller ensureBounces) is not counted, or every Rebuild of a lens design would raise it again
+  function baseBounces(scene) { const s = scene.sim || {}, a = s.autoBounces; return (a && a.to === s.bounces ? a.from : s.bounces) | 0; }
   function inputOf(scene) {
     const ss = solveSceneOf(scene);
     return RF.U.deepCopy(Object.assign({
       source: RF.Source.apparent(scene.source), sources: RF.Source.all(scene).map(RF.Source.apparent), envelope: scene.envelope, target: ss.target,
       paint: { res: scene.target.res, cells: paintOf(scene) }, stamps: (scene.modeB && scene.modeB.stamps) || [], seed: scene.sim.seed | 0,
-      limits: { maxFacets: Math.max(1, scene.modeA.budget | 0), reflectivity: scene.modeA.reflectivity, bounces: scene.sim.bounces | 0 },
-    }, specOn(scene) ? { spec: RF.Spec.solverSpec(scene) } : {}));
+      limits: { maxFacets: Math.max(1, scene.modeA.budget | 0), reflectivity: scene.modeA.reflectivity, bounces: baseBounces(scene) },
+    }, specOn(scene) ? { spec: RF.Spec.solverSpec(scene) } : {}, fixedOf(scene)));
   }
+  // Spec mode: the lamp's own fixed parts (group M: a bulb's black tip or mount), so a solver can count them in its own test traces (the headlamp bench does)
+  const fixedOf = (scene) => { const m = specOn(scene) && scene.groups && scene.groups.M; return m && m.enabled !== false && m.surfaces && m.surfaces.length ? { fixed: m.surfaces } : {}; };
 
   /* `lens` element (projector bench v1.1): a CLOSED glass body built by the host, so a solver states the optics and the
    * host completes the assembly (a non-sequential tracer needs solids: a lone refracting face is glass that never ends).
@@ -331,7 +335,7 @@
     if (out.needs && out.needs.bounces > 0) facts.needsBounces = Math.min(16, Math.round(out.needs.bounces));
     // each lens element adds its two faces to the interactions a ray needs, on top of what the solver declared (or the scene's cap)
     // and each solid 3 (entry, a TIR bounce, exit)
-    if (X.lenses.length || X.solids.length) facts.needsBounces = Math.min(16, Math.max(facts.needsBounces, (scene.sim && scene.sim.bounces) | 0) + 2 * X.lenses.length + 3 * X.solids.length);
+    if (X.lenses.length || X.solids.length) facts.needsBounces = Math.min(16, Math.max(facts.needsBounces, baseBounces(scene)) + 2 * X.lenses.length + 3 * X.solids.length);
     const budget = scene.modeA && scene.modeA.budget;          // the user's facet budget: a limit, never the solver's to change
     if (budget > 0 && facts.placed > budget) facts.violations.budget = { placed: facts.placed, budget };
     const env = scene.envelope, SS = RF.Source.all(scene).map((x) => x.pos), keep = env.keepOut || 0;
@@ -511,5 +515,5 @@
     return res;
   }
 
-  RF.Solvers = { paintOf, metaOf, NO_PREVIEW, PREFERRED_ID, wanted, register, unregister, prepareScene, get, list, defaults, sanitize, current, settingsOf, inputOf, verify, expandLenses, IOR_RANGE, intentIndex, runSync, runAsync, trace, traceAsync, DEFAULT_ID, SHARED, LIMIT_KEYS, REQUIRED };
+  RF.Solvers = { baseBounces, paintOf, metaOf, NO_PREVIEW, PREFERRED_ID, wanted, register, unregister, prepareScene, get, list, defaults, sanitize, current, settingsOf, inputOf, verify, expandLenses, IOR_RANGE, intentIndex, runSync, runAsync, trace, traceAsync, DEFAULT_ID, SHARED, LIMIT_KEYS, REQUIRED };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

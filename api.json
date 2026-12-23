@@ -1,7 +1,7 @@
 {
  "app": "FLUX reflector sketchpad",
  "generatedBy": "node tools/flux.js manifest",
- "commit": "b2d0c94",
+ "commit": "1c7d371",
  "date": "2026-12-23",
  "docs": {
   "cli": "tools/FLUX-CLI.md",

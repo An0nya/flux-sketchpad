@@ -64,7 +64,7 @@ self.onmessage = async (e) => {
       };
       const tools = {
         progress: (pct, stage) => { flush(); send({ type: 'progress', pct: +pct || 0, stage: stage ? String(stage).slice(0, 80) : undefined }); },
-        budget: m.budget,
+        budget: m.budget, scene: m.scene,
         pool: poolOf(),
         trace: (surfaces, o) => { flush(); spend(o); const t = performance.now(); try { return RF.Solvers.trace(m.scene, surfaces, o); } finally { traceMs += performance.now() - t; nTrace++; } },
         // the same trace, possibly on the GPU (the user's Simulation → GPU trace): same rays, f32 (res.gpu says which ran)

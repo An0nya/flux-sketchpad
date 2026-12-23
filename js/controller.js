@@ -66,7 +66,7 @@
     const sc = store.scene, out = r.output || {}, f = r.facts, extras = out.extras || {};
     sc.groups.A.surfaces = f.errors.length ? [] : (f.surfaces || out.surfaces);   // f.surfaces: lens elements built into closed bodies (RF.Solvers.verify)
     delete sc.modeA.cleared;
-    if (!f.errors.length && f.needsBounces) ensureBounces(store, f.needsBounces, 'the ' + r.meta.id + ' optic needs ' + f.needsBounces + ' interactions per ray (' + (f.parts && f.placed ? 'reflector + lens / shield parts' : f.parts ? 'lens / TIR parts' : 'several reflections') + ')');
+    if (!f.errors.length && f.needsBounces) ensureBounces(store, f.needsBounces, 'the ' + r.meta.id + ' optic needs ' + f.needsBounces + ' interactions per ray (' + (f.parts && f.placed ? 'reflector + lens / shield parts' : f.parts ? 'lens / TIR parts' : 'several reflections') + ')', true);
     sc.solve = r.meta;
     const rep = Object.assign({}, extras, {
       placed: f.placed, parts: f.parts, facts: f, intent: out.intent || null, intentIndex: out.intent ? RF.Solvers.intentIndex(out.intent, sc.target.res) : null,
@@ -85,10 +85,11 @@
   }
 
   // Raise bounce cap visibly when a preset needs it (never silently)
-  function ensureBounces(store, need, why) {
+  function ensureBounces(store, need, why, solved) {
     const sim = store.scene.sim;
     if (sim.bounces < need) {
       store.notice('Bounces raised ' + sim.bounces + ' → ' + need + ': ' + why);
+      if (solved) sim.autoBounces = { from: RF.Solvers.baseBounces(store.scene), to: need };   // a solve raised it: the next solve counts from the user's own number, and undo skips the raise
       sim.bounces = need;
       return true;
     }
