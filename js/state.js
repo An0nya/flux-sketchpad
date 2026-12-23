@@ -84,6 +84,9 @@
 
   // Merge a loaded object onto defaults (tolerates older / partial files).
   function mergeDefaults(obj, def) {
+    // an explicit null where the default is an object means "none" (modeD.aimBox: null = no re-aim box), not "missing":
+    // without this the FMVSS sealed-beam examples and every saved null aimBox reloaded with the R112 box (found 12-12)
+    if (obj === null && def && typeof def === 'object' && !Array.isArray(def)) return null;
     if (Array.isArray(def) || def === null || typeof def !== 'object') return obj === undefined ? def : obj;
     const out = {};
     for (const k of Object.keys(def)) out[k] = mergeDefaults(obj ? obj[k] : undefined, def[k]);

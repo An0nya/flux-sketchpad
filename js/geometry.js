@@ -508,6 +508,9 @@
     const quad = (axes) => {       // ellipse/ellipsoid over the given axes
       let A = 0, B = 0, C = -1;
       for (const a of axes) { A += (dir[a] / h[a]) ** 2; B += 2 * o[a] * dir[a] / (h[a] * h[a]); C += (o[a] / h[a]) ** 2; }
+      // ray parallel to a cylinder's axis: it never crosses the ellipse, so it is inside for every t or for none
+      // (quadRoots(0, 0, C) has no roots, which used to read as "empty" even from inside: [∞, −∞])
+      if (A === 0) { if (C > 0) { tin = Infinity; tout = -Infinity; } return; }
       const r = RF.U.quadRoots(A, B, C);
       if (r.length < 2) { if (C > 0 || r.length === 0) { tin = Infinity; tout = -Infinity; } return; }
       tin = Math.max(tin, r[0]); tout = Math.min(tout, r[1]);
