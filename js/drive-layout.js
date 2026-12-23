@@ -11,6 +11,7 @@
   // [tab, sub|null, group title, selectors]. The order inside a group is the order on screen.
   const LAYOUT = [
     ['look', null, 'Endless road', [an('free-road')]],   // shown only while that scene is picked (js/drive-road-ui.js)
+    ['look', null, 'Our car', [an('suspension')]],   // 12-23: 3D road only
     ['look', null, 'Weather and traffic', [dv('weather'), dv('wetness'), an('street-lamps'), an('traffic-density')]],   // DRIVE PRESETS (12-23): the everyday controls sit under the presets (js/drive-presets.js)
     ['lighting', 'oncoming', 'Oncoming headlamp scatter', [dv('trafficHalo'), dv('haloCars'), dv('haloQuality'), dv('haloRangeRow'), '.drive-halo-adv']],
     ['lighting', 'oncoming', 'Oncoming lamps', [dv('onMode'), '[data-dv-aim]', an('traffic-shuffle'), an('traffic-beam-list'), an('traffic-light-range'), an('traffic-nearest')]],

@@ -77,6 +77,8 @@
       at: { file: ANIM, fn: 'o.gpuStages && o.debugTimings && V.three', line: 1997 } },
     haloOn: { cond: { opt: 'trafficHalo', gt: 0 }, why: 'there is no halo to modify while traffic halo is off', effect: 'none',
       at: { file: DRIVE, fn: 'function haloN', line: 973 } },
+    suspensionPass: { cond: { opt: 'mountainPass', eq: true }, why: 'needs the 3D road: the mountain pass or the endless 3D road', effect: 'hidden',
+      at: { file: ANIM, fn: 'const suspOn', line: 2382 } },
     freeRoadOn: { cond: { all: [{ opt: 'mountainPass', eq: true }, { opt: 'freeRoad', eq: true }] }, why: 'needs the endless 3D road (scene picker)', effect: 'hidden',
       at: { file: ANIM, fn: 'RF.Touge.usePlan', line: 1975 } },
     passOnly: { cond: { opt: 'mountainPass', eq: true }, why: 'mountain pass only: the lights sit in the valley below the pass', effect: 'hidden',
@@ -2639,6 +2641,16 @@
       requires: [need('freeRoadOn')],
       tests: ['node:drive-road-plan'],
       note: 'JSON: per axis "auto", a rung, or {"min": rung, "max": rung}; curviness 0.25 to 4; bumps 0 to 3. Empty = all automatic. A change re-plans only the road past the view; what is on screen and behind stays.',
+    },
+    {
+      id: 'suspension', kind: 'profile', type: 'enum', values: ['off', 'soft', 'firm'],
+      default: 'off', label: 'suspension (our car on springs)',
+      control: '[data-anim="suspension"]', where: 'more', query: null,
+      group: 'road', cost: 'free',
+      owner: ['js/drive-suspension.js', 'js/drive-touge.js', 'js/drive-anim.js'],
+      requires: [need('gpuOn'), need('suspensionPass')],
+      tests: ['node:drive-suspension'],
+      note: 'PROTOTYPE (12-23, Anya: bumps and steering inputs should not feel instantaneous): height, pitch and roll springs driven by the four wheels, lean in bends, dive under braking, and a heading eased into bends. 3D road only (mountain pass, endless road). Camera, headlamps, shadows and glare share the pose, so the beam moves with the body; lampPitch is ignored while it is on. Spring numbers are TUNING values in the ordinary-car range.',
     },
   ];
 

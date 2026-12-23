@@ -2190,6 +2190,13 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     }
     if (yaw) x.restore();
   }
+  // option suspension: the body's pose for this frame, read by the road, camera, lamps and glare (RF.Touge.attitude, elevate). After a jump, or on another road, it starts at rest there.
+  function poseBody(st, o) {
+    if (!suspOn(o)) { if (RF.Touge.body) RF.Touge.useBody(null); return; }
+    const road = RF.Touge.bodyRoad(V.p.lane); let b = st.body;
+    if (!b || b.dist !== st.dist || b.mode !== o.suspension || b.plan !== RF.Touge.plan) { b = st.body = RF.Suspension.settle(road, o.suspension, st.dist, st.camera ? st.camera.v : kmhOf() / 3.6); b.plan = RF.Touge.plan; }
+    RF.Touge.useBody(RF.Suspension.pose(b, road));
+  }
   // one frame at S.dist
   function frame() {
     if (!contextReady()) return;
@@ -2198,6 +2205,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     if (V.highMode === 'auto') autoTick(V.ui, S(V.ui));
     const t0 = performance.now(); resolutionPrepare(); shedPrepare(); V.p.airHold = !!V.airHold;
     const ui = V.ui, st = S(ui), I = info(), o = I.o, W = V.p.w, pb = V.band, had = pb[1] > pb[0], profiling = profileOn(), trafficMs = V.cameraMs || 0;
+    poseBody(st, o);
     V.p.yaw = o.afs && st.lighting ? st.lighting.yaw : 0;
     if (o.driftMode) {   // Anya-permitted prototype (default OFF): opposite-lock drift yaw on bends — render-level only, solver untouched (one frame of lag via last frame's placed world)
       const w0 = V.framePlaced, tl = w0 && w0.A && w0.A.tiles && w0.A.tiles.find((t2) => st.dist >= t2.s0 && st.dist < t2.s0 + 200);
@@ -2213,7 +2221,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     const _mc = o.cabinMirror && o.cabinView ? mirrorCars(V.src, st.dist, st.t) : null;
     V.p.cornerLeft = o.corneringLamps && st.lighting ? st.lighting.left : 0;
     V.p.cornerRight = o.corneringLamps && st.lighting ? st.lighting.right : 0;
-    V.p.pitch = o.lampPitch && st.pitch ? st.pitch.angle : 0;
+    V.p.pitch = o.lampPitch && st.pitch && !suspOn(o) ? st.pitch.angle : 0;   // with the suspension on, the whole car pitches, lamps included
     V.cameraMs = 0; V.p.profile = profiling ? {} : null;
     if (had && !V.three) V.rgba.fill(0, pb[0] * W * 4, pb[1] * W * 4);                       // last frame's rows go back to zero, then this frame's are traced
     V.src.traffic.speed = kmhOf(); pruneAct(V.act, st.dist); activate(V.src, st.dist, st.t, V.act);
@@ -2371,6 +2379,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
   }
   // TD: one fixed step while V.fixedSteps lasts, then 0 (the drive holds still), so a device that draws a few frames past the count ends at the same place
   function fixedStep() { if (!(V.fixedSteps > 0)) return 0; V.fixedSteps--; return V.fixedDt; }
+  const suspOn = (o) => !!(o.mountainPass && V.three && RF.Suspension && RF.Suspension.MODES[o.suspension]);
   function advanceCamera(st, dt) {
     const start = performance.now(), speed = kmhOf() / 3.6, oldV = st.game ? st.game.v : st.camera ? st.camera.v : V.src.traffic.logic ? Math.min(speed, speedLimit(V.src, st.dist)) : speed;
     advanceCameraInner(st, dt);
@@ -2379,7 +2388,9 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     const ldt = st.game ? Math.min(dt, 0.25) : dt;
     st.lighting = lightingSubsteps(st.lighting, V.src, st.dist, newV, ldt, !!info().o.afs, !!info().o.corneringLamps);
     if (info().o.lampPitch && dt > 0) { st.acceleration = (newV - oldV) / dt; st.pitch = pitchStep(st.pitch, st.acceleration, ldt); }
-    else { st.pitch = null; st.acceleration = 0; } V.cameraMs = (V.cameraMs || 0) + performance.now() - start;
+    else { st.pitch = null; st.acceleration = 0; }
+    if (suspOn(info().o)) { const road = RF.Touge.bodyRoad(V.p.lane), prev = st.body && st.body.plan === RF.Touge.plan ? st.body : null; st.body = RF.Suspension.step(prev, road, info().o.suspension, st.dist, newV, dt); st.body.plan = RF.Touge.plan; } else st.body = null;   // our car on its springs
+    V.cameraMs = (V.cameraMs || 0) + performance.now() - start;
   }
   function advanceCameraInner(st, dt) {
     if (st.game) {
@@ -2798,6 +2809,9 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     btn('cline', 'US roads: centre line double solid yellow (no passing) or one broken yellow line (passing zone: 3 m line, 9 m gap)', () => setDV(ui, 'cline', info().o.cline === 'broken' ? 'solid' : 'broken'), 'centre');
     bar.append(sd, dice, dn._box);
     const td = labelled(E('input', { type: 'range', min: 0, max: 3, step: 0.5, 'data-anim': 'traffic-density', 'aria-label': 'Traffic density', title: 'Cars per 300 m in each enabled lane. Traffic logic off: oncoming 50 km/h, preceding 40 km/h. On: IDM speeds and signals.' }), 'traffic density', (v) => v + ' cars / 300 m'); td.addEventListener('change', () => setDV(ui, 'trafficDensity', +td.value));
+    const susp = E('select', { 'data-anim': 'suspension', 'aria-label': 'Suspension', title: 'Our car on springs, 3D road only: the body rises and settles over bumps, leans in bends, dips under braking, and steering builds up instead of starting at once. The headlamps move with the body. Off = the car is fixed to the road.' });
+    for (const [value, label] of [['off', 'suspension: off'], ['soft', 'suspension: soft'], ['firm', 'suspension: firm']]) susp.append(E('option', { value }, label));
+    susp.addEventListener('change', () => setDV(ui, 'suspension', susp.value)); bar.append(susp);
     V.flashLab = E('span', { class: 'anim-speed', 'data-anim': 'flashes' });
     // traffic range: how far away traffic cars are drawn. Pop-in happens at this edge. Lamps, scenery and pedestrians keep CULL (230 m).
     const trRange = E('select', { 'data-anim': 'traffic-range', 'aria-label': 'Traffic range', title: 'How far away traffic cars are drawn. Cars pop in at the edge of this range. Street lamps, scenery and pedestrians keep their own 230 m range.' });
@@ -3259,6 +3273,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
       { const b = q('proto-rail'); if (b) { b.textContent = 'mesh guardrail: ' + (o.meshRail ? 'on' : 'off'); b.setAttribute('aria-pressed', String(!!o.meshRail)); b.hidden = !o.gpuRenderer || !o.mountainPass; } }
       for (const [n, k, t] of [['proto-lampmesh', 'meshLamps', 'mesh lamp poles'], ['proto-signmesh', 'meshSigns', 'mesh signs'], ['proto-delinmesh', 'meshDelineators', 'mesh delineators'], ['proto-plmesh', 'meshPowerlines', 'mesh power lines'], ['proto-actormesh', 'meshActors', 'mesh deer and people'], ['proto-terrain', 'terrainDetail', 'terrain detail']]) { const b = q(n); if (b) { b.textContent = t + ': ' + (o[k] ? 'on' : 'off'); b.setAttribute('aria-pressed', String(!!o[k])); b.hidden = !o.gpuRenderer || (k === 'terrainDetail' && !o.mountainPass); } } }   /* PROTOTYPE meshRail: independent of mesh trees; the guardrail and the terrain are pass only, hidden where they do nothing; the rest also work in the flat scenes, drive-furnish.js (12-23) */
     { const pv = Math.min(0.60, Math.max(0.02, o.powerlineReflectance === undefined ? 0.22 : +o.powerlineReflectance)), sl = V.ui.driveBar.querySelector('[data-anim="powerline-reflectance"]'); if (sl) { sl.value = String(pv); sl._show(); } }
+    { const t = V.ui.driveBar.querySelector('[data-anim="suspension"]'); if (t) { t.value = RF.Suspension.MODES[o.suspension] ? o.suspension : 'off'; t.hidden = !o.gpuRenderer || !o.mountainPass; } }
     { const t = V.ui.driveBar.querySelector('[data-anim="traffic-density"]'); t.value = o.trafficDensity === undefined ? 1 : o.trafficDensity; t._show(); }
     { const g = Math.min(4, Math.max(0.25, +o.scatterGain || 1)); V.scatGainEl.value = Math.log2(g); V.scatGainEl._show(g); }
     { const e = Math.min(100, Math.max(1e-4, +o.scatterCullEps || 0.05)); V.cullEpsEl.value = Math.log10(e); V.cullEpsEl._show(e); }

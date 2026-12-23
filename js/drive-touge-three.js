@@ -228,7 +228,7 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
     const frameOf=()=>{const q=A.at(rc.dA-dist);return {o:q.p,c:q.t[0],sn:q.t[1],z:A.height(rc.dA-dist,0)};};
     if(!rc)rc={key,dA:dist,rows:new Map(),turn:0};
     let F=frameOf();
-    if(Math.abs(dist-rc.dA)>100){const m=new Map();for(const [st,r] of rc.rows)m.set(st,toCar(F,r));rc.rows=m;rc.dA=dist;F=frameOf();RC.reanchors++;}   // re-anchor: rows into today's frame
+    if(Math.abs(dist-rc.dA)>100){const m=new Map();for(const [st,r] of rc.rows)m.set(st,toCar(F,r));rc.rows=m;rc.dA=dist;F=frameOf();if(F.z)for(const [st,r] of m)m.set(st,toAnchor(F,r));RC.reanchors++;}   // re-anchor: rows into today's frame (F.z: the suspension's lift, which is not part of a stored row)
     for(const st of rc.rows.keys())if(st<start||st>start+2*(rows-1))rc.rows.delete(st);
     const check=(st)=>{const r=rc.rows.get(st);if(!r)return true;const e=rowErr(toCar(F,r),rowFresh(A,dist,st,cols,offsets));RC.maxErr=Math.max(RC.maxErr,e);return e<=.01;};
     const near=start+2*Math.round((dist-start)/2),other=start+2*(rc.turn++%rows);

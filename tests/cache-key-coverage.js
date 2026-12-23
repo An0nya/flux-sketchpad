@@ -60,6 +60,7 @@ const EXEMPT = {
   meshUnder:       'GPU-only per-frame; in V.p, read each frame by the object pass update() (proto/mesh-trees 12-02)',
   meshRail:        'GPU-only per-frame; in V.p, read each frame by the pass world (drive-touge.js) and the object pass update() (proto/mesh-trees 12-02)',
   meshActors:      'GPU-only per-frame; in V.p, read each frame by the object pass update() (drive-presets 12-23)',
+  suspension:      'the body pose, worked out each frame (drive-anim.js poseBody) and read through RF.Touge.attitude and elevate; no cached picture depends on it (12-23)',
   freeRoadSettings: 'read each frame by RF.Touge.usePlan (drive-anim.js), which re-plans the road past the view; no cached picture depends on it (12-23)',
   meshLamps:       'GPU-only per-frame; in V.p, read each frame by the pass world (drive-touge.js) and the object pass update() (proto/mesh-trees 12-02)',
   meshSigns:       'GPU-only per-frame; in V.p, read each frame by the pass world (drive-touge.js) and the object pass update() (proto/mesh-trees 12-02)',

@@ -22,6 +22,9 @@
     if (!PLAN || PLAN.seed !== (want.seed | 0)) { PLAN = RF.RoadPlan.make(want.seed, key); PLAN.key = key; GROUND = null; } else if (PLAN.key !== key) { PLAN.reroll(key, RF.RoadPlan.rerollFrom(want.dist || 0)); PLAN.key = key; if (GROUND) GROUND.clear(); }
     if (!GROUND || GROUND.lane !== want.lane) GROUND = RF.RoadGround.make(PLAN, want.lane); return PLAN;
   }
+  // Our car's body on its springs (option suspension, js/drive-suspension.js): null = the car is fixed to the road, as before. Only used at the exact station it was made for.
+  let BODY = null; const useBody = (b) => { BODY = b || null; }, bodyAt = (dist, A) => (BODY && BODY.dist === dist && (!A || !A.heightFn || A.ground) ? BODY : null);
+  const bodyRoad = (lane) => ({ height: (S, off) => (PLAN ? GROUND.height(S, off) : terrain(S, off, lane)), sections: (a, b) => { const out = []; for (let k = Math.floor(a / 200); k <= Math.floor(b / 200); k++) out.push(...RF.DriveAnim.curveSections(tile(0, k))); return out; } });
   function profile(s) { if (PLAN) return { z: PLAN.z(s), grade: PLAN.grade(s) }; const lap = Math.floor(s / PERIOD), q = localProfile(s - lap * PERIOD); return { z: q.z + lap * localProfile(PERIOD).z, grade: q.grade }; }
   const kinds = ['straight', 'straight', 'straight', '30L', '150R', 'straight', '40R', '250L'];
   function tile(seed, k) {
@@ -219,7 +222,7 @@
   // a tile road (endless biomes), or a flat scene's arc. elevated=false gives height 0 everywhere (flat scenes through
   // the same pipeline, per Anya 10-30: the touge route pipeline for all scenes, legacy flat fallback when off/CPU).
   function elevate(A, dist, lane, elevated, heightFn, detail) {   // detail: PROTOTYPE terrainDetail (the pass terrain only; a preset's heightFn wins)
-    const z0 = heightFn ? heightFn(dist, 0) : profile(dist).z, ground = detail && !heightFn ? terrainDetail : terrain;
+    const body = elevated && (!heightFn || GROUND && heightFn === GROUND.height) ? bodyAt(dist) : null, z0 = (heightFn ? heightFn(dist, 0) : profile(dist).z) + (body ? body.lift : 0), ground = detail && !heightFn ? terrainDetail : terrain;
     A.touge = !!elevated; A.dist = dist; A.lane = lane; A.heightFn = heightFn || null; A.terrainDetail = !!(elevated && detail && !heightFn);
     A.height = (s, off = 0) => !elevated ? 0 : heightFn ? heightFn(s + dist, off) - z0 : ground(s + dist, off, lane) - z0;   // heightFn: a scene/tile preset's own elevation (rolling hills, forested pass)
     A.surface = (s, off = 0, height = 0) => {
@@ -237,6 +240,7 @@
   // Spatial smoothing across a 2.8 m wheelbase: deterministic when seeking and identical at any frame rate.
   function attitude(dist, elevated = true, A = null) {
     if (!elevated) return { pitch: 0, roll: 0, forward: [1, 0, 0], left: [0, 1, 0], up: [0, 0, 1] };   // flat road through the 3D pipeline: no pitch/roll
+    const body = bodyAt(dist, A); if (body) return body;
     if (A && A.heightFn) {   // a preset route with its own elevation: pitch/roll from that height, not the pass profile
       const h = (u) => A.heightFn(dist + u, 0) - A.heightFn(dist, 0) + A.height(u, 0);
       const pitch = Math.atan((A.height(1.4, 0) - A.height(-1.4, 0)) / 2.8), roll = Math.atan((A.height(0, 1.4) - A.height(0, -1.4)) / 2.8);
@@ -660,5 +664,5 @@
     }
     return { x, y, a };
   }
-  RF.Touge = { usePlan, get plan() { return PLAN; }, get ground() { return GROUND; }, signPlan, delineatorPlan, TD_WIDE, terrainDetail, tdProfile, tdColumns, tdReach, tdFlats, tdWide, ribbonGlare, elevate, absPose, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
+  RF.Touge = { useBody, bodyRoad, get body() { return BODY; }, usePlan, get plan() { return PLAN; }, get ground() { return GROUND; }, signPlan, delineatorPlan, TD_WIDE, terrainDetail, tdProfile, tdColumns, tdReach, tdFlats, tdWide, ribbonGlare, elevate, absPose, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
 })(typeof self !== 'undefined' ? self : globalThis);
