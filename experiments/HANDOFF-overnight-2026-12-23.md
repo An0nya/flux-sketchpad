@@ -56,3 +56,12 @@ Still open: junctions and side roads, fuel, layby, works, toll, gantries; grass 
 - Dark flecks in the sky at 420-460 m: verge shrubs up to 460 m ahead, past the end of the drawn ground (345 m). Dropped.
 - STILL OPEN there: a car on the upper leg can show past the end of the ground, and at 560 m the cut end of the hill is visible. Both need the ground drawn further.
 - Live reroll seen on screen: rural to city mid-drive, tiles up to 338 m ahead identical, the first changed tile 538 m ahead, no errors.
+- Rock on the pass (terrain detail on): sharp-crested noise in five sizes over tilted layers, replacing soft blotches that read as camouflage. The road there uses smooth noise instead of the knitted sine grain. FOUND: `surfH` goes flat at large inputs, so fine detail must wrap its distance (50 m here).
+- Full test run on `b295b4f`: 265 tests, 27 not clean. 17 are old failures; B4b-layout was old too and is now fixed. The 9 others: 8 were stale lists or the Math.random slip, fixed and rerun; `option-rebuild` see below. The FINAL code has not had a full run yet.
+- Mac timings, ms a frame (real driving, dry road at night, 1300x800, traffic on, one run each; NOT the phone):
+
+| | Pass | Endless city | Endless motorway |
+|---|---|---|---|
+| Classic | 6.6 | 7.1 | 8.8 |
+| Balanced | 9.2 | 9.7 | 10.3 |
+| Full | 19.8 | 12.1 | 21.5 |
