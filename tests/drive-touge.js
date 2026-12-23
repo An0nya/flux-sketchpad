@@ -100,6 +100,10 @@ function run(RF, ok) {
     const a=W(400,{terrainDetail:true,meshTrees:true,undergrowth:true}),b=W(412,{terrainDetail:true,meshTrees:true,undergrowth:true}),idOf=(w)=>new Map(w.objects.filter(ob=>ob.foliageId&&/:td/.test(ob.foliageId)).map(ob=>[ob.foliageId,ob]));
     const ia=idOf(a),ib=idOf(b);let shared=0,same=true;for(const [k,ob] of ia)if(ib.has(k)){shared++;const o2=ib.get(k);same&&=near(ob.rx,o2.rx)&&near(ob.rz,o2.rz);}
     ok('TD shrubs: lobe pairs on the slopes, the same plants as the window slides 12 m',ia.size>10&&shared>ia.size/2&&same,{n:ia.size,shared});
+    // 12-23 (Anya: trees in the road before the 30 m hairpin): the road folds back, so a plant placed up one leg's hillside could stand on the other leg
+    {let n=0;const bad=[];for(let d0=0;d0<1600;d0+=100){const A2=P.route(d0,L,true,true),pts=[];for(let s2=-150;s2<=420;s2+=.5)pts.push(A2.at(s2,1.75).p);
+      for(const ob of W(d0,{terrainDetail:true,meshTrees:true,undergrowth:true}).objects){if(ob.cls!=='veg')continue;n++;let b=1e9;for(const q of pts)b=Math.min(b,Math.hypot(q[0]-ob.x,q[1]-ob.y));if(b-(ob.foliageId?ob.rx:0)<3.5)bad.push(ob.foliageId||'tree');}}
+      ok('TD no plant stands on the paved road of any leg, round the whole lap',n>500&&!bad.length,{n,bad:bad.slice(0,6)});}
     const railAt=(w)=>w.rail;const wr=W(500,{terrainDetail:true,meshRail:true}),wp=W(500,{meshRail:true});
     ok('TD overlook (500 m): the mesh rail runs ~9 m further out than the plain rail, the same count',(()=>{const r=P.route(500,L,true,true),f=(q)=>r.frame(q.o[0],q.o[1]).off;const mid=(arr)=>arr.filter(q=>{const s=r.frame(q.o[0],q.o[1]).s;return s>-20&&s<40;});const A2=mid(wr.rail),B2=mid(wp.rail);return A2.length>5&&A2.length===B2.length&&A2.every((q,i)=>near(f(q)-f(B2[i]),-9,.3));})());
   }

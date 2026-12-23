@@ -31,5 +31,15 @@ ok('CPU: wall blocking the light path, on removes the streak (darker, never brig
   const open = { k: 'disc', x: 30, y: 3, z: 0.86, r: 0.065, nx: -1, ny: 0, nz: 0, mat: 'reflector-white', cls: 'post' };
   const n = (on) => D.surfaceSources([rail, inRail, open], Object.assign({}, base, { look: { wet: true, wetSheen: true, RL: 0.2, ambient: 0, streakOcclusion: on } })).length;
   ok('reflector inside the guardrail: streaks with blocked streaks off, not with it on; the open one stays', n(false) === 2 && n(true) === 1, { off: n(false), on: n(true) }); }
+// 5. SIGNSHARE (12-23, Anya: the chevrons' wet streaks flickered with blocked streaks on). A sign's face lies exactly on its own box, so the buried-in-a-box test used to
+//    flip with rounding; and a partly hidden sign must dim, not vanish; and two signs trading the last of the 8 places must do it near zero.
+{ const lut = D.lutFrom(() => 20000), base = { eye: [-2, 0.37, 1.2], lamps: [[0, -0.7, 0.65], [0, 0.7, 0.65]], lut, lane: 3.5, surfaceSheen: true, look: { wet: true, wetSheen: true, RL: 0.2, ambient: 0, streakOcclusion: true } };
+  const sign = (x, y, yaw) => ({ k: 'box', x, y, z0: 1.3, z1: 1.76, hx: 0.02, hy: 0.23, yaw, mat: 'sign-yellow' }), draw = (objs) => D.streakVisible(D.reflectionSources(objs, base), base.eye, objs), sum = (l) => l.reduce((a, q) => a + q.cd, 0);
+  let gone = 0; for (let i = 0; i < 400; i++) if (draw([sign(30 + i * 0.0377, -3 + Math.sin(i) * 0.5, Math.sin(i * 1.7) * 0.3)]).length !== 1) gone++;
+  ok('an unobstructed sign keeps its streak at 400 poses (its own box never hides it)', gone === 0, { gone });
+  const lone = sum(draw([sign(30, -3, 0)])), half = sum(draw([sign(30, -3, 0), box(29.5, -3.3, 0, 3, 0.05, 0.3)])), all = sum(draw([sign(30, -3, 0), box(29.5, -3, 0, 3, 0.05, 1)]));
+  ok('a sign half behind a wall dims, a sign fully behind one is dark', half > 0.2 * lone && half < 0.8 * lone && all === 0, { lone, half, all });
+  const row = (e) => [18, 20, 22, 24, 26, 28, 30].map((x, i) => sign(x, -3 - i * 0.6, 0)).concat([sign(40 + e, -7.6, 0), sign(40 - e, 7.6, 0)]), last = (e) => draw(row(e)).filter((q) => q.x > 35).reduce((m, q) => Math.max(m, q.cd), 0);
+  ok('two signs trading the eighth place do it near zero', last(0.05) < 0.05 * sum(draw([sign(40, -7.6, 0)])), { atSwap: last(0.05), alone: sum(draw([sign(40, -7.6, 0)])) }); }
 console.log(fails ? 'streak-occlusion: ' + fails + ' FAILED' : 'all streak-occlusion checks passed');
 process.exit(fails ? 1 : 0);

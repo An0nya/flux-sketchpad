@@ -424,7 +424,7 @@ const surfTexCPU = (s, off, mat) => {
     // view path: the samples' radiance gathered since r0..b0 is seen through T = exp(-sig t); airlight fills the rest with the sky value at that direction (glow: T only)
     const veil = (t, rayDz, k, r0, g0, b0, glow) => { const T = Math.exp(-sig * t), A = glow ? 0 : skyL * (1 + 0.8 * Math.max(0, 1 - Math.abs(rayDz) * 8)) * (1 - T) * k; LR = r0 + T * (LR - r0) + A; LG = g0 + T * (LG - g0) + A; LB = b0 + T * (LB - b0) + A; };       // ambient lx on diffuse surfaces; a faint sky, ~0.01 cd/m² per lx
     const traffic = o.trafficBeams ? trafficSources(objs, eye, o) : [], otherBeam = traffic.length ? trafficBeam(o) : null, pitch = o.pitch || 0;
-    const pointLights = o.pointLights || [], crossings = o.crossings || [], wetW = wetnessOf(look), wetEff = wetW, dryL = dryLobeOf(look), dryK = dryL ? dryL.k * wetGainOf(look) : 0, wetS = wetEff * wetGainOf(look), sheen = (wetEff > 0 || !!dryL) && look.wetSheen,   /* DRYGRAZE: no floor; the dry lobe adds */ reflections = sheen ? reflectionSources(objs, o).concat(pointLights).filter((L) => look.streakOcclusion !== true || !streakBlocked(L, eye, objs)) : [];   // STREAKOCC
+    const pointLights = o.pointLights || [], crossings = o.crossings || [], wetW = wetnessOf(look), wetEff = wetW, dryL = dryLobeOf(look), dryK = dryL ? dryL.k * wetGainOf(look) : 0, wetS = wetEff * wetGainOf(look), sheen = (wetEff > 0 || !!dryL) && look.wetSheen,   /* DRYGRAZE: no floor; the dry lobe adds */ reflections = !sheen ? [] : look.streakOcclusion === true ? streakVisible(reflectionSources(objs, o).concat(pointLights), eye, objs) : reflectionSources(objs, o).concat(pointLights);   // STREAKOCC
     // LAMP-DIST (option lampRoad 'table'): the street-lamp pool is the shared distribution table, relative to its lower-hemisphere mean. Off: lampRoadOn is false and nothing below changes.
     const lampRoadOn = o.lampRoad === 'table' && !!(globalThis.RF && RF.LampDist), lampRoadF = (L, vx, vy, vz) => { const rr = Math.hypot(vx, vy, vz), g = Math.acos(Math.max(-1, Math.min(1, -vz / rr))) * 180 / PI; return RF.LampDist.roadFactorAt(o.lampClass || 'III', RF.LampDist.kindOfLamp(o.lampKind), g, RF.LampDist.phiOf(L.street, [vx, vy])); };
     const delta0 = 2 * tanH / w;                                              // radians per pixel
@@ -920,14 +920,19 @@ const surfTexCPU = (s, off, mat) => {
       // the reflector seen from the eye and lit by our lamps, each tested from its face (5 cm ignore radius, not the 1.5 m that skips a lamp's own pole);
       // lamps whose path to the face is blocked add nothing. Street and traffic light on it are not tested (unchanged).
       const occOn = !!(p.look && p.look.streakOcclusion === true), face = [ob.x + (box ? nx * ob.hx : 0), ob.y + (box ? ny * ob.hx : 0), z];
-      if (occOn && (inBox(face, objects) || occluded(face, eye, objects, 0.05))) continue;   // inBox: a face sunk inside a box (the pass sets its post reflectors inside the rail) is hidden; occluded() sees no entry face from inside
-      const lampLit = occOn ? p.lamps.map((L) => !occluded(face, [L[0], L[1], L[2]], objects, 0.05)) : null;
+      if (occOn && (inBox(face, objects, ob) || (!box && occluded(face, eye, objects, 0.05)))) continue;   // inBox: a face sunk inside a box (the pass sets its post reflectors inside the rail) is hidden; occluded() sees no entry face from inside
+      const lampLit = occOn && !box ? p.lamps.map((L) => !occluded(face, [L[0], L[1], L[2]], objects, 0.05)) : null;
+      // SIGNSHARE (12-23, Anya: the chevrons' wet streaks flickered): a sign face is tested on a 4 x 4 grid, not one ray, so a bush or a rail post crossing it takes
+      // the hidden part of its light, not all of it. Only the objects near the sign's rays are tested. Small round reflectors keep the one ray.
+      const span = occOn && box ? { nx, ny, hy: ob.hy, hz: (ob.z1 - ob.z0) / 2 } : null, cells = span && spanCells(face, span);
+      const near = cells && nearPath(face, eye, objects, Math.hypot(span.hy, span.hz) + 2.5);   // one search per sign: our lamps and the road mirror points are all within 2.5 m of the sign-to-eye line
+      const seen = cells && cellsClear(cells, eye, near), lit = cells && p.lamps.map((L) => cellsClear(cells, [L[0], L[1], L[2]], near)); let full = 0;   // full: the light with nothing in the way, for the ranking only
       for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
         const u = ((i + 0.5) / 8 * 2 - 1) * (box ? ob.hy : ob.r), v = ((j + 0.5) / 8 * 2 - 1) * (box ? (ob.z1 - ob.z0) / 2 : ob.r);
         if (!box && u * u + v * v > ob.r * ob.r) continue;
         const px = ob.x + (box ? nx * ob.hx : 0) - ny * u, py = ob.y + (box ? ny * ob.hx : 0) + nx * u, pz = z + v, m = M[keyAt(u, pz)] || M.wall;
         const lum = (ob.emit || m.emit || [0, 0, 0]).map(c => c * Math.pow(view, ob.emitPow || 1));
-        const diffuse = Math.max(0, p.look && p.look.ambient || 0) * (0.5 + 0.5 * nz) / PI;
+        const diffuse = Math.max(0, p.look && p.look.ambient || 0) * (0.5 + 0.5 * nz) / PI, hid = [0, 0, 0];
         for (const L of p.pointLights || []) { const dx = L.x - px, dy = L.y - py, dz = L.z - pz, r2 = dx * dx + dy * dy + dz * dz; if (dz > 0 && r2 > 0.01) { const e = L.cd * Math.max(0, dx * nx + dy * ny + dz * nz) / (PI * r2 * Math.sqrt(r2)) * fg(dx, dy, dz); for (let c = 0; c < 3; c++) lum[c] += m.rho[c] * e * L.rgb[c]; } }
         for (const L of traffic) { const dx = px - L.x, dy = py - L.y, dz = pz - L.z, r2 = dx * dx + dy * dy + dz * dz; if (r2 > 0.01) { const e = fade * trafficAt(L, beam, px, py, pz) * Math.max(0, -(dx * nx + dy * ny + dz * nz)) / (PI * r2 * Math.sqrt(r2)) * fg(dx, dy, dz); for (let c = 0; c < 3; c++) lum[c] += m.rho[c] * e * (c === 2 ? 0.93 : 1) * (L.tint ? L.tint[c] : 1); } }
         for (let c = 0; c < 3; c++) lum[c] += m.rho[c] * diffuse;
@@ -935,18 +940,25 @@ const surfTexCPU = (s, off, mat) => {
           const L = p.lamps[li]; if (lampLit && !lampLit[li]) continue;   // REFLOCC
           const dx = px - L[0], dy = py - L[1], dz = pz - L[2], r2 = dx * dx + dy * dy + dz * dz, noL = Math.max(0, -(dx * nx + dy * ny + dz * nz) / Math.sqrt(r2));
           if (!noL || r2 < 0.01) continue; const E = ownBeamAt(p, dx, dy, dz, L[1]) / r2 * fg(dx, dy, dz);
+          if (lit && !lit[li][(j >> 1) * 4 + (i >> 1)]) { for (let c = 0; c < 3; c++) hid[c] += E * (m.rho[c] * noL / PI + (m.retro ? m.retro[c] : 0)); continue; }   // SIGNSHARE
           for (let c = 0; c < 3; c++) lum[c] += E * (m.rho[c] * noL / PI + (m.retro ? m.retro[c] : 0));
-          if (m.retro) for (let c = 0; c < 3; c++) rrgb[c] += E * m.retro[c] * view * ((box ? area : 4 * ob.r * ob.r) / 64);   // RETROCONE
+          if (m.retro && (!seen || seen[(j >> 1) * 4 + (i >> 1)])) for (let c = 0; c < 3; c++) rrgb[c] += E * m.retro[c] * view * ((box ? area : 4 * ob.r * ob.r) / 64);   // RETROCONE
         }
         const dA = (box ? area : 4 * ob.r * ob.r) / 64;
+        if (seen) { full += (0.2126 * (lum[0] + hid[0]) + 0.7152 * (lum[1] + hid[1]) + 0.0722 * (lum[2] + hid[2])) * view * dA; if (!seen[(j >> 1) * 4 + (i >> 1)]) continue; }   // SIGNSHARE
         for (let c = 0; c < 3; c++) rgb[c] += lum[c] * view * dA;
       }
-      const cd = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]; if (!(cd > 0)) continue;
-      sources.push(Object.assign({ x: ob.x, y: ob.y, z, cd, rgb: rgb.map(v => v / cd), area, returnedLuminance: cd / (area * view), rank: cd / (range * range), stud, retro: Math.min(1, (0.2126 * rrgb[0] + 0.7152 * rrgb[1] + 0.0722 * rrgb[2]) / cd) }, occOn ? { face, minT: 0.05 } : {}));   // REFLOCC: face + ignore radius for streakBlocked
+      const cd = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]; if (!(cd > 0) && !full) continue;
+      sources.push(Object.assign({ x: ob.x, y: ob.y, z, cd, rgb: rgb.map(v => cd > 0 ? v / cd : 0), area, returnedLuminance: cd / (area * view), rank: (seen ? full : cd) / (range * range), stud, retro: cd > 0 ? Math.min(1, (0.2126 * rrgb[0] + 0.7152 * rrgb[1] + 0.0722 * rrgb[2]) / cd) : 0 }, occOn ? { face, minT: 0.05, ...(span ? { span, near } : {}) } : {}));   // REFLOCC: face + ignore radius for streakBlocked
     }
     // The cap: the nearest SURFACE_SOURCES non-stud sources as before, plus the nearest STUD_SOURCES studs (studs are dense along the centre line, so they get their own budget and
     // cannot push the signs and reflectors out of the top 8). Both lists are by rank (cd / range^2). reflectionSources keeps the total under the 64-entry GPU array.
     const byRank = (a, b) => b.rank - a.rank;
+    if (p.look && p.look.streakOcclusion === true) {   // SIGNSHARE: near the cut a streak fades to nothing (at the first dropped source's rank), so two signs trading the last place do not blink
+      const all = sources.filter(q => !q.stud).sort(byRank), cut = all.length > SURFACE_SOURCES ? all[SURFACE_SOURCES].rank : 0, keep = all.slice(0, SURFACE_SOURCES);
+      if (cut > 0) for (const q of keep) q.cd *= smooth01(cut, 2 * cut, q.rank);
+      return keep.filter(q => q.cd > 0).concat(sources.filter(q => q.stud).sort(byRank).slice(0, STUD_SOURCES));
+    }
     return sources.filter(q => !q.stud).sort(byRank).slice(0, SURFACE_SOURCES).concat(sources.filter(q => q.stud).sort(byRank).slice(0, STUD_SOURCES));
   }
   const GLARE = { off: 0, 'dry-low': 0.035, dry: 0.1, rain: 0.3 };
@@ -962,9 +974,9 @@ const surfTexCPU = (s, off, mat) => {
   // a lamp sits on its own car's face, so that body is hit within a few cm and is ignored. Emitters (headlamp/taillamp) and flat discs
   // (sign faces, eyes, reflectors) do not block. Hard test: a lamp is either fully visible or fully hidden (no partial coverage).
   // REFLOCC: is point P inside an opaque box (lamps and discs excluded, as in occluded)? A ray that starts inside a box has no entry face, so occluded() cannot see it.
-  function inBox(P, occluders) {
+  function inBox(P, occluders, self) {   // self: the sign's own box (its face lies exactly on it, so rounding put it in or out from frame to frame: the chevron streak flicker, 12-23)
     for (const ob of occluders) {
-      if (ob.k !== 'box' || ob.headlamp || ob.taillamp) continue;
+      if (ob === self || ob.k !== 'box' || ob.headlamp || ob.taillamp) continue;
       if (!ob.bs) boundOf(ob);
       const rx = P[0] - ob.x, ry = P[1] - ob.y, lx = ob.cy * rx + ob.sy * ry, ly = -ob.sy * rx + ob.cy * ry;
       if (Math.abs(lx) < ob.hx && Math.abs(ly) < ob.hy && P[2] > ob.z0 && P[2] < ob.z1) return true;
@@ -1013,6 +1025,24 @@ const surfTexCPU = (s, off, mat) => {
     const k = eye[2] / (eye[2] + L.z), P = [eye[0] + k * (L.x - eye[0]), eye[1] + k * (L.y - eye[1]), 0.02];
     return L.face ? occluded(L.face, P, occ, L.minT) || occluded(P, eye, occ) : occluded([L.x, L.y, L.z], P, occ, 1.5);   // REFLOCC: a retroreflector tests from its face, small radius, and the road -> eye leg too
   }
+  // SIGNSHARE: the 4 x 4 cell centres of a sign face (row by row from the bottom), and which of them a point sees past the objects
+  function spanCells(f, s) { const out = []; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const u = ((i + 0.5) / 2 - 1) * s.hy, v = ((j + 0.5) / 2 - 1) * s.hz; out.push([f[0] - s.ny * u, f[1] + s.nx * u, f[2] + v]); } return out; }
+  const THIN_POST = 0.08;   // a post thinner than a headlamp (or a sign) cannot hide it: skipped in the sign tests, where one point per lamp would call it all or nothing
+  function nearPath(a, b, occ, pad) {   // the objects whose bounding sphere comes within pad of the segment a -> b
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L2 = dx * dx + dy * dy + dz * dz || 1;
+    return occ.filter((ob) => { if (ob.headlamp || ob.taillamp || ob.k === 'disc' || (ob.k === 'cyl' && ob.r < THIN_POST)) return false; if (!ob.bs) boundOf(ob); const [x, y, z, R] = ob.bs, ux = x - a[0], uy = y - a[1], uz = z - a[2], t = Math.min(1, Math.max(0, (ux * dx + uy * dy + uz * dz) / L2)), r = R + pad; return (ux - t * dx) ** 2 + (uy - t * dy) ** 2 + (uz - t * dz) ** 2 <= r * r; });
+  }
+  const cellsClear = (cells, to, near) => cells.map((q) => !near.length || !occluded(q, to, near, 0.05));
+  // The share of a source's light that reaches its streak: 0 or 1 for a lamp or a small reflector (streakBlocked), in 16ths for a sign face, each cell with its own mirror point.
+  function streakShare(L, eye, occ) {
+    if (!L.span || !(L.z > 0) || !(eye[2] > 0)) return streakBlocked(L, eye, occ) ? 0 : 1;
+    if (!L.near.length) return 1;
+    const mir = (q) => { const k = eye[2] / (eye[2] + Math.max(0.05, q[2])); return [eye[0] + k * (q[0] - eye[0]), eye[1] + k * (q[1] - eye[1]), 0.02]; };
+    let n = 0; for (const q of spanCells(L.face, L.span)) { const m = mir(q); if (!occluded(q, m, L.near, L.minT) && !occluded(m, eye, L.near)) n++; }
+    return n / 16;
+  }
+  // the reflection sources with blocked streaks on: hidden ones dropped, partly hidden ones dimmed, the rest the same objects
+  const streakVisible = (list, eye, occ) => list.map((q) => { const w = streakShare(q, eye, occ); return w === 1 ? q : w > 0 ? { ...q, cd: q.cd * w } : null; }).filter(Boolean);
   function lightVisible(L, eye, occ) { return !occluded([L.x, L.y, L.z], eye, occ); }
   // BRIEF-U colour: a source's emission colour, scaled so its brightest channel is 1 (the same convention that takes a source's candela from its brightest
   // channel, above). veil = E * rgb: a white source is [1, 1, 1] and gives exactly the old achromatic veil. Missing or all-zero emit: white.
@@ -1795,5 +1825,5 @@ const surfTexCPU = (s, off, mat) => {
     return { px, k: ex.k, white: ex.white, key: ex.key };
   }
 
-  RF.Drive = { ellipseOf, mergeEllipses, ELL_K, WEATHER, weatherOf, visOf, phaseOf, veilPsi, veilModelAt, spokeTable, spokeKey, GM_BINS, glareModelGPU, reducedMotion, SHEEN_IDS, OWN_STREAK_IDS, wetBounceW, surfSOf, surfKOf, dryStreakFloorOf, inScatter, scatterTableBins, scatRangeOf, haloRangeOf, SCAT_RANGE, glareEmitter, sourceRGB, veilRGBAt, lampConeOn, lampEyeCd, lightVisible, haloLevelOf, haloLevelBundle, HALO_LEVELS_B, HALO_DEFAULTS, HALO_RANGE_KEYS, wetnessOf, sigmaOf, wetnessLevels, cornerAt,ownBeamAt, occluded, dipState, AUTO, eyeFor, autoHighSense, autoHighStep,TRAFFIC_CARS, TRAFFIC_RANGE, SURFACE_SOURCES, trafficBeam, trafficSources, trafficAt, trafficPickOf, trafficPickIndexOf, trafficAtlasPool, dipFraction, dipTables, weightedPick, trafficBeamFields, unitTint, beamAt, surfaceSources, Headlamp, GLARE, GLARE_BANDS, GLARE_WEIGHT, glareSigma, glareLevel, capGlare, glareStrength, brightCap, glareSources, veilAt, inScatter, trafficHalo, haloN, HALO, scatterPhase, scatterJitter, SCAT, scatterTableBins, tableBinSteps, parseBinCounts, binCountsFor, qualityCounts, airLevelBundle, airLevelOf, scatterTableAt, TABLE,veilStrength, reflectionSources, wetLobe, wetGGX, WET_GGX, wetTuneOf, wetRoughK, wetGainOf, markingTuneOf, markCover, MARK_FADE_MEAN, wetPatchAt, wetPatchMat, dryLobeOf, dryGGX, DRY_SURF, rippleAt, RP_L, RW_L, RW_T, tiltLobe, streakBlocked, streakGlare, MAT_DEF, MAT_KEYS, materials, lutFrom, lutAt, withHigh, hvFast, hv: () => [HV0, HV1], covLat, covLon, laneMarkings, boundOf, hitObj, hit: () => ({ n: [NX, NY, NZ], u: HU, face: HF, scale: HSCALE }), render, probe, lumaOf, exposureOf, adaptStep, ADAPT_DOWN_S, ADAPT_UP_S, ADAPT_SEEK_S, tonemap, L_REF };
+  RF.Drive = { ellipseOf, mergeEllipses, ELL_K, WEATHER, weatherOf, visOf, phaseOf, veilPsi, veilModelAt, spokeTable, spokeKey, GM_BINS, glareModelGPU, reducedMotion, SHEEN_IDS, OWN_STREAK_IDS, wetBounceW, surfSOf, surfKOf, dryStreakFloorOf, inScatter, scatterTableBins, scatRangeOf, haloRangeOf, SCAT_RANGE, glareEmitter, sourceRGB, veilRGBAt, lampConeOn, lampEyeCd, lightVisible, haloLevelOf, haloLevelBundle, HALO_LEVELS_B, HALO_DEFAULTS, HALO_RANGE_KEYS, wetnessOf, sigmaOf, wetnessLevels, cornerAt,ownBeamAt, occluded, dipState, AUTO, eyeFor, autoHighSense, autoHighStep,TRAFFIC_CARS, TRAFFIC_RANGE, SURFACE_SOURCES, trafficBeam, trafficSources, trafficAt, trafficPickOf, trafficPickIndexOf, trafficAtlasPool, dipFraction, dipTables, weightedPick, trafficBeamFields, unitTint, beamAt, surfaceSources, Headlamp, GLARE, GLARE_BANDS, GLARE_WEIGHT, glareSigma, glareLevel, capGlare, glareStrength, brightCap, glareSources, veilAt, inScatter, trafficHalo, haloN, HALO, scatterPhase, scatterJitter, SCAT, scatterTableBins, tableBinSteps, parseBinCounts, binCountsFor, qualityCounts, airLevelBundle, airLevelOf, scatterTableAt, TABLE,veilStrength, reflectionSources, wetLobe, wetGGX, WET_GGX, wetTuneOf, wetRoughK, wetGainOf, markingTuneOf, markCover, MARK_FADE_MEAN, wetPatchAt, wetPatchMat, dryLobeOf, dryGGX, DRY_SURF, rippleAt, RP_L, RW_L, RW_T, tiltLobe, streakBlocked, streakShare, streakVisible, streakGlare, MAT_DEF, MAT_KEYS, materials, lutFrom, lutAt, withHigh, hvFast, hv: () => [HV0, HV1], covLat, covLon, laneMarkings, boundOf, hitObj, hit: () => ({ n: [NX, NY, NZ], u: HU, face: HF, scale: HSCALE }), render, probe, lumaOf, exposureOf, adaptStep, ADAPT_DOWN_S, ADAPT_UP_S, ADAPT_SEEK_S, tonemap, L_REF };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
