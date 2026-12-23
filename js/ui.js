@@ -273,6 +273,52 @@
   // ---------------------------------------------------------------- panels
   // Reference & debug → Solver: which solver, its schema-rendered settings (non-default solvers), loading
   // solver files, and the host-verified facts of the last solve.  Hidden by default: not the main purpose.
+  // The headlamp benches (solvers/hl-index.json, packed by agent-qa): one dropdown for the reflector bench, one for the projector bench, each with the
+  // lamp to solve.  These solvers need a housing, a bulb and the headlamp spec, so picking one opens the bench lamp chosen beside it (one undo step),
+  // or keeps the scene that is open.  A file loads only when it is picked.
+  const hlScene = { refl: null, proj: null };
+  const hlName = (e) => e.seat + ' \u00b7 ' + (e.score == null ? 'not scored' : e.score.toFixed(3));
+  function hlBenchRows(hlCur) {
+    const I = RF.SolverHost && RF.SolverHost.hlIndex && RF.SolverHost.hlIndex(), el = P.el; if (!I) return [];
+    const rows = [];
+    for (const [key, b] of Object.entries(I.benches)) {
+      const lamp = el('select', { 'aria-label': b.label + ' lamp', title: 'The lamp to design. The bench\u2019s public lamps open in place of your scene (undo brings it back).' }, ...b.scenes.map((s) => el('option', { value: s.id }, s.name)), el('option', { value: '' }, 'My current scene'));
+      lamp.value = hlScene[key] === null ? b.scenes[0].id : hlScene[key];
+      const by = [['Current bench (' + b.version + ')', (e) => !e.orig && !e.stale && e.score > 0], ['Earlier seats, scored again on ' + b.version, (e) => !!e.orig && !e.stale && e.score > 0], ['Earlier seats, original score', (e) => e.stale && e.score > 0], ['Scored zero', (e) => !(e.score > 0)]];
+      const sel = el('select', { 'aria-label': b.label + ' solver' }, el('option', { value: '' }, 'Choose one of ' + b.seats.length + ' solvers\u2026'),
+        ...by.map(([g, f]) => [g, b.seats.filter(f).sort((x, y) => (y.score || 0) - (x.score || 0) || (x.seat < y.seat ? -1 : 1))]).filter(([, l]) => l.length).map(([g, l]) => el('optgroup', { label: g }, ...l.map((e) => el('option', { value: e.id }, hlName(e))))));
+      sel.value = hlCur && hlCur.key === key ? hlCur.e.id : '';
+      const go = (id) => { const e = b.seats.find((x) => x.id === id); if (e) openHl(b, e, b.scenes.find((s) => s.id === lamp.value) || null); };
+      sel.addEventListener('change', () => go(sel.value));
+      lamp.addEventListener('change', () => { hlScene[key] = lamp.value; if (sel.value && lamp.value) go(sel.value); });
+      rows.push(el('div', { class: 'row' }, el('label', {}, b.label), sel), el('div', { class: 'row' }, el('label', {}, '\u2003lamp'), lamp));
+    }
+    return rows;
+  }
+  let hlSeq = 0;
+  async function openHl(b, e, lamp) {
+    const seq = ++hlSeq, say = (m) => { ui.store.notice(m); P.renderNotices(ui); };
+    say('Loading ' + e.seat + '\u2026');
+    try {
+      const get = async () => { const r = await fetch('solvers/' + lamp.file); if (!r.ok) throw new Error('its lamp did not load (' + r.status + ')'); return r.text(); };
+      const [text] = await Promise.all([lamp ? get() : null, RF.SolverHost.loadHl(e)]);
+      if (seq !== hlSeq) return;                       // another one was picked meanwhile
+      if (text) { stopWorkerSolve('solver changed'); const sc = RF.State.deserialize(text); sc.solve = { id: e.id }; ui._histHint = 'Open ' + lamp.name; ui._histMode = ui.store.scene.mode; ui.loadScene(sc, 'Opened \u201c' + lamp.name + '\u201d for ' + e.seat + '. Undo brings back your previous scene.'); }
+      else if (ui.store.scene.mode !== 'D') say(e.seat + ' designs headlamps: it needs a scene in Spec mode with a housing and a bulb. Pick one of the bench lamps beside it if this one gives nothing useful.');
+      stopWorkerSolve('solver changed'); ui.store.scene.solve = { id: e.id }; ui.graded = null; ui.store.invalidate(['A']);   // not remembered as the default solver: a painted scene has no use for it
+      ui.pendingA = performance.now() + 100; markStale(); schedule(); renderSolverBox();
+    } catch (err) { if (seq === hlSeq) { say('Could not load ' + e.seat + ': ' + err.message); renderSolverBox(); } }
+  }
+  function hlCard({ key, bench, e }) {
+    const el = P.el, line = (k, v) => (v == null || v === '' ? null : el('div', {}, el('b', {}, k + ': '), v)), f3 = (x) => (x == null ? 'not scored' : x.toFixed(3));
+    const pub = bench.scenes.filter((s) => e.pub[s.id]).map((s) => { const c = e.pub[s.id]; return s.name + ' ' + (c.broken ? '0 (no usable lamp)' : f3(c.score) + (c.pass == null ? '' : ', ' + c.pass + ' pass / ' + c.fail + ' fail / ' + c.unsure + ' unsure')); }).join(' \u00b7 ');
+    const extra = [e.nudge ? 'continued after a follow-up prompt' : null, e.sawClaudeMd ? 'saw its owner\u2019s general working notes' : null, e.sawAgentsMd ? 'given a general working-habits file' : null].filter(Boolean).join(', ');
+    return el('div', { class: 'note bench-card', id: 'hl-card' },
+      line('Source', e.model + ' \u00b7 ' + e.host + (e.effort ? ' \u00b7 effort ' + e.effort : '')), line('Run', e.run), line('Notes', extra),
+      line(bench.label, e.stale ? f3(e.score) + ' on ' + e.version + ' (not scored on ' + bench.version + ' yet)' : f3(e.score) + ' on ' + bench.version + (e.orig ? ' \u00b7 originally ' + f3(e.orig.score) + ' on ' + e.orig.version : '') + ', average over all lamps, hidden ones included'),
+      line('Public lamps', pub), line('Solve time', e.solveS >= 5 ? 'up to ' + (e.solveS >= 90 ? (e.solveS / 60).toFixed(1) + ' min' : Math.round(e.solveS) + ' s') + ' per lamp when graded' + (e.solveS > 60 ? '. If it is stopped by the time limit, raise it in Simulation \u2192 Advanced' : '') : e.solveS > 0 ? 'a few seconds or less' : null),
+      el('div', {}, 'Graded at 20M rays: this browser\u2019s quick trace reads coarser. Single runs, so small score gaps mean little.'));
+  }
   function renderSolverBox() {
     const box = document.getElementById('solver-box'); if (!box) return;
     const sc = ui.store.scene, el = P.el, cur = RF.Solvers.current(sc), def = RF.Solvers.get(cur), rep = ui.store.reports.A;
@@ -287,7 +333,7 @@
     const BI = (RF.SolverHost && RF.SolverHost.benchIndex && RF.SolverHost.benchIndex()) || { bench: [], earlier: [] }, benchOf = new Map(), earlierBy = new Map(BI.earlier.map((x) => [x.file, x]));
     for (const e of BI.bench) { benchOf.set(e.staticId, { e, kind: 'static' }); if (e.autoId) benchOf.set(e.autoId, { e, kind: 'tuner' }); }
     for (const d of paintDefs) if (d.bundled && earlierBy.has(d.bundled.file) && grpOf(d) === 'benchmark') benchOf.set(d.id, { e: earlierBy.get(d.bundled.file), kind: /-auto$/.test(d.id) ? 'tuner' : 'static', earlier: true });
-    const isBench = benchOf.has(cur);
+    const hlCur = RF.SolverHost && RF.SolverHost.hlEntry ? RF.SolverHost.hlEntry(cur) : null, isBench = benchOf.has(cur) || !!hlCur;
     if (isBench) pick.insertBefore(el('option', { value: '', disabled: '' }, '(a benchmark solver: see below)'), pick.firstChild);
     pick.value = isBench ? '' : cur;
     const choose = (id) => { stopWorkerSolve('solver changed'); sc.solve = { id }; try { localStorage.setItem('flux/solverChoice', id); } catch (e) { /* ignore */ } ui.store.invalidate(['A']); if (ui.store.autoA) ui.pendingA = performance.now() + 100; markStale(); schedule(); renderSolverBox(); };
@@ -298,12 +344,13 @@
         by.get(g).push(el('option', { value: id }, (b.earlier ? b.e.model + ' ' + b.e.run.slice(5) : b.e.seat) + ' \u00b7 ' + (b.kind === 'tuner' ? 'tuner' : 'static') + (sc_ != null ? ' \u00b7 ' + sc_.toFixed(3) : ''))); };
       for (const [id, b] of benchOf) add(id, b);
       for (const g of ['Bench seats, free API', 'Bench seats, free tier (Google AI Studio)', 'Bench seats, paid API', 'Claude Code seats', 'Earlier runs (before the bench harness)']) if (by.has(g)) bsel.append(el('optgroup', { label: g }, ...by.get(g))); }
-    bsel.value = isBench ? cur : '';
+    bsel.value = benchOf.has(cur) ? cur : '';
     bsel.addEventListener('change', async () => {
       const id = bsel.value, b = benchOf.get(id); if (!b) return;
       if (!RF.Solvers.get(id)) { ui.store.notice('Loading ' + b.e.seat + '\u2026'); P.renderNotices(ui); try { await RF.SolverHost.loadBench(b.e); } catch (err) { ui.store.notice('Could not load ' + b.e.seat + ': ' + err.message); P.renderNotices(ui); renderSolverBox(); return; } }
       choose(id);
     });
+    const hlRows = hlBenchRows(hlCur);
     const file = el('input', { type: 'file', accept: '.js,text/javascript', hidden: '' });
     file.addEventListener('change', async () => {
       const f = file.files && file.files[0]; if (!f) return;
@@ -367,7 +414,7 @@
     stog.addEventListener('change', () => ui.setPreviewStats(stog.checked));
     const stRow = el('label', { class: 'tog', title: 'While a solve runs, the footer and Details show the newest traced candidate\u2019s numbers (200k rays: coarse), marked PREVIEW. The real numbers return with the result.' }, stog, ' Live numbers from previews');
     const bcur = benchOf.get(cur), tierOf = (e) => (e.tier === 'subscription' ? 'subscription' : e.tier === 'free tier' ? 'free tier' : e.tier) + (e.flex ? ', flex' : '');
-    const card = !bcur ? null : (() => {
+    const card = hlCur ? hlCard(hlCur) : !bcur ? null : (() => {
       const e = Object.assign({ earlier: !!bcur.earlier }, bcur.e), line = (k, v) => v == null || v === '' ? null : el('div', {}, el('b', {}, k + ': '), v), f3 = (x) => (x == null ? 'not scored' : x.toFixed(3));
       return el('div', { class: 'note bench-card' },
         line('Kind', bcur.kind === 'tuner' ? 'tuner (auto). The same file\u2019s second solver: it traces candidates and searches settings, so it runs longer. Seats were invited to write one after their static solver was scored.' : 'static. The solver the seat wrote first (stage 1 of the benchmark).'),
@@ -377,7 +424,7 @@
         line('Benchmark', e.earlier ? (e.score != null ? f3(e.score) + ' (' + e.scoreNote + ')' : e.scoreNote) : 'static ' + f3(e.staticScore) + (e.autoId ? ' \u00b7 tuner ' + f3(e.autoScore) : ' \u00b7 no scored tuner')),
         line('About', e.earlier ? e.note : e.blurb), el('div', {}, 'Not like-for-like across seats: harness, effort, free or paid API and who watched the run all differ. The contact sheet has the details.'));
     })();
-    box.append(el('div', { class: 'row' }, el('label', {}, 'Solver'), pick), el('div', { class: 'row' }, el('label', {}, 'Benchmark solvers'), bsel), card || el('div', { class: 'note' }, who), el('div', { class: 'btnrow' }, watchRow, ptRow, stRow), ...fields);
+    box.append(el('div', { class: 'row' }, el('label', {}, 'Solver'), pick), el('div', { class: 'row' }, el('label', {}, 'Benchmark solvers'), bsel), ...hlRows, card || el('div', { class: 'note' }, who), el('div', { class: 'btnrow' }, watchRow, ptRow, stRow), ...fields);
     const files = document.getElementById('solver-files');
     if (files) { files.innerHTML = ''; files.append(el('div', { class: 'btnrow' }, loadBtn, forget),
       el('div', { class: 'note' }, 'Verified by the app, not the solver: ' + facts + '. Saved with the scene: ' + (sc.solve ? sc.solve.id + ' v' + (sc.solve.version || '?') : '—') + '.')); }
@@ -1995,6 +2042,7 @@
     if (RF.SolverHost) RF.SolverHost.restore().then(async () => {
       let want = null; try { want = localStorage.getItem('flux/solverChoice'); } catch (e) { /* ignore */ }
       if (want && !RF.Solvers.get(want) && RF.SolverHost.benchIndex()) { const be = RF.SolverHost.benchIndex().bench.find((x) => x.staticId === want || x.autoId === want); if (be) { try { await RF.SolverHost.loadBench(be); } catch (e) { /* the saved choice is dropped */ } } }
+      const hs = ui.store.scene.solve && RF.SolverHost.hlEntry(ui.store.scene.solve.id); if (hs) { try { await RF.SolverHost.loadHl(hs.e); } catch (e) { /* the design stays; the solver is just not loaded */ } }
       if (want && !ui.store.scene.solve && RF.Solvers.get(want)) ui.store.scene.solve = { id: want };
       if (ui.rebuildWaiting && !ui.safeMode) ui.generateA(true);
       renderSolverBox();

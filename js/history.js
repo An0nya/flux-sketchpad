@@ -24,6 +24,7 @@
     if (s.solverSettings && !Object.keys(s.solverSettings).length) delete s.solverSettings;   // ui.js creates {} when the solver box renders
     // modeD.road is created on the first Spec visit (spec-ui roadOf); left at its defaults it is not a choice
     if (s.modeD && s.modeD.road && RF.Road && key(s.modeD.road) === key(RF.Road.defaults())) delete s.modeD.road;
+    if (s.sim && s.sim.autoBounces) { if (s.sim.autoBounces.to === s.sim.bounces) s.sim.bounces = s.sim.autoBounces.from; delete s.sim.autoBounces; }   // the app's own raise is derived: the re-solve makes it again
     if (s.sim) { delete s.sim.view; delete s.sim.surfaceView; delete s.sim.smoothing; }
     for (const g of DERIVED) if (s.groups && s.groups[g]) delete s.groups[g].surfaces;
     // A/B/C visibility follows the mode tab (view state), so it isn't an edit either
