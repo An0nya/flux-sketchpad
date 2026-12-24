@@ -188,3 +188,7 @@ Still pictures, div 2.8 against 1.8: 0.6% of pixels differ by more than 3 levels
   - Same-way cars: the two lamps are one fog source at our own beam's strength (D.mergeSameWay), endless road only.
   - Mac, her state with traffic: 24.2 to 16.3 ms; same-way cars only 18.7 to 11.3; no traffic 12.3 to 10.4.
   - Fog presets: our own beam is the baseline level at every step (her taste).
+- 12-24 brake lamps + CHMSL (endless road only): on below -0.6 m/s2 or standing, off above -0.25, 0.4 s minimum (brakeStep, drive-anim.js). Candela: tail 15 (was 80), stop 150, CHMSL 60, picked inside the FMVSS 108 ranges. SEEN on all three car models. Simulated: cars brake about 6% of the time.
+- 12-24 library shuffle: it drew only from beams the user had saved, so with none saved every car took our lamp's colour. The bundled samples (3000 to 5000 K and a neutral one) are in the pool now; untick them under "use in traffic". SEEN: empty library, five cars, five colours, same with a warm or a cool lamp of our own. INFERRED that this was Anya's case. State files name bundled samples instead of carrying them.
+- Her state file does hold the gains (scatterGain 0.5, lampConeGain 0.5, haloGain 1), and the Mac timings used them.
+- Second phone recording (95 s, build from before dd7a785): GPU stage sum 24.9 ms at 320k triangles near the start, 73.7 ms at 985k, 37.4 ms at 356k at the end. So heat is about 1.5x at a similar scene, and geometry is most of the rest.

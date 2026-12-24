@@ -351,6 +351,15 @@
     }
     return true;
   }
+  // Brake lamps on the endless road (12-24, Anya). A driver's foot is on the brake below about -0.6 m/s2 (gentler than that is lifting off), comes off above -0.25, stays on
+  // while standing, and a press lasts at least 0.4 s so the lamps cannot flicker.
+  // Candela on the axis, inside the FMVSS 108 ranges: tail 2-18, stop 80-300, high-mounted centre stop lamp (CHMSL) 25-160.
+  const LAMP_CD = { model: 80, tail: 15, stop: 150, chmsl: 60 };
+  function brakeStep(prev, n, dt) {
+    const on = n.v < 0.3 || n.a < (prev.brake ? -0.25 : -0.6), held = prev.brake ? (prev.brakeT || 0) + dt : 0;
+    n.brake = on || (!!prev.brake && held < 0.4); n.brakeT = n.brake ? held : 0; return n;
+  }
+  const chmslOf = (tail) => ({ ...tail, x: -1.41, y: 0, z: 1.3, r: 0.035, chmsl: true, emit: tail.emit.map((v) => v * (LAMP_CD.chmsl / LAMP_CD.model) * (tail.r / 0.035) ** 2) });
   function advanceTraffic(src, state, own, t, ownV) {
     const next = [], plan = roadPlan(src);
     for (const kind of ['oncoming', 'preceding']) {
@@ -360,7 +369,7 @@
         if (c.turn) {
           const v = c.v + Math.max(-TRAFFIC_BRAKE * IDM.dt, Math.min(IDM.a * IDM.dt, TURN_SPEED - c.v));
           c.turn.s += (c.v + v) * IDM.dt / 2; c.a = (v - c.v) / IDM.dt; c.v = v;
-          const pose = turnPose(c); c.x = pose.x; next.push(c);
+          const pose = turnPose(c); c.x = pose.x; if (plan) brakeStep({ brake: c.brake, brakeT: c.brakeT }, c, IDM.dt); next.push(c);
           if (Math.abs(pose.off) < 3.2) leader = { x: c.x, v: c.v * Math.cos(pose.yaw) };
           continue;
         }
@@ -381,6 +390,7 @@
           n.turn = { k: route.k, t, x: route.start, side: route.side, radius: route.side > 0 ? 5.1 : 3, s: Math.max(0, n.x - route.start) };
           n.x = turnPose(n).x;
         }
+        if (plan) brakeStep(c, n, IDM.dt);
         next.push(n); leader = { x: dir * n.x, v: n.v }; if (plan) ahead[ln] = leader;
       }
     }
@@ -429,7 +439,7 @@
       if (SUBTICK && frac > 0 && !c.turn && st.prevX && st.prevX.has(c.id)) { const px = st.prevX.get(c.id); cx = px + (c.x - px) * frac; }
       const pose = c.turn ? turnPose(c, t) : { x: cx, off: 0, yaw: 0 }, rel = pose.x - dist;
       if (rel < (RF.Touge.plan && c.kind === 'preceding' ? -95 : -6) || rel > (tr.cull || CULL)) continue;   // endless road: a car coming up behind lights the road before it is level with us
-      cars.push({ id: c.id, kind: c.kind, rel, off: (RF.Touge.plan ? roadLane(c, pose.x, src.lane) : c.kind === 'oncoming' ? src.lane : 0) + pose.off, yaw: pose.yaw, v: c.v, turning: !!c.turn });
+      cars.push({ id: c.id, kind: c.kind, rel, off: (RF.Touge.plan ? roadLane(c, pose.x, src.lane) : c.kind === 'oncoming' ? src.lane : 0) + pose.off, yaw: pose.yaw, v: c.v, turning: !!c.turn, brake: !!c.brake });
     }
     return cars;
   }
@@ -458,9 +468,11 @@
     const out = [];
     for (const car of cars) {
       const q = A ? A.at(car.rel, car.off) : { p: [car.rel, car.off], t: [1, 0] }, yaw = Math.atan2(q.t[1], q.t[0]) + (car.yaw || 0), c = car.yaw ? Math.cos(yaw) : q.t[0], sn = car.yaw ? Math.sin(yaw) : q.t[1];
-      for (const ob of src.traffic.models[car.kind]) {
+      const model = src.traffic.models[car.kind], tail = RF.Touge.plan ? model.find((ob) => ob.taillamp) : null, red = (car.brake ? LAMP_CD.stop : LAMP_CD.tail) / LAMP_CD.model;
+      for (const ob of tail && car.brake ? model.concat(chmslOf(tail)) : model) {
         const n = Object.assign({}, ob, { x: q.p[0] + ob.x * c - ob.y * sn, y: q.p[1] + ob.x * sn + ob.y * c, bs: undefined, traffic: car.id, modelId:car.id });
         if (ob.detail) n.detail = {...ob.detail,x:q.p[0]+ob.detail.x*c-ob.detail.y*sn,y:q.p[1]+ob.detail.x*sn+ob.detail.y*c,yaw:ob.detail.yaw+yaw,id:car.id};
+        if (tail && ob.taillamp && !ob.chmsl) n.emit = ob.emit.map((v) => v * red);
         if (ob.k === 'box') n.yaw = (ob.yaw || 0) + yaw;
         if (ob.k === 'disc') { n.nx = ob.nx * c - ob.ny * sn; n.ny = ob.nx * sn + ob.ny * c; }
         out.push(n);
@@ -2502,7 +2514,13 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
   // library' makes a full-resolution copy. The shipped table is used as it is (no resampling).
   LIB.builtins = []; LIB.biState = 'idle'; LIB.bi = null;
   const BI_DIR = 'samples/beams/';
-  const libAll = () => [...LIB.items, ...LIB.builtins, ...(LIB.loaded || [])], poolItems = () => V.statePool || LIB.items;   // loaded: beams that came with a saved state, for this session only
+  const libAll = () => [...LIB.items, ...LIB.builtins, ...(LIB.loaded || [])], poolItems = () => V.statePool ? [...V.statePool, ...LIB.builtins.filter((e) => (V.stateBundled || []).includes(e.id))] : trafficItems();   // loaded: beams that came with a saved state, for this session only
+  // 12-24, Anya: the bundled samples drive in the shuffle too (untick them under 'use in traffic'); before, someone with no saved beams got every car in our colour.
+  // They step aside when they would push the pool past what the GPU can hold.
+  function trafficItems() {
+    const low = (l) => l.filter((e) => e.beamKind === 'low').length;
+    return low(LIB.items) + low(LIB.builtins) > RF.BeamAtlas.MAX_BEAMS ? LIB.items : [...LIB.items, ...LIB.builtins];
+  }
   async function fetchJSON(url) { const r = await fetch(url, { cache: 'no-cache' }); if (!r.ok) throw new Error(url + ' ' + r.status); return r.json(); }
   function ensureBuiltins() {
     if (LIB.bi) return LIB.bi;
@@ -2590,11 +2608,11 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
   const libFind = (id, kind) => { const e = libAll().find(x => x.id === id); return e && (!kind || e.beamKind === kind) ? e : null; };
   libHydrate();   // startup: reads the store (async); the pickers refresh when it lands
   // BT: the shuffle pool: the saved LOW beams not ticked out of 'use in traffic' (all by default), sorted by id so the same beam set
-  // always gives the same picks. Built-in samples are not in it, so they cannot reshuffle cars when they load late. The GPU renderer
+  // always gives the same picks. The bundled samples are in it too (12-24); they load when the shuffle is first on, so cars can change beam once at that moment. The GPU renderer
   // never gets a pool (its atlas comes later), so it keeps the built-in beam for every car. null = no pool (built-in only).
-  const SHUFFLE_TIP = 'Each car gets one saved low beam from the library, with its own colour and intensity. Symmetric and high-then-dip traffic.';
+  const SHUFFLE_TIP = 'Each car gets one low beam from the library (yours and the bundled samples), with its own colour and intensity. Symmetric and high-then-dip traffic.';
   const SHUFFLE_MANY_TIP = 'More than ' + 16 + ' saved beams in traffic: the GPU renderer keeps the built-in beam for every car. Untick some under "use in traffic".';
-  const shuffleTip = (o) => { const pool = poolOfBeams(libLoad(), o, false, beamRGB); return V.three && pool && pool.entries.length > RF.BeamAtlas.MAX_BEAMS ? SHUFFLE_MANY_TIP : SHUFFLE_TIP; };
+  const shuffleTip = (o) => { const pool = poolOfBeams(poolItems(), o, false, beamRGB); return V.three && pool && pool.entries.length > RF.BeamAtlas.MAX_BEAMS ? SHUFFLE_MANY_TIP : SHUFFLE_TIP; };
   // a beam with no saved colour is neutral (not our lamp's tint: the owner's rule is that a car's beam sets its colour)
   function poolOfBeams(items, o, gpu, rgbOf) {
     if (o.trafficShuffle !== 'library') return null;
@@ -2606,7 +2624,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     return { entries, weights: null, key: JSON.stringify(entries.map(e => [e.id, e.tint])) };
   }
   const beamRGB = (c) => RF.Beams.lampFor(c, [1, 1, 1], RF.CCT && RF.CCT.cctToRGB).rgb;
-  const trafficPoolOf = (o) => poolOfBeams(poolItems(), o, V.three, beamRGB);
+  const trafficPoolOf = (o) => { if (o.trafficShuffle === 'library' && (!V.statePool || (V.stateBundled || []).length)) ensureBuiltins(); return poolOfBeams(poolItems(), o, V.three, beamRGB); };
   // The beams the options pick: null = built-in (our design for low, generic for high)
   function ownBeams(o) {
     const lo = o.ownLow && o.ownLow !== 'design' ? libFind(o.ownLow, 'low') : null, hi = o.ownHigh && o.ownHigh !== 'generic' ? libFind(o.ownHigh, 'high') : null;
@@ -2912,7 +2930,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     const ownHigh = E('select', { 'data-anim': 'own-high', 'aria-label': 'Own high beam', title: 'Our high beam when the high switch is on: the generic high beam, or a saved high beam from the library (it is added to our low beam).' });
     const renderTrafficList = () => {
       const out = info() && Array.isArray(info().o.trafficOutIds) ? info().o.trafficOutIds : [];
-      V.trafficList.replaceChildren(E('summary', {}, 'use in traffic'), ...libLoad().filter(e => e.beamKind === 'low').map(e => E('label', {}, E('input', { type: 'checkbox', checked: !out.includes(e.id), 'data-id': e.id }), ' ' + beamLabel(e))));
+      V.trafficList.replaceChildren(E('summary', {}, 'use in traffic'), ...trafficItems().filter(e => e.beamKind === 'low').map(e => E('label', {}, E('input', { type: 'checkbox', checked: !out.includes(e.id), 'data-id': e.id }), ' ' + beamLabel(e))));
     };
     const fillOwn = () => {
       const keep = { l: info() && info().o.ownLow, h: info() && info().o.ownHigh }, lo = libFind(keep.l, 'low'), hi = libFind(keep.h, 'high');
@@ -3753,15 +3771,15 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
   function stateBeams(o) {
     const I = info(), pack = (id, e) => ({ id, beam: RF.Beams.serialise(RF.Beams.fromLut(e.lut, { name: e.name, beamKind: e.beamKind, conv: e.conv, colour: e.colour || undefined })) }), own = (id, kind) => { const e = id && !String(id).startsWith('builtin:') ? libFind(id, kind) : null; return e ? pack(id, e) : null; };
     const pool = o.trafficShuffle === 'library' ? poolOfBeams(poolItems(), o, false, beamRGB) : null, ids = pool ? pool.entries.map((e) => e.id) : [];
-    return { low: o.ownLow && o.ownLow !== 'design' ? own(o.ownLow, 'low') : pack('state:design', { lut: I.lut(), name: 'design in the saved state', beamKind: 'low', conv: I.conv || 'A', colour: sourceColour(I) }), high: own(o.ownHigh, 'high'), pool: pool ? poolItems().filter((e) => ids.includes(e.id)).map((e) => pack(e.id, e)) : null };
+    return { low: o.ownLow && o.ownLow !== 'design' ? own(o.ownLow, 'low') : pack('state:design', { lut: I.lut(), name: 'design in the saved state', beamKind: 'low', conv: I.conv || 'A', colour: sourceColour(I) }), high: own(o.ownHigh, 'high'), pool: pool ? poolItems().filter((e) => !e.builtin && ids.includes(e.id)).map((e) => pack(e.id, e)) : null, poolBundled: ids.filter((id) => id.startsWith('builtin:')) };   // the bundled samples ship with the app: names only
   }
   // Puts the beams a file carries into this session (never into the library) and returns the option changes they need.
   function takeBeams(b, opts) {
-    LIB.loaded = []; V.statePool = null; if (!b || b.error) return {};
+    LIB.loaded = []; V.statePool = null; V.stateBundled = null; if (!b || b.error) return {};
     const unpack = (q) => { const m = RF.Beams.parse(q.beam); return { id: q.id, name: m.name, beamKind: m.beamKind, conv: m.conv, colour: m.colour || null, lut: RF.Beams.toLut(m), persisted: false }; }, out = {};
     for (const q of [b.low, b.high]) if (q && (q.id === 'state:design' || !libFind(q.id))) LIB.loaded.push(unpack(q));
     if (b.low && b.low.id === 'state:design' && (!opts.ownLow || opts.ownLow === 'design')) out.ownLow = 'state:design';
-    if (b.pool) V.statePool = b.pool.map(unpack);
+    if (b.pool) { V.statePool = b.pool.map(unpack); V.stateBundled = b.poolBundled || []; }
     return out;
   }
   function stateDump(ui, full) {   // full: with the beam tables, for the saved file (the benches call this often)
