@@ -16,7 +16,10 @@
   const saved = () => { try { return JSON.parse(root.localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } };
   const canon = (s) => JSON.stringify(P().parse(s || ''));
   function which(s) { const c = canon(s), i = PRESETS.findIndex(([, o]) => canon(text(o)) === c); if (i >= 0) return 'p' + i; const m = saved(); for (const n in m) if (canon(m[n]) === c) return 's' + n; return 'custom'; }
-  function build(E, set, get, box) {
+  // the next place of a kind past `dist`: where to put the car so it is just ahead. null = none within 60 km (or not on this kind of road)
+  const PLACES = { tunnel: 'tunnel', bridge: 'bridge', viaduct: 'viaduct', crossing: 'zebra crossing', gantry: 'sign gantry', works: 'roadworks', bump: 'speed bump', junction: 'junction' };
+  function next(kind, dist, plan) { const T = P().TILE; for (let k = Math.max(0, Math.floor((dist + 160) / T)); k < dist / T + 300; k++) { const q = plan.tile(k), s = q.event && q.event.type === kind ? q.s0 + q.event.a : q.piece === kind || kind === 'junction' && q.junction ? q.s0 + 100 : kind === 'bump' && q.bump ? q.bump.s : null; if (s !== null && s - 130 > dist + 20) return s - 130; } return null; }
+  function build(E, set, get, box, jump) {
     const sel = E('select', { 'data-road': 'kind', 'aria-label': 'Kind of road' }), rows = {};
     const row = (name, ...kids) => { const r = E('div', { class: 'look-row' }, E('span', {}, name)); const w = E('span', { class: 'road-pair' }); w.append(...kids); r.append(w); box.append(r); return r; };
     const state = () => { const c = {}; for (const a of P().AXES) { const L = P().LADDERS[a], x = rows[a][0].value, y = rows[a][1].value; let i = x === '' ? 0 : L.indexOf(x), j = y === '' ? L.length - 1 : L.indexOf(y); if (i > j) [i, j] = [j, i]; if (i === j) c[a] = L[i]; else if (i > 0 || j < L.length - 1) c[a] = { min: L[i], max: L[j] }; } c.curviness = Math.round(100 * Math.pow(2, +curv.value)) / 100; c.bumps = +bumps.value; return c; };
@@ -27,6 +30,9 @@
     const curv = range('curviness', -2, 2, .25), bumps = range('bumps', 0, 3, .25); row('Curviness', curv); row('Bumps', bumps);
     const fresh = E('button', { type: 'button', class: 'toggle', 'data-road': 'new' }, 'New road'), save = E('button', { type: 'button', class: 'toggle', 'data-road': 'save' }, 'Save this road type'), name = E('input', { type: 'text', 'data-road': 'name', 'aria-label': 'Name for this road type', placeholder: 'name', size: 10, maxlength: 24 });
     fresh.addEventListener('click', () => set('seed', 1 + (Date.now() * 2654435761 >>> 0) % 99999)); save.addEventListener('click', () => { const n = name.value.trim(); if (!n) { name.focus(); return; } const m = saved(); m[n] = text(state()); try { root.localStorage.setItem(KEY, JSON.stringify(m)); } catch (e) { return; } name.value = ''; sync(get()); });
+    const place = E('select', { 'data-road': 'place', 'aria-label': 'Go to the next' }, ...Object.entries(PLACES).map(([v, n]) => E('option', { value: v }, n))), go = E('button', { type: 'button', class: 'toggle', 'data-road': 'go' }, 'Go'), said = E('small', { 'data-road': 'go-note', role: 'status' });
+    go.addEventListener('click', () => { const plan = RF.Touge.plan, st = RF.DriveAnim._.S(RF.UI), d = plan ? next(place.value, st.dist || 0, plan) : null; said.textContent = d === null ? 'No ' + PLACES[place.value] + ' in the next 60 km of this road. Try another kind of road.' : ''; if (d !== null) jump(d); });
+    if (jump) { row('Go to the next', place, go); box.append(said); }
     row('', fresh); row(name, save); box.append(E('small', {}, 'Changes start just past what you can see, so the road under you never jumps.'));
     function sync(o) {
       box.hidden = !(o.freeRoad && o.mountainPass); if (box.hidden) return; const s = o.freeRoadSettings || '', c = P().parse(s), v = which(s), opts = [...PRESETS.map(([n], i) => ['p' + i, n]), ...Object.keys(saved()).map((n) => ['s' + n, n]), ...(v === 'custom' ? [['custom', 'Custom']] : [])], sig = JSON.stringify(opts);
@@ -37,5 +43,5 @@
   }
   // one line for the tile readout: where we are
   const label = (dist) => { const t = RF.Touge.plan.tile(Math.floor(dist / P().TILE)), n = (v) => RUNG[v] || v; return (dist / 1000).toFixed(1) + ' km · ' + t.settlement + ' · ' + n(t.road) + ' · ' + n(t.relief) + ' ' + (100 * RF.Touge.plan.grade(dist)).toFixed(0) + '% · ' + t.cover + (t.water !== 'none' ? ' · ' + (t.water === 'large' ? 'waterside' : t.water) : '') + (t.event ? ' · ' + t.event.type : '') + ' · ' + t.kmh + ' km/h'; };
-  RF.RoadUI = { build, label, PRESETS, text, which, saved };
+  RF.RoadUI = { build, next, PLACES, label, PRESETS, text, which, saved };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

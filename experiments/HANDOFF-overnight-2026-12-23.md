@@ -155,3 +155,9 @@ Still pictures, div 2.8 against 1.8: 0.6% of pixels differ by more than 3 levels
 
 ## Full suite on 98c85ad (halo polar removed)
 268 tests, the same 17 failing as at 8e5f128. Fog light came after it: only the node tests were run on that.
+
+## Backlog batch after the fog light
+- Fog level *high*: haloDiv 1.8 -> 2.8 (the traffic halo table was ~28 of ~38 ms in foggy city traffic, now ~12; whole frame 37-39 -> 21 ms, Mac 880 x 494). Ten consecutive frames, city and pass, visibility 200, against 1.8: under 0.1% of pixels change their difference by more than 8 levels from one frame to the next, along the beam edges. This changes shipped look slightly wherever *high* is used. xhigh and max are untouched.
+- Zebra crossings on the endless 3D road: the person walks over and back every 50 s; traffic and our own car treat it as a red light from 4 s before they step out (drive-road-world.js crosser, drive-anim.js crossingSignal). Two simulated hours in town: 41 walks, 0 contacts; with waiting switched off, 10. No waiting when people are off.
+- Road panel: "Go to the next" tunnel, bridge, viaduct, crossing, gantry, roadworks, bump, junction (drive-road-ui.js next). Stops 130 m before it; says so if there is none within 60 km.
+- surfaceSources: lamps behind a sign's face are skipped before the 64-point sum. Same output to the last bit in 60 scenes; about a third less time in node (2.0 -> 1.3 ms). Not timed in the browser.

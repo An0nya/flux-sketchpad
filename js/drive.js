@@ -927,14 +927,18 @@ const surfTexCPU = (s, off, mat) => {
       const span = occOn && box ? { nx, ny, hy: ob.hy, hz: (ob.z1 - ob.z0) / 2 } : null, cells = span && spanCells(face, span);
       const near = cells && nearPath(face, eye, objects, Math.hypot(span.hy, span.hz) + 2.5);   // one search per sign: our lamps and the road mirror points are all within 2.5 m of the sign-to-eye line
       const seen = cells && cellsClear(cells, eye, near), lit = cells && p.lamps.map((L) => cellsClear(cells, [L[0], L[1], L[2]], near)); let full = 0;   // full: the light with nothing in the way, for the ranking only
+      // lamps clearly behind the face's plane add exactly nothing to any of the 64 points: left out here once (1 mm margin for rounding). The sums below are unchanged.
+      const fx = ob.x + (box ? nx * ob.hx : 0), fy = ob.y + (box ? ny * ob.hx : 0), front = (x, y, zz) => (x - fx) * nx + (y - fy) * ny + (zz - z) * nz > -1e-3, zLow = z - (box ? (ob.z1 - ob.z0) / 2 : ob.r);
+      const points = (p.pointLights || []).filter(L => L.z > zLow && front(L.x, L.y, L.z)), cars = traffic.filter(L => front(L.x, L.y, L.z) && (fx - L.x) * L.nx + (fy - L.y) * L.ny > -(box ? ob.hy : ob.r) - 1e-3), lum = [0, 0, 0], hid = [0, 0, 0];
       for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
         const u = ((i + 0.5) / 8 * 2 - 1) * (box ? ob.hy : ob.r), v = ((j + 0.5) / 8 * 2 - 1) * (box ? (ob.z1 - ob.z0) / 2 : ob.r);
         if (!box && u * u + v * v > ob.r * ob.r) continue;
         const px = ob.x + (box ? nx * ob.hx : 0) - ny * u, py = ob.y + (box ? ny * ob.hx : 0) + nx * u, pz = z + v, m = M[keyAt(u, pz)] || M.wall;
-        const lum = (ob.emit || m.emit || [0, 0, 0]).map(c => c * Math.pow(view, ob.emitPow || 1));
-        const diffuse = Math.max(0, p.look && p.look.ambient || 0) * (0.5 + 0.5 * nz) / PI, hid = [0, 0, 0];
-        for (const L of p.pointLights || []) { const dx = L.x - px, dy = L.y - py, dz = L.z - pz, r2 = dx * dx + dy * dy + dz * dz; if (dz > 0 && r2 > 0.01) { const e = L.cd * Math.max(0, dx * nx + dy * ny + dz * nz) / (PI * r2 * Math.sqrt(r2)) * fg(dx, dy, dz); for (let c = 0; c < 3; c++) lum[c] += m.rho[c] * e * L.rgb[c]; } }
-        for (const L of traffic) { const dx = px - L.x, dy = py - L.y, dz = pz - L.z, r2 = dx * dx + dy * dy + dz * dz; if (r2 > 0.01) { const e = fade * trafficAt(L, beam, px, py, pz) * Math.max(0, -(dx * nx + dy * ny + dz * nz)) / (PI * r2 * Math.sqrt(r2)) * fg(dx, dy, dz); for (let c = 0; c < 3; c++) lum[c] += m.rho[c] * e * (c === 2 ? 0.93 : 1) * (L.tint ? L.tint[c] : 1); } }
+        const em = ob.emit || m.emit; if (em) { const q = Math.pow(view, ob.emitPow || 1); for (let c = 0; c < 3; c++) lum[c] = em[c] * q; } else lum[0] = lum[1] = lum[2] = 0;
+        hid[0] = hid[1] = hid[2] = 0;
+        const diffuse = Math.max(0, p.look && p.look.ambient || 0) * (0.5 + 0.5 * nz) / PI;
+        for (const L of points) { const dx = L.x - px, dy = L.y - py, dz = L.z - pz, r2 = dx * dx + dy * dy + dz * dz; if (dz > 0 && r2 > 0.01) { const cs = dx * nx + dy * ny + dz * nz; if (!(cs > 0)) continue; const e = L.cd * cs / (PI * r2 * Math.sqrt(r2)) * fg(dx, dy, dz); for (let c = 0; c < 3; c++) lum[c] += m.rho[c] * e * L.rgb[c]; } }
+        for (const L of cars) { const dx = px - L.x, dy = py - L.y, dz = pz - L.z, r2 = dx * dx + dy * dy + dz * dz; if (r2 > 0.01) { const cs = -(dx * nx + dy * ny + dz * nz); if (!(cs > 0)) continue; const e = fade * trafficAt(L, beam, px, py, pz) * cs / (PI * r2 * Math.sqrt(r2)) * fg(dx, dy, dz); for (let c = 0; c < 3; c++) lum[c] += m.rho[c] * e * (c === 2 ? 0.93 : 1) * (L.tint ? L.tint[c] : 1); } }
         for (let c = 0; c < 3; c++) lum[c] += m.rho[c] * diffuse;
         for (let li = 0; li < p.lamps.length; li++) {
           const L = p.lamps[li]; if (lampLit && !lampLit[li]) continue;   // REFLOCC
@@ -1595,7 +1599,7 @@ const surfTexCPU = (s, off, mat) => {
   const HALO_LEVELS_B = {
     low: lvl({ haloCars: 2, haloBins: 6, haloDiv: 2, haloJitterAmount: 0.25, haloBlur: 'light', haloDepthBlur: 'light', scatterCull: 'fast', scatterCullEps: 0.01, shadowRes: '512x512', trafficShadowSoft: 'off', haloRange: 160, trafficRange: 160, trafficLightRange: '160' }),
     medium: lvl({ haloCars: 4, haloBins: 12, haloDiv: 2.8, haloJitterAmount: 0.25, haloBlur: 'light', haloDepthBlur: 'light', scatterCull: 'fast', scatterCullEps: 0.001, shadowRes: '512x512', trafficShadowSoft: 'off', haloRange: 250, trafficRange: 250, trafficLightRange: '250' }),
-    high: lvl({ haloCars: 8, haloBins: 24, haloDiv: 1.8, haloJitterAmount: 0.25, haloBlur: 'light', haloDepthBlur: 'light', scatterCull: 'fast', scatterCullEps: 0.001, shadowRes: '512x512', trafficShadowSoft: '2x2', haloRange: 400, trafficRange: 400, trafficLightRange: '400' }),
+    high: lvl({ haloCars: 8, haloBins: 24, haloDiv: 2.8, haloJitterAmount: 0.25, haloBlur: 'light', haloDepthBlur: 'light', scatterCull: 'fast', scatterCullEps: 0.001, shadowRes: '512x512', trafficShadowSoft: '2x2', haloRange: 400, trafficRange: 400, trafficLightRange: '400' }),
     xhigh: lvl({ haloCars: 8, haloBins: 32, haloDiv: 1.4, haloJitterAmount: 1, haloBlur: 'light', haloDepthBlur: 'light', scatterCull: 'exact', shadowRes: '1024x1024', trafficShadowSoft: '3x3', haloRange: 400, trafficRange: 800, trafficLightRange: 'cars' }),
     max: lvl({ haloCars: 8, haloBins: 32, haloDiv: 1.4, haloJitterAmount: 0.25, haloBlur: 'off', haloDepthBlur: 'light', scatterCull: 'exact', shadowRes: '2048x1024', trafficShadowSoft: '3x3', haloRange: 400, trafficRange: 800, trafficLightRange: 'cars' }),
   };

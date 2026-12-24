@@ -158,8 +158,14 @@
     return Math.min(isJunction(tile) || tile.kind === 'urban' ? 50 : tile.curvature ? 60 : 80, cap) / 3.6;
   }
   // Both directions are through traffic on the same road, so their heads share the main-road green (not the cross-road phase).
+  // The endless 3D road's zebra crossings: red while someone is on the road or about to step on it (js/drive-road-world.js crosser).
+  function crossingSignal(src, car, t) {
+    if (src.tiles.flags && src.tiles.flags.people === false) return null; const plan = RF.Touge.plan, W = RF.RoadWorld, dir = car.kind === 'oncoming' ? -1 : 1, k0 = Math.floor(car.x / TILE_LEN); let best = null;
+    for (let i = 0; i <= 2; i++) { const k = k0 + dir * i; if (k < 0 || !W.crosses(plan, k)) continue; const tile = plan.tile(k), line = tile.s0 + 100 - dir * W.CROSS.line, gap = dir * (line - car.x) - IDM.length / 2; if (gap >= -1e-7 && (!best || gap < best.gap)) best = { tile, line, gap, lit: W.crosser(plan, k, t, src.lane).stop ? 'red' : 'green' }; }
+    return best;
+  }
   function trafficSignal(src, car, t) {
-    if (!src.tiles || src.tiles.mountain) return null;
+    if (!src.tiles) return null; if (src.tiles.mountain) return roadPlan(src) ? crossingSignal(src, car, t) : null;
     const dir = car.kind === 'oncoming' ? -1 : 1, k0 = Math.floor(car.x / TILE_LEN); let best = null;
     for (let k = k0 - 2; k <= k0 + 2; k++) {
       const tile = tileOf(src, k); if (!isJunction(tile)) continue;   // B5: endless junctions, not the default walk's
@@ -376,6 +382,8 @@
     }
     state.cars = next.filter((c) => c.x > own - 100 && c.x < own + 2100 && (!c.turn || Math.abs(turnPose(c).off) < 35));
   }
+  // Put our car somewhere else on the road (the endless road's "Go to"): traffic starts afresh around it, the clock keeps running.
+  function jumpTo(dist) { const st = S(V.ui); st.dist = st.total = dist; st.camera = { x: dist, v: Math.min(st.camera && st.camera.v || 0, 14) }; V.adapt = null; if (!st.playing) RF.SpecUI.setDV(V.ui, 'playing', false); }   // paused: draws the new place
   // The live camera is a through driver. Following replaces the old queue-pushing escape; slider speed remains its target.
   function cameraStep(src, camera, dt, t) {
     const desired = Math.max(0, src.traffic.speed / 3.6);
@@ -388,7 +396,7 @@
       if (c.kind !== 'preceding' || c.x <= camera.x || (c.turn && Math.abs(turnPose(c).off) >= 3.2) || plan && laneOf(src, c)) continue;
       if (!leader || c.x < leader.x) leader = { x: c.x, v: c.turn ? c.v * Math.cos(turnPose(c).yaw) : c.v };
     }
-    const c = Object.assign({}, camera, { id: 'camera', kind: 'preceding' }), stop = src.traffic.logic ? stopFor(src, c, t) : undefined;
+    const c = Object.assign({}, camera, { id: 'camera', kind: 'preceding' }), stop = src.traffic.logic || plan ? stopFor(src, c, t) : undefined;
     return idmStep(c, leader, dt, Math.min(desired, approachSpeed(src, c)), stop, { maxBrake: TRAFFIC_BRAKE, maxAccel: approachAcceleration(src, c) });
   }
   function logicCars(src, dist, t) {
@@ -3068,7 +3076,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     var curv = E('input', { type: 'number', 'data-anim': 'endlessCurviness', 'aria-label': 'endless road curviness', min: '0.25', max: '4', step: '0.05', title: 'Endless road curviness: how strongly the walk favours (>) or avoids (<) curved tiles, 0.25..4, 1 = neutral' });
     curv.addEventListener('change', axCommit);
     axWrap.append(curv);
-    V.roadUI = RF.RoadUI.build(E, (k, v) => setDV(ui, k, v), () => info().o, E('div', { 'data-anim': 'free-road', class: 'look-groups' })); ui.driveExtras.append(V.roadUI.box);   // the endless 3D road's panel (js/drive-road-ui.js)
+    V.roadUI = RF.RoadUI.build(E, (k, v) => setDV(ui, k, v), () => info().o, E('div', { 'data-anim': 'free-road', class: 'look-groups' }), jumpTo); ui.driveExtras.append(V.roadUI.box);   // the endless 3D road's panel (js/drive-road-ui.js)
     ui.driveExtras.append(axWrap);   // endlessAxes axis-settings group (placed by drive-layout into the scene pane)
     preset.addEventListener('change', () => setDV(ui, 'endlessPreset', preset.value));
     ui.driveExtras.append(preset);   // endlessPreset select

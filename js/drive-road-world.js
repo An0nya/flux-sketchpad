@@ -7,6 +7,15 @@
   const h = (...v) => { let q = 0x811c9dc5; for (const x of v) { q = Math.imul(q ^ (x | 0), 0x01000193); q ^= q >>> 15; q = Math.imul(q, 0x85ebca6b); q ^= q >>> 13; } return (q >>> 0) / 4294967296; };
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], unit = (a) => { const L = Math.hypot(...a) || 1; return a.map((v) => v / L); }, cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const AHEAD = 320, COVER = { bare: .05, grass: .16, park: .5, forest: 1 };
+  // ---- zebra crossings: one person per crossing walks over and back, once every CROSS.cycle seconds. The cars get CROSS.lead seconds' notice (as if the person had stepped up to the
+  // kerb) and wait until the road is clear again: drive-anim.js trafficSignal() treats `stop` as a red light. A pure function of (seed, tile, time), so a rerun is the same.
+  const CROSS = { cycle: 50, lead: 4, speed: 1.35, kerb: .9, line: 4 };
+  const crosses = (plan, k) => { const q = plan.tile(k); return q.piece === 'crossing' && h(plan.seed, k, 31, 91) < .3 + .6 * q.people; };
+  function crosser(plan, k, t, lane) {
+    const T = t + CROSS.cycle * h(plan.seed, k, 33, 91), n = Math.floor(T / CROSS.cycle), u = T - n * CROSS.cycle - CROSS.lead, e = plan.section(plan.tile(k).s0 + 100, lane), a = e.right - CROSS.kerb, w = e.left + CROSS.kerb - a;
+    const dir = (h(plan.seed, k, 32, 91) < .5 ? 1 : -1) * (n % 2 ? -1 : 1), d = Math.min(w, Math.max(0, u) * CROSS.speed), m = RF.Drive.Models.pedestrian(d, d >= w ? u - w / CROSS.speed : null), done = d >= w && u - w / CROSS.speed > 2;
+    return { off: dir > 0 ? a + d : a + w - d, dir: done ? -dir : dir, gait: m.gait, motion: m.motion, walking: u > 0 && d < w, stop: u < w / CROSS.speed + .5 };
+  }
   function build(p, A, G, dist, t, tauOf) {
     const plan = G.plan, seed = plan.seed, lane = p.lane, flags = p.src.tiles.flags, eu = !p.us, K = D.kit({ Lw: lane, A, rand: D.rng(701), seed, reflectiveClothing: p.src.tiles.pedMode }), obs = [], furn = [], rail = [], wires = [], lights = [];
     const lo = dist - 12, hi = dist + AHEAD, tileAt = (S) => plan.tile(Math.floor(S / TILE)), sec = (S) => plan.section(S, lane), meshRail = !!p.meshRail, meshLamps = !!p.meshLamps, meshSigns = !!p.meshSigns;
@@ -60,7 +69,7 @@
       const post = (s, off, top, r = .05) => { const c = K.at(s - dist, off); obs.push({ k: 'cyl', x: c.x, y: c.y, r, z0: 0, z1: top, mat: 'pole', cls: 'set-piece' }); }, board = (s, off, hy, z0, z1, mat, front = 0) => { const c = K.at(s - dist, off); obs.push({ k: 'box', x: c.x - front * Math.cos(c.yaw), y: c.y - front * Math.sin(c.yaw), hx: .03, hy, z0, z1, yaw: c.yaw, mat, cls: 'set-piece' }); };
       if (q.piece === 'crossing') {
         if (flags.signs !== false) for (const [sd, s] of [[-1, S - 3], [1, S + 3]]) { const o = side(s, sd, .7); post(s, o, 2.9); board(s, o, .34, 2.15, 2.83, 'sign-yellow', .07); }
-        if (flags.people !== false && h(seed, k, 31, 91) < .3 + .6 * q.people) { const sd = h(seed, k, 32, 91) < .5 ? -1 : 1, m = D.Models.pedestrian(0); K.person(rel, side(S, sd, .9), 'seeded', { id: 'road-wait:' + k, dir: [0, -sd], gait: m.gait, motion: m.motion }); }
+        if (flags.people !== false && crosses(plan, k)) { const w = crosser(plan, k, t, lane); K.person(rel, w.off, 'seeded', { id: 'road-wait:' + k, dir: [0, w.dir], gait: w.gait, motion: w.motion }); }
       } else if (q.piece === 'gantry' && flags.signs !== false) {
         const a = side(S, -1, e.shoulder + 1.4), b = e.theirsR - e.oursL > 2 ? e.oursL + 1 : side(S, 1, e.shoulder + 1.4), m = (a + b) / 2, w = (b - a) / 2, n = Math.max(1, Math.round((e.oursL - e.right) / lane)); for (const o of [a, b]) box(S, o, .14, .14, -.3, 7, 'pole'); for (const z of [5.9, 6.8]) box(S, m, .1, w, z, z + .16, 'pole');
         for (let i = 0; i < Math.min(2, n); i++) { const o = e.right + lane * (n === 1 ? .5 : i ? n - .5 : .6), wide = 1.5; box(S - .25, o, .04, wide, 5.6, 7.5, 'sign-green'); for (const [z, u, l] of [[6.85, .1, .8], [6.35, -.15, .55], [5.85, .05, .7]]) box(S - .31, o + u, .012, wide * l * (.8 + .2 * h(seed, k, i, z * 100)), z, z + .24, 'sign-white'); }
@@ -125,5 +134,5 @@
     const dx = m[1][0] - m[0][0], dy = m[1][1] - m[0][1], q = dx * dx + dy * dy; if (!(q > 1) || m.some(([x, y], i) => Math.hypot(x - m[0][0] - i * dx, y - m[0][1] - i * dy) > .2)) return null;
     return { first, pairs: m.length, o: [m[0][0], m[0][1], dx / q, dy / q] };
   }
-  RF.RoadWorld = { lampPairs, build, deer };
+  RF.RoadWorld = { crosses, crosser, CROSS, lampPairs, build, deer };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
