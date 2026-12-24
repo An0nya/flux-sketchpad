@@ -1139,7 +1139,7 @@
       else if (k === 'bounceLight') { b.value = o.bounceLight === 'tunnels' || o.bounceLight === 'full' ? o.bounceLight : 'off'; b.hidden = !o.gpuRenderer || !o.mountainPass; }
       else if (k === 'glareReuse') { b.value = o.glareReuse === 'on' ? 'on' : 'off'; b.disabled = !(RF.Drive.wetnessOf(o) > 0 && o.wetSheen === true && o.wetVeil === true); }
       else if (k === 'distantLights') { b.value = o.distantLights === 'on' ? 'on' : 'off'; b.hidden = !o.mountainPass; }
-      else if (k === 'apsfGlow') { b.value = ['0.5', '1', '2'].includes(String(o.apsfGlow)) ? String(o.apsfGlow) : 'off'; b.hidden = clearAir(o) || !RF.Drive.lampConeOn(o) || !['half', 'quarter', 'eighth'].includes(o.lampConeRes); }
+      else if (k === 'apsfGlow') { b.value = ['0.5', '1', '2'].includes(String(o.apsfGlow)) ? String(o.apsfGlow) : 'off'; b.hidden = clearAir(o) || (o.fogLight === 'on' && !!o.gpuRenderer && !!o.mountainPass) || !RF.Drive.lampConeOn(o) || !['half', 'quarter', 'eighth'].includes(o.lampConeRes); }
       else if (k === 'lampConeRes') { b.value = ['half', 'quarter', 'eighth'].includes(o.lampConeRes) ? o.lampConeRes : 'legacy'; b.hidden = clearAir(o) || !RF.Drive.lampConeOn(o); }
       else if (k === 'lampConeGain') { b.value = ['0.25', '0.5', '1.5', '2'].includes(String(o.lampConeGain)) ? String(o.lampConeGain) : '1'; b.hidden = clearAir(o) || !RF.Drive.lampConeOn(o); }
       else if (k === 'lampCone') { b.value = o.lampCone === 'on' || o.lampCone === 'off' ? o.lampCone : 'auto'; b.hidden = clearAir(o); }

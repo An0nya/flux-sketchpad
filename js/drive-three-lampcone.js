@@ -24,6 +24,7 @@
    Units: the target is cd/m^2-scale (headlamp emit I/(pi r^2) in drive-scenes.js is cd/m^2; inference, not checked against a photometric measurement). Tuning values are the owner's to judge by eye. */
 import * as T from '../vendor/three/three.module.min.js';
 import { LAMP_DIST, kindOfLamp, GAMMA, signalDist } from './lamp-dist.js';
+import { fogLightOn } from './drive-three-foglight.js';
 import { apsfTable, apsfWeight, apsfQ, APSF_NU, APSF_NV, APSF_TH_MAX } from './apsf.js';
 // The street-lamp list, lumens and tints (moved here from the removed lamp-halo sprite, Brief U; the cone is their only reader).
 // sodium lamp flux 9000 lm: verified (Philips SON-T 100 W datasheet). LED lamp 55 W at 75 lm/W = 4125 lm (LA County equivalency row, verified).
@@ -378,7 +379,7 @@ export function createLampCone(renderer) {
     return sigObjTarget;
   }
   function drawLow(p, world, target, objT, fr) {
-    const apsfOn = APSF_STRENGTH[p.apsfGlow] > 0;   // APSF: a frame with only signals still glows
+    const apsfOn = APSF_STRENGTH[p.apsfGlow] > 0 && !fogLightOn(p);   // FOG LIGHT draws the same twice-or-more scattered light from the same lamps and cars: both would count it twice. APSF: a frame with only signals still glows
     // APSF-CARS: the oncoming (and preceding) lamps, world frame, only when the glow is on
     const carSrc = apsfOn && lcrOn(p) && last.on && last.sigma > 0 && world && world.objects ? D.trafficSources(world.objects, fr ? [fr.eye.x, fr.eye.y, fr.eye.z] : (p.eye || [-2, 0.37, 1.2]), p, world.A) : [];
     if (!lcrOn(p) || !last.on || !(last.sigma > 0) || !(lcr.list.length || (apsfOn && ((last.signals && last.signals.length) || carSrc.length)))) return null;

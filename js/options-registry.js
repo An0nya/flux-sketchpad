@@ -2659,7 +2659,7 @@
       owner: ['js/drive-three-foglight.js', 'js/drive-three.js', 'js/spec-ui.js'],
       requires: [need('gpuOn'), need('suspensionPass'), need('air')],
       tests: ['node:drive-foglight'],
-      note: 'FOG LIGHT (12-23, Anya): the light that scatters more than once in fog, from every street and tunnel lamp, our beam and those of the 9 nearest cars, in a 40 x 24 x 20 view grid. Also a soft fill on surfaces. The single-scatter terms (air beam, oncoming halo, lamp cones, APSF) stay as they are. Strength fitted to a photon simulation (tests/tools/fog-mc.js, fog-eye-mc.js). No shadowing. Overlaps apsfGlow a little close to a lamp.',
+      note: 'FOG LIGHT (12-23, Anya): the light that scatters more than once in fog, from every street and tunnel lamp, our beam and those of the 9 nearest cars, in a 40 x 24 x 20 view grid. Also a soft fill on surfaces. The single-scatter terms (air beam, oncoming halo, lamp cones) stay as they are. Replaces the APSF glow while on: that is the same light, so both together counted it twice. Strength fitted to a photon simulation (tests/tools/fog-mc.js, fog-eye-mc.js). No shadowing.',
     },
   ];
 
