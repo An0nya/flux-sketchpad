@@ -44,7 +44,7 @@ if(touge){
 }
 for(const v of [{extras:false,atlas:false},{extras:true,atlas:false},{extras:true,atlas:true}]){add('TABLE pass '+(v.extras?'lit':'plain')+(v.atlas?'+atlas':''),S.tablePassSource(v.extras?S.withLighting(S.ground,v.atlas):S.ground));}
 // E2: the traffic halo table pass (drive-three-halo.js), every variant: legacy / atlas beam, screen / polar, without / with the crest-occlusion height map (+1 sampler).
-if(halo)for(const atlas of [false,true])for(const polar of [false,true])for(const occ of [false,true])add('HALO table '+(atlas?'atlas':'legacy')+(polar?'+polar':'')+(occ?'+crest':''),halo.haloTableSource(atlas,polar,occ));
+if(halo)for(const atlas of [false,true])for(const occ of [false,true])add('HALO table '+(atlas?'atlas':'legacy')+(occ?'+crest':''),halo.haloTableSource(atlas,false,occ));
 add('BLUR',S.tableBlurSource);
 for(const r of rows)console.log(JSON.stringify(r));
 // ---- mesh car program (drive-three-models.js: lighting + own decls) and uniform-vector estimate

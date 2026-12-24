@@ -87,7 +87,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `road` | Road and route | 21 | 3 | 16 | 0 | 0 | 0 | 2 |
 | `surface` | Road surface | 31 | 0 | 28 | 0 | 0 | 1 | 2 |
 | `air` | Fog and air beam | 21 | 0 | 9 | 10 | 1 | 0 | 1 |
-| `halo` | Traffic halo | 40 | 0 | 4 | 0 | 36 | 0 | 0 |
+| `halo` | Traffic halo | 37 | 0 | 4 | 0 | 33 | 0 | 0 |
 | `street-lamps` | Street lamps | 9 | 0 | 9 | 0 | 0 | 0 | 0 |
 | `traffic` | Traffic | 19 | 0 | 16 | 0 | 0 | 1 | 2 |
 | `scenery` | Scenery and objects | 38 | 0 | 38 | 0 | 0 | 0 | 0 |
@@ -219,9 +219,6 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `haloRange` | oncoming scatter range (m) | profile | advanced halo | 250 | needs `air` [hidden], `haloOn` [none] |
 | `haloBins` | halo bins | profile | advanced halo | 12 | needs `air` [hidden], `haloOn` [none] |
 | `haloDiv` | halo table divisor | profile | advanced halo | 2.8 | needs `air` [hidden], `haloOn` [none] |
-| `haloPolar` | halo polar | profile | advanced halo | "off" | needs `air` [hidden], `haloOn` [none]; ignored when `taaOnPolar` [none], `fineOnPolar` [none] |
-| `haloPolarBand` | auto polar table size | profile | advanced halo | "128x32" | needs `gpu` [tooltip], `air` [hidden], `haloOn` [none], `polarAuto` [none] |
-| `haloPolarLamps` | halo polar lamps | profile | advanced halo | 2 | needs `air` [hidden], `haloOn` [none] |
 | `haloGain` | halo gain | profile | advanced halo | 0.25 | needs `air` [hidden], `haloOn` [none] |
 | `crestOcclusion` | crest occlusion | profile | advanced halo | "off" | needs `gpu` [tooltip], `air` [hidden], `haloOn` [none], `passHalo` [none] |
 | `haloJitter` | halo sampling | profile | advanced halo | "jittered" | needs `gpu` [tooltip], `air` [hidden], `haloOn` [none] |

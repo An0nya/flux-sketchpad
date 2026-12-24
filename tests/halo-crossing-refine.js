@@ -19,7 +19,7 @@ load();
 const F = loadHalo(ROOT);
 
 // 1. OFF is the pre-option table text, byte for byte. This is the same frozen fixture the LW option uses.
-for (const [k, args] of Object.entries({ off: [false, false, false, '', false, false], atlas: [true, false, false, '', false, false], split: [false, false, false, 'split', false, false], splitAtlas: [true, false, false, 'split', false, false], jit: [false, false, false, '', 'interleaved', false], polar: [false, true, false, '', false, false], band: [false, true, false, 'band', false, false] }))
+for (const [k, args] of Object.entries({ off: [false, false, false, '', false, false], atlas: [true, false, false, '', false, false], jit: [false, false, false, '', 'interleaved', false] }))
   ok('P1c off: the ' + k + ' table pass text is byte-identical to the pre-P1c build', F.haloTableSource(...args) === FIX[k]);
 
 // 2. ON builds a distinct variant: the crossing bin gets N steps, the ordinary ladder stays, and the LW window does not double-count it.
@@ -30,11 +30,10 @@ for (const n of [8, 16, 32, 64, 128, 256, 512, 2048]) {
   ok('P1c ' + n + ': the lamp-window block is not compiled with it', !t.includes('haloLampW > 0.0'));
 }
 
-// 3. The variants compose with the split / polar / jitter / occlusion paths. The E2 and SM hooks must reach both sample bodies.
+// 3. The variants compose with the jitter / occlusion paths. The E2 and SM hooks must reach both sample bodies.
 {
-  const split = F.haloTableSource(false, false, false, 'split', false, false, 0, 2048), polar = F.haloTableSource(false, true, false, 'band', false, false, 0, 2048), jit = F.haloTableSource(false, false, false, '', 'interleaved', false, 0, 2048);
+  const jit = F.haloTableSource(false, false, false, '', 'interleaved', false, 0, 2048);
   const occ = F.haloTableSource(false, false, true, '', false, false, 0, 2048), sm = F.haloTableSource(false, false, true, '', false, true, 0, 2048);
-  ok('P1c: split and polar variants are built', split.includes('acc *= swt;') && polar.includes('haloBandA'));
   ok('P1c: jitter still moves the ordinary ladder sample', jit.includes('haloJitAmt'));
   ok('P1c: the crest hook reaches both sample bodies', (occ.match(/if \(crestOcc\(lamp, haloEye \+ (?:s|rs) \* ray\)\) continue;/g) || []).length === 2);
   ok('P1c: the shadow-map hook reaches both sample bodies', (sm.match(/if \(smM >= 0 \? !smLit\(smM, haloEye \+ (?:s|rs) \* ray\) : crestOcc/g) || []).length === 2);

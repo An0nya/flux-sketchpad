@@ -90,7 +90,7 @@ ok('[KEEP: text — GPU lane, no headless GL seam; CPU render above covers the b
 ok('[KEEP: text — GPU lane] shaders: kSurf declared in both uniform declarations', (sh.match(/wetModel, wetness, kSurf/g) || []).length === 2);
 ok('[KEEP: text — GPU lane] shaders: both ext-B mirror loops multiply by kSurf', (sh.match(/\*wetU\*wetU\*kSurf;/g) || []).length === 2);
 ok('[KEEP: text — GPU lane] halo: table program declares kSurf beside wetU; ext A multiplies by it', halo.includes("'uniform float wetU, kSurf;") && halo.includes('* wetU * wetU * kSurf;'));
-ok('[KEEP: text — GPU lane] halo: all three table uniform sets carry kSurf', (halo.match(/kSurf: \{ value: D\.surfKOf\(look\) \}/g) || []).length === 3);
+ok('[KEEP: text — GPU lane] halo: both table uniform sets carry kSurf', (halo.match(/kSurf: \{ value: D\.surfKOf\(look\) \}/g) || []).length === 2);
 // the look literal is built inside the drive frame (V.p) — measured in af06: no Node hook can ask the app for
 // it; option-plumbing carries the same declared KEEP for the halo group.
 ok('[KEEP: text — look literal is frame-internal (af06 measured); no Node seam] drive-anim look carries roadSurfaces + roadSurface (rule 18 projection)', anim.includes('roadSurfaces: o.roadSurfaces === true, roadSurface: o.roadSurface || \'stock\''));

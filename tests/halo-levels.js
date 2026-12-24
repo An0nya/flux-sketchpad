@@ -1,6 +1,6 @@
 // OHQ oncoming headlamp scatter levels (headless): node tests/halo-levels.js — exits 1 on failure. (Was HDX7 halo levels low/medium/ultra.)
 // Checks the preset bundles and the derived level (RF.Drive.haloLevelOf, the airLevelOf pattern), the car count and range keys (haloN, haloRangeOf),
-// and the texture arithmetic the scatter table relies on: N bins side by side must fit maxTextureSize (the polar table is HALO_POL_TH 512 angles per bin).
+// and the texture arithmetic the scatter table relies on: N bins side by side must fit maxTextureSize.
 const { load } = require('./load.js'); const RF = load(); const D = RF.Drive, Opt = RF.Options;
 let fails = 0; const ok = (name, cond, detail) => { console.log((cond ? '[PASS] ' : '[FAIL] ') + name + (detail ? '  — ' + detail : '')); if (!cond) fails++; };
 const names = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -35,8 +35,6 @@ ok('OHC haloN: scatter off, traffic beams off or clear air = 0', D.haloN(withLoo
 // haloRangeOf: its own key, 0 or absent follows scatterRange; scatRangeOf (our own beam) never reads haloRange
 ok('OHR haloRangeOf: 250 is 250, 0 and absent follow scatterRange', D.haloRangeOf({ haloRange: 250, scatterRange: 120 }) === 250 && D.haloRangeOf({ haloRange: 0, scatterRange: 400 }) === 400 && D.haloRangeOf({ scatterRange: 160 }) === 160 && D.haloRangeOf({}) === D.SCAT.S_MAX);
 ok('OHR haloRangeOf clamps to 50..400; scatRangeOf ignores haloRange', D.haloRangeOf({ haloRange: 800 }) === 400 && D.haloRangeOf({ haloRange: 10 }) === 50 && D.scatRangeOf({ haloRange: 400, scatterRange: 120 }) === 120);
-for (let N = 4; N <= 32; N++) if (512 * N > 16384) { ok('HDX7 polar width fits maxTextureSize at N=' + N, false, 512 * N); }
-ok('HDX7 polar width 512 x 32 = 16384 fits the 16384 texture limit', 512 * 32 <= 16384, String(512 * 32));
 // the bundle is a copy: mutating it does not change the preset
 const bcopy = D.haloLevelBundle('low'); bcopy.haloBins = 99; ok('OHQ haloLevelBundle returns a copy', D.HALO_LEVELS_B.low.haloBins === 6);
 console.log(fails ? fails + ' FAILED' : 'all halo-level checks passed'); process.exit(fails ? 1 : 0);

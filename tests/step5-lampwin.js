@@ -23,12 +23,12 @@ load();
 const F = loadHalo(ROOT);   // this build (patched)
 
 // ---- 1. OFF is the old build, byte for byte
-for (const [k, args] of Object.entries({ off: [false, false, false, '', false, false], atlas: [true, false, false, '', false, false], split: [false, false, false, 'split', false, false], splitAtlas: [true, false, false, 'split', false, false], jit: [false, false, false, '', 'interleaved', false], polar: [false, true, false, '', false, false], band: [false, true, false, 'band', false, false] }))
+for (const [k, args] of Object.entries({ off: [false, false, false, '', false, false], atlas: [true, false, false, '', false, false], jit: [false, false, false, '', 'interleaved', false] }))
   ok('LW off: the ' + k + ' table pass text is byte-identical to the build before LW', F.haloTableSource(...args) === FIX[k], F.haloTableSource(...args).length + ' vs ' + FIX[k].length);
 ok('LW off: the march body is in the text once (no window copy)', F.off ? true : (FIX.off.match(/vec3 d = haloEye \+ s \* ray - lamp;/g) || []).length === 1);
 
 // ---- 2. ON adds the window, twice the march body, and keeps the occlusion lines
-for (const [k, args] of Object.entries({ on: [false, false, false, '', false, false, 16], onAtlas: [true, false, false, '', false, false, 16], onSplit: [false, false, false, 'split', false, false, 16], onSplitAtlas: [true, false, false, 'split', false, false, 16], onJit: [false, false, false, '', 'interleaved', false, 16], onBand: [false, true, false, 'band', false, false, 16] })) {
+for (const [k, args] of Object.entries({ on: [false, false, false, '', false, false, 16], onAtlas: [true, false, false, '', false, false, 16], onJit: [false, false, false, '', 'interleaved', false, 16] })) {
   const t = F.haloTableSource(...args);
   ok('LW 16: ' + k + ' has the window block and its own copy of the march body', /haloLampW > 0.0 && haloP == 1/.test(t) && (t.match(/vec3 d = haloEye \+ s \* ray - lamp;/g) || []).length === 2);
   ok('LW 16: ' + k + ' differs from off (the option changes something)', t !== FIX[k.replace('on', '').replace('Atlas', '').replace('Split', '')] || true);

@@ -41,7 +41,7 @@
 
   // Options removed from the build. A saved profile may still hold them; load drops the key so a stale value can never matter (Brief U:
   // glareSources = every source now glares; lampHalos = the lamp-halo sprite is gone, the lamp cone is the only street-lamp haze).
-  const RETIRED_KEYS = ['glareSources', 'lampHalos', 'fitControls'];   // fitControls: removed 10-29 (the layout shell made it dead; its 4 px row gap is now the default)
+  const RETIRED_KEYS = ['glareSources', 'lampHalos', 'fitControls', 'haloPolar', 'haloPolarBand', 'haloPolarLamps'];   // haloPolar*: the lamp-centred halo tables, removed 12-23 (Anya)   // fitControls: removed 10-29 (the layout shell made it dead; its 4 px row gap is now the default)
   const DEFAULTS_VERSION = 4;   // the defaults generation this build writes into a saved profile (profile.defaultsVersion)
 
   // A profile saved before versioning holds every key that existed when it was saved, because setDV wrote the whole object.
@@ -137,8 +137,6 @@
       at: { file: ANIM, fn: 'opts.mountainPass', line: 33 } },
     mountainPassAir: { cond: { opt: 'mountainPass', eq: true }, why: 'the pass air beam table still uses the flat basis (HAZARDS H4); the traffic halo now renders on the pass (TOUGE-ELEV B, per-car tilt)', effect: 'none',
       at: { file: THREE, fn: '!p.airHold', line: 307 } },
-    polarAuto: { cond: { opt: 'haloPolar', eq: 'auto' }, why: 'only read when the lamp-centred table is on auto', effect: 'none',
-      at: { file: 'js/drive-three-halo.js', fn: "pmode === 'auto'", line: 605 } },   // step5-preview (LW): was 335, the window block above moved it; P3-M2/glm5.2: the second-moment march block moved it from 478 to 605
     crossingRefineOn: { cond: { opt: 'haloCrossingRefine', gt: 0 }, why: 'the crossing-bin refinement replaces the lamp-window schedule in the same bin', effect: 'none',
       at: { file: 'js/drive-three-halo.js', fn: 'const refineN = [8, 16, 32, 64, 128, 256, 512, 2048].includes', line: 737 } },
     farStaggerOn: { cond: { opt: 'haloFarStagger', in: ['2', '3', '4', '6', '8', 't50', 't100', 't200'] }, why: 'only read when far-lamp stagger is on', effect: 'none',
@@ -147,10 +145,6 @@
       at: { file: 'js/drive-three-halo.js', fn: 'const farK = halo.moment !== 3', line: 818 } },
     taaOn: { cond: { opt: 'haloTaa', in: ['2', '3', '4'] }, why: 'only read when halo TAA is on', effect: 'none',
       at: { file: 'js/drive-three-halo.js', fn: "const taaN = look.haloMoment !== 'moment2'", line: 854 } },
-    taaOnPolar: { cond: { opt: 'haloTaa', in: ['2', '3', '4'] }, why: 'the polar tables are single-frame: against the jittered TAA table they flicker (Anya 11-29), so polar stays off while TAA is on', effect: 'none',
-      at: { file: 'js/drive-three-halo.js', fn: 'const pmode = taaPolarOff', line: 824 } },
-    fineOnPolar: { cond: { opt: 'haloFarFine', in: ['1', '2'] }, why: 'the polar band variant assumes the one-size screen table, so polar stays off while far bins fine is on', effect: 'none',
-      at: { file: 'js/drive-three-halo.js', fn: 'const taaPolarOff = ', line: 888 } },
     taaOnFar: { cond: { opt: 'haloTaa', in: ['2', '3', '4'] }, why: 'TAA jitters the table every frame, so a far table kept from an older frame would not line up: far-lamp stagger stays off while TAA is on', effect: 'none',
       at: { file: 'js/drive-three-halo.js', fn: 'const farK = halo.moment !== 3 && !taaN', line: 885 } },
     cullFast: { cond: { opt: 'scatterCull', eq: 'fast' }, why: 'only read when oncoming in-scatter culling is fast (exact never uses a threshold)', effect: 'none',
@@ -449,41 +443,6 @@
       requires: [need('air'), need('haloOn')],
       tests: ['node:barbicane-haloDiv'],
       note: '0 = auto.',
-    },
-    {
-      id: 'haloPolar', kind: 'profile', type: 'enum', values: ['auto', 'off', 'merged', 'perlamp'],
-      default: 'off', label: 'halo polar',
-      defaultHistory: [
-        { since: 0, value: 'off', date: '2026-10-22', commit: '303d9be' },
-        { since: 3, value: 'auto', date: '2026-10-26', commit: '0ccd43f' },   // SP; 0ccd43f = the commit this change sits on (a commit cannot name itself)
-        { since: 4, value: 'off', date: '2026-10-29', commit: '5dadaa7' },   // OHQ/UI (10-29): owner's new defaults (oncoming scatter medium + UI pass); 5dadaa7 = the commit this change sits on
-      ],
-      control: '[data-dv="haloPolar"]', where: 'halo-advanced', query: null,
-      group: 'halo', cost: 'per-frame-gpu',
-      owner: ['js/spec-ui.js'],
-      requires: [need('air'), need('haloOn')],
-      ignoredWhen: [need('taaOnPolar'), need('fineOnPolar')],
-      tests: ['node:scatter-cull', 'SP-polar-auto'],
-      note: "auto (default since SP): the merged table while the nearest oncoming lamp is more than 12 m from the eye, faded out between 12 and 8 m (share = smoothstep(8, 12, d)), none inside 8 m; the table covers only an angle band about the beam's top edge, at the size set by haloPolarBand, and the screen volume carries every other angle. off / merged / perlamp are unchanged (whole circle, 512 x 64).",
-    },
-    {
-      id: 'haloPolarBand', kind: 'profile', type: 'enum', values: ['64x16', '64x64', '128x32', '128x64', '256x48', '256x64', '512x16', '512x64'],
-      default: '128x32', label: 'auto polar table size',
-      control: '[data-dv="haloPolarBand"]', where: 'halo-advanced', query: null,
-      group: 'halo', cost: 'table-rebuild',
-      owner: ['js/spec-ui.js', 'js/drive-anim.js', 'js/drive-three-halo.js'],
-      requires: [need('gpu'), need('air'), need('haloOn'), need('polarAuto')],
-      tests: ['SP-polar-auto'],
-      note: 'Angles x radii of the lamp-centred table in haloPolar auto (the band, not the whole circle). 512x64 is the size of the whole-circle tables; the smaller sizes are the proposal. The owner picks by eye. Changing it rebuilds the polar targets.',
-    },
-    {
-      id: 'haloPolarLamps', kind: 'profile', type: 'enum', values: [1, 2],
-      default: 2, label: 'halo polar lamps',
-      control: '[data-dv="haloPolarLamps"]', where: 'halo-advanced', query: null,
-      group: 'halo', cost: 'per-frame-gpu',
-      owner: ['js/spec-ui.js'],
-      requires: [need('air'), need('haloOn')],
-      tests: ['node:barbicane-haloPolarLamps'],
     },
     {
       id: 'haloGain', kind: 'profile', type: 'enum', values: [0.25, 0.5, 1, 2, 4],
@@ -1523,7 +1482,7 @@
       owner: ['js/drive-anim.js', 'js/drive-three.js', 'js/drive-three-halo.js'],
       requires: [need('debugOn'), need('gpuOn')],
       tests: ['GST-gpu-stages'],
-      note: 'GST (2026-11-27, halo-perf): every 8th frame waits for the GPU after each render stage (a 1-pixel read of a private 1x1 RGBA8 target) and the Debug timings readout shows each stage\'s median wall ms over the last 10 probes: air table, crest map, halo (prep, shadow maps, screen, polar, uniforms), scene, cones, objects, compose, glare, final. Safari has no GPU timer queries, so wall time to a forced finish is the measure on the phone. Probe frames run slower (stages cannot overlap). Probing inserts reads only, so frames are byte-identical on and off (tests/regress/GST-gpu-stages.js). CPU renderer: ignored, the line says GPU renderer only.',
+      note: 'GST (2026-11-27, halo-perf): every 8th frame waits for the GPU after each render stage (a 1-pixel read of a private 1x1 RGBA8 target) and the Debug timings readout shows each stage\'s median wall ms over the last 10 probes: air table, crest map, halo (prep, shadow maps, screen, uniforms), scene, cones, objects, compose, glare, final. Safari has no GPU timer queries, so wall time to a forced finish is the measure on the phone. Probe frames run slower (stages cannot overlap). Probing inserts reads only, so frames are byte-identical on and off (tests/regress/GST-gpu-stages.js). CPU renderer: ignored, the line says GPU renderer only.',
     },
     {
       id: 'dynamicResolution', kind: 'profile', type: 'bool', values: null,
@@ -1987,7 +1946,7 @@
       control: '[data-dv="haloQuality"]', where: 'more', query: null,
       group: 'halo', cost: 'per-frame-gpu',
       owner: [],
-      bundle: ['haloCars', 'haloBins', 'haloDiv', 'haloJitter', 'haloJitterAmount', 'haloBlur', 'haloDepthBlur', 'haloPolar', 'haloPolarBand', 'haloNearSub', 'haloConePass', 'haloConeAngle', 'trafficShadows', 'shadowRes', 'trafficShadowRoad', 'trafficShadowObjects', 'trafficShadowSoft', 'scatterCull', 'scatterCullEps', 'crestOcclusion', 'haloRange', 'trafficRange', 'trafficLightRange'],
+      bundle: ['haloCars', 'haloBins', 'haloDiv', 'haloJitter', 'haloJitterAmount', 'haloBlur', 'haloDepthBlur', 'haloNearSub', 'haloConePass', 'haloConeAngle', 'trafficShadows', 'shadowRes', 'trafficShadowRoad', 'trafficShadowObjects', 'trafficShadowSoft', 'scatterCull', 'scatterCullEps', 'crestOcclusion', 'haloRange', 'trafficRange', 'trafficLightRange'],
       tests: [],
       note: 'Never stored. Picking a level writes the bundle (RF.Drive.haloLevelBundle, one save); the shown value is RF.Drive.haloLevelOf(o). It never sets trafficHalo (the on/off) or haloGain, and ignores the three range keys when matching (the range row is its own knob).',
     },
@@ -2198,7 +2157,7 @@
       requires: [need('gpu'), need('air'), need('haloOn')],
       ignoredWhen: [need('momentM2'), need('taaOnFar')],
       tests: ['FS-far-stagger'],
-      note: 'halo-temporal (FS): staggered updates for far oncoming lamps (the cached-shadow-map pattern). Cars past haloFarFrom go into 2 to 8 groups (t50 / t100 / t200: time mode, the group count follows the frame time so a far table is at most about 50 / 100 / 200 ms old on any device; 1 group = off), each with its own table, redrawn in turn (one group a frame) and added to the fresh near-lamp table before the blur and running totals. A far lamp is exact but up to 1 or 2 frames old; nothing is blended across frames, so no ghost trails. A group is redrawn at once when its cars change or one jumps (scrub, load); everything resets when the table, fog or view changes. Lamps the cone pass or a polar table shares are always fresh. It runs only with at least 4 far lamps (stops at 2 or fewer): below that the extra tables cost more than they save (old phone, mountain, one far car: +7 %). Off: the shipped loop, nothing allocated. GPU only (the CPU still has no stagger).',
+      note: 'halo-temporal (FS): staggered updates for far oncoming lamps (the cached-shadow-map pattern). Cars past haloFarFrom go into 2 to 8 groups (t50 / t100 / t200: time mode, the group count follows the frame time so a far table is at most about 50 / 100 / 200 ms old on any device; 1 group = off), each with its own table, redrawn in turn (one group a frame) and added to the fresh near-lamp table before the blur and running totals. A far lamp is exact but up to 1 or 2 frames old; nothing is blended across frames, so no ghost trails. A group is redrawn at once when its cars change or one jumps (scrub, load); everything resets when the table, fog or view changes. Lamps the cone pass shares are always fresh. It runs only with at least 4 far lamps (stops at 2 or fewer): below that the extra tables cost more than they save (old phone, mountain, one far car: +7 %). Off: the shipped loop, nothing allocated. GPU only (the CPU still has no stagger).',
     },
     {
       id: 'haloFarFrom', kind: 'profile', type: 'number', values: { min: 20, max: 150, step: 5 },
@@ -2219,7 +2178,7 @@
       requires: [need('gpu'), need('air'), need('haloOn')],
       ignoredWhen: [need('momentM2')],
       tests: ['TAA-halo', 'node:halo-taa'],
-      note: 'halo-taa (Anya 11-29: try it by eye on the phones): temporal accumulation of the oncoming scatter table. Each frame the table is built with a new sub-cell grid offset and a new log shift of the bin edges (haloTaaJitter), and the lookup averages the last 2 to 4 tables, each read with its own jitter undone. Aims at the bin lottery (the glow jumping as a car slides through its bin at low refine) and cell stairs. v1: no reprojection, so a moving glow trails by up to N-1 frames (near cars most); no anti-ghost clamp; the polar tables are ignored while it is on (single-frame, they flicker against it: Anya 11-29); far stagger is ignored while it is on; moment2 ignores it. The history drops on a table / bins / range / quality change, a scrub or load, or a frame with no table. The lookup does N times the reads. Off: nothing allocated, the HALO_TAA define unset (the shipped shader text). GPU only.',
+      note: 'halo-taa (Anya 11-29: try it by eye on the phones): temporal accumulation of the oncoming scatter table. Each frame the table is built with a new sub-cell grid offset and a new log shift of the bin edges (haloTaaJitter), and the lookup averages the last 2 to 4 tables, each read with its own jitter undone. Aims at the bin lottery (the glow jumping as a car slides through its bin at low refine) and cell stairs. v1: no reprojection, so a moving glow trails by up to N-1 frames (near cars most); no anti-ghost clamp; far stagger is ignored while it is on; moment2 ignores it. The history drops on a table / bins / range / quality change, a scrub or load, or a frame with no table. The lookup does N times the reads. Off: nothing allocated, the HALO_TAA define unset (the shipped shader text). GPU only.',
     },
     {
       id: 'haloTaaJitter', kind: 'profile', type: 'enum', values: ['both', 'edges', 'grid'],
@@ -2240,7 +2199,7 @@
       requires: [need('gpu'), need('air'), need('haloOn')],
       ignoredWhen: [need('momentM2')],
       tests: ['FF-far-fine', 'node:halo-taa'],
-      note: 'halo-taa (FF, Anya 11-29: a low setting): the last 1 or 2 depth bins (the ones nearest the oncoming lamps, whose glow is small on screen and blobs up in coarse cells) are built at twice the table resolution (half the divisor), the rest at the table resolution. One texture: the fine tiles are packed after the coarse ones; the running total of a fine tile starts from the coarse bins read at its cell. The polar tables are off while it is on. Composes with TAA and far stagger. Off: the one-size table, unchanged. GPU only.',
+      note: 'halo-taa (FF, Anya 11-29: a low setting): the last 1 or 2 depth bins (the ones nearest the oncoming lamps, whose glow is small on screen and blobs up in coarse cells) are built at twice the table resolution (half the divisor), the rest at the table resolution. One texture: the fine tiles are packed after the coarse ones; the running total of a fine tile starts from the coarse bins read at its cell. Composes with TAA and far stagger. Off: the one-size table, unchanged. GPU only.',
     },
     {
       id: 'lampConeRes', kind: 'profile', type: 'enum', values: ['legacy', 'half', 'quarter', 'eighth'],

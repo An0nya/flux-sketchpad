@@ -18,7 +18,7 @@ ok('lookup: the loop reads each slot with its offset undone, at d / r, and avera
 ok('lookup: the moment (alpha) is divided by the slot ratio', /return vec4\(v\.rgb, v\.a\/r\);/.test(sh));
 ok('lookup: no new sampler (the history is read through haloTex)', !/^#ifdef HALO_TAA\n[\s\S]*?uniform sampler/m.test(sh.split('#ifdef HALO_TAA').slice(1).map((b) => '#ifdef HALO_TAA' + b.split('#endif')[0]).join('\n')));
 
-// 2. The table pass text: taa off (omitted or false) is byte-identical; on adds the offset uniform and the shifted cell centre; polar never takes it.
+// 2. The table pass text: taa off (omitted or false) is byte-identical; on adds the offset uniform and the shifted cell centre.
 const loadHalo = () => {
   vm.runInThisContext(sh.replace(/^import .*$/gm, '').replace(/^export /gm, ''), { filename: 'shaders.js' });
   const src = rd('js/drive-three-halo.js').replace(/^import .*$/gm, '').replace(/^export /gm, '')
@@ -28,23 +28,21 @@ const loadHalo = () => {
 };
 load();
 const H = loadHalo();
-const combos = [[false], [true], [false, false, true], [false, false, false, '', 'jittered'], [false, false, false, '', 'jittered', false, 0, 32, true, 1], [false, false, false, 'split', false, false, 0, 8]];
+const combos = [[false], [true], [false, false, true], [false, false, false, '', 'jittered'], [false, false, false, '', 'jittered', false, 0, 32, true, 1]];
 const pad = (a) => a.concat(Array(13 - a.length).fill(undefined)).map((v, i) => v === undefined ? [false, false, false, '', false, false, 0, 0, false, 0, 0, false, 0][i] : v);
-ok('table: taa omitted and taa false give the identical text (6 combos)', combos.every((a) => H.haloTableSource(...a) === H.haloTableSource(...pad(a), false)));
+ok('table: taa omitted and taa false give the identical text (5 combos)', combos.every((a) => H.haloTableSource(...a) === H.haloTableSource(...pad(a), false)));
 const t0 = H.haloTableSource(false), t1 = H.haloTableSource(...pad([false]), true);
 ok('table: off carries no haloOffJ', !/haloOffJ/.test(t0));
 ok('table: on declares haloOffJ and shifts the cell centre by it (and changes nothing else)', /uniform vec2 haloOffJ;/.test(t1) && t1.includes('+ 0.5 + haloOffJ) / haloTab, screen = uv') && t1.replace('uniform vec2 haloOffJ;\n', '').replace(' + haloOffJ', '') === t0);
 ok('table: on composes with refine + moment + jitter + occlusion', (() => { try { return /haloOffJ/.test(H.haloTableSource(false, false, true, '', 'jittered', false, 0, 32, true, 1, 0, false, 0, true)); } catch (e) { return false; } })());
-ok('table: polar tables never take the offset', H.haloTableSource(...pad([false, true]), true) === H.haloTableSource(false, true));
 
 // 2b. FF (haloFarFine): the mixed-layout head only when asked, screen tables only; composes with the TAA offset.
 const f1 = H.haloTableSource(...pad([false]), false, true), f2 = H.haloTableSource(...pad([false]), true, true);
 ok('FF table: fine false is the identical text', H.haloTableSource(...pad([false]), false, false) === t0);
 ok('FF table: fine declares the layout uniforms, picks the tile size per texel and drops texels outside a coarse tile', /uniform int haloNc; uniform vec2 haloTabF;/.test(f1) && f1.includes('tile += haloNc; tb = haloTabF;') && f1.includes('if (px.y >= int(tb.y)) discard;') && !/haloOffJ/.test(f1));
 ok('FF table: with TAA the fine head also takes the grid offset', f2.includes('+ 0.5 + haloOffJ) / tb, screen = uv') && /uniform vec2 haloOffJ;/.test(f2));
-ok('FF table: polar tables never take the fine head', H.haloTableSource(...pad([false, true]), true, true) === H.haloTableSource(false, true));
 ok('FF lookup: the per-bin tile size and origin are in the TAA block (off: stripped)', /bool fine = k >= nc; vec2 tb = fine \? haloTabF : tab;/.test(sh));
-ok('FF registry + build: haloFarFine off|1|2 default off, polar ignored with it, define set for it', (() => { const o = require(path.join(ROOT, 'js/options-registry.js')).OPTIONS.find((x) => x.id === 'haloFarFine'); return !!o && o.default === 'off' && o.values.join() === 'off,1,2'; })() && rd('js/drive-three.js').includes("['1', '2'].includes(String(look.haloFarFine))") && rd('js/drive-three-halo.js').includes('|| ffN > 0;'));
+ok('FF registry + build: haloFarFine off|1|2 default off, define set for it', (() => { const o = require(path.join(ROOT, 'js/options-registry.js')).OPTIONS.find((x) => x.id === 'haloFarFine'); return !!o && o.default === 'off' && o.values.join() === 'off,1,2'; })() && rd('js/drive-three.js').includes("['1', '2'].includes(String(look.haloFarFine))"));
 
 // 3. Halton (radical inverse): base 2, 3, 5 first terms.
 ok('halton: 1/2 1/4 3/4 (b2), 1/3 2/3 1/9 (b3), 1/5 (b5)', [[1, 2, 0.5], [2, 2, 0.25], [3, 2, 0.75], [1, 3, 1 / 3], [2, 3, 2 / 3], [3, 3, 1 / 9], [1, 5, 0.2]].every(([i, b, v]) => Math.abs(H.halton(i, b) - v) < 1e-12));
@@ -60,7 +58,6 @@ ok('build: the lookup binds the history only when TAA stored a frame', hs.includ
 const R = require(path.join(ROOT, 'js/options-registry.js')), e = R.OPTIONS.find((o) => o.id === 'haloTaa'), j = R.OPTIONS.find((o) => o.id === 'haloTaaJitter'), fs2 = R.OPTIONS.find((o) => o.id === 'haloFarStagger');
 ok('registry: haloTaa off|2|3|4, default off; haloTaaJitter both|edges|grid, default both', !!e && e.default === 'off' && e.values.join() === 'off,2,3,4' && !!j && j.default === 'both' && j.values.join() === 'both,edges,grid');
 ok('registry: haloTaaJitter requires taaOn; haloTaa ignored with moment2; far stagger ignored with TAA', JSON.stringify(j.requires).includes('taaOn') && JSON.stringify(e.ignoredWhen).includes('momentM2') && JSON.stringify(fs2.ignoredWhen).includes('taaOnFar'));
-ok('registry + build: polar is ignored while TAA is on (Anya 11-29: they flicker together)', JSON.stringify(R.OPTIONS.find((o) => o.id === 'haloPolar').ignoredWhen).includes('taaOnPolar') && hs.includes("const pmode = taaPolarOff ? 'off' :"));
 ok('registry: both appended at the end, in order', R.OPTIONS.slice(-3, -1).map((o) => o.id).join() === 'haloTaa,haloTaaJitter');
 
 console.log(fails ? fails + ' of ' + n + ' halo-taa checks FAILED' : 'all ' + n + ' halo-taa checks passed'); process.exitCode = fails ? 1 : 0;

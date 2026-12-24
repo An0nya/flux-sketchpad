@@ -20,7 +20,7 @@ const F = loadHalo(ROOT);
 
 // 1. OFF builds the shipped ladder and nothing of the width variant. (The byte-for-byte OFF guarantee against the frozen
 // fixture lives in tests/halo-crossing-refine.js: it compares the same table-pass text and passes there.)
-for (const [k, args] of Object.entries({ off: [false, false, false, '', false, false], atlas: [true, false, false, '', false, false], split: [false, false, false, 'split', false, false], splitAtlas: [true, false, false, 'split', false, false], polar: [false, true, false, '', false, false], band: [false, true, false, 'band', false, false] })) {
+for (const [k, args] of Object.entries({ off: [false, false, false, '', false, false], atlas: [true, false, false, '', false, false] })) {
   const t = F.haloTableSource(...args);
   ok('WIDTH off: the ' + k + ' table pass keeps the shipped six-step ladder', t.includes('float qq = pow(hi / lo, 1.0 / float(6 * haloP));') && t.includes('for (int m = 0; m < 6; m++) {'));
   ok('WIDTH off: the ' + k + ' table pass has no width uniform and no width ladder', !t.includes('haloWidthStep') && !t.includes('ceil(bw /') && !t.includes('float bw = hi - lo;'));
@@ -68,7 +68,7 @@ ok('the look projection carries the option', /haloWidthStep: o\.haloWidthStep/.t
   const src = fs.readFileSync(path.join(ROOT, 'js', 'drive-three-halo.js'), 'utf8');
   ok('the material picker takes the width', /const pick = \([^)]*widthStep = 0[,\)]/.test(src));   // append-safe: a later param (wb) may follow
   ok('the material picker does not take the fast path when the width is on', /!jit && !sm && !lw && !refine && !moment && !widthStep/.test(src));
-  ok('every material pick passes the width', (src.match(/pick\(atlas,[^)]*widthStep[,\)]/g) || []).length >= 3);
+  ok('every material pick passes the width', (src.match(/pick\(atlas,[^)]*widthStep[,\)]/g) || []).length === 2);
 }
 
 console.log(fails ? `\n${fails} of ${n} checks FAILED` : `\nall ${n} checks passed`);

@@ -112,8 +112,6 @@ uniform int haloMoment;   // P3/glm5.2: 1 = place each bin's mass at its glow-we
 uniform int haloOn; uniform sampler2D haloTex; uniform vec2 haloUV, haloTab;   // haloUV: 1 / pixels of the target this pass draws; haloTab: cells per tile
 uniform float haloE[32];   // the upper edge of each bin (HDX3; HALO_EDGES in drive-three-halo.js). HDX7: 32 slots, the first haloNu in use
 uniform int haloNu; uniform float haloH;   // HDX7: bins in use (4..32) and the knot step ln(240)/haloNu (0.22836 at 24): runtime, so no recompile
-// B10: both polar tables are layers of ONE array texture (layer 0 = nearest lamp's table, layer 1 = the second), one sampler instead of two.
-uniform int haloPolarOn; uniform sampler2DArray haloPolarTex; uniform vec2 haloPolarF, haloPolarSz, haloPolarRange, haloPolarN;   // HDX6: centre as a fraction of the view, view px (see haloPolar below)
 // Cubic B-spline read of one bin tile in 4 bilinear fetches (the linear trick: B-spline weights are all positive, so two taps per axis are exact). It
 // removes the cell-grid stairs plain bilinear leaves on a sharp-edged glow. Tap centres are clamped inside the tile, so no bin bleeds into its neighbour.
 vec3 haloBin(int k, vec2 pc, vec2 f, vec2 tab) {
@@ -124,7 +122,7 @@ vec3 haloBin(int k, vec2 pc, vec2 f, vec2 tab) {
   return g0.y*(g0.x*texture(haloTex,vec2(x0*inv,h0.y/tab.y)).rgb+g1.x*texture(haloTex,vec2(x1*inv,h0.y/tab.y)).rgb)
        + g1.y*(g0.x*texture(haloTex,vec2(x0*inv,h1.y/tab.y)).rgb+g1.x*texture(haloTex,vec2(x1*inv,h1.y/tab.y)).rgb);
 }
-// HDX7: the monotone cubic Hermite over the running totals at the bin knots (Fritsch-Carlson, linear C, log d). Shared by the screen table and the polar table.
+// HDX7: the monotone cubic Hermite over the running totals at the bin knots (Fritsch-Carlson, linear C, log d). 
 // PREFIX: the running totals come from the cumulative table (a prefix sum across the bin tiles, drive-three-halo.js), so the caller reads four knots, not all bins:
 // K0 = Cc[max(s-1,0)], K1 = Cc[s], K2 = Cc[s+1], K3 = Cc[min(s+2,haloNu-1)], for the segment s that brackets dd (haloSeg).
 int haloSeg(float dd) { int s=0; for(int k=0;k<31;k++) if(k<haloNu-1 && dd>haloE[k]) s=k; return s; }   // segment s: knots s..s+1 bracket dd
@@ -298,44 +296,8 @@ vec3 haloScatterScr(float d) {
   return haloCurve(s, haloBin(i0,pc,f,haloTab), haloBin(s,pc,f,haloTab), haloBin(s+1,pc,f,haloTab), haloBin(i3,pc,f,haloTab), dd);   // 4 cumulative reads
 }
 uniform float haloGain;   // HDX7: the look's halo gain (1 = as computed; the multiply is exact at 1)
-uniform int haloBandOn; uniform vec4 haloBand;   // SP: band mode (haloPolar auto) for the first polar table: (centre angle, half width, edge fade, share). Off = the whole circle, as before
-uniform int haloPolarOn2; uniform vec2 haloPolarF2, haloPolarRange2;   // HDX7: the second polar table (per-lamp: the nearest car's other lamp)
-// HDX6: a lamp's own table, polar about the lamp's projection. Texel (x = bin * nT + angle index, y = log-radius index).
-vec3 haloPolarBin(int layer, int k, float ia, float ja) {
-  float nT = haloPolarN.x, nR = haloPolarN.y, ia0 = floor(ia), ja0 = floor(ja), fa = ia - ia0, fb = ja - ja0;
-  float xa = float(k) * nT + mod(ia0, nT), xb = float(k) * nT + mod(ia0 + 1.0, nT);
-  float ya = clamp(ja0, 0.0, nR - 1.0), yb = clamp(ja0 + 1.0, 0.0, nR - 1.0);
-  vec3 v00 = texelFetch(haloPolarTex, ivec3(int(xa), int(ya), layer), 0).rgb, v10 = texelFetch(haloPolarTex, ivec3(int(xb), int(ya), layer), 0).rgb;
-  vec3 v01 = texelFetch(haloPolarTex, ivec3(int(xa), int(yb), layer), 0).rgb, v11 = texelFetch(haloPolarTex, ivec3(int(xb), int(yb), layer), 0).rgb;
-  return mix(mix(v00, v10, fa), mix(v01, v11, fa), fb);
-}
-vec3 haloPolarT(float d, int layer, vec2 F, vec2 rng) {
-  vec2 q = (gl_FragCoord.xy * haloUV - F) * haloPolarSz;   // view px: the objects pass may render at ss x the view size, haloUV is per pass
-  float th = dot(q, q) > 0.0 ? atan(q.y, q.x) : 0.0;
-  float ia = fract(th / 6.28318530718) * haloPolarN.x - 0.5, bw = 1.0;
-  if(haloBandOn != 0 && layer == 0) {   // SP: the table holds only the angles in [centre - half width, centre + half width]; outside it the screen table carries this lamp (it was built with the complementary share)
-    float rel = th - haloBand.x; rel -= 6.28318530718 * floor((rel + 3.14159265359) / 6.28318530718);
-    float ar = abs(rel);
-    if(ar > haloBand.y) return vec3(0.0);
-    bw = haloBand.w * (haloBand.z > 0.0 ? 1.0 - smoothstep(haloBand.y - haloBand.z, haloBand.y, ar) : 1.0);
-    ia = (rel + haloBand.y) / (2.0 * haloBand.y) * haloPolarN.x - 0.5;
-    if(haloBand.y < 3.14) ia = clamp(ia, 0.0, haloPolarN.x - 1.0);
-  }
-  float ja = (log(max(length(q), 0.25)) - rng.x) / rng.y - 0.5;
-  float dd = min(d, haloSMax);
-  int s = haloSeg(dd), i0 = max(s-1,0), i3 = min(s+2,haloNu-1);
-  return bw * haloCurve(s, haloPolarBin(layer,i0,ia,ja), haloPolarBin(layer,s,ia,ja), haloPolarBin(layer,s+1,ia,ja), haloPolarBin(layer,i3,ia,ja), dd);
-}
-vec3 haloPolar(float d) {
-  if(haloOn==0 || haloPolarOn==0 || d<=0.5) return vec3(0.0);
-  return haloPolarT(d, 0, haloPolarF, haloPolarRange);
-}
-// HDX6: the screen table plus, when a polar table is on, the nearest lamp's polar table (the two add; the lamp is in one of them, never both).
-// HDX7: a second polar table adds the same way; the sum is multiplied by the look's gain.
 vec3 haloScatter(float d) {
   vec3 r = haloScatterScr(d);
-  if(haloPolarOn!=0) r += haloPolar(d);
-  if(haloPolarOn2!=0 && haloOn!=0 && d>0.5) r += haloPolarT(d, 1, haloPolarF2, haloPolarRange2);
   return r * haloGain;
 }
 varying vec2 screen;

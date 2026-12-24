@@ -1,5 +1,5 @@
 // HDX7 / OHQ page checks: the oncoming headlamp scatter quality levels on the GPU drive renderer (fog 60, one oncoming car about 35 m away, as SL-traffic-halo).
-//  1. low, medium, high, xhigh, max each apply (OHQ, 10-29): bins 6 / 12 / 24 / 32 / 32, no polar table at low and medium, one or more (auto) above,
+//  1. low, medium, high, xhigh, max each apply (OHQ, 10-29): bins 6 / 12 / 24 / 32 / 32,
 //     the select reads back the level, and the frame changes from scatter off. A level never turns the scatter on (trafficHalo stays as set);
 //  2. the preset round-trips through the saved drive view (localStorage flux/driveView) and the select reads back the level;
 //  3. the table never exceeds the GPU texture width: N tiles x cells per tile <= MAX_TEXTURE_SIZE at 912, 1378 and 1920 px canvases (preset high);
@@ -54,19 +54,19 @@ async function frame(page) {
     await setQuality('low'); const offStill = await page.evaluate(() => +RF.UI.dvOpts.trafficHalo);
     ok('OHQ picking a level with the scatter off leaves it off', offStill === 0, 'trafficHalo ' + offStill);
     await setOpt('trafficHalo', 16); await sleep(800);
-    const expect = { low: [6, 0], medium: [12, 0], high: [24, 1], xhigh: [32, 1], max: [32, 1] };   // [bins, polar tables at least (exactly 0 for low and medium)]
+    const expect = { low: 6, medium: 12, high: 24, xhigh: 32, max: 32 };   // bins
     const hashes = {};
     for (const name of ['low', 'medium', 'high', 'xhigh', 'max']) {
       await setQuality(name);
-      const s = await haloState(), png = await frame(page), [bins, polars] = expect[name];
+      const s = await haloState(), png = await frame(page), bins = expect[name];
       hashes[name] = sha(png);
       const sel = await page.evaluate(() => document.querySelector('[data-dv="haloQuality"]').value);
-      ok('OHQ preset ' + name + ': bins ' + bins + ', polar tables ' + (polars ? '>= ' + polars : '0'), s.bins === bins && (polars ? s.polars >= polars : s.polars === 0) && s.on === 1 && sel === name,
-        JSON.stringify({ bins: s.bins, polars: s.polars, on: s.on, passes: s.passes, tab: s.tab, polarNote: s.polarNote, select: sel }));
+      ok('OHQ preset ' + name + ': bins ' + bins, s.bins === bins && s.on === 1 && sel === name,
+        JSON.stringify({ bins: s.bins, on: s.on, passes: s.passes, tab: s.tab, select: sel }));
       ok('HDX7 preset ' + name + ': the frame differs from halo off', hashes[name] !== sha(offPng));
     }
     const saved = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem('flux/driveView') || '{}'); } catch (e) { return {}; } });
-    ok('OHQ round trip: the saved drive view holds the max preset keys', saved.haloBins === 32 && saved.haloPolar === 'auto' && saved.haloPolarBand === '256x64' && saved.shadowRes === '2048x1024' && saved.haloCars === 8 && +saved.trafficHalo === 16, JSON.stringify({ haloBins: saved.haloBins, haloPolar: saved.haloPolar, haloPolarLamps: saved.haloPolarLamps, trafficHalo: saved.trafficHalo }));
+    ok('OHQ round trip: the saved drive view holds the max preset keys', saved.haloBins === 32 && !('haloPolar' in saved) && saved.shadowRes === '2048x1024' && saved.haloCars === 8 && +saved.trafficHalo === 16, JSON.stringify({ haloBins: saved.haloBins, trafficHalo: saved.trafficHalo }));
     // 3. texture width at three canvas widths (high = 24 bins), then a forced narrow case
     for (const W of [912, 1378, 1920]) {
       await page.setViewportSize({ width: W, height: 1000 }); await sleep(1500);

@@ -24,7 +24,7 @@ const F = loadHalo();
 const src = (nb, refine = 2048, ...rest) => F.haloTableSource(false, false, false, '', false, false, 0, refine, nb);
 
 // 1. OFF is byte-identical: no refine at all, and refine with the neighbour off.
-for (const [k, args] of Object.entries({ off: [false, false, false, '', false, false], atlas: [true, false, false, '', false, false], split: [false, false, false, 'split', false, false], jit: [false, false, false, '', 'interleaved', false], polar: [false, true, false, '', false, false], band: [false, true, false, 'band', false, false] }))
+for (const [k, args] of Object.entries({ off: [false, false, false, '', false, false], atlas: [true, false, false, '', false, false], jit: [false, false, false, '', 'interleaved', false] }))
   ok('RN off: the ' + k + ' table pass text is byte-identical to the frozen pre-option build', F.haloTableSource(...args) === FIX[k]);
 for (const nn of [512, 2048]) {
   ok('RN off: P1c ' + nn + ' text is unchanged by the new parameter', src(false, nn) === F.haloTableSource(false, false, false, '', false, false, 0, nn));
@@ -44,12 +44,10 @@ for (const nn of [512, 2048]) {
   ok('RN on ' + nn + ': the only difference from OFF is the one extra rnHi line and the widened bound', t.replace(/ *float rnHi = [^\n]*\n/, '').replace('sCross <= rnHi', 'sCross <= hi') === off);
 }
 
-// 3. The neighbour variant composes with the split / polar / jitter / occlusion / shadow-map paths.
+// 3. The neighbour variant composes with the jitter / occlusion / shadow-map paths.
 {
-  const split = F.haloTableSource(false, false, false, 'split', false, false, 0, 2048, true), polar = F.haloTableSource(false, true, false, 'band', false, false, 0, 2048, true);
   const jit = F.haloTableSource(false, false, false, '', 'interleaved', false, 0, 2048, true);
   const occ = F.haloTableSource(false, false, true, '', false, false, 0, 2048, true), sm = F.haloTableSource(false, false, true, '', false, true, 0, 2048, true);
-  ok('RN on: split and polar variants carry the widened trigger', split.includes('sCross <= rnHi') && split.includes('acc *= swt;') && polar.includes('sCross <= rnHi') && polar.includes('haloBandA'));
   ok('RN on: jitter still moves the ordinary ladder sample', jit.includes('haloJitAmt') && jit.includes('sCross <= rnHi'));
   ok('RN on: the crest hook reaches both sample bodies', (occ.match(/if \(crestOcc\(lamp, haloEye \+ (?:s|rs) \* ray\)\) continue;/g) || []).length === 2);
   ok('RN on: the shadow-map hook reaches both sample bodies', (sm.match(/if \(smM >= 0 \? !smLit\(smM, haloEye \+ (?:s|rs) \* ray\) : crestOcc/g) || []).length === 2);
@@ -93,7 +91,7 @@ ok('RN: lw and nb are mutually exclusive in the source (P1c wins, as before)', !
   const ckFile = path.join(ROOT, 'js', 'cache-keys.js');
   const ck = fs.existsSync(ckFile) ? fs.readFileSync(ckFile, 'utf8') : '';
   const useCacheKey = ui.includes('cacheKey(');
-  ok('spec-ui: the control is built and joined to the advanced group', ui.includes("dvSelect('haloRefineNeighbour'") && /data-dv-group/.test(ui) && ui.includes("'haloCrossingRefine', 'haloRefineNeighbour', 'haloMoment', 'haloPolar'"));
+  ok('spec-ui: the control is built and joined to the advanced group', ui.includes("dvSelect('haloRefineNeighbour'") && /data-dv-group/.test(ui) && ui.includes("'haloCrossingRefine', 'haloRefineNeighbour', 'haloMoment', 'crestOcclusion'"));
   ok('spec-ui: the control is disabled unless the crossing refinement is on', /k === 'haloRefineNeighbour'[\s\S]{0,220}b\.disabled = !\+o\.haloCrossingRefine/.test(ui));
   ok('spec-ui: it is in BOTH picture-cache keys, next to haloCrossingRefine', (ui.match(/o\.haloCrossingRefine, o\.haloRefineNeighbour/g) || []).length === 2 || (useCacheKey && (ck.match(/haloRefineNeighbour/g)||[]).length >= 2), (ui.match(/o\.haloCrossingRefine, o\.haloRefineNeighbour/g) || []).length);
   const d3 = fs.readFileSync(path.join(ROOT, 'js', 'drive-three.js'), 'utf8');

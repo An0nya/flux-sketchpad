@@ -61,7 +61,7 @@ const checks = [], ok = (name, pass, detail) => { checks.push({ name, pass: !!pa
       const P = ['atlas', 'polar', 'occ', 'variant', 'jit', 'sm', 'lw', 'refine', 'nb', 'moment', 'widthStep', 'wb'];
       // the registry's own value sets (same lists sweep.js uses) — reduced where a value is only a cost knob
       const VALS = {
-        atlas: [false, true], polar: [false, true], occ: [false, true], variant: ['', 'band', 'split'],
+        atlas: [false, true], polar: [false], occ: [false, true], variant: [''],
         jit: [false, 'lamp', 'row', 'bin', 'both'], sm: [false, true], lw: [0, 4, 8, 16, 32, 64],
         refine: [0, 4, 16, 64, 512, 2048], nb: [false, true], moment: [0, 1, 2, 3],
         widthStep: [0, 1, 2, 3], wb: [false, true],
@@ -170,7 +170,7 @@ const checks = [], ok = (name, pass, detail) => { checks.push({ name, pass: !!pa
 
       const t3 = Date.now();
       const pairs = [];
-      for (const [a, b] of [['sm', 'refine'], ['sm', 'nb'], ['moment', 'refine'], ['wb', 'lw'], ['occ', 'refine'], ['polar', 'refine'], ['jit', 'sm'], ['variant', 'sm'], ['atlas', 'widthStep'], ['sm', 'widthStep'], ['nb', 'refine'], ['moment', 'wb']]) {
+      for (const [a, b] of [['sm', 'refine'], ['sm', 'nb'], ['moment', 'refine'], ['wb', 'lw'], ['occ', 'refine'], ['jit', 'sm'], ['atlas', 'widthStep'], ['sm', 'widthStep'], ['nb', 'refine'], ['moment', 'wb']]) {
         for (const va of VALS[a]) for (const vb of VALS[b]) { if (va === DEF[a] && vb === DEF[b]) continue; const o = Object.assign({}, DEF); o[a] = va; o[b] = vb; pairs.push(o); }
       }
       for (const o of pairs) check(o);

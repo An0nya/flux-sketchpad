@@ -255,14 +255,6 @@ if (halo) {
   ok('withBouncePlaneHalo extends the wet-bounce source', bp.length > wb.length, { delta: bp.length - wb.length });
 }
 
-// --------------- 10. haloPolarPick expected structure ---------------
-console.log('\n--- 10. haloPolarPick expected structure ---');
-if (halo) {
-  ok('haloPolarPick is a function', typeof halo.haloPolarPick === 'function');
-  ok('haloPolarPick has expected parameter count (p, eye, q, tanH)', halo.haloPolarPick.length === 4, { nParams: halo.haloPolarPick.length });
-  // haloPolarPick needs real eye coordinates — null is a caller error, not a module responsibility
-}
-
 // --------------- summary ---------------
 console.log('\n--- summary ---');
 console.log((fails ? '[FAIL] ' : '[PASS] ') + n + ' checks, ' + fails + ' failed');

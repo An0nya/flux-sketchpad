@@ -32,7 +32,7 @@ const errors = [];
     await page.evaluate((s) => RF.UI.loadScene(RF.State.deserialize(s), 'FS-far-stagger'), scene);
     await page.addScriptTag({ url: '/tests/drive-three-page.js' }); await page.addScriptTag({ url: '/tests/touge-page.js' });
     await page.evaluate(() => TGPage.ready()); await sleep(1500);
-    await page.evaluate(() => { const V = RF.DriveAnim._.V; for (const [k, v] of Object.entries({ trafficBeams: true, oncoming: true, preceding: false, seed: 1, visibility: 60, trafficHalo: 16, samples: '1', lampCone: 'off', haloPolar: 'off', haloFarStagger: 'off', haloFarFrom: 20, haloMoment: 'on' })) V.setOwn(k, v); });
+    await page.evaluate(() => { const V = RF.DriveAnim._.V; for (const [k, v] of Object.entries({ trafficBeams: true, oncoming: true, preceding: false, seed: 1, visibility: 60, trafficHalo: 16, samples: '1', lampCone: 'off', haloFarStagger: 'off', haloFarFrom: 20, haloMoment: 'on' })) V.setOwn(k, v); });
     const set = (o) => page.evaluate((o) => { const V = RF.DriveAnim._.V; for (const [k, v] of Object.entries(o)) V.setOwn(k, v); }, o);
     const pose = (d) => page.evaluate(async (dd) => { RF.UI.dvAnim.dist = dd; RF.UI.redrawSpec(); await new Promise((r) => setTimeout(r, 1200)); }, d);
     const build = () => page.evaluate(() => { RF.DriveAnim._.frame(); const T = RF.DriveAnim._.V.three, c = T.haloTableBytes('cum'), s = T.haloState(); return { cum: c && c.b64, on: s.on, far: s.far, drawn: s.drawn }; });

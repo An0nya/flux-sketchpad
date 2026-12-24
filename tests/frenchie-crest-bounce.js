@@ -73,7 +73,7 @@ ok('halo: variant selection + cache key + flag wired', has(haloSrc, 'globalThis.
 ok('halo: toCarFrame attaches nrm + lampM per source', has(haloSrc, 'o.nrm = n; o.lampM = ['));
 ok('halo: touge call site passes wp (v10 — without it the halo plane mirror was inert)', has(haloSrc, 'u.carFromWorld.value, world.A, !!(p.look && p.look.wetBouncePlane === true))'));
 ok('halo: HALO_WB_PLANE set at the top of build() before early returns (v11)', has(haloSrc, 'globalThis.HALO_WB_PLANE = (p.look && p.look.wetBounce === true') && haloSrc.indexOf('globalThis.HALO_WB_PLANE = (p.look') < haloSrc.indexOf('const N = D.haloN(p)'));
-ok('halo: setPlane fills + 3 bindings', cnt(haloSrc, 'setBasis(q.L); setPlane(q.L);') === 3 && cnt(haloSrc, 'hNrm: { value: hNrm }, hLampM: { value: hLampM },') === 3);
+ok('halo: setPlane fills + 2 bindings', cnt(haloSrc, 'setBasis(q.L); setPlane(q.L);') === 2 && cnt(haloSrc, 'hNrm: { value: hNrm }, hLampM: { value: hLampM },') === 2);
 // toCarFrame end-to-end on a fake route: graded pass -> tilted normal; flat -> exact degeneracy
 const A2 = { frame: (x, y) => ({ s: x, off: y, t: [1, 0] }), surface: () => { const g = 0.0265, b = 0.06, Ln = Math.hypot(g, b, 1); return { grade: g, bank: b, normal: [-g / Ln, -b / Ln, 1 / Ln] }; }, height: () => 0 };
 const ident = { elements: [1, 0, 0, 0, 1, 0, 0, 0, 1] };

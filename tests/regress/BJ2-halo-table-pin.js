@@ -1,6 +1,6 @@
 // BRIEF J item 2: the halo table march skips a lamp when its bin lies entirely behind the lamp's forward plane (drive-three-halo.js TMAIN).
 // That skip must not change any output. This test pins the halo table texels (bin = the per-bin table, cum = the prefix-summed table the lookup reads)
-// and the frame at four poses, and the polar-table frame, on the MG2-default-lamp scene with the halo on.
+// and the frame at four poses, on the MG2-default-lamp scene with the halo on.
 // The pins were measured before the change (main d20fe9d plus BRIEF J item 1, which does not touch the table) with the same hook: no pin moved.
 // Hashes are of the raw half-float texels (haloTableBytes) and of the clip PNG (y 140, 912x373), as tests/regress/BJ1-shadow-cache.js.
 // E2 part 2 (2026-10-27): pass lamp heads now carry their street direction, so the lamp cone (default 'auto' = on in mist) draws on a pass frame for the first time and adds light to the
@@ -25,7 +25,6 @@ const PINS = {
   pass_equal_1084: { bin: '8d1e58cdf6f90c43', cum: 'ec3d1a412e4fa977', png: '5b25a7f6839bfd13' },
   flat_60: { bin: 'ccdbd0b275b7e002', cum: '78ff45453605a32c', png: '9847593bbaee09d6' },
 };
-const POLAR_PNG = '7536d992a7e34e53';   // dip frame with the HDX6 polar table (SL_HALO_POLAR); its bin table is not used, so only the frame is pinned
 const errors = [];
 (async () => {
   const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--enable-unsafe-swiftshader'] });
@@ -38,7 +37,7 @@ const errors = [];
     await page.evaluate((s) => RF.UI.loadScene(RF.State.deserialize(s), 'BJ2-halo-table-pin'), scene);
     await page.addScriptTag({ url: '/tests/drive-three-page.js' }); await page.addScriptTag({ url: '/tests/touge-page.js' });
     await page.evaluate(() => TGPage.ready()); await sleep(1500);
-    await page.evaluate(() => { const V = RF.DriveAnim._.V; for (const [k, v] of Object.entries({ trafficBeams: true, oncoming: true, preceding: false, seed: 1, visibility: 60, trafficHalo: 16, samples: '1', lampCone: 'off', haloPolar: 'off' })   /* SP: haloPolar off pinned explicitly (the default is auto since SP); the pins below are unchanged and hold with off */) V.setOwn(k, v); });
+    await page.evaluate(() => { const V = RF.DriveAnim._.V; for (const [k, v] of Object.entries({ trafficBeams: true, oncoming: true, preceding: false, seed: 1, visibility: 60, trafficHalo: 16, samples: '1', lampCone: 'off' })) V.setOwn(k, v); });
     const capture = async (d, extra) => {
       if (extra) await page.evaluate(extra);
       await page.evaluate(async (dd) => { globalThis.HALO_TILT_OFF = false; RF.UI.dvAnim.dist = dd; RF.UI.redrawSpec(); await new Promise((r) => setTimeout(r, 1200)); }, d);
@@ -52,9 +51,6 @@ const errors = [];
       const p = PINS[name];
       ok(name + ': halo table (bin and cum) and frame match the pins (halo on, touge)', r.touge && r.on === 1 && r.bin === p.bin && r.cum === p.cum && r.png === p.png, { got: r, pins: p });
     }
-    const polar = await capture(1332, () => { globalThis.SL_HALO_POLAR = true; });
-    ok('pass_dip_1332 with the polar table: frame matches the pin (' + POLAR_PNG + ')', polar.png === POLAR_PNG, { got: polar.png });
-    await page.evaluate(() => { globalThis.SL_HALO_POLAR = false; });
     const flat = await capture(60, () => { RF.DriveAnim._.V.setOwn('mountainPass', false); });
     ok('flat road, traffic halo on: table and frame match the pins', !flat.touge && flat.bin === PINS.flat_60.bin && flat.cum === PINS.flat_60.cum && flat.png === PINS.flat_60.png, { got: flat });
     ok('no page errors', errors.length === 0, errors.slice(0, 3));

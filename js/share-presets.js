@@ -22,8 +22,6 @@
       lampRoad: "table",
       haloBins: 16,
       haloDiv: 4,
-      haloPolar: "merged",
-      haloPolarLamps: 2,
       haloGain: 0.25,
       scatterMode: "table",
       scatterRes: "half",

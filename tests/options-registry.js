@@ -30,9 +30,6 @@ const FROZEN_OLD_DV_DEF = {
   lampRoad: 'off',
   haloBins: 12,   // OHQ/UI (10-29): default changed on purpose (owner: oncoming scatter medium + UI pass), defaultHistory entry, DEFAULTS_VERSION 4 (was 24).
   haloDiv: 2.8,   // OHQ/UI (10-29): default changed on purpose (owner: oncoming scatter medium + UI pass), defaultHistory entry, DEFAULTS_VERSION 4 (was 0).
-  haloPolar: 'off',   // OHQ/UI (10-29): default changed on purpose (owner: oncoming scatter medium + UI pass), defaultHistory entry, DEFAULTS_VERSION 4 (was 'auto'). Earlier: SP: default changed from 'off' on purpose (owner 2026-10-26: auto), with a defaultHistory entry and DEFAULTS_VERSION 3
-  haloPolarBand: '128x32',   // SP: new option (not a default change); registry position: after haloPolar
-  haloPolarLamps: 2,
   haloGain: 0.25,   // OHQ/UI (10-29): default changed on purpose (owner: oncoming scatter medium + UI pass), defaultHistory entry, DEFAULTS_VERSION 4 (was 1).
   crestOcclusion: 'off',   // E2: new option (not a default change); registry position: after haloGain
   haloJitter: 'jittered',   // OHQ/UI (10-29): default changed on purpose (owner: oncoming scatter medium + UI pass), defaultHistory entry, DEFAULTS_VERSION 4 (was 'off'). Earlier: IL: new options (not default changes); registry position: after crestOcclusion

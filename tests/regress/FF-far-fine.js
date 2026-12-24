@@ -4,7 +4,7 @@
 //   (a) off: haloState().fine is null; off after an FF run gives the byte-identical table and image;
 //   (b) FF 1 / 2: the layout is (N - F) coarse tiles + F fine tiles (2x each axis), the image is finite and differs from off;
 //   (c) exact culling draws the same FF table as no culling (the per-bin rectangles are scaled right for the fine tiles);
-//   (d) composes with TAA (history fills, layout kept) and far stagger; polar is ignored; moment2 ignores FF;
+//   (d) composes with TAA (history fills, layout kept) and far stagger; moment2 ignores FF;
 //   (b2) control: with SL_FF_SCALE = 1 (fine tiles at the coarse size) FF equals off, so any FF difference is resolution, not plumbing;
 //   (e) Anya's straight at 2033 m, 6 bins / refine 32, table 1/4: reported (all 1/4, 1/4 + FF2, all 1/2); FF2 must not be worse than the worse of the two.
 // Run: python3 tests/serve.py <port>, then node tests/regress/FF-far-fine.js <port>    (real GPU: ANGLE Metal, STANDARDS 2.3)
@@ -33,14 +33,14 @@ const errors = [];
     await page.addScriptTag({ url: '/tests/drive-three-page.js' }); await page.addScriptTag({ url: '/tests/touge-page.js' });
     await page.evaluate(() => TGPage.ready()); await sleep(1500);
     const set = (o) => page.evaluate((o) => { const V = RF.DriveAnim._.V; for (const [k, v] of Object.entries(o)) V.setOwn(k, v); }, o);
-    await set({ trafficBeams: true, oncoming: true, preceding: false, seed: 1, visibility: 60, trafficHalo: 16, samples: '1', lampCone: 'off', haloPolar: 'off', haloFarStagger: 'off', haloTaa: 'off', haloFarFine: 'off', haloFarFrom: 20, haloMoment: 'on', haloBins: 12 });
+    await set({ trafficBeams: true, oncoming: true, preceding: false, seed: 1, visibility: 60, trafficHalo: 16, samples: '1', lampCone: 'off', haloFarStagger: 'off', haloTaa: 'off', haloFarFine: 'off', haloFarFrom: 20, haloMoment: 'on', haloBins: 12 });
     const pose = (d) => page.evaluate(async (dd) => { RF.UI.dvAnim.dist = dd; RF.UI.redrawSpec(); await new Promise((r) => setTimeout(r, 1200)); }, d);
     const build = (n = 1) => page.evaluate((n) => {
       const A = RF.DriveAnim._; for (let i = 0; i < n; i++) A.frame();
       const T = A.V.three, c = T.haloTableBytes('cum'), s = T.haloState(), hdr = A.readHdr(), L = new Float32Array(hdr.length / 4); let bad = 0;
       for (let i = 0; i < L.length; i++) { L[i] = 0.2126 * hdr[4 * i] + 0.7152 * hdr[4 * i + 1] + 0.0722 * hdr[4 * i + 2]; if (!Number.isFinite(L[i])) bad++; }
       const u8 = new Uint8Array(L.buffer); let b = ''; for (let i = 0; i < u8.length; i += 8192) b += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
-      return { cum: c && c.b64, on: s.on, fine: s.fine, taa: s.taa, far: s.far, polar: s.polar, polars: s.polars, bins: s.bins || null, img: btoa(b), bad };
+      return { cum: c && c.b64, on: s.on, fine: s.fine, taa: s.taa, far: s.far, bins: s.bins || null, img: btoa(b), bad };
     }, n);
     for (const [name, d] of [['pass_dip_1332', 1332], ['flat_60', 60]]) {
       if (name === 'flat_60') await set({ mountainPass: false });
@@ -66,9 +66,7 @@ const errors = [];
       { const r = await build(5); ok(name + ': FF + TAA 3: history full, layout kept, image finite', !!r.taa && r.taa.valid === 3 && !!r.fine && r.fine.n === 2 && r.bad === 0, { taa: r.taa && r.taa.valid, fine: r.fine, bad: r.bad }); }
       await set({ haloTaa: 'off', haloFarStagger: '2' }); await sleep(300);
       { const r = await build(3); ok(name + ': FF + far stagger: both run, image finite', !!r.fine && !!r.far && r.bad === 0, { far: r.far && { active: r.far.active, far: r.far.far }, fine: !!r.fine }); }
-      await set({ haloFarStagger: 'off', haloPolar: 'merged' }); await sleep(300);
-      { const r = await build(2); ok(name + ': polar is ignored while FF is on', r.polar === null && r.polars === 0 && !!r.fine, { polar: r.polar, polars: r.polars }); }
-      await set({ haloPolar: 'off', haloFarFine: 'off' }); await pose(d);
+      await set({ haloFarStagger: 'off', haloFarFine: 'off' }); await pose(d);
       const off2 = await build(2);
       ok(name + ': off after on: the table and the image are byte-identical to the first off', off2.cum === off1.cum && off2.img === off1.img && off2.fine === null, { table: off2.cum === off1.cum, image: off2.img === off1.img });
     }

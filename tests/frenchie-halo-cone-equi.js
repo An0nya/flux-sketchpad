@@ -56,18 +56,16 @@ ok('ON: refine/lw/width/jit args are ignored (identical text to plain ON)', onMi
 const occ = H.haloTableSource(false, false, true, '', false, false, 0, 0, false, 0, 0, false, H.CE_STEPS);
 const sm = H.haloTableSource(false, false, true, '', false, true, 0, 0, false, 0, 0, false, H.CE_STEPS);
 const mom = H.haloTableSource(false, false, false, '', false, false, 0, 0, false, 1, 0, false, H.CE_STEPS);
-const pol = H.haloTableSource(false, true, false, 'band', false, false, 0, 0, false, 0, 0, false, H.CE_STEPS);
 ok('ON composes with crest occlusion (hook inside the CE body)', cnt(occ, 'if (crestOcc(lamp, haloEye + s * ray)) continue;') === 1);
 ok('ON composes with shadow maps', cnt(sm, 'smM >= 0 ? !smLit(smM, haloEye + s * ray) : crestOcc') === 1);
 ok('ON composes with first-moment (accM line in the CE body)', cnt(mom, 'accM +=') >= 1 && has(mom, 'vec4(acc, accM)'));
-ok('ON composes with the polar band table', pol.includes('haloBandA') && cnt(pol, 'vec3 d = haloEye + s * ray - lamp;') === 1);
 
 // ---- build wiring (source-level)
 ok('halo: build reads the option (refine wins per registry ignoredWhen) and forces lw/width/jit off', has(haloSrc, "const ceN = refineN ? 0 : look.haloConeEqui === 'on' ? CE_STEPS : 0;") && has(haloSrc, 'const lwRaw = ceN ? \'off\' : look.haloLampWin') && has(haloSrc, 'const refineEff = refineN;') && has(haloSrc, 'const widthStep = ceN ? 0 :') && has(haloSrc, "const jm = ceN ? '' :"));
 ok('halo: state + pick key carry ce', has(haloSrc, 'halo.ce = ceN;') && has(haloSrc, '!widthStep && !ce && !taa && !fine) return') && has(haloSrc, 'widthStep, wb, ce, globalThis.HALO_WB_PLANE'));
-ok('halo: setCone guarded by ceN at all 3 lamp draws (OFF is zero-cost, cannot throw — claude review 11-08) + hPl/hNPl in all 3 uniform blocks', cnt(haloSrc, 'setPlane(q.L); if (ceN) setCone(q, legacy);') === 3 && cnt(haloSrc, 'hPl: { value: hPlArr }, hNPl: hNPlU,') === 3);
+ok('halo: setCone guarded by ceN at both lamp draws (OFF is zero-cost, cannot throw — claude review 11-08) + hPl/hNPl in both uniform blocks', cnt(haloSrc, 'setPlane(q.L); if (ceN) setCone(q, legacy);') === 2 && cnt(haloSrc, 'hPl: { value: hPlArr }, hNPl: hNPlU,') === 2);
 ok('halo: setCone uses beamExtentOf + coneClip (the cull/CP planes)', has(haloSrc, 'coneClip([L.x, L.y, L.z], basisOf(q), ext.e, ext.conv)'));
-ok('halo: all 5 pick call sites pass ceN', cnt(haloSrc, ', ceN)') + cnt(haloSrc, ', ceN, taaGrid, !!lay)') === 5);   // claude 11-29 (halo-taa): the two screen-table picks also pass the TAA grid flag
+ok('halo: both pick call sites pass ceN', cnt(haloSrc, ', ceN)') + cnt(haloSrc, ', ceN, taaGrid, !!lay)') === 2);   // claude 11-29 (halo-taa): the two screen-table picks also pass the TAA grid flag
 
 // ---- CPU twin (drive.js): source + a functional run through RF.Drive
 const D = globalThis.RF.Drive;

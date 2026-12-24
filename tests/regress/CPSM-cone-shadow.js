@@ -18,7 +18,7 @@
 //      2x2 differs from the hard test somewhere (the option does something).
 //  (10) New values: medium blur runs the 3 x 3 pattern (blur 2, jit ':3') and its total halo lies between light and heavy. OPEN (10-28 probe, MG2 d 600, 16 bins): jittered totals
 //      fall with the pattern size (no blur 72221, light 2x2 72068, medium 3x3 65730, heavy 4x4 55794) while blur without jitter moves them ~1% (even 67294, even+medium 68245),
-//      so the loss rides the larger jitter patterns, not the blur (contradicts IL's silhouette inference). Not gated as unbiased until that is understood. Polar 64x64, table 1/1.8 and
+//      so the loss rides the larger jitter patterns, not the blur (contradicts IL's silhouette inference). Not gated as unbiased until that is understood. Table 1/1.8 and
 //      map 512x1024 are what the frame uses. (11) No page errors.
 //  (12) SMF fallback: a far car with no map (past trafficShadows '1') gets the crest test, so its light equals crest occlusion alone; mapping every car cuts more.
 // The checks against the CPU line of sight (5, 6) keep objects off: RF.Touge.blocked knows only the terrain.
@@ -31,7 +31,7 @@ const fx = (n) => fs.readFileSync(path.join(__dirname, '../fixtures/' + n), 'utf
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const checks = [], ok = (name, pass, detail) => { checks.push(!!pass); console.log((pass ? '[PASS] ' : '[FAIL] ') + name + (detail !== undefined ? ' ' + JSON.stringify(detail) : '')); };
 const errors = [];
-const BASE = { trafficBeams: true, oncoming: true, preceding: false, seed: 1, visibility: 300, trafficHalo: 16, haloPolar: 'off', lampCone: 'off', streetLamps: 'off', animals: false, expMode: 'fixed', ev: 1, dynamicResolution: false, crestOcclusion: 'off', haloBins: 8, mountainPass: true, onMode: 'symmetric', haloConePass: 'off', trafficShadows: 'off', trafficShadowObjects: 'off', trafficShadowSoft: 'off' };
+const BASE = { trafficBeams: true, oncoming: true, preceding: false, seed: 1, visibility: 300, trafficHalo: 16, lampCone: 'off', streetLamps: 'off', animals: false, expMode: 'fixed', ev: 1, dynamicResolution: false, crestOcclusion: 'off', haloBins: 8, mountainPass: true, onMode: 'symmetric', haloConePass: 'off', trafficShadows: 'off', trafficShadowObjects: 'off', trafficShadowSoft: 'off' };
 (async () => {
   const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--enable-unsafe-swiftshader'] });
   const open = async (scene) => {
@@ -149,11 +149,11 @@ const BASE = { trafficBeams: true, oncoming: true, preceding: false, seed: 1, vi
     // ---- (10) new values
     POSE = { d: 600, rel: 90 }; const base10 = { trafficShadows: 'off', haloBins: 16, haloJitter: 'jittered' };
     const light = await haloSum(page, { ...base10, haloBlur: 'light' }), heavy = await haloSum(page, { ...base10, haloBlur: 'heavy' }), medium = await haloSum(page, { ...base10, haloBlur: 'medium' }), hm = (await page.evaluate(() => RF.DriveAnim._.V.three.haloState()));
-    await frame(page, { haloBlur: 'light', haloPolar: 'auto', haloPolarBand: '64x64', haloDiv: 1.8, trafficShadows: '1', shadowRes: '512x1024' }); const h10 = await page.evaluate(() => { const t = RF.DriveAnim._.V.three, h = t.haloState(), s = t.smState(); return { div: h.div, band: h.pol && h.pol[0] && h.pol[0].band ? h.pol[0].band.nT + 'x' + h.pol[0].band.nR : null, res: s.res }; });
-    ok('new values: medium blur = 3 x 3 pattern, total halo between light and heavy (2% slack; see header); polar 64x64, table 1/1.8 and map 512x1024 are what the frame uses', hm.blur === 2 && /:3$/.test(hm.jit) && medium >= Math.min(light, heavy) * 0.98 && medium <= Math.max(light, heavy) * 1.02 && h10.div === 1.8 && h10.band === '64x64' && h10.res[0] === 512 && h10.res[1] === 1024, { light, medium, heavy, blur: hm.blur, jit: hm.jit, ...h10 });
+    await frame(page, { haloBlur: 'light', haloDiv: 1.8, trafficShadows: '1', shadowRes: '512x1024' }); const h10 = await page.evaluate(() => { const t = RF.DriveAnim._.V.three, h = t.haloState(), s = t.smState(); return { div: h.div, res: s.res }; });
+    ok('new values: medium blur = 3 x 3 pattern, total halo between light and heavy (2% slack; see header); table 1/1.8 and map 512x1024 are what the frame uses', hm.blur === 2 && /:3$/.test(hm.jit) && medium >= Math.min(light, heavy) * 0.98 && medium <= Math.max(light, heavy) * 1.02 && h10.div === 1.8 && h10.res[0] === 512 && h10.res[1] === 1024, { light, medium, heavy, blur: hm.blur, jit: hm.jit, ...h10 });
     // ---- (12) SMF: a car past the map count falls back to the crest test. d 450, near car 40 m (takes the one map under trafficShadows '1'), far car 200 m behind the crest
     // (10-29 scan, 20 poses: here noOcc 568k, crestOnly 276k, sm1 276k (ratio 1.0000), all mapped 97k). Far-car light = frame(near + far) - frame(near), same settings.
-    const SMF = { haloGain: 4, scatterRange: 400, trafficLightRange: 'cars', trafficRange: 800, haloBins: 8, haloBlur: 'off', haloJitter: 'off', haloPolar: 'off', haloConePass: 'off', trafficShadowRoad: 'off', trafficShadowObjects: 'off' };
+    const SMF = { haloGain: 4, scatterRange: 400, trafficLightRange: 'cars', trafficRange: 800, haloBins: 8, haloBlur: 'off', haloJitter: 'off', haloConePass: 'off', trafficShadowRoad: 'off', trafficShadowObjects: 'off' };
     const cars = async (o, rels) => { await page.evaluate(async ([o, rels]) => { const V = RF.DriveAnim._.V; for (const [k, v] of Object.entries(o)) V.setOwn(k, v); RF.DriveAnim.trafficCars = () => rels.map((rel, i) => ({ id: 'oncoming:SMF' + i, kind: 'oncoming', rel, off: V.src.lane })); RF.UI.dvAnim.dist = 450; RF.UI.redrawSpec(); await new Promise((r) => setTimeout(r, 1500)); }, [o, rels]);
       return page.evaluate(() => { const gl = RF.DriveAnim._.V.canvas.getContext('webgl2'); RF.DriveAnim._.frame(); const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); (globalThis.SMFPX || (globalThis.SMFPX = [])).push(px); return { i: SMFPX.length - 1, maps: RF.DriveAnim._.V.three.smState().maps.length }; }); };
     const farLight = async (o) => { const v = { ...SMF, ...o }; await cars(v, [40]); const a = await cars(v, [40]), b = await cars(v, [40, 200]);
@@ -161,7 +161,7 @@ const BASE = { trafficBeams: true, oncoming: true, preceding: false, seed: 1, vi
     const smf = { noOcc: await farLight({ trafficShadows: 'off', crestOcclusion: 'off' }), crestOnly: await farLight({ trafficShadows: 'off', crestOcclusion: 'on' }), sm1: await farLight({ trafficShadows: '1', crestOcclusion: 'off' }), smAll: await farLight({ trafficShadows: 'all', crestOcclusion: 'off' }) };
     ok('SMF: an unmapped far car (trafficShadows 1) gets the crest test: its light equals crest occlusion alone (0.5%), which is < 0.8 x no occlusion; with every car mapped it is < 0.8 x crest alone', smf.sm1.maps === 1 && smf.smAll.maps === 2 && smf.noOcc.sum > 100000 && Math.abs(smf.sm1.sum / smf.crestOnly.sum - 1) <= 0.005 && smf.crestOnly.sum < 0.8 * smf.noOcc.sum && smf.smAll.sum < 0.8 * smf.crestOnly.sum, smf);
     await page.evaluate(([keys, B]) => { const V = RF.DriveAnim._.V, D = RF.Options.defaults(); for (const k of keys) V.setOwn(k, k in B ? B[k] : D[k]); }, [Object.keys(SMF), BASE]);
-    await frame(page, { trafficShadows: 'off', haloConePass: 'off', haloPolar: 'off' }); const sOff = await st(page);
+    await frame(page, { trafficShadows: 'off', haloConePass: 'off' }); const sOff = await st(page);
     ok('off again: no cone lamps, no maps, the ribbon is the old text', sOff.cone.lamps.length === 0 && !sOff.sm.cars && !sOff.sm.road, { cone: sOff.cone.lamps.length, sm: sOff.sm.cars, road: sOff.sm.road });
     await page.close();
   } catch (e) { errors.push(String(e && e.stack || e)); }

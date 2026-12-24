@@ -32,7 +32,7 @@ const errors = [];
     await page.addScriptTag({ url: '/tests/drive-three-page.js' }); await page.addScriptTag({ url: '/tests/touge-page.js' });
     await page.evaluate(() => TGPage.ready()); await sleep(1500);
     const set = (o) => page.evaluate((o) => { const V = RF.DriveAnim._.V; for (const [k, v] of Object.entries(o)) V.setOwn(k, v); }, o);
-    await set({ trafficBeams: true, oncoming: true, preceding: false, seed: 1, visibility: 60, trafficHalo: 16, samples: '1', lampCone: 'off', haloPolar: 'off', haloFarStagger: 'off', haloTaa: 'off', haloTaaJitter: 'both', haloMoment: 'on' });
+    await set({ trafficBeams: true, oncoming: true, preceding: false, seed: 1, visibility: 60, trafficHalo: 16, samples: '1', lampCone: 'off', haloFarStagger: 'off', haloTaa: 'off', haloTaaJitter: 'both', haloMoment: 'on' });
     const pose = (d) => page.evaluate(async (dd) => { RF.UI.dvAnim.dist = dd; RF.UI.redrawSpec(); await new Promise((r) => setTimeout(r, 1200)); }, d);
     // n builds, then the table, the state and the HDR sim image (luminance, as base64 Float32)
     const build = (n = 1) => page.evaluate((n) => {
@@ -74,9 +74,8 @@ const errors = [];
     }
     await set({ haloTaa: '3', haloMoment: 'moment2' }); await sleep(300);
     { const r = await build(2); ok('moment2: TAA is ignored', r.taa === null, r.taa); }
-    await set({ haloMoment: 'on', haloPolar: 'merged' }); await sleep(300);
-    { const r = await page.evaluate(() => { RF.DriveAnim._.frame(); RF.DriveAnim._.frame(); const s = RF.DriveAnim._.V.three.haloState(); return { polar: s.polar, polars: s.polars, taa: !!s.taa }; }); ok('polar is ignored while TAA is on', r.polar === null && r.polars === 0 && r.taa, r); }
-    await set({ haloPolar: 'off', haloFarStagger: '2' }); await sleep(300);
+    await set({ haloMoment: 'on' }); await sleep(300);
+    await set({ haloFarStagger: '2' }); await sleep(300);
     { const r = await build(3); ok('far stagger is ignored while TAA is on', r.far === null && !!r.taa, { far: r.far, taa: !!r.taa }); }
     await set({ haloTaa: 'off', haloFarStagger: 'off' });
     // (g) the bin lottery: Anya's straight, the bench profile, 12 bins / refine 8, against the reference (cells 1.4, 32 bins, refine 256)

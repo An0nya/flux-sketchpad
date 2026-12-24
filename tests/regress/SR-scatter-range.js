@@ -25,7 +25,7 @@ const errors = [];
     await page.addScriptTag({ url: '/tests/drive-three-page.js' }); await page.addScriptTag({ url: '/tests/touge-page.js' });
     await page.evaluate(() => TGPage.ready()); await sleep(1500);
     const setOpts = (o) => page.evaluate((o) => { const V = RF.DriveAnim._.V; for (const [k, v] of Object.entries(o)) V.setOwn(k, v); }, o);
-    await setOpts({ trafficBeams: true, oncoming: true, preceding: false, seed: 1, visibility: 300, trafficHalo: 16, lampCone: 'off', streetLamps: 'off', animals: false, expMode: 'fixed', ev: 1, dynamicResolution: false, samples: '1', haloPolar: 'off', crestOcclusion: 'off', scatterCull: 'off', haloBins: 24, trafficLightRange: '400' });   // lamps out to 400 m (the default light range is 150 m, which drops a car 250 m out)
+    await setOpts({ trafficBeams: true, oncoming: true, preceding: false, seed: 1, visibility: 300, trafficHalo: 16, lampCone: 'off', streetLamps: 'off', animals: false, expMode: 'fixed', ev: 1, dynamicResolution: false, samples: '1', crestOcclusion: 'off', scatterCull: 'off', haloBins: 24, trafficLightRange: '400' });   // lamps out to 400 m (the default light range is 150 m, which drops a car 250 m out)
     await page.evaluate(() => { const D = RF.DriveAnim; D.trafficCars = () => [{ id: 'oncoming:SR', kind: 'oncoming', rel: 250, off: D._.V.src.lane }]; });
     const H = await page.evaluate(() => import('/js/drive-three-halo.js').then((m) => ({ e300: Array.from(m.haloEdgesOf(24, 300)), e120: Array.from(m.haloEdgesOf(24, 120)) })));
     // one frame at a range: the GPU's edges and the far bin's content

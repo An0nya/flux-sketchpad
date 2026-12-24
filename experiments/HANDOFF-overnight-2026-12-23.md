@@ -132,3 +132,11 @@ MOONLIGHT: real = 0.2 lx facing the moon, 14 deg up, so ~0.05 lx on flat ground 
 - Gotcha: object materials copy the uniform list when created, so new uniforms must be set up front (bounceUniforms), or meshes silently read zeros.
 - Limits: bounced light is not shadowed (can leak through a thin wall); ground counts as asphalt whatever it is; street lamps' and traffic's bounce outside tunnels is not included.
 - Next: fog light in the same grid (all lamps, beams, moon), APSF kept for the tight glow round each lamp.
+
+## Halo polar tables removed (12-23, Anya: "a candidate for the chopping block", then "Agreed")
+
+- Gone: options `haloPolar`, `haloPolarBand`, `haloPolarLamps`, the polar pass, its band/split table variants and its texture. The three keys are in `RETIRED_KEYS`, so old saves and share links load and drop them (tested).
+- Proof it is only a removal: 9,216 table-pass texts equal the old ones minus the one unused uniform line; the ground texts lost only polar lines; four traffic-in-fog frames (polar off, before vs after) are pixel-identical outside the fps badge.
+- **Look change where it was on:** fog levels *high*, *xhigh*, *max*, and so the *Full* preset, set `haloPolar: 'auto'`. OBSERVED with traffic at 400 m visibility: 0.18-3.45% of pixels differ by more than 3 levels, slightly rougher beam edge in the city at 900 m. Frame time about the same (38.4 vs 38.2 ms city, 6.6 vs 6.3 ms pass).
+- Textures in the biggest shader with everything on: 15 (16 with `bounceLight: full`). The iPhone limit is 16.
+- **Bigger find:** with oncoming cars in fog in the city, the main halo table takes about 30 of 38 ms (Mac, phone size, one run); about 10 ms on the pass. INFERRED: a large part of Anya's "traffic density is an fps killer". Earlier "city" timings in this file had no oncoming cars (`oncoming: false`), so they missed it.

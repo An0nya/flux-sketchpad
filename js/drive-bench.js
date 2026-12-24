@@ -32,7 +32,7 @@
     simCeiling: 'high', res: 640, fov: 60, cabinView: false, playing: false,
     trafficBeams: true, surfaceSheen: true, lampPitch: true, trafficLogic: true, trafficSubTick: 'on', trafficRange: 400, trafficLightRange: '400', trafficNearest: '8',
     trafficHalo: 16, haloCars: 8, haloRange: 400, lampCone: 'auto', lampConeGain: 0.5, lampClass: 'IV', lampRoad: 'table', haloBins: 16, haloDiv: 2.8,
-    haloPolar: 'off', haloPolarBand: '64x64', haloPolarLamps: 2, crestOcclusion: 'off', haloJitter: 'jittered', haloJitterAmount: 0.25, haloBlur: 'light',
+    crestOcclusion: 'off', haloJitter: 'jittered', haloJitterAmount: 0.25, haloBlur: 'light',
     haloDepthBlur: 'off', haloLampWin: 'off', haloCrossingRefine: 32, haloRefineNeighbour: 'on', haloMoment: 'on', haloAutoRange: '4-8', haloNearSub: 1,
     haloConePass: '2', haloConeAngle: 30, haloConeEqui: 'on', haloWidthStep: 'off', haloFarStagger: 'off', haloFarFrom: 45,   // v4: FS options pinned off in the baseline (steps turn them on)
     trafficShadows: 'all', shadowRes: '512x512', trafficShadowRoad: 'on', trafficShadowObjects: 'on', trafficShadowSoft: '2x2',

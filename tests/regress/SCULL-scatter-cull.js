@@ -3,7 +3,7 @@
 // a car 96 m ahead just behind a crest (d 140); a preceding (tail-lit) car 40 m ahead.
 //  (1) exact: the raw halo table bytes (bin and cum) and the frame equal off, byte for byte, at every pose; (2) the culling is active: some lamp draws fewer cells than the full table;
 //  (3) CONTROL: with the rectangle shrunk by 2 cells (SL_CULL_SHRINK) the table bytes differ from off at at least one pose, so the comparison can see a wrong cull;
-//  (4) with the lamp-centred tables on (haloPolar perlamp and merged) exact equals off (frame), (5) off after exact equals the first off, (6) the rectangle covers every non-zero cell of the off table
+//  (5) off after exact equals the first off, (6) the rectangle covers every non-zero cell of the off table
 //  (printed: the margin in cells), (7) fast changes the frame a little (printed, not asserted beyond "differs or equal") and draws no more cells than exact.
 // Run: python3 tests/serve.py <port>, then PLAYWRIGHT=... node tests/regress/SCULL-scatter-cull.js <port>   (SC_SHOTS=<dir> also writes PNGs of off/exact/fast at each pose)
 const pw = require(process.env.PLAYWRIGHT || '/Users/anya/Projects/agent-qa/node_modules/playwright');
@@ -32,7 +32,7 @@ const POSES = [
     await page.addScriptTag({ url: '/tests/drive-three-page.js' }); await page.addScriptTag({ url: '/tests/touge-page.js' });
     await page.evaluate(() => TGPage.ready()); await sleep(1500);
     const setOpts = (o) => page.evaluate((o) => { const V = RF.DriveAnim._.V; for (const [k, v] of Object.entries(o)) V.setOwn(k, v); }, o);
-    await setOpts({ trafficBeams: true, oncoming: true, preceding: true, seed: 1, visibility: 300, trafficHalo: 16, lampCone: 'off', streetLamps: 'off', animals: false, expMode: 'fixed', ev: 1, dynamicResolution: false, samples: '1', haloPolar: 'off', crestOcclusion: 'off', scatterCull: 'off' });
+    await setOpts({ trafficBeams: true, oncoming: true, preceding: true, seed: 1, visibility: 300, trafficHalo: 16, lampCone: 'off', streetLamps: 'off', animals: false, expMode: 'fixed', ev: 1, dynamicResolution: false, samples: '1', crestOcclusion: 'off', scatterCull: 'off' });
     const car = (c) => page.evaluate((c) => { const D = RF.DriveAnim; D.trafficCars = () => [{ ...c, off: c.kind === 'oncoming' ? D._.V.src.lane : 0 }]; }, c);
     const pose = (d) => page.evaluate(async (dd) => { RF.UI.dvAnim.dist = dd; RF.UI.redrawSpec(); await new Promise((r) => setTimeout(r, 1800)); }, d);
     const shot = async () => {
@@ -81,17 +81,6 @@ const POSES = [
     }
     ok('CONTROL: shrinking the rectangle by 2 cells changes the table at at least one pose (the comparison can see a wrong cull)', Object.values(R).some((r) => r.shrunkDiffers), Object.fromEntries(Object.entries(R).map(([k, r]) => [k, r.shrunkDiffers])));
     ok('culling is active: at least one pose draws fewer cells than the full table', Object.values(R).some((r) => r.full > 0 && r.cells < r.full), Object.fromEntries(Object.entries(R).map(([k, r]) => [k, r.cells + '/' + r.full])));
-    // (4) lamp-centred tables on
-    {
-      const [name, d, c] = POSES[0]; await car(c);
-      for (const mode of ['perlamp', 'merged']) {
-        await setOpts({ haloPolar: mode, scatterCull: 'off' }); await pose(d); const off = await capture('polar_' + mode + '_off');
-        await setOpts({ scatterCull: 'exact' }); await pose(d); const ex = await capture('polar_' + mode + '_exact');
-        const pc = ex.lamps.filter((l) => l && l.table === 'polar');
-        ok(mode + ' polar tables on (' + name + '): exact frame equals off, and a polar lamp was culled to a slice range', ex.png === off.png && pc.length >= 1, { off: off.png, exact: ex.png, polar: pc.map((l) => [l.k0, l.k1, l.cells + '/' + l.full]) });
-      }
-      await setOpts({ haloPolar: 'off' });
-    }
     // (5) off after exact
     {
       const [name, d, c] = POSES[1]; await car(c); await setOpts({ scatterCull: 'off' }); await pose(d); const again = await capture('dip_100m_off_again');
