@@ -179,3 +179,5 @@ Still pictures, div 2.8 against 1.8: 0.6% of pixels differ by more than 3 levels
   - Save file: adds the simulated cars, high beam, eye adaptation, the road's mid-drive re-plans, and beam tables another browser would not have. SEEN: save, reload page, load = every car in the same place.
   - Details tab: road plan (kind picked, allowed mix, here, lanes, limit, coming up), night and weather, cars ahead / behind / oncoming.
 
+- BACKLOG (Anya, 12-24): sturdier working intersections on the endless road (cross traffic, turns, signals and give-way), to go with the brake and turn signal lamps.
+- The phone link host (rawcdn.githack.com) now shows an "External Content Notice" first; tap "Open the page". My automated link check stops at that notice: check the files' status codes and load the same commit locally instead.
