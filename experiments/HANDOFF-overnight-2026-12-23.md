@@ -140,3 +140,18 @@ MOONLIGHT: real = 0.2 lx facing the moon, 14 deg up, so ~0.05 lx on flat ground 
 - **Look change where it was on:** fog levels *high*, *xhigh*, *max*, and so the *Full* preset, set `haloPolar: 'auto'`. OBSERVED with traffic at 400 m visibility: 0.18-3.45% of pixels differ by more than 3 levels, slightly rougher beam edge in the city at 900 m. Frame time about the same (38.4 vs 38.2 ms city, 6.6 vs 6.3 ms pass).
 - Textures in the biggest shader with everything on: 15 (16 with `bounceLight: full`). The iPhone limit is 16.
 - **Bigger find:** with oncoming cars in fog in the city, the main halo table takes about 30 of 38 ms (Mac, phone size, one run); about 10 ms on the pass. INFERRED: a large part of Anya's "traffic density is an fps killer". Earlier "city" timings in this file had no oncoming cars (`oncoming: false`), so they missed it.
+
+## Fog light (option fogLight, off by default)
+- js/drive-three-foglight.js. 40 x 24 x 20 view grid of light that scattered more than once: street and tunnel lamps, our beam, the 9 nearest cars. Replaces nothing: air beam, traffic halo, lamp cones and APSF stay. 3D road only, needs visibility set. Takes the texture slot halo polar had, so bounceLight full acts as tunnels while it is on. The moon is not a source (the night sky already lights the haze).
+- Strength fitted to photon simulations: tests/tools/fog-mc.js (light passing a point) and fog-eye-mc.js (what the eye gets). In most 10 x 6 degree windows within a factor 2 of the photons at 60 and 200 m visibility. At 1000 m the photons were too few to judge direction by direction. No shadowing: light passes through buildings.
+- The first photo run showed no fog at all: fogLight was missing from V.p.look in drive-anim.js. tests/drive-foglight.js now checks that line.
+- Exposure (adapt mode): white point += the fog's mean brightness (fogLevel, five rays, last frame's value). Without it thick fog clipped to white.
+- GPU against double-precision sums, three rays at four spots: within about 0.2%. 16 textures with everything on. Cost 0.3 ms (Mac, 880 x 494, two runs, oncoming traffic). Not timed on a phone. Overlap with apsfGlow close to a lamp not looked at in a picture (apsfGlow was off in all of them).
+- Photos of the city taken before the air beam table is ready lack our own beam's haze; it can appear in a later shot of the same run. Not a fog light effect.
+
+## Traffic halo cost (measured, nothing changed yet)
+City 1500 m, visibility 200, oncoming traffic, fog level high, 880 x 494, two runs each, whole frame ms: haloDiv 1.8 (now) 37-39, 2.8 = 21, 4 = 15; 12 bins 25; no car shadows 29; no crossing refine 70 (slower).
+Still pictures, div 2.8 against 1.8: 0.6% of pixels differ by more than 3 levels (city 900 m and haze 1500 m); div 4: 1.3-1.4%. Shimmer in motion not checked.
+
+## Full suite on 98c85ad (halo polar removed)
+268 tests, the same 17 failing as at 8e5f128. Fog light came after it: only the node tests were run on that.

@@ -25,8 +25,8 @@ vec3 bounceE(vec3 p,vec3 n) { vec3 E=vec3(0.0);
   return E; }
 `;
 const FN = 'vec3 shade(vec3 p,vec3 n,vec3 v,int id) {', AT = '  float NoV=dot(n,v);\n  for(int i=0;i<64;i++) { if(i>=nLight) break;';
-// The grid needs a texture, and an iPhone allows 16 per shader, which everything-on already uses. So level 1 (tunnels) reads no texture; level 2 (full) reads one.
-export const bounceLevel = (look) => (!look || !(look.bounceLight === 'tunnels' || look.bounceLight === 'full') ? 0 : look.bounceLight === 'full' ? 2 : 1);
+// The grid needs a texture, and an iPhone allows 16 per shader. Everything-on uses 15, so only one of this grid and the fog light's fits: fog wins (level 1, tunnels, reads no texture).
+export const bounceLevel = (look, fog = false) => (!look || !(look.bounceLight === 'tunnels' || look.bounceLight === 'full') ? 0 : look.bounceLight === 'full' && !fog ? 2 : 1);
 const GRID_PART = /\n  if\(bncOn>0\.0\) \{[\s\S]*?\n  return E; \}/;
 export function bounceText(s, level = 2) { if (s.split(FN).length !== 2 || s.split(AT).length !== 2) throw Error('bounceLight: the shade() text changed'); const decl = level === 2 ? BOUNCE_DECL : BOUNCE_DECL.replace(GRID_PART, '\n  return E; }').replace('uniform sampler2D bncTex; ', '');
   return s.replace(FN, () => decl + FN).replace(AT, () => '  r+=rho*bounceE(p,n)/PI;\n' + AT); }

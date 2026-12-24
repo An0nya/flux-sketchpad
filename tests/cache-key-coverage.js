@@ -54,6 +54,7 @@ const EXEMPT = {
   moonShadows:     'GPU-only recompile + per-frame map; in V.p.look (12-23)',
   glareReuse:      'per-frame glare sources (GLAREREUSE, 12-23)',
   bounceLight:     'GPU-only recompile + per-frame grid; in V.p.look (12-23)',
+  fogLight:        'GPU-only recompile + per-frame grid; in V.p.look (12-23)',
   signalLight:     'GPU-only per-frame; in V.p.look',
   streakLampPattern: 'GPU-only per-frame; in V.p.look',
   wetVeilStreak:   'GPU-only per-frame; glare sources (glareOpts)',

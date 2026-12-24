@@ -202,7 +202,7 @@ const FROZEN_OLD_DV_DEF = {
   wetRippleSize: 4,   // claude (12-01 RIPSIZE): default 4 m = the first ripple; registry position: at the END
   wetWobble: 0,   // claude (12-01 WOBBLE): default 0 = no edge wobble; registry position: at the END
   retroStreakCone: 0,   // claude (12-01 RETROCONE): default 0 = isotropic reflector streaks; registry position: at the END
-  meshTrees: false, meshTreeRate: 1, meshFar: 'traced', meshHoles: 'off', meshDetail: 'off', meshDetailNear: 20, meshUnder: false, lampShadows: 'off', meshRail: false, meshLamps: false, meshSigns: false, meshDelineators: false, meshPowerlines: false, terrainDetail: false, meshActors: false, freeRoad: false, freeRoadSettings: '', suspension: 'off', nightSky: 'off', moonShadows: 'off', glareReuse: 'off', bounceLight: 'off',   // PROTOTYPE proto/mesh-trees (11-30): default off / 1; registry position: at the END
+  meshTrees: false, meshTreeRate: 1, meshFar: 'traced', meshHoles: 'off', meshDetail: 'off', meshDetailNear: 20, meshUnder: false, lampShadows: 'off', meshRail: false, meshLamps: false, meshSigns: false, meshDelineators: false, meshPowerlines: false, terrainDetail: false, meshActors: false, freeRoad: false, freeRoadSettings: '', suspension: 'off', nightSky: 'off', moonShadows: 'off', glareReuse: 'off', bounceLight: 'off', fogLight: 'off',   // PROTOTYPE proto/mesh-trees (11-30): default off / 1; registry position: at the END
 };
 
 // ---- 1. DV_DEF equality

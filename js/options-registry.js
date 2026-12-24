@@ -2649,7 +2649,17 @@
       owner: ['js/drive-three-bounce.js', 'js/drive-three.js', 'js/drive-three-sky.js', 'js/spec-ui.js'],
       requires: [need('gpuOn'), need('suspensionPass')],
       tests: ['node:drive-bounce'],
-      note: 'BOUNCED LIGHT (12-23, Anya: a localized ambient glow). tunnels: the lamps\' light passed between floor, walls and ceiling, solved once per tunnel width (radiosity, infinite duct), all bounces. full: also our own beam\'s first bounce, from a 48 x 32 picture of what the beam hits summed into a 20 x 12 x 12 view grid. On dry open road that part is real but faint (well under 1 lx a few metres from the patch). One bounce, no shadowing of the bounced light.',
+      note: 'BOUNCED LIGHT (12-23, Anya: a localized ambient glow). tunnels: the lamps\' light passed between floor, walls and ceiling, solved once per tunnel width (radiosity, infinite duct), all bounces. full: also our own beam\'s first bounce, from a 48 x 32 picture of what the beam hits summed into a 20 x 12 x 12 view grid. On dry open road that part is real but faint (well under 1 lx a few metres from the patch). One bounce, no shadowing of the bounced light. On dry open road the headlamp part is barely visible. While fogLight is on, full acts as tunnels (one texture slot for both).',
+    },
+    {
+      id: 'fogLight', kind: 'profile', type: 'enum', values: ['off', 'on'],
+      default: 'off', label: 'fog light',
+      control: '[data-dv="fogLight"]', where: 'more', query: null,
+      group: 'air', cost: 'per-frame-gpu',
+      owner: ['js/drive-three-foglight.js', 'js/drive-three.js', 'js/spec-ui.js'],
+      requires: [need('gpuOn'), need('suspensionPass'), need('air')],
+      tests: ['node:drive-foglight'],
+      note: 'FOG LIGHT (12-23, Anya): the light that scatters more than once in fog, from every street and tunnel lamp, our beam and those of the 9 nearest cars, in a 40 x 24 x 20 view grid. Also a soft fill on surfaces. The single-scatter terms (air beam, oncoming halo, lamp cones, APSF) stay as they are. Strength fitted to a photon simulation (tests/tools/fog-mc.js, fog-eye-mc.js). No shadowing. Overlaps apsfGlow a little close to a lamp.',
     },
   ];
 

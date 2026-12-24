@@ -86,7 +86,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `view` | Camera and playback | 20 | 3 | 17 | 0 | 0 | 0 | 0 |
 | `road` | Road and route | 21 | 3 | 16 | 0 | 0 | 0 | 2 |
 | `surface` | Road surface | 31 | 0 | 28 | 0 | 0 | 1 | 2 |
-| `air` | Fog and air beam | 21 | 0 | 9 | 10 | 1 | 0 | 1 |
+| `air` | Fog and air beam | 22 | 0 | 10 | 10 | 1 | 0 | 1 |
 | `halo` | Traffic halo | 37 | 0 | 4 | 0 | 33 | 0 | 0 |
 | `street-lamps` | Street lamps | 9 | 0 | 9 | 0 | 0 | 0 | 0 |
 | `traffic` | Traffic | 19 | 0 | 16 | 0 | 0 | 1 | 2 |
@@ -209,6 +209,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `nightSky` | night sky (moon, stars, cloud) | profile | More | "off" | needs `gpuOn` [none], `suspensionPass` [hidden] |
 | `moonShadows` | moon shadows | profile | More | "off" | needs `gpuOn` [none], `suspensionPass` [hidden] |
 | `bounceLight` | bounced light | profile | More | "off" | needs `gpuOn` [none], `suspensionPass` [hidden] |
+| `fogLight` | fog light | profile | More | "off" | needs `gpuOn` [none], `suspensionPass` [hidden], `air` [hidden] |
 
 #### Traffic halo (`halo`)
 
