@@ -567,7 +567,16 @@
   //    asphalt and paint) and the terrain hides neither leg. Null otherwise: no reflection, no wet glare.
   //  line(x, y, z, depressions): road points under the source's azimuth, one per depression angle (taken where the flat road would put it, then
   //    read off the ribbon: true height, local normal, its offset and the road's lateral direction, so each eye ray can be tested against the road band). D.streakGlare builds each row of its streak on that point's tangent plane.
-  function ribbonGlare(A,axes,eyeW,eyeC){
+  // GLAREREUSE (option glareReuse, 12-23): warm start for the mirror search. A source's reflections slide a few cm between frames, so each source starts from its own
+  // reflections of the frame before (moved on by their last step) instead of hunting from six places. The full hunt still runs every WARM_EVERY frames per source
+  // (spread over the frames), and at once when a reflection is lost, the source is new, or the view jumps. So a reflection's place is exact on every frame; only a NEW
+  // one can come up to WARM_EVERY - 1 frames late. Sources are matched by their place in the world, nearest first within 2.5 m.
+  const WARM_EVERY=6;let WARM=null;
+  const warmFrame=(A)=>{const id=[PLAN,A.heightFn,A.lane,A.terrainDetail,A.touge];
+    if(!WARM||id.some((v,i)=>v!==WARM.id[i])||!(Math.abs(A.dist-WARM.dist)<4))WARM={id,prev:[],next:[],n:0,ids:0,hunts:0,warm:0};
+    WARM.prev=WARM.next;WARM.next=[];WARM.n++;WARM.dist=A.dist;return WARM;};
+  function ribbonGlare(A,axes,eyeW,eyeC,reuse){
+    const W=reuse?warmFrame(A):null;
     const toCar=p=>axes.map(v=>dot(p,v)),toW=q=>apply(axes,q),sub=(u,w)=>[u[0]-w[0],u[1]-w[1],u[2]-w[2]],Lw=A.lane,onBand=off=>off>=-Lw/2&&off<=1.5*Lw;
     const resid=(s,off,S)=>{const f=A.surface(s,off),p=f.p,n=f.normal,h=unit(unit(sub(S,p)).map((v,i)=>v+unit(sub(eyeW,p))[i]));let e1=f.t.map((v,i)=>v-dot(f.t,n)*n[i]);e1=unit(e1);const e2=cross(n,e1);return {r:[dot(h,e1),dot(h,e2)],c:dot(h,n),f};};
     // start point: the flat-road mirror split, using the source's height over ITS OWN road (a lamp far down the pass sits below the car's plane but still
@@ -606,6 +615,7 @@
       return jX>0?Math.min(10*flat,jL/jX):10*flat;};
     function mirrors(x,y,z,dbg){
       const S=toW([x,y,z]),starts=[],F=A.frame(S[0],S[1]);
+      if(W&&F&&!dbg)return warmMirrors(x,y,z,S,F);
       if(z>0){const k=eyeC[2]/(eyeC[2]+z),g=A.frame(...toW([eyeC[0]+k*(x-eyeC[0]),eyeC[1]+k*(y-eyeC[1]),0]).slice(0,2));if(g)starts.push(g);}
       const g1=flatFoot(x,y,z);if(g1)starts.push(g1);const g2=lampFoot(S);if(g2)starts.push(g2);
       if(F)for(const t of [.15,.4,.7])starts.push({s:-2+t*(F.s+2),off:eyeC[1]+t*(F.off-eyeC[1])});
@@ -617,6 +627,24 @@
       if(dbg)Object.assign(dbg,{starts:starts.length,images:found.length},best?{s:best.s,off:best.off,deg:best.deg}:{}),found.length||(dbg.why=starts.length?'no reflection on the road band':'source not above its road');
       return found.map(r=>({p:toCar(r.p),n:toCar(r.n),g:spread(r.s,r.off,S),s:r.s,off:r.off}));
     }
+    function warmMirrors(x,y,z,S,F){
+      const key=[A.dist+F.s,F.off,S[2]+(A.zAbs||0)];let old=null,bd=2.5;
+      for(const e of W.prev){if(e.used)continue;const d=Math.hypot(e.key[0]-key[0],e.key[1]-key[1],e.key[2]-key[2]);if(d<bd){bd=d;old=e;}}
+      if(old)old.used=true;const id=old?old.id:W.ids++;let roots=null;
+      if(old&&(W.n+id)%WARM_EVERY){roots=[];W.warm++;
+        for(const r of old.roots){const q=newton(r.S+r.dS-A.dist,r.off+r.dO,S,roots);if(q.dup||!good(q)){roots=null;break;}roots.push({s:q.s,off:q.off,R:q.R,was:r});}}
+      if(!roots){roots=[];W.hunts++;const starts=[],tried=[];
+        if(z>0){const k=eyeC[2]/(eyeC[2]+z),g=A.frame(...toW([eyeC[0]+k*(x-eyeC[0]),eyeC[1]+k*(y-eyeC[1]),0]).slice(0,2));if(g)starts.push(g);}
+        const g1=flatFoot(x,y,z);if(g1)starts.push(g1);const g2=lampFoot(S);if(g2)starts.push(g2);
+        for(const t of [.15,.4,.7])starts.push({s:-2+t*(F.s+2),off:eyeC[1]+t*(F.off-eyeC[1])});
+        for(const g of starts){if(tried.some(t=>Math.abs(t.s-g.s)<1&&Math.abs(t.off-g.off)<1))continue;tried.push(g);const q=newton(g.s,g.off,S,roots);
+          if(!q.dup&&good(q)&&!roots.some(r=>Math.abs(r.s-q.s)<.3&&Math.abs(r.off-q.off)<.3))roots.push({s:q.s,off:q.off,R:q.R});}
+        if(old)for(const r of roots)r.was=old.roots.find(o=>Math.hypot(o.S+o.dS-A.dist-r.s,o.off+o.dO-r.off)<1);}
+      W.next.push({id,key,roots:roots.map(r=>({S:A.dist+r.s,off:r.off,dS:r.was?A.dist+r.s-r.was.S:0,dO:r.was?r.off-r.was.off:0}))});
+      const out=[];
+      for(const r of roots){const p=r.R.f.p,n=r.R.f.normal,lift=p.map((v,i)=>v+.05*n[i]);if(blockedR(eyeW,lift)||blockedR(lift,S))continue;out.push({p:toCar(p),n:toCar(n),g:spread(r.s,r.off,S),s:r.s,off:r.off});}
+      return out;
+    }
     function mirror(x,y,z,dbg){const m=mirrors(x,y,z,dbg);return m.length?m[0]:null;}   // the first reflection (diagnostics, the streak's occlusion test)
     function line(x,y,z,deps){
       const hx=x-eyeC[0],hy=y-eyeC[1],d=Math.hypot(hx,hy),ux=hx/d,uy=hy/d;
@@ -627,7 +655,7 @@
   function glareSources(obs,dist,A,opts){
     opts=opts||{};
     const a=attitude(dist, A.touge, A),axes=[a.forward,a.left,a.up],eye=apply(axes,[-2,.37,1.2]),sources=[];   // eye and obs are both world frame here
-    const ribbon=opts.wetVeil&&opts.wetGlareFlat!==true&&A.touge?ribbonGlare(A,axes,eye,[-2,.37,1.2]):undefined;   // RIBBONGLARE (wetGlareFlat: the old flat mirror)
+    const ribbon=opts.wetVeil&&opts.wetGlareFlat!==true&&A.touge?ribbonGlare(A,axes,eye,[-2,.37,1.2],opts.glareReuse==='on'):undefined;   // RIBBONGLARE (wetGlareFlat: the old flat mirror)
     for(const ob of obs)if(D.glareEmitter(ob) && !blocked(A,eye,[ob.x,ob.y,ob.z]) && !D.occluded([ob.x,ob.y,ob.z],eye,obs)){
       const p=[ob.x,ob.y,ob.z],q=axes.map(v=>dot(p,v)),n=axes.map(v=>dot([ob.nx,ob.ny,ob.nz||0],v)),hc=opts.wetGlareEllipse===true&&ob.beamCdAt;sources.push(hc?{...ob,x:q[0],y:q[1],z:q[2],nx:n[0],ny:n[1],nz:n[2],cdAt:(P)=>hc(apply(axes,P))}:{...ob,x:q[0],y:q[1],z:q[2],nx:n[0],ny:n[1],nz:n[2]});   // ELLCD: the beam toward a car-frame point
     }
@@ -664,5 +692,5 @@
     }
     return { x, y, a };
   }
-  RF.Touge = { useBody, bodyRoad, get body() { return BODY; }, usePlan, get plan() { return PLAN; }, get ground() { return GROUND; }, signPlan, delineatorPlan, TD_WIDE, terrainDetail, tdProfile, tdColumns, tdReach, tdFlats, tdWide, ribbonGlare, elevate, absPose, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
+  RF.Touge = { get glareWarm() { return WARM; }, resetGlareWarm() { WARM = null; }, useBody, bodyRoad, get body() { return BODY; }, usePlan, get plan() { return PLAN; }, get ground() { return GROUND; }, signPlan, delineatorPlan, TD_WIDE, terrainDetail, tdProfile, tdColumns, tdReach, tdFlats, tdWide, ribbonGlare, elevate, absPose, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
 })(typeof self !== 'undefined' ? self : globalThis);

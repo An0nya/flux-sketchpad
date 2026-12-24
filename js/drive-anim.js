@@ -2240,7 +2240,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     adaptSS(t1 - t0);
     if (!V.three) V.gl.setObjects(V.rgba, had ? Math.min(pb[0], rows[0]) : rows[0], had ? Math.max(pb[1], rows[1]) : rows[1]); V.band = rows;      // upload the rows either frame touched
     const t2 = performance.now();
-    const gOpts = glareOpts(o, placed), sources = V.p.touge ? RF.Touge.glareSources(placed.objects,st.dist,placed.A,gOpts) : D.glareSources(V.src.tiles ? placed.objects : placed, eyeOf(V.p), undefined, gOpts);
+    const gOpts = glareOpts(o, placed), sources = V.p.touge ? RF.Touge.glareSources(placed.objects,st.dist,placed.A,o.glareReuse === 'on' ? { ...gOpts, glareReuse: 'on' } : gOpts) : D.glareSources(V.src.tiles ? placed.objects : placed, eyeOf(V.p), undefined, gOpts);
     if (o.cabinLight) sources.push([1, 0, 0.02, 0.2, 1, 0.95, 0.8]);   // cabinLight: interior stray light as a forward glare source — adapt/auto exposure dims through the existing veil path (measured ~17% at glare=rain); manual EV and glare=off unaffected, by design
     if (_mc) for (const mc of _mc) {   // ayrton 11-04 (Anya: rear mirrors): following-car headlamps reflected in the rear-view mirrors contribute to the glare veil. The direction is the MIRROR VIRTUAL-IMAGE bearing (~45° off forward), NOT the raw behind bearing — veilAt weights 10·q[3]/θ² from forward dir=[1,0,0], so a raw behind source (θ≈180°) would be silently inert. The mirror reflects the behind-light forward into the driver's eye at ~45° off axis. Intensity = eyeLux = candela / distance² × reflectance (~0.4 day).
       const reflectance = 0.4, eyeLux = mc.candela * 1000 / (mc.distance * mc.distance) * reflectance;   // candela is in kcd here; ×1000 for cd

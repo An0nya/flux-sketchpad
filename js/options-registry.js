@@ -2672,6 +2672,16 @@
       tests: ['node:drive-moonsm'],
       note: 'MOON SHADOWS (12-23, Anya): one 1024 x 1024 map, 200 m across, for the nightSky moon; does nothing with nightSky off. Keeps the highest point on each moon ray, so grazing light does not speckle. Casters: ground, mesh trees and bushes, rails, poles, signs, actors, traced boxes. Edges soften with height by the moon\'s radius and fade out at the map\'s rim.',
     },
+    {
+      id: 'glareReuse', kind: 'profile', type: 'enum', values: ['off', 'on'],
+      default: 'off', label: 'reuse last frame\'s reflections',
+      control: '[data-dv="glareReuse"]', where: 'more', query: null,
+      group: 'surface', cost: 'free',
+      owner: ['js/drive-touge.js', 'js/drive-anim.js', 'js/spec-ui.js'],
+      requires: [need('wetOn'), need('wetSheenOn'), need('wetVeilOn')],
+      tests: ['node:glare-reuse'],
+      note: 'GLAREREUSE (12-23, Anya): warm start for the wet-road glare\'s mirror search on the 3D road. Each lamp starts from its own mirror points of the frame before; the full search runs every sixth frame per lamp, and at once when a point is lost. Every point is still solved exactly. A bumpy road has more mirror points than either search finds (the full one about half), so the set differs; reuse keeps the same ones and flickers less. A new one can come up to five frames late.',
+    },
   ];
 
   // ---- functions (pure)

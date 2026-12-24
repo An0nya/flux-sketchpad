@@ -52,6 +52,7 @@ const EXEMPT = {
   distantLights:   'GPU-only per-frame; in V.p.look',
   nightSky:        'GPU-only recompile + per-frame uniforms; in V.p.look (12-23)',
   moonShadows:     'GPU-only recompile + per-frame map; in V.p.look (12-23)',
+  glareReuse:      'per-frame glare sources (GLAREREUSE, 12-23)',
   signalLight:     'GPU-only per-frame; in V.p.look',
   streakLampPattern: 'GPU-only per-frame; in V.p.look',
   wetVeilStreak:   'GPU-only per-frame; glare sources (glareOpts)',

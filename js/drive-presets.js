@@ -15,7 +15,7 @@
   const TREES = Object.assign({}, TREES0, { leafyFoliage: true, treeStyle: 'natural', meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod' });
   const ROADSIDE = ['detailedModels', 'meshRail', 'meshLamps', 'meshSigns', 'meshDelineators', 'meshPowerlines', 'meshActors'];
   const all = (ks, v) => Object.fromEntries(ks.map((k) => [k, v]));
-  const WET0 = { wetSheen: false, surfaceSheen: false, streakLampPattern: false, streakOcclusion: false, markingWet: 'off', wetRipple: 0, wetWobble: 0, wetPatches: false, wetVeil: false, wetVeilStreak: false };
+  const WET0 = { wetSheen: false, surfaceSheen: false, streakLampPattern: false, streakOcclusion: false, markingWet: 'off', wetRipple: 0, wetWobble: 0, wetPatches: false, wetVeil: false, wetVeilStreak: false, glareReuse: 'off' };
   const WET1 = Object.assign({}, WET0, { wetSheen: true });
   const WET2 = Object.assign({}, WET1, { surfaceSheen: true, streakLampPattern: true, streakOcclusion: true, markingWet: 'standard', wetRipple: 0.25 });
   const SHADOW_KEYS = ['trafficShadows', 'shadowRes', 'trafficShadowSoft'];   // the Shadows group owns these; the halo bundles also carry them
@@ -40,7 +40,8 @@
       ['off', 'Off', WET0, 'no light streaks'],
       ['simple', 'Simple', WET1, 'streaks from lamps'],
       ['good', 'Good', WET2, 'streaks dim behind things; signs, ripples and wet paint too'],
-      ['full', 'Full', Object.assign({}, WET2, { wetRipple: 0.5, wetWobble: 0.25, wetPatches: true, wetVeil: true, wetVeilStreak: true }), 'adds puddles, wobble and glare off the road']],
+      ['full', 'Full', Object.assign({}, WET2, { wetRipple: 0.5, wetWobble: 0.25, wetPatches: true, wetVeil: true, wetVeilStreak: true, glareReuse: 'on' }), 'adds puddles, wobble and glare off the road']],
+    skip: ['glareReuse'],   // speed only: an older saved look without it still reads as its step
     note: 'Shows on a damp or wet road (set under Weather and traffic).' },
     { id: 'shadows', label: 'Shadows', steps: [
       ['off', 'Off', { trafficShadows: 'off', lampShadows: 'off' }, 'no shadows from oncoming cars or street lamps'],
