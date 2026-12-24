@@ -42,6 +42,8 @@ let fails = 0; const ok = (name, cond, detail) => { console.log((cond ? '[PASS] 
   const bundle = await page.evaluate(() => { const L = RF.DriveAnim._.V.p.lowLut; const scaled = RF.Beams.fromLut({ ...L, data: Float32Array.from(L.data, (x) => x * 0.6) }, { name: 'x', beamKind: 'low', conv: 'A', colour: { cct: 3200 } });
     const wash = RF.Beams.fromLut(RF.Beams.uniformWash(4000, { hMin: -40, hMax: 40, vMin: -12, vMax: 6 }, 0.25), { name: 'x', beamKind: 'low', conv: 'A', colour: { cct: 6500 } });
     return JSON.stringify(RF.Beams.bundle([{ ...scaled, name: 'halogen 3200 design' }, { ...wash, name: 'LED 6500 wash' }], { name: 'BA5 test bundle' })); });
+  // the bundled samples are in the shuffle too (12-24): load them and untick them, so the pool is just this test's two beams
+  await page.evaluate(async () => { document.querySelector('[data-anim="own-low"]').dispatchEvent(new Event('focus')); const L = () => [...document.querySelectorAll('[data-anim="traffic-beam-list"] input[data-id^="builtin:"]')]; for (let i = 0; i < 300 && L().length < 5; i++) await new Promise((r) => setTimeout(r, 100)); for (const id of L().map((c) => c.dataset.id)) { const c = L().find((q) => q.dataset.id === id); c.checked = false; c.dispatchEvent(new Event('change', { bubbles: true })); } });
   await page.setInputFiles('[data-anim="beam-file"]', { name: 'ba5-test.json', mimeType: 'application/json', buffer: Buffer.from(bundle) });
   await page.waitForFunction(() => document.querySelector('[data-anim="beam-status"]').textContent.startsWith('Added 2'), null, { timeout: 20000 }).catch(() => {});
   await pick(page, '[data-anim="traffic-shuffle"]', 'library');

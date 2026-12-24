@@ -2661,6 +2661,16 @@
       tests: ['node:drive-foglight'],
       note: 'FOG LIGHT (12-23, Anya): the light that scatters more than once in fog, from every street and tunnel lamp, our beam and those of the 9 nearest cars, in a 40 x 24 x 20 view grid. Also a soft fill on surfaces. The single-scatter terms (air beam, oncoming halo, lamp cones) stay as they are. Replaces the APSF glow while on: that is the same light, so both together counted it twice. Strength fitted to a photon simulation (tests/tools/fog-mc.js, fog-eye-mc.js). No shadowing.',
     },
+    {
+      id: 'minimap', kind: 'profile', type: 'enum', values: ['off', '500', '1500'],
+      default: 'off', label: 'minimap',
+      control: '[data-dv="minimap"]', where: 'more', query: null,
+      group: 'view', cost: 'free',
+      owner: ['js/drive-minimap.js', 'js/drive-anim.js', 'js/spec-ui.js'],
+      requires: [],
+      tests: ['node:drive-minimap'],
+      note: 'MINIMAP (12-24, Anya): a 2D drawing over the picture, metres ahead; a fifth of that behind. Every scene. Redrawn at most 10 times a second from the curvature the car steers by. The pass does not close on itself, so it is a stretch of road and not a loop.',
+    },
   ];
 
   // ---- functions (pure)

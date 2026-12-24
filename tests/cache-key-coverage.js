@@ -102,6 +102,7 @@ const EXEMPT = {
   animateUI:       'Diagnostics; UI animation',
   panelMode:       'Diagnostics; UI layout',
   fpsCounter:      'Diagnostics; overlay',
+  minimap:         'overlay canvas; not in the picture (12-24)',
   sceneDetails:    'Diagnostics; overlay',
   endlessDetails:  'Diagnostics; overlay (display-only, zero render change)',
   debugTimings:    'Diagnostics; overlay',

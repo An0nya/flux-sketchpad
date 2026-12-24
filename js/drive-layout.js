@@ -11,6 +11,7 @@
   // [tab, sub|null, group title, selectors]. The order inside a group is the order on screen.
   const LAYOUT = [
     ['look', null, 'Endless road', [an('free-road')]],   // shown only while that scene is picked (js/drive-road-ui.js)
+    ['look', null, 'Map', [dv('minimap')]],
     ['look', null, 'Our car', [an('suspension')]],   // 12-23: 3D road only
     ['look', null, 'Weather and traffic', [dv('weather'), dv('wetness'), dv('nightSky'), dv('moonShadows'), dv('bounceLight'), dv('fogLight'), an('street-lamps'), an('traffic-density')]],   // DRIVE PRESETS (12-23): the everyday controls sit under the presets (js/drive-presets.js)
     ['lighting', 'oncoming', 'Oncoming headlamp scatter', [dv('trafficHalo'), dv('haloCars'), dv('haloQuality'), dv('haloRangeRow'), '.drive-halo-adv']],
@@ -40,7 +41,8 @@
     ['scene', null, 'Prototype: cabin and drift (needs testing)', [an('cabinView'), an('cabinStyle'), an('cabinLight'), an('cabinFovFrame'), an('cabinDigitalRedesign'), an('cabinWetnessSlider'), an('cabinMirror'), an('cabinGaugeLight'), '.cabin-zoom', '.cabin-offset', an('driftMode'), an('driftDynamics'), an('driftAfs'), an('driftCabin')]],
     ['lighting', 'glare', 'Prototype: extras (needs testing)', [dv('wetVeil'), dv('trafficMarkers')]],
     ['details', null, '', [an('scene-details'), an('scene-details-panel'), an('endless-details-panel')]],
-    ['timings', null, '', [an('debug-timings'), an('gpu-stages'), an('time-frame'), an('benchmark'), an('timedemo'), an('soak'), an('mesh-ab'), an('far-ab'), an('holes-ab'), an('detail-ab'), an('under-ab'), an('lamp-ab'), an('all-ab'), an('pass-ab'), an('recv-ab'), an('furn-ab'), an('rail-ab'), an('kit-ab'), an('bench-device'), an('bench-save'), an('perf-readout')]],
+    ['timings', null, '', [an('phone-bench'), an('bench-save'), an('bench-device'), an('phone-bench-out'), an('debug-timings'), an('gpu-stages'), an('time-frame'), an('perf-readout')]],
+    ['timings', null, 'Older benchmarks', [an('benchmark'), an('timedemo'), an('soak'), an('mesh-ab'), an('far-ab'), an('holes-ab'), an('detail-ab'), an('under-ab'), an('lamp-ab'), an('all-ab'), an('pass-ab'), an('recv-ab'), an('furn-ab'), an('rail-ab'), an('kit-ab')]],
   ];
   const TOP = [dv('scene'), an('play'), '[data-game=toggle]'];
   const STRIP = [an('traffic-beams'), dv('oncoming'), dv('preceding'), '|', an('high-beam'), '|', '.drive-speed', '|', dv('glare'), dv('ev')];
@@ -114,7 +116,7 @@
   const advOpen = (L) => !!L.state.adv || ADV.includes(L.state.tab);
   function group(L, tab, sub, title) {
     const k = tab + '/' + (sub || '') + '/' + title; if (L.groups.has(k)) return L.groups.get(k);
-    const g = E('section', { class: 'dl-grp', 'data-dl-group': k }); if (title) g.append(E('h4', {}, title));
+    const fold = title.startsWith('Older'), g = E(fold ? 'details' : 'section', { class: 'dl-grp', 'data-dl-group': k }); if (title) g.append(E(fold ? 'summary' : 'h4', {}, title));
     const row = E('div', { class: 'dl-row' }); g.append(row); g.row = row;
     (sub ? L.subs[sub] : L.panes[tab]).append(g); L.groups.set(k, g); return g;
   }

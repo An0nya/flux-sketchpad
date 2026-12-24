@@ -25,7 +25,7 @@ let fails = 0; const ok = (name, cond, detail) => { console.log((cond ? '[PASS] 
   await page.evaluate(() => { const b = document.querySelector('[data-anim="traffic-beams"]'); if (b.getAttribute('aria-pressed') !== 'true') b.click(); });
   const hashNow = () => page.evaluate(() => { const a = (RF.DriveAnim._.frame(), RF.DriveAnim._.readCanvas()); let x = 2166136261; for (let i = 0; i < a.length; i++) x = Math.imul(x ^ a[i], 16777619); return x >>> 0; });
   const settle = async () => { for (let i = 0; i < 3; i++) await hashNow(); return hashNow(); };
-  const state = () => page.evaluate(() => { const V = RF.DriveAnim._.V; return { trafficBeams: !!V.p.trafficBeams, three: !!V.three, pool: V.p.trafficPool ? V.p.trafficPool.entries.map(e => e.id) : null, tints: V.p.trafficPool ? V.p.trafficPool.entries.map(e => e.tint.map(v => +v.toFixed(3))) : null, shuffle: document.querySelector('[data-anim="traffic-shuffle"]').value, title: document.querySelector('[data-anim="traffic-shuffle"]').title, checks: [...document.querySelectorAll('[data-anim="traffic-beam-list"] input')].map(c => [c.dataset.id, c.checked]), out: RF.DriveAnim._.V.info.o.trafficOutIds || null }; });
+  const state = () => page.evaluate(() => { const V = RF.DriveAnim._.V; return { trafficBeams: !!V.p.trafficBeams, three: !!V.three, bundled: V.p.trafficPool ? V.p.trafficPool.entries.filter(e => e.id.startsWith('builtin:')).length : 0, pool: V.p.trafficPool ? V.p.trafficPool.entries.map(e => e.id).filter(id => !id.startsWith('builtin:')) : null, tints: V.p.trafficPool ? V.p.trafficPool.entries.filter(e => !e.id.startsWith('builtin:')).map(e => e.tint.map(v => +v.toFixed(3))) : null, shuffle: document.querySelector('[data-anim="traffic-shuffle"]').value, title: document.querySelector('[data-anim="traffic-shuffle"]').title, checks: [...document.querySelectorAll('[data-anim="traffic-beam-list"] input')].map(c => [c.dataset.id, c.checked]), out: RF.DriveAnim._.V.info.o.trafficOutIds || null }; });
   // the fixture has no traffic: switch oncoming and preceding cars on (the beams only light cars that exist)
   await page.evaluate(() => { const V = RF.DriveAnim._.V; V.setOwn('oncoming', true); V.setOwn('preceding', true); });
   await page.waitForFunction(() => RF.DriveAnim._.V.info.o.oncoming && RF.DriveAnim._.V.info.o.preceding, null, { timeout: 30000 }).catch(() => {});
@@ -76,7 +76,7 @@ let fails = 0; const ok = (name, cond, detail) => { console.log((cond ? '[PASS] 
   await page.evaluate(() => { const b = document.querySelector('[data-anim="gpu-renderer"]'); if (b.getAttribute('aria-pressed') !== 'true') b.click(); });
   await page.waitForFunction(() => RF.DriveAnim._.V.three, null, { timeout: 60000 }).catch(() => {});
   await settle(); const s5 = await state();
-  ok('GPU renderer: the library pool reaches the GPU (BA5 atlas), no GPU-only tooltip', s5.three && s5.pool !== null && s5.pool.length === s1.checks.length && !/GPU renderer keeps the built-in beam/.test(s5.title), { three: s5.three, pool: s5.pool, title: s5.title });
+  ok('GPU renderer: the library pool reaches the GPU (BA5 atlas), no GPU-only tooltip', s5.three && s5.pool !== null && s5.pool.length === s1.checks.length && s5.bundled === 5 && !/GPU renderer keeps the built-in beam/.test(s5.title), { three: s5.three, pool: s5.pool, title: s5.title });
   await page.evaluate(() => { const b = document.querySelector('[data-anim="gpu-renderer"]'); if (b.getAttribute('aria-pressed') === 'true') b.click(); });
 
   // reload: untick the halogen beam, then open a second page in the same context (page.addInitScript is per page, so storage survives).
@@ -93,9 +93,9 @@ let fails = 0; const ok = (name, cond, detail) => { console.log((cond ? '[PASS] 
     u.setDisplay('drive');
   });
   await page2.waitForFunction(() => window.RF?.DriveAnim?._?.V?.p && RF.DriveAnim._.V.bar, null, { timeout: 120000 });
-  await page2.waitForFunction(() => document.querySelectorAll('[data-anim="traffic-beam-list"] input').length === 3, null, { timeout: 30000 }).catch(() => {});
+  await page2.waitForFunction(() => document.querySelectorAll('[data-anim="traffic-beam-list"] input:not([data-id^="builtin:"])').length === 3, null, { timeout: 30000 }).catch(() => {});
   await page2.evaluate(() => { for (let i = 0; i < 3; i++) RF.DriveAnim._.frame(); });
-  const r2 = await page2.evaluate(() => { const V = RF.DriveAnim._.V; return { shuffle: document.querySelector('[data-anim="traffic-shuffle"]').value, checks: [...document.querySelectorAll('[data-anim="traffic-beam-list"] input')].map(c => [c.dataset.id, c.checked]), pool: V.p.trafficPool ? V.p.trafficPool.entries.map(e => e.id) : null, out: V.info.o.trafficOutIds || null }; });
+  const r2 = await page2.evaluate(() => { const V = RF.DriveAnim._.V; return { shuffle: document.querySelector('[data-anim="traffic-shuffle"]').value, checks: [...document.querySelectorAll('[data-anim="traffic-beam-list"] input:not([data-id^="builtin:"])')].map(c => [c.dataset.id, c.checked]), pool: V.p.trafficPool ? V.p.trafficPool.entries.map(e => e.id).filter(id => !id.startsWith('builtin:')) : null, out: V.info.o.trafficOutIds || null }; });
   const halogenOn = (r2.checks.find(c => c[0] === halogenId) || [])[1];
   ok('reload: shuffle reads library from the saved options', r2.shuffle === 'library', r2.shuffle);
   ok('reload: the halogen box is still unticked (not stale ticked)', halogenOn === false && r2.checks.length === 3 && r2.checks.filter(c => c[1]).length === 2, r2.checks);

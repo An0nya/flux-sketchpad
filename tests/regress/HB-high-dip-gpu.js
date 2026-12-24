@@ -107,6 +107,8 @@ const errors = [];
         return JSON.stringify(RF.Beams.bundle([{ ...scaled, name: 'halogen 3200 design' }, { ...wash, name: 'LED 6500 wash' }], { name: 'HB test bundle' })); });
       await page.setInputFiles('[data-anim="beam-file"]', { name: 'hb-test.json', mimeType: 'application/json', buffer: Buffer.from(bundle) });
       await page.waitForFunction(() => document.querySelector('[data-anim="beam-status"]').textContent.startsWith('Added 2'), null, { timeout: 20000 }).catch(() => {});
+      // the bundled samples are in the shuffle too (12-24): load them and untick them, so the pool is just this test's two beams
+      await page.evaluate(async () => { document.querySelector('[data-anim="own-low"]').dispatchEvent(new Event('focus')); const L = () => [...document.querySelectorAll('[data-anim="traffic-beam-list"] input[data-id^="builtin:"]')]; for (let i = 0; i < 300 && L().length < 5; i++) await new Promise((r) => setTimeout(r, 100)); for (const id of L().map((c) => c.dataset.id)) { const c = L().find((q) => q.dataset.id === id); c.checked = false; c.dispatchEvent(new Event('change', { bubbles: true })); } });
       await page.evaluate(() => { const el = document.querySelector('[data-anim="traffic-shuffle"]'); el.value = 'library'; el.dispatchEvent(new Event('change')); });
       await setOpts({ onMode: 'high-dip', crestOcclusion: 'off' }); CAR = pick.id;
       const R = {};

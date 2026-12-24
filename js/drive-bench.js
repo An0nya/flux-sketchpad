@@ -331,13 +331,92 @@
     }
     return out;
   }
+  // PHONE BENCHMARK (12-24, Anya: "a new benchmark on the timings tab ... I can run it on a hot phone"). Two fixed spots on the endless road with a full, foggy, wet
+  // night (samples/bench/phone-*.json, cars included): everything on, then one thing off at a time, over exactly the same frames (timedemo). The all-on frame
+  // is timed again after every third step and each step is compared with the all-on frames around it, so a phone that is still warming up does not blame the last steps.
+  // js = main-thread time per frame, gpu = the synced stage total. Before every row HEAT times one fixed sum on the CPU and one fixed drawing on the GPU, which have
+  // nothing to do with the scene: if those got slower, the phone did. No browser on iOS reports temperature or load; this is the way to see it.
+  const OFF_WET = { wet: false, wetness: 0, wetSheen: false, wetVeil: false, wetBounce: false, wetBouncePlane: false };
+  const PHONE = [
+    { name: 'city', file: 'phone-city.json', variants: [['fog and haze', { visibility: null }], ['fog glow', { fogLight: 'off' }], ['our beam in the air', { scatter: 0 }], ['oncoming beams in the air', { trafficHalo: 0, haloConePass: 'off' }], ['street lamp cones', { lampCone: 'off' }], ['headlamps of other cars', { trafficBeams: false }],
+      ['shadows from headlamps', { trafficShadows: 'off' }], ['street lamp shadows', { lampShadows: 'off' }], ['moon shadows', { moonShadows: 'off' }], ['wet road', OFF_WET], ['glare', { glare: 'off' }], ['people', { people: false }], ['picture at 640 wide', { simCeiling: 'low' }]] },
+    { name: 'forest hills', file: 'phone-hills.json', variants: [['full detail far trees (cards instead)', { meshDetail: 'lod', meshDetailNear: 20, meshFar: 'card' }], ['all trees', { veg: false }], ['undergrowth', { undergrowth: false, undergrowthSpread: false, meshUnder: false }],
+      ['shadows from headlamps', { trafficShadows: 'off' }], ['moon shadows', { moonShadows: 'off' }], ['picture at 640 wide', { simCeiling: 'low' }]] },
+  ];
+  const HEAT_KEY = 'flux/heatBest';
+  function heatProbe() {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 512; const gl = cv.getContext('webgl2', { antialias: false, depth: false }); let prog = null;
+    if (gl) {
+      const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }; prog = gl.createProgram();
+      gl.attachShader(prog, sh(gl.VERTEX_SHADER, '#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);}'));
+      gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;out vec4 o;void main(){vec4 v=gl_FragCoord.xyxy*.001;for(int i=0;i<9000;i++)v=fract(v*1.37+v.wxyz*.61+.017);o=v;}'));
+      gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) prog = null; else { gl.useProgram(prog); gl.bindVertexArray(gl.createVertexArray()); gl.viewport(0, 0, 512, 512); }
+    }
+    const px = new Uint8Array(4), best = (n, f) => { let b = 1e9; for (let i = 0; i < n; i++) { const t = performance.now(); f(); b = Math.min(b, performance.now() - t); } return b; };   // the best of a few: what the chip can do now, whatever else ran in between
+    let sink = 0; const sum = () => { let x = .5; for (let i = 0; i < 1.8e7; i++) x = 3.99 * x * (1 - x); sink += x; };
+    return { run: () => ({ cpu: r2(best(3, sum)), gpu: prog ? r2(best(4, () => { gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); })) : null }), end: () => { const x = gl && gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return sink; } };
+  }
+  // rows -> what each thing costs: the all-on frame at that moment (between the all-on rows before and after it) minus the row
+  function phoneCosts(rows) {
+    const out = []; for (const r of rows) { if (r.variant === 'everything on') continue; const L = rows.filter((q) => q.spot === r.spot && q.variant === 'everything on'), a = L.filter((q) => q.at <= r.at).pop(), b = L.find((q) => q.at > r.at) || a; if (!a) continue;
+      const w = b === a ? 0 : (r.at - a.at) / (b.at - a.at), diff = (k) => (a[k] === null || b[k] === null || r[k] === null ? null : r2(a[k] + (b[k] - a[k]) * w - r[k])); out.push({ spot: r.spot, variant: r.variant, frame: diff('ms'), js: diff('js'), gpu: diff('gpu') }); } return out;
+  }
+  // how far the all-on rows of a spot differ among themselves: a saving smaller than this says nothing
+  function phoneNoise(rows, spot, k) { const v = rows.filter((r) => r.spot === spot && r.variant === 'everything on' && r[k] !== null).map((r) => r[k]); let m = 0; for (let i = 1; i < v.length; i++) m = Math.max(m, Math.abs(v[i] - v[i - 1])); return v.length > 1 ? r2(m) : null; }
+  const median = (a) => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n ? (s[(n - 1) >> 1] + s[n >> 1]) / 2 : null; };
+  // how much slower the phone itself is now than the best it has shown: { cpu, gpu } ratios
+  function heatOf(rows, best) { const L = rows.map((r) => r.heat), last = L[L.length - 1], lo = (k) => Math.min(...L.map((q) => q[k]).concat(best && best[k] ? [best[k]] : [])); return last ? { cpu: r2(last.cpu / lo('cpu')), gpu: last.gpu === null ? null : r2(last.gpu / lo('gpu')), startCpu: r2(L[0].cpu / lo('cpu')), startGpu: last.gpu === null ? null : r2(L[0].gpu / lo('gpu')), known: !!best } : null; }
+  function phoneText(o) {
+    const L = [], f = (v) => (v === null ? '-' : v.toFixed(1)), pad = (s, n) => String(s).padStart(n); if (o.error) return 'Phone benchmark failed: ' + o.error;
+    if (o.heat) L.push('Phone speed at the start: CPU ' + o.heat.startCpu + 'x, GPU ' + o.heat.startGpu + 'x its best time. At the end: CPU ' + o.heat.cpu + 'x, GPU ' + o.heat.gpu + 'x.', o.heat.known ? '(1 = as fast as it has ever been here, 2 = half speed)' : '(first run on this phone: "best" is only from this run. Run it once on a cool phone too.)');
+    for (const s of [...new Set(o.rows.map((r) => r.spot))]) { const A = o.rows.filter((r) => r.spot === s && r.variant === 'everything on'), m = (k) => f(mean(A.map((r) => r[k]).filter((v) => v !== null))); L.push('', s.toUpperCase() + ', everything on: ' + m('ms') + ' ms per frame (JavaScript ' + m('js') + ', GPU ' + m('gpu') + ')', '  frame     JS    GPU  ms saved without:', pad(f(phoneNoise(o.rows, s, 'ms')), 7) + pad(f(phoneNoise(o.rows, s, 'js')), 7) + pad(f(phoneNoise(o.rows, s, 'gpu')), 7) + '  (nothing: anything this small is noise)'); for (const c of o.costs.filter((q) => q.spot === s).sort((a, b) => b.frame - a.frame)) L.push(pad(f(c.frame), 7) + pad(f(c.js), 7) + pad(f(c.gpu), 7) + '  ' + c.variant); }
+    L.push('', 'A frame cannot be shorter than one screen refresh, so near 8, 13 or 17 ms look at the JS and GPU columns instead.');
+    return L.join('\n');
+  }
+  async function phone(cfg = {}) {
+    const A = RF.DriveAnim && RF.DriveAnim._, V = A && A.V, ui = V && V.ui; if (!V || !V.three || !V.three.setProbe) return { error: 'The phone benchmark needs the GPU renderer running.' }; if (V.benchRun && V.benchRun.running) return { error: 'A benchmark is already running.' };
+    const c = Object.assign({ spots: PHONE, real: 45, realWarm: 15, stages: 17, stageWarm: 3, every: 3, fixedDt: TIMEDEMO.fixedDt }, cfg), set = (k, v) => V.setOwn(k, v), show = (t) => { if (V.phoneOut) { V.phoneOut.textContent = t; V.phoneOut.hidden = !t; } };
+    const again = (s) => Math.ceil(s.variants.length / c.every) + 1, total = c.spots.reduce((n, s) => n + s.variants.length + again(s), 0), B = (V.benchRun = { running: true, step: 0, total, phase: 'starting', t0: performance.now() });
+    const mine = RF.DriveAnim.stateDump(ui), out = { kind: 'flux-phone', version: 1, started: new Date().toISOString(), url: location.href, cfg: { real: c.real, stages: c.stages, fixedDt: c.fixedDt }, rows: [], costs: [], options: {} }, heat = heatProbe(); let best = null; try { best = JSON.parse(localStorage.getItem(HEAT_KEY) || 'null'); } catch (e) { /* no storage */ }
+    try {
+      heat.run();   // compiled and warm before it counts
+      for (const spot of c.spots) {
+        show('Loading ' + spot.name + '...'); const d = await fetchSave(spot.file); let msg; await watch(() => { msg = RF.DriveAnim.loadState(ui, d, (u, k, v) => set(k, v)); }, 15000); if (!/^Loaded/.test(msg)) throw new Error(spot.name + ': ' + msg);
+        for (let i = 0; i < 160 && !A.beamReady(); i++) await sleep(250); if (!A.beamReady()) throw new Error('the bundled headlamp did not load');
+        for (let i = 0; i < 120; i++) { A.frame(); const m = V.three.modelState(); if (m.meshDetailReady || m.meshDetailError || ui.dvOpts.meshDetail === 'off') break; await sleep(250); }
+        for (let i = 0, was = 0; i < 6; i++) { await A.timeFrame(0, 0, { real: c.real, realWarm: c.realWarm, fixedDt: c.fixedDt }); const m = V.timeRun && V.timeRun.real ? V.timeRun.real.ms : 0; if (i && Math.abs(m - was) < .04 * was) break; was = m; }   // until two runs agree: the first ones still fill caches
+        out.options[spot.name] = plainOpts(ui);
+        const row = async (variant, ch) => {
+          B.step++; show('Step ' + B.step + ' of ' + total + ': ' + spot.name + ', ' + (ch ? 'without ' : '') + variant + '\nLeave the page open; your own settings come back at the end.');
+          const h = heat.run(), ring = await A.timeFrame(c.stages + c.stageWarm, c.stageWarm, { real: c.real, realWarm: c.realWarm, fixedDt: c.fixedDt }), T = V.timeRun || {}, R = T.real || {}, st = stageMeans(ring);
+          out.rows.push({ spot: spot.name, variant, ms: r2(R.ms === undefined ? null : R.ms), p95: r2(R.p95), js: r2(R.work === undefined ? null : R.work), gpu: ring && ring.length ? r2(median(ring.map((q) => q.total))) : null, stages: st, tris: V.three.triangles ? V.three.triangles() : null, heat: h, track: T.track ? T.track.hash : null, at: r2((performance.now() - B.t0) / 1000) });
+          if (V.glFailed) throw new Error('the GPU renderer stopped at ' + spot.name + ', ' + variant + ' (reload the page)');
+        };
+        await row('everything on', null);
+        for (let i = 0; i < spot.variants.length; i++) {
+          const [name, ch] = spot.variants[i], undo = Object.fromEntries(Object.keys(ch).map((k) => [k, ui.dvOpts[k]]));
+          await watch(() => { for (const [k, v] of Object.entries(ch)) set(k, v); }, 6000); try { await row(name, ch); } finally { await watch(() => { for (const [k, v] of Object.entries(undo)) set(k, v); }, 6000); }
+          if ((i + 1) % c.every === 0 || i === spot.variants.length - 1) await row('everything on', null);
+        }
+      }
+      out.costs = phoneCosts(out.rows); out.heat = heatOf(out.rows, best); out.env = RF.DriveAnim.stateDump(ui).env; out.device = deviceInfo(V);
+      const lo = (k) => Math.min(...out.rows.map((r) => r.heat[k]).concat(best && best[k] ? [best[k]] : []).filter((v) => v)); out.heatBest = { cpu: lo('cpu'), gpu: lo('gpu') }; try { localStorage.setItem(HEAT_KEY, JSON.stringify(out.heatBest)); } catch (e) { /* no storage */ }
+    } catch (e) { out.error = String(e && e.message || e); }
+    finally {
+      heat.end(); out.finished = new Date().toISOString(); out.seconds = r2((performance.now() - B.t0) / 1000); try { RF.DriveAnim.loadState(ui, mine, (u, k, v) => set(k, v)); } catch (e) { out.restoreError = String(e); }
+      B.running = false; B.phase = out.error ? 'failed: ' + out.error : 'phone benchmark done in ' + Math.round(out.seconds) + ' s'; RF.DriveBench.last = out; show(phoneText(out) + (out.error ? '' : '\n\nTap "save benchmark" to send the full numbers.')); if (A.perfLabel) A.perfLabel();
+      const bs = ui.driveBar && ui.driveBar.querySelector('[data-anim="bench-save"]'); if (bs) bs.hidden = false;
+    }
+    return out;
+  }
+  const plainOpts = (ui) => JSON.parse(JSON.stringify(ui.dvOpts));
   // what the browser will say about the device: the name the user typed (Safari hides the model), screen, cores, GPU string
   function deviceInfo(V) {
     let name = null; try { name = (localStorage.getItem('flux/benchDevice') || '').trim() || null; } catch (e) { /* no storage */ }
     let gpu = null; try { const gl = V.canvas.getContext('webgl2'), x = gl && gl.getExtension('WEBGL_debug_renderer_info'); gpu = x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl && gl.getParameter(gl.RENDERER); } catch (e) { /* not exposed */ }
     return { name, screen: typeof screen === 'object' ? [screen.width, screen.height] : null, dpr: window.devicePixelRatio || null, cores: navigator.hardwareConcurrency || null, memoryGB: navigator.deviceMemory || null, gpu };
   }
-  function fileName(o) { const n = o.device && o.device.name ? '-' + o.device.name.replace(/[^\w-]+/g, '_').slice(0, 24) : ''; return (o.kind === 'flux-soak' ? 'flux-soak' : o.kind === 'flux-mesh-ab' ? 'flux-mesh-ab' : 'flux-bench') + n + '-' + String(o.started || '').replace(/[:.]/g, '-').slice(0, 19) + '.json'; }
+  function fileName(o) { const n = o.device && o.device.name ? '-' + o.device.name.replace(/[^\w-]+/g, '_').slice(0, 24) : ''; return (o.kind === 'flux-phone' ? 'flux-phone' : o.kind === 'flux-soak' ? 'flux-soak' : o.kind === 'flux-mesh-ab' ? 'flux-mesh-ab' : 'flux-bench') + n + '-' + String(o.started || '').replace(/[:.]/g, '-').slice(0, 19) + '.json'; }
   // share sheet where the browser can share files (iOS: AirDrop to the Mac), else a download. Needs a fresh tap.
   async function save(o = RF.DriveBench.last) {
     if (!o) return 'No benchmark yet.';
@@ -353,5 +432,5 @@
     const B = RF.DriveAnim && RF.DriveAnim._.V.benchRun; if (!B) return '';
     return 'Benchmark: ' + (B.running ? 'step ' + B.step + '/' + B.total + ' · ' + B.phase + ' (' + Math.round((performance.now() - B.t0) / 1000) + ' s)' : B.phase);
   }
-  RF.DriveBench = { clean: () => CLEAN, optHash: (o) => optHash(o), BENCH_VERSION, PROFILE, TIMEDEMO, SCENES, WET, SOAK_OFF, MESH_AB, MESH_AB_FIX, MESH_ARMS, FAR_AB, HOLES_AB, DETAIL_AB, UNDER_AB, LAMP_AB, COMBINED_AB, PASS_AB, RECV_AB, FURN_AB, RAIL_AB, KIT_AB, deviceInfo, FULL, run, soak, meshAB, save, text, fileName, last: null };
+  RF.DriveBench = { clean: () => CLEAN, optHash: (o) => optHash(o), BENCH_VERSION, PROFILE, TIMEDEMO, SCENES, WET, SOAK_OFF, MESH_AB, MESH_AB_FIX, MESH_ARMS, FAR_AB, HOLES_AB, DETAIL_AB, UNDER_AB, LAMP_AB, COMBINED_AB, PASS_AB, RECV_AB, FURN_AB, RAIL_AB, KIT_AB, deviceInfo, FULL, run, soak, meshAB, phone, PHONE, phoneCosts, phoneNoise, heatOf, phoneText, heatProbe, save, text, fileName, last: null };
 })();

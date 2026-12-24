@@ -321,6 +321,7 @@ Columns: **id .. owner** (generated) = from the registry; **default** is the DV_
 | `glareReuse` | profile | surface | free | "off" | needs `wetOn` [disabled], `wetSheenOn` [disabled], `wetVeilOn` [disabled] | drive-touge.js, drive-anim.js, spec-ui.js | - | - | - | - | - | - | `tests/glare-reuse.js` |
 | `bounceLight` | profile | air | per-frame-gpu | "off" | needs `gpuOn` [none], `suspensionPass` [hidden] | drive-three-bounce.js, drive-three.js, drive-three-sky.js, spec-ui.js | - | - | - | - | - | - | `tests/drive-bounce.js` |
 | `fogLight` | profile | air | per-frame-gpu | "off" | needs `gpuOn` [none], `suspensionPass` [hidden], `air` [hidden] | drive-three-foglight.js, drive-three.js, spec-ui.js | - | - | - | - | - | - | `tests/drive-foglight.js` |
+| `minimap` | profile | view | free | "off" | - | drive-minimap.js, drive-anim.js, spec-ui.js | - | - | - | - | - | - | `tests/drive-minimap.js` |
 <!-- END GENERATED option-table -->
 
 DV_DEF keys with no row above (script check): none.

@@ -83,7 +83,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 
 | group | label | options | toolbar | More | advanced air | advanced halo | sidebar | no control |
 |---|---|---|---|---|---|---|---|---|
-| `view` | Camera and playback | 20 | 3 | 17 | 0 | 0 | 0 | 0 |
+| `view` | Camera and playback | 21 | 3 | 18 | 0 | 0 | 0 | 0 |
 | `road` | Road and route | 21 | 3 | 16 | 0 | 0 | 0 | 2 |
 | `surface` | Road surface | 31 | 0 | 28 | 0 | 0 | 1 | 2 |
 | `air` | Fog and air beam | 22 | 0 | 10 | 10 | 1 | 0 | 1 |
@@ -121,6 +121,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `cabinZoom` | cabin zoom (debug, miata photo cabin) | profile | More | 1 | needs `cabinView` [none], `cabinMiata` [disabled] |
 | `cabinOffsetX` | cabin offset x (miata photo cabin, fraction of the canvas width) | profile | More | 0 | needs `cabinView` [none], `cabinMiata` [disabled] |
 | `cabinOffsetY` | cabin offset y (miata photo cabin, fraction of the canvas height) | profile | More | 0 | needs `cabinView` [none], `cabinMiata` [disabled] |
+| `minimap` | minimap | profile | More | "off" | - |
 
 #### Road and route (`road`)
 
