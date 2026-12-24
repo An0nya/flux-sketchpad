@@ -2660,7 +2660,17 @@
       owner: ['js/drive-three-sky.js', 'js/drive-three.js', 'js/drive-touge-three.js', 'js/spec-ui.js'],
       requires: [need('gpuOn'), need('suspensionPass')],
       tests: ['node:drive-sky'],
-      note: 'NIGHT SKY (12-23, Anya): moon, about 3400 stars, thin cloud and town glow in absolute directions, 3D road only. Replaces the flat ambient (0 or 0.2 lx) with sky light from above + moonlight from one side, both blocked by tunnels; also the fog colour, still water and the wet-road mirror. real: 0.2 lx moon, 0.006 cd/m2 zenith (a bright moon). moonlit: 3.5 lx, a look rather than a real level. No moon shadows. Off when ambient is above 1 lx (dusk, noon).',
+      note: 'NIGHT SKY (12-23, Anya): moon, about 3400 stars, thin cloud and town glow in absolute directions, 3D road only. Replaces the flat ambient (0 or 0.2 lx) with sky light from above + moonlight from one side, both blocked by tunnels; also the fog colour, still water and the wet-road mirror. real: 0.2 lx moon, 0.006 cd/m2 zenith (a bright moon). moonlit: 3.5 lx, a look rather than a real level. Shadows: option moonShadows. Off when ambient is above 1 lx (dusk, noon).',
+    },
+    {
+      id: 'moonShadows', kind: 'profile', type: 'enum', values: ['off', 'on'],
+      default: 'off', label: 'moon shadows',
+      control: '[data-dv="moonShadows"]', where: 'more', query: null,
+      group: 'air', cost: 'per-frame-gpu',
+      owner: ['js/drive-three-moonsm.js', 'js/drive-three-sky.js', 'js/drive-three.js', 'js/spec-ui.js'],
+      requires: [need('gpuOn'), need('suspensionPass')],
+      tests: ['node:drive-moonsm'],
+      note: 'MOON SHADOWS (12-23, Anya): one 1024 x 1024 map, 200 m across, for the nightSky moon; does nothing with nightSky off. Keeps the highest point on each moon ray, so grazing light does not speckle. Casters: ground, mesh trees and bushes, rails, poles, signs, actors, traced boxes. Edges soften with height by the moon\'s radius and fade out at the map\'s rim.',
     },
   ];
 

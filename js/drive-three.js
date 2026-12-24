@@ -9,7 +9,7 @@ import { passShader, passTestKey, surface } from './drive-touge-three.js';
 import { objects } from './drive-three-objects.js';
 import { haloPass, haloLookup, HALO_EDGES, scatRangeGpu } from './drive-three-halo.js';
 import { createLampCone, signalConeLamps, SIG_PEAK_CD } from './drive-three-lampcone.js';
-import { createSky, skyMode, skyText } from './drive-three-sky.js';   // NIGHT SKY (option nightSky)
+import { createSky, skyMode, skyText, MOON_DIR } from './drive-three-sky.js'; import { moonShadows } from './drive-three-moonsm.js';   // NIGHT SKY (option nightSky)
 import { createTown } from './drive-three-town.js';   // TOWN (option distantLights): valley lights below the pass
 import { createBeamCone } from './drive-three-beamcone.js';   // CP: side-on oncoming lamps marched per pixel (option haloConePass)
 import { smUniforms, createTrafficMaps, SM_DECL, SM_ROAD } from './drive-three-shadowmaps.js';   // SM: one depth map per oncoming car (options trafficShadows, shadowRes, trafficShadowRoad)
@@ -103,7 +103,8 @@ export function create(canvas, gl, onModelsReady) {
   let markFadeD = false;   // MARKCOND (option markingCondition faded): the MARKFADE define, the paint coverage mask on the ground and ribbon markings
   let wetTuneD = false;   // WETTUNE (options wetAlong / wetAcross / wetTail): the define, on only while a tuned value differs from the shipped constants (GGX model)
   let tunLampD = false; set('tunO', new T.Vector4()); set('tunN', new T.Vector2());   // TUNLAMP: the define stays on for the whole endless 3D road, so entering a tunnel compiles nothing
-  let skyD = false; const nightSky = createSky(set, u);   // NIGHT SKY: on = shading() rewrites the pass programs' sky, fog and ambient terms (skyText)
+  let skyD = false; const nightSky = createSky(set, u); let moonD = false; const moon = moonShadows(renderer, set, u);   // MOON SHADOWS: moonD = this frame has a moon map
+    // NIGHT SKY: on = shading() rewrites the pass programs' sky, fog and ambient terms (skyText)
   let sigLightD = false, sigStat = 0;   // SIGLIGHT (option signalLight): the SIGLIGHT define, on only while the option is on and a signal is lit
   let haloTaaD = false;   // TAA (haloTaa): like HALO_M2, the HALO_TAA define must reach every program that embeds the scatter lookup
   let tintD = false;   // LAMPTINT: our lamps are not white this frame
@@ -125,13 +126,13 @@ export function create(canvas, gl, onModelsReady) {
     if (!!material.userData.lsmd !== lampSmD) { material.defines = material.defines || {}; if (lampSmD) material.defines.LAMPSM = 1; else delete material.defines.LAMPSM; material.userData.lsmd = lampSmD; material.needsUpdate = true; }   // PROTOTYPE lampShadows
     if (!!material.userData.m2d !== haloM2) { material.defines = material.defines || {}; if (haloM2) material.defines.HALO_M2 = 1; else delete material.defines.HALO_M2; material.userData.m2d = haloM2; material.needsUpdate = true; }   // glm5.3flash review fix: the M2 lookup is #ifdef'd into every scatter-embedding program
     const wbNow = !!(lastLook && lastLook.wetBounce && D.wetnessOf(lastLook) > 0);   // frenchie (wetBounce): ext B also paints objects, so every world material carries the mirror loop
-    if (material.userData.p2 === enabled && material.userData.tg === mountain && material.userData.tbl === table && material.userData.at === atlas && material.userData.bl === bl && !!material.userData.smr === sr && !!material.userData.wb === wbNow && !!material.userData.sky === (skyD && mountain) && !!material.userData.tint === tintD && (material.userData.pt || '') === (mountain ? passTestKey() : '')) return;   // PT: pass test switches recompile the pass materials
+    if (material.userData.p2 === enabled && material.userData.tg === mountain && material.userData.tbl === table && material.userData.at === atlas && material.userData.bl === bl && !!material.userData.smr === sr && !!material.userData.wb === wbNow && (material.userData.sky || 0) === (skyD && mountain ? 1 + moonD : 0) && !!material.userData.tint === tintD && (material.userData.pt || '') === (mountain ? passTestKey() : '')) return;   // PT: pass test switches recompile the pass materials
     let source = enabled ? withLighting(material.userData.baseFragment, atlas) : material.userData.baseFragment;
     if (wbNow && !source.includes('uniform vec3 lampM[2];')) source = withWetBounce(source);   // the ground quad's base may already carry it: update() composes wet/plane/shimmer/grass into its base (startup with wetBounce on spliced it twice, 12-02)   // frenchie (wetBounce): surface mirror loop (the road skips it by NoL<=0, objects take it)
     if (table) source = tableSource(source, blend);
     material.fragmentShader = mountain ? passShader(source) : source; material.userData.tg = mountain; material.userData.tbl = table; material.userData.bl = bl;
     if (sr) material.fragmentShader = smRoadText(material.fragmentShader, material !== pass.material); material.userData.smr = sr;
-    if (skyD && mountain) material.fragmentShader = skyText(material.fragmentShader); material.userData.sky = skyD && mountain;   // NIGHT SKY
+    if (skyD && mountain) material.fragmentShader = skyText(material.fragmentShader, moonD); material.userData.sky = skyD && mountain ? 1 + moonD : 0;   // NIGHT SKY
     if (tintD) material.fragmentShader = tintText(material.fragmentShader); material.userData.tint = tintD;   // LAMPTINT
     if (material.userData.vertexZ) material.vertexShader = mountain && (globalThis.SL_PASS_TEST || {}).depthZ === 'on' ? material.userData.vertexZ : material.userData.vertexBase;   // PT depthZ (the ribbon only)
     material.userData.p2 = enabled; material.userData.at = atlas; material.userData.wb = wbNow; material.userData.pt = mountain ? passTestKey() : ''; material.needsUpdate = true;
@@ -519,6 +520,7 @@ export function create(canvas, gl, onModelsReady) {
       { const rd = !!(world && world.A && world.A.ground), ud = pass.material.userData; if (!!ud.rd !== rd) { ud.rd = rd; if (!ud.vertexPlain) ud.vertexPlain = ud.vertexBase; ud.vertexBase = rd ? ud.vertexRoad : ud.vertexPlain; ud.baseFragment = rd ? (ud.fragRoadText = ud.fragRoadText || ud.fragRoad()) : ud.td ? ud.fragDetail : ud.fragPlain; ud.p2 = undefined; } }   // the endless road: its own ribbon text
       if (!pass.material.userData.rd) { const td = !!(world && world.A && world.A.terrainDetail), ud = pass.material.userData; if (!!ud.td !== td) { ud.td = td; ud.baseFragment = td ? ud.fragDetail : ud.fragPlain; ud.p2 = undefined; } }   // PROTOTYPE terrainDetail: the ribbon's base text (shading() recomposes from it)
       skyD = !!skyMode(p); if (skyD) nightSky.update(p, dist, world.A, D.sigmaOf(p.look || {})); pass.skyLast(skyD);   // NIGHT SKY
+      moonD = !!(skyD && objectDestination && p.look.moonShadows === 'on'); if (!moonD) moon.off();
       const extras = !!(p.trafficBeams || p.lampPitch || p.pitch || p.afs || p.corneringLamps || p.yaw || p.cornerLeft || p.cornerRight); const tableOn = u.scatMode.value === 1; shading(mat, extras, false, tableOn); shading(pass.material, extras, true, tableOn, true, smOn(p) && (p.look || {}).trafficShadowRoad !== 'off'); shading(pass.skyMaterial, extras, true, tableOn);   // B10: the pass blends too (the banks are packed, see uniforms.mjs)
       u.scatUV.value.set(1 / p.w, 1 / p.h); u.haloUV.value.set(1 / p.w, 1 / p.h); if (tableOn) {
         // TOUGE-AIR-RIBBON: the table pre-pass builds a level car-frame ray, so it must see the car-frame eye and lamps; on a pass frame the uniforms hold the world-aligned
@@ -545,6 +547,8 @@ export function create(canvas, gl, onModelsReady) {
       const lsN = objectDestination && p.meshTrees && p.lampShadows && p.lampShadows !== 'off' ? +p.lampShadows : 0;
       if (lsN) { if (!objDone) { if (probe) probe.lap('crest map'); objectView.update(p, world.objects, ss, world.A || p.A, world.rail, world.furn, world.wires); objDone = true; if (probe) probe.lap('objects'); } lampSmD = lamps.render(world.lights || [], p.eye || D.eyeFor(), lsN, objectView.casterList(), u, !!p.touge); if (probe) probe.lap('lamp shadows'); }
       else if (lampSmD) { lamps.clear(u); lampSmD = false; }
+      if (moonD) { if (!objDone) { if (probe) probe.lap('crest map'); objectView.update(p, world.objects, ss, world.A || p.A, world.rail, world.furn, world.wires); objDone = true; if (probe) probe.lap('objects'); } ribbon();
+        if (probe) probe.lap('crest map'); moon.place(u.skyMoon.value, world.A, { ...globalThis.RF.Touge.absPose(dist), ...MOON_DIR }, world.A.zAbs || 0); moon.render(objectView.casterList(), pass.geometry, world.objects); if (probe) probe.lap('moon shadows'); }   // MOON SHADOWS
       if (probe) probe.lap('crest map');   // GST: everything since the last lap (prep when the air table is off) up to the halo build
       const smCars = p.airHold ? null : halo.carMaps(p, world, sm); if (probe && smCars) probe.lap('car shadow maps');   // CSD (12-02): the car maps, made before (and without) the halo
       if (!p.airHold) halo.build(p, world, occ, smCars); else { u.haloOn.value = 0; halo.cone = null; halo.sm = null; halo.smCars = null; }
@@ -589,6 +593,7 @@ export function create(canvas, gl, onModelsReady) {
       if (debug) return pixels;
       return { mask, body: mask.map((b, i) => b & ~eyes[i]) };
     },
+    moonState(probe) { return { ...moon.state, on: moonD, probe: probe ? moon.probe() : undefined }; },   // MOON SHADOWS test hook
     lampState(probe) { return { ...lamps.state, define: lampSmD, probe: probe ? lamps.probe(0) : undefined }; },   // probe: read map 0 back (slow; debugging only)   // PROTOTYPE lampShadows
     triangles() { return frameTris; },
     modelState() { return { ...objectView.prototype, ...objectView.models.state, railPieces: objectView.rail.pieces, railTris: objectView.rail.triangles, furnPieces: objectView.furn.pieces, furnTris: objectView.furn.triangles, mapCasters: objectView.mapCasters(), memory:{...renderer.info.memory} }; },
@@ -608,6 +613,6 @@ export function create(canvas, gl, onModelsReady) {
         if(gl.getQueryParameter(query,gl.QUERY_RESULT_AVAILABLE)){const gpuMs=gl.getQueryParameter(query,gl.QUERY_RESULT)/1e6/repeats;gl.deleteQuery(query);return {gpuMs,repeats};}}
       gl.deleteQuery(query);return {gpuMs:null,reason:'timer timeout'};
     },
-    dispose() { renderer.setRenderTarget(null); renderer.debug.onShaderError = null; objectView.dispose(); lamps.dispose(); if (objectTarget) objectTarget.dispose(); if (preTarget) preTarget.dispose(); if (target) target.dispose(); if (atlasTexture) atlasTexture.dispose(); if (beamTexture) beamTexture.dispose(); if (otherTexture) otherTexture.dispose(); materialTexture.dispose(); markTexture.dispose(); mat.dispose(); mesh.geometry.dispose(); pass.dispose(); renderer.resetState(); },       // the renderer itself stays with the GL context (see shared)
+    dispose() { renderer.setRenderTarget(null); renderer.debug.onShaderError = null; objectView.dispose(); lamps.dispose(); moon.dispose(); if (objectTarget) objectTarget.dispose(); if (preTarget) preTarget.dispose(); if (target) target.dispose(); if (atlasTexture) atlasTexture.dispose(); if (beamTexture) beamTexture.dispose(); if (otherTexture) otherTexture.dispose(); materialTexture.dispose(); markTexture.dispose(); mat.dispose(); mesh.geometry.dispose(); pass.dispose(); renderer.resetState(); },       // the renderer itself stays with the GL context (see shared)
   };
 }

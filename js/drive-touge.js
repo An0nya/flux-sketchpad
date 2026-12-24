@@ -223,7 +223,7 @@
   // the same pipeline, per Anya 10-30: the touge route pipeline for all scenes, legacy flat fallback when off/CPU).
   function elevate(A, dist, lane, elevated, heightFn, detail) {   // detail: PROTOTYPE terrainDetail (the pass terrain only; a preset's heightFn wins)
     const body = elevated && (!heightFn || GROUND && heightFn === GROUND.height) ? bodyAt(dist) : null, z0 = (heightFn ? heightFn(dist, 0) : profile(dist).z) + (body ? body.lift : 0), ground = detail && !heightFn ? terrainDetail : terrain;
-    A.touge = !!elevated; A.dist = dist; A.lane = lane; A.heightFn = heightFn || null; A.terrainDetail = !!(elevated && detail && !heightFn);
+    A.touge = !!elevated; A.dist = dist; A.zAbs = z0;   /* the height all of this frame's heights are measured from */ A.lane = lane; A.heightFn = heightFn || null; A.terrainDetail = !!(elevated && detail && !heightFn);
     A.height = (s, off = 0) => !elevated ? 0 : heightFn ? heightFn(s + dist, off) - z0 : ground(s + dist, off, lane) - z0;   // heightFn: a scene/tile preset's own elevation (rolling hills, forested pass)
     A.surface = (s, off = 0, height = 0) => {
       const q = A.at(s, off), z = A.height(s, off), eps = .05;

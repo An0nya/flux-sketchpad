@@ -7,14 +7,16 @@
 // All in cd/m^2 and lux. Everything sits in ABSOLUTE directions (RF.Touge.absPose), so the sky swings round as the road turns.
 // Stars: a star is a point, so its luminance = its illuminance / the area it is drawn over (as the town lights, drive-three-town.js). Magnitude 0 = 2.54e-6 lx.
 // ASSUMPTIONS (not measured): moon 14 deg up, so it can be seen through the windscreen; its disc is capped near display white (a real one is ~2500 cd/m^2) so the dark
-// patches show, as an eye adapts to them; cloud and glow shapes. No moon shadows from hills or trees. 'moonlit' is a look, not a real light level.
+// patches show, as an eye adapts to them; cloud and glow shapes. Hills and trees throw moon shadows with option moonShadows (drive-three-moonsm.js). 'moonlit' is a look, not a real light level.
 import * as T from '../vendor/three/three.module.min.js';
+import { MSM_DECL } from './drive-three-moonsm.js';   // MOON SHADOWS
 
 export const SKY = {   // moon: lux square to its beam; zenith, glow: cd/m^2; star: gain (above 1: an eye picks out points a small screen loses); size: moon radius in degrees
   real: { moon: 0.2, zenith: 0.006, glow: 0.02, star: 4, size: 0.26 },
   moonlit: { moon: 3.5, zenith: 0.03, glow: 0.06, star: 8, size: 0.4 },
 };
 export const MOON_AZ = 0.35, MOON_EL = 14 * Math.PI / 180;
+export const MOON_DIR = { ex: Math.cos(MOON_AZ), ey: Math.sin(MOON_AZ) };   // the moon's compass direction, absolute
 export const skyMode = (p) => (p && p.touge && p.look && SKY[p.look.nightSky] && !(p.look.ambient > 1) ? p.look.nightSky : null);   // dusk and noon keep their own flat light
 
 export const SKY_DECL = `
@@ -32,9 +34,10 @@ vec3 skyBase(vec3 d){ float up=abs(d.z); vec3 a=skyAbs(d); vec2 h=a.xy/max(lengt
   c+=skyP.y*exp(-up*11.0)*(skyTown(h,.4,9.0)+.8*skyTown(h,2.3,7.0)+.3*skyTown(h,3.9,20.0)+.6*skyTown(h,5.3,12.0))*vec3(1.25,.98,.68);
   float m=max(dot(d,skyMoon.xyz),0.0),m2=m*m,m8=m2*m2*m2*m2; return c+skyMoon.w*(.006*m8+.03*pow(m8,20.0))*vec3(.95,1.0,1.08); }
 vec3 skyAir(vec3 d){ return skyBase(d)*skyQ.z; }
+float skySh=1.0;   /* the moon's share reaching the last point lit (moonShadows), for the glint on wet road and water */
 vec3 skyMirror(vec3 v,vec3 n,float a){ vec3 r=reflect(-v,n),h=normalize(v+skyMoon.xyz); r.z=abs(r.z); float hn=max(dot(h,n),1e-3),t2=(1.0-hn*hn)/(hn*hn*a*a);   /* the moon as a Beckmann glint: long toward us, narrow across. Capped at a real moon's light: the moonlit look would flood a wet road */
-  return skyBase(r)+.35*min(skyMoon.w,.25)*exp(-t2)/(PI*a*a*hn*hn*hn*hn*4.0*max(dot(n,v),.08))*vec3(1.0,.98,.93); }
-vec3 skyLight(vec3 p,vec3 n){ float s=skyVis(p); return s*(PI*skyP.x*1.5*(.5+.5*n.z)*vec3(.78,.92,1.2)+s*skyMoon.w*max(dot(n,skyMoon.xyz),0.0)*vec3(1.0,.98,.93)); }
+  return skyBase(r)+skySh*.35*min(skyMoon.w,.25)*exp(-t2)/(PI*a*a*hn*hn*hn*hn*4.0*max(dot(n,v),.08))*vec3(1.0,.98,.93); }
+vec3 skyLight(vec3 p,vec3 n){ float s=skyVis(p); /*MOONSH*/ return s*(PI*skyP.x*1.5*(.5+.5*n.z)*vec3(.78,.92,1.2)+s*skySh*skyMoon.w*max(dot(n,skyMoon.xyz),0.0)*vec3(1.0,.98,.93)); }
 vec3 skyFull(vec3 d){
   vec3 base=skyBase(d); if(d.z<-.01) return base; float up=max(d.z,0.0),clear=exp(-skyQ.x*250.0/max(up,.04)); vec3 a=skyAbs(d);
   vec2 q=a.xy/(up+.14)*1.1; float n=.5*skyN(q)+.25*skyN(q*2.1+7.0)+.125*skyN(q*4.3+3.0)+.0625*skyN(q*8.7+1.0),cl=smoothstep(.44,.72,n)*smoothstep(.0,.06,up);
@@ -53,12 +56,13 @@ const AIR = /ambient\*0?\.012\*\(1\.0\+0?\.8\*max\(0\.0,1\.0-abs\((ray|v)\.z\)\*
 const FN = 'vec3 shade(vec3 p,vec3 n,vec3 v,int id) {', AMB = 'vec3 r=rho*ambient*(0.5+0.5*n.z)/PI;';
 // asphalt, crossing and centre paint: a water film mirrors the sky; wetness is the shader's own uniform
 const WET = ' if(wetness>0.0&&(id==0||id==5||id==6)&&n.z>.5) { float F=.02+.98*pow(1.0-max(dot(n,v),0.0),5.0); r+=wetness*F*skyVis(p)*skyMirror(v,n,.11); }';
-export function skyText(s) {
+export function skyText(s, shadows = false) {
   if (s.split(FN).length !== 2 || s.split(AMB).length !== 2) throw Error('nightSky: the shade() text changed');
   s = s.replace('vec3 c=vec3(ambient*.012*(1.0+.8*max(0.0,1.0-abs(ray.z)*8.0)));', 'vec3 c=skyFull(ray);')
     .replace('vec3(ambient*0.012*(1.0+0.8*max(0.0,1.0-up*8.0)))', 'skyVis(p)*skyMirror(v,wn,.06)')
     .replace(AIR, (m, d) => (d === 'v' ? 'skyAir(-v)' : 'skyAir(ray)')).replace('?0.0:skyAir(', '?vec3(0.0):skyAir(');
-  return s.replace(FN, () => SKY_DECL + FN).replace(AMB, () => 'vec3 r=rho*skyLight(p,n)/PI;' + WET);
+  const decl = shadows ? SKY_DECL.replace('float skySh=1.0;', () => MSM_DECL + 'float skySh=1.0;').replace('/*MOONSH*/', 'skySh=dot(n,skyMoon.xyz)>0.0&&s>.01?moonLit(p,n):0.0;') : SKY_DECL;
+  return s.replace(FN, () => decl + FN).replace(AMB, () => 'vec3 r=rho*skyLight(p,n)/PI;' + WET);
 }
 
 // The tunnel nearest the car that overlaps the drawn road: { s, len } in stations, or null
