@@ -10,34 +10,54 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b, k = 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const unit = (a) => { const L = Math.hypot(...a) || 1; return [a[0] / L, a[1] / L, a[2] / L]; }, mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
-export function skinBuilder() {
-  const pos = [], nor = [], mat = [], idx = [];
-  // rings: [{ c, u, v, a, b, m }] centre, two axes with radii a and b, material from this ring to the next. map: local point -> world point.
-  function loft(rings, n, map) {
-    const R = rings.length, P = rings.map((r) => { const { c, u, v } = r, row = new Array(n); for (let k = 0; k < n; k++) { const t = 2 * Math.PI * k / n, x = Math.cos(t) * r.a, y = Math.sin(t) * r.b; row[k] = map([c[0] + x * u[0] + y * v[0], c[1] + x * u[1] + y * v[1], c[2] + x * u[2] + y * v[2]]); } return row; }), C = rings.map((r) => map(r.c));
-    const N = P.map((row, i) => { const hi = P[Math.min(i + 1, R - 1)], lo = P[Math.max(i - 1, 0)], c = C[i], out = new Array(n);
-      for (let k = 0; k < n; k++) {
-        const p = row[k], A = hi[k], B = lo[k], E = row[(k + 1) % n], F = row[(k + n - 1) % n], ax = A[0] - B[0], ay = A[1] - B[1], az = A[2] - B[2], bx = E[0] - F[0], by = E[1] - F[1], bz = E[2] - F[2];
-        let x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx; const L = Math.hypot(x, y, z);
-        if (L < 1e-9) out[k] = unit(sub(C[i], C[i === 0 ? 1 : i - 1])); else { x /= L; y /= L; z /= L; const g = x * (p[0] - c[0]) + y * (p[1] - c[1]) + z * (p[2] - c[2]) < 0 ? -1 : 1; out[k] = [g * x, g * y, g * z]; }   // a closed tip points along the loft
-      } return out; });
-    const put = (i, m) => { const b = mat.length; for (let k = 0; k < n; k++) { pos.push(...P[i][k]); nor.push(...N[i][k]); mat.push(m); } return b; };
-    const mid = Math.floor((R - 1) / 2), e1 = sub(P[mid][1], P[mid][0]), e2 = sub(P[mid + 1][1], P[mid][0]), flip = dot(cross(e1, e2), add(N[mid][0], N[mid][1])) < 0;   // front faces outward
+const RINGS = 96, SIDES = 24, turn = new Map();   // turn: cos and sin of each side, per side count
+const ringF = new Float64Array(RINGS * 11), ringM = new Int32Array(RINGS), PT = new Float64Array(RINGS * SIDES * 3), NT = new Float64Array(RINGS * SIDES * 3), CT = new Float64Array(RINGS * 3);   // scratch, shared by every loft
+const sides = (n) => { let t = turn.get(n); if (!t) { t = new Float64Array(2 * n); for (let k = 0; k < n; k++) { t[2 * k] = Math.cos(2 * Math.PI * k / n); t[2 * k + 1] = Math.sin(2 * Math.PI * k / n); } turn.set(n, t); } return t; };
+// to: { pos, nor, mat, idx } typed arrays to write into (the mesh's own buffers), so a frame makes no garbage. `full` = something did not fit.
+export function skinBuilder(to) {
+  const pos = to.pos, nor = to.nor, mat = to.mat, idx = to.idx; let nv = 0, ni = 0, full = false, lastMap = null; const M = new Float64Array(12);
+  // the maps are all rigid moves (with a scale): read one off as a matrix from four points
+  function matrixOf(map) { if (map === lastMap) return; lastMap = map; const o = map([0, 0, 0]), x = map([1, 0, 0]), y = map([0, 1, 0]), z = map([0, 0, 1]); for (let r = 0; r < 3; r++) { M[4 * r] = x[r] - o[r]; M[4 * r + 1] = y[r] - o[r]; M[4 * r + 2] = z[r] - o[r]; M[4 * r + 3] = o[r]; } }
+  // R rings in ringF (centre, two axes, radii a and b) and ringM (material from this ring to the next)
+  function build(R, n, map) {
+    matrixOf(map); const cs = sides(n), w = 3 * n; if (nv + 2 * R * n > mat.length || ni + 6 * R * n > idx.length) { full = true; return; }
+    for (let i = 0; i < R; i++) { const f = 11 * i, cx = ringF[f], cy = ringF[f + 1], cz = ringF[f + 2], a = ringF[f + 9], b = ringF[f + 10];
+      for (let r = 0; r < 3; r++) CT[3 * i + r] = M[4 * r] * cx + M[4 * r + 1] * cy + M[4 * r + 2] * cz + M[4 * r + 3];
+      for (let k = 0; k < n; k++) { const x = cs[2 * k] * a, y = cs[2 * k + 1] * b, px = cx + x * ringF[f + 3] + y * ringF[f + 6], py = cy + x * ringF[f + 4] + y * ringF[f + 7], pz = cz + x * ringF[f + 5] + y * ringF[f + 8], q = i * w + 3 * k;
+        PT[q] = M[0] * px + M[1] * py + M[2] * pz + M[3]; PT[q + 1] = M[4] * px + M[5] * py + M[6] * pz + M[7]; PT[q + 2] = M[8] * px + M[9] * py + M[10] * pz + M[11]; } }
+    for (let i = 0; i < R; i++) { const hi = Math.min(i + 1, R - 1) * w, lo = Math.max(i - 1, 0) * w, row = i * w, c = 3 * i;
+      for (let k = 0; k < n; k++) { const p = row + 3 * k, A = hi + 3 * k, B = lo + 3 * k, E = row + 3 * ((k + 1) % n), F = row + 3 * ((k + n - 1) % n), ax = PT[A] - PT[B], ay = PT[A + 1] - PT[B + 1], az = PT[A + 2] - PT[B + 2], bx = PT[E] - PT[F], by = PT[E + 1] - PT[F + 1], bz = PT[E + 2] - PT[F + 2];
+        let x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, L = Math.sqrt(x * x + y * y + z * z);
+        if (L < 1e-9) { const o = 3 * (i === 0 ? 1 : i - 1); x = CT[c] - CT[o]; y = CT[c + 1] - CT[o + 1]; z = CT[c + 2] - CT[o + 2]; L = Math.sqrt(x * x + y * y + z * z) || 1; }   // a closed tip points along the loft
+        else if (x * (PT[p] - CT[c]) + y * (PT[p + 1] - CT[c + 1]) + z * (PT[p + 2] - CT[c + 2]) < 0) L = -L;
+        NT[p] = x / L; NT[p + 1] = y / L; NT[p + 2] = z / L; } }
+    const put = (i, m) => { const b = nv, o = i * w; for (let k = 0; k < w; k++) { pos[3 * nv + k] = PT[o + k]; nor[3 * nv + k] = NT[o + k]; } for (let k = 0; k < n; k++) mat[nv + k] = m; nv += n; return b; };
+    const q = Math.floor((R - 1) / 2) * w, up = q + w, e1x = PT[q + 3] - PT[q], e1y = PT[q + 4] - PT[q + 1], e1z = PT[q + 5] - PT[q + 2], e2x = PT[up + 3] - PT[q], e2y = PT[up + 4] - PT[q + 1], e2z = PT[up + 5] - PT[q + 2];
+    const flip = (e1y * e2z - e1z * e2y) * (NT[q] + NT[q + 3]) + (e1z * e2x - e1x * e2z) * (NT[q + 1] + NT[q + 4]) + (e1x * e2y - e1y * e2x) * (NT[q + 2] + NT[q + 5]) < 0;   // front faces outward
     let prev = -1, pm = -1;
-    for (let i = 0; i + 1 < R; i++) { const m = rings[i].m, a = pm === m ? prev : put(i, m), b = put(i + 1, m); for (let k = 0; k < n; k++) { const q = (k + 1) % n; if (flip) idx.push(a + k, b + q, a + q, a + k, b + k, b + q); else idx.push(a + k, a + q, b + q, a + k, b + q, b + k); } prev = b; pm = m; }
+    for (let i = 0; i + 1 < R; i++) { const m = ringM[i], a = pm === m ? prev : put(i, m), b = put(i + 1, m);
+      for (let k = 0; k < n; k++) { const t = (k + 1) % n; idx[ni] = a + k; idx[ni + 3] = a + k; if (flip) { idx[ni + 1] = b + t; idx[ni + 2] = a + t; idx[ni + 4] = b + k; idx[ni + 5] = b + t; } else { idx[ni + 1] = a + t; idx[ni + 2] = b + t; idx[ni + 4] = b + t; idx[ni + 5] = b + k; } ni += 6; } prev = b; pm = m; }
   }
+  // rings: [{ c, u, v, a, b, m }] centre, two axes with radii a and b, material from this ring to the next. map: local point -> world point.
+  function loft(rings, n, map) { for (let i = 0; i < rings.length; i++) { const r = rings[i], f = 11 * i; for (let k = 0; k < 3; k++) { ringF[f + k] = r.c[k]; ringF[f + 3 + k] = r.u[k]; ringF[f + 6 + k] = r.v[k]; } ringF[f + 9] = r.a; ringF[f + 10] = r.b; ringM[i] = r.m; } build(rings.length, n, map); }
   // a limb through joints: pts [[x,y,z]...], radius and material per joint; Catmull-Rom between joints, rings square to the path
   function limb(pts, rad, mats, n, map, steps = 3) {
-    const L = pts.length, at = (i) => pts[Math.max(0, Math.min(L - 1, i))], c = [], r = [], ms = [];
-    for (let i = 0; i + 1 < L; i++) for (let s = 0; s < steps; s++) { const t = s / steps, [a, b, d, e] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
-      c.push(b.map((_, j) => .5 * (2 * b[j] + (d[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * d[j] - e[j]) * t * t + (3 * b[j] - a[j] - 3 * d[j] + e[j]) * t * t * t))); r.push(rad[i] + (rad[i + 1] - rad[i]) * t); ms.push(mats[i]); }
-    c.push(pts[L - 1]); r.push(rad[L - 1]); ms.push(mats[L - 2]);
+    const L = pts.length; let R = 2;   // two rings are kept free at each end for the rounded caps
+    for (let i = 0; i + 1 < L; i++) { const a = pts[Math.max(0, i - 1)], b = pts[i], d = pts[i + 1], e = pts[Math.min(L - 1, i + 2)];
+      for (let s = 0; s < steps; s++) { const t = s / steps, f = 11 * R; for (let j = 0; j < 3; j++) ringF[f + j] = .5 * (2 * b[j] + (d[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * d[j] - e[j]) * t * t + (3 * b[j] - a[j] - 3 * d[j] + e[j]) * t * t * t); ringF[f + 9] = rad[i] + (rad[i + 1] - rad[i]) * t; ringM[R++] = mats[i]; } }
+    { const f = 11 * R; for (let j = 0; j < 3; j++) ringF[f + j] = pts[L - 1][j]; ringF[f + 9] = rad[L - 1]; ringM[R++] = mats[L - 2]; }
     // rounded ends: two smaller rings past each end, so no limb is an open tube
-    for (const end of [0, 1]) { const i = end ? c.length - 1 : 0, d = unit(sub(c[i], c[end ? i - 1 : 1])), p = c[i], q = r[i], m = ms[i]; const e = [[add(p, d, q * .55), q * .8], [add(p, d, q * .8), q * .02]];
-      if (end) for (const [a, b] of e) { c.push(a); r.push(b); ms.push(m); } else for (const [a, b] of e) { c.unshift(a); r.unshift(b); ms.unshift(m); } }
-    let u = null; loft(c.map((p, i) => { const t = unit(sub(c[Math.min(i + 1, c.length - 1)], c[Math.max(i - 1, 0)])); u = unit(u ? cross(cross(t, u), t) : cross(t, Math.abs(t[0]) < .9 ? [1, 0, 0] : [0, 1, 0])); return { c: p, u, v: cross(t, u), a: r[i], b: r[i], m: ms[i] }; }), n, map);
+    for (const [i, o, s] of [[2, 3, -1], [R - 1, R - 2, 1]]) { const p = 11 * i, q = 11 * o, dx = ringF[p] - ringF[q], dy = ringF[p + 1] - ringF[q + 1], dz = ringF[p + 2] - ringF[q + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1, r = ringF[p + 9];
+      for (const [k, out, size] of [[1, .55, .8], [2, .8, .02]]) { const f = 11 * (i + s * k); ringF[f] = ringF[p] + r * out * (dx / l); ringF[f + 1] = ringF[p + 1] + r * out * (dy / l); ringF[f + 2] = ringF[p + 2] + r * out * (dz / l); ringF[f + 9] = r * size; ringM[i + s * k] = ringM[i]; } }
+    R += 2; let ux = 0, uy = 0, uz = 0;
+    for (let i = 0; i < R; i++) { const f = 11 * i, h = 11 * Math.min(i + 1, R - 1), g = 11 * Math.max(i - 1, 0); let tx = ringF[h] - ringF[g], ty = ringF[h + 1] - ringF[g + 1], tz = ringF[h + 2] - ringF[g + 2], l = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1; tx /= l; ty /= l; tz /= l;
+      if (!i) { if (Math.abs(tx) < .9) { ux = 0; uy = tz; uz = -ty; } else { ux = -tz; uy = 0; uz = tx; } }   // t x X, or t x Y
+      else { const ax = ty * uz - tz * uy, ay = tz * ux - tx * uz, az = tx * uy - ty * ux; ux = ay * tz - az * ty; uy = az * tx - ax * tz; uz = ax * ty - ay * tx; }   // the ring before's axis, squared up to this ring
+      l = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1; ux /= l; uy /= l; uz /= l;
+      ringF[f + 3] = ux; ringF[f + 4] = uy; ringF[f + 5] = uz; ringF[f + 6] = ty * uz - tz * uy; ringF[f + 7] = tz * ux - tx * uz; ringF[f + 8] = tx * uy - ty * ux; ringF[f + 10] = ringF[f + 9]; }
+    build(R, n, map);
   }
-  return { loft, limb, pos, nor, mat, idx };
+  return { loft, limb, get points() { return nv; }, get indices() { return ni; }, get full() { return full; } };
 }
 const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
 const stack = (rows, m, cy = 0) => rows.map(([z, cx, a, b, mm]) => ({ c: [cx, cy, z], u: X, v: Y, a, b, m: mm === undefined ? m : mm }));   // rings lying flat, stacked up z
@@ -90,7 +110,9 @@ function deer(B, q) {
     B.loft([S(0, .035, .024, .022), S(.012, -.01, .034, .027), S(.018, -.044, .040, .030), S(.018, -.045, .002, .002)], 8, q.point);
   }
 }
-export function skin(list) { const B = skinBuilder(); for (const q of list) (q.kind === 'deer' ? deer : person)(B, q); return B; }   // test hook too
+export const fillForTest = (to, list) => fill(to, list);   // timing hook
+const fill = (to, list) => { const B = skinBuilder(to); for (const q of list) { (q.kind === 'deer' ? deer : person)(B, q); if (B.full) break; } return B; };
+export function skin(list) { const to = { pos: new Float32Array(MAX_V * 3), nor: new Float32Array(MAX_V * 3), mat: new Float32Array(MAX_V), idx: new Uint32Array(MAX_I) }, B = fill(to, list); return { pos: [...to.pos.subarray(0, 3 * B.points)], nor: [...to.nor.subarray(0, 3 * B.points)], mat: [...to.mat.subarray(0, B.points)], idx: [...to.idx.subarray(0, B.indices)] }; }   // test hook
 
 export function actorMeshes(scene, uniforms) {
   const samples = { value: 1 }, local = { ...uniforms, samples, maskMode: { value: 0 } }, state = { actors: 0, triangles: 0 }; let mesh = null, geometry = null;
@@ -101,10 +123,10 @@ export function actorMeshes(scene, uniforms) {
     state, samples(ss) { samples.value = ss; },
     update(list) {
       if (!list.length) { if (mesh) mesh.visible = false; state.actors = state.triangles = 0; return; }
-      ensure(); let B = skin(list), used = list.length; while (B.mat.length > MAX_V || B.idx.length > MAX_I) { used = Math.floor(used * .75); B = skin(list.slice(0, used)); }   // nearest first (the caller sorts)
-      const g = geometry.attributes; g.position.array.set(B.pos); g.normal.array.set(B.nor); g.aMat.array.set(B.mat); geometry.index.array.set(B.idx);
-      for (const [a, n] of [[g.position, B.pos.length], [g.normal, B.nor.length], [g.aMat, B.mat.length], [geometry.index, B.idx.length]]) { a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; }
-      geometry.setDrawRange(0, B.idx.length); mesh.visible = true; state.actors = used; state.triangles = B.idx.length / 3;
+      ensure(); const g = geometry.attributes, to = { pos: g.position.array, nor: g.normal.array, mat: g.aMat.array, idx: geometry.index.array }; let used = list.length, B = fill(to, list);
+      while (B.full && used > 1) { used = Math.floor(used * .75); B = fill(to, list.slice(0, used)); }   // nearest first (the caller sorts)
+      const V = B.points, I = B.indices; for (const [a, n] of [[g.position, 3 * V], [g.normal, 3 * V], [g.aMat, V], [geometry.index, I]]) { a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; }
+      geometry.setDrawRange(0, I); mesh.visible = true; state.actors = used; state.triangles = I / 3;
     },
     mask(on) { local.maskMode.value = on; },
     casters() { return mesh && mesh.visible ? [{ key: 'actors', geometry, matrix: mesh.instanceMatrix, count: 1, pic: null, cut: 0 }] : []; },
