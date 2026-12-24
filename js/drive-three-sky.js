@@ -72,15 +72,20 @@ export function tunnelNear(plan, dist) {
     const a = t.s0 + e.a, b = t.s0 + e.b, gap = Math.max(0, a - dist, dist - b); if (b > dist - 40 && (!best || gap < best.gap)) best = { s: a, len: b - a, gap }; }
   return best;
 }
+// The same tunnel as a box in the frame's own coordinates: T0 = near end (xyz), length; T1 = direction (xy), half width with a margin, grade. T0.w = 0 when there is none.
+export function tunnelBox(p, dist, A, T0, T1) {
+  const R = globalThis.RF, t = tunnelNear(R.Touge.plan, dist); T0.w = 0; if (!t) return null;
+  const c = R.Touge.plan.section(t.s + t.len / 2, p.lane), mid = (c.left + c.right) / 2, s1 = Math.min(Math.max(t.s - dist, -30), 280), P = A.surface(s1, mid).p, Q = A.surface(s1 + 40, mid).p, L = Math.hypot(Q[0] - P[0], Q[1] - P[1]), g = (Q[2] - P[2]) / L, back = s1 - (t.s - dist), dx = (Q[0] - P[0]) / L, dy = (Q[1] - P[1]) / L;
+  t.half = (c.left - c.right) / 2; T0.set(P[0] - back * dx, P[1] - back * dy, P[2] - back * g, t.len); T1.set(dx, dy, t.half + 2.4, g); return t;
+}
 export function createSky(set, u) {
   for (const k of ['skyMoon', 'skyP', 'skyT0', 'skyT1']) set(k, new T.Vector4()); set('skyQ', new T.Vector3()); set('skyHead', new T.Vector2(1, 0));
   return {
     update(p, dist, A, sigma) {
       const m = SKY[skyMode(p)]; if (!m) return; const R = globalThis.RF, a = R.Touge.absPose(dist).a, ce = Math.cos(MOON_EL), az = MOON_AZ - a;
       u.skyMoon.value.set(ce * Math.cos(az), ce * Math.sin(az), Math.sin(MOON_EL), m.moon * Math.exp(-(sigma || 0) * 250 / Math.sin(MOON_EL))); u.skyP.value.set(m.zenith, m.glow, m.star, m.size * Math.PI / 180);
-      u.skyHead.value.set(Math.cos(a), Math.sin(a)); const t = tunnelNear(R.Touge.plan, dist); let vis = 1; u.skyT0.value.w = 0;
-      if (t) { const c = R.Touge.plan.section(t.s + t.len / 2, p.lane), mid = (c.left + c.right) / 2, s1 = Math.min(Math.max(t.s - dist, -30), 280), P = A.surface(s1, mid).p, Q = A.surface(s1 + 40, mid).p, L = Math.hypot(Q[0] - P[0], Q[1] - P[1]), g = (Q[2] - P[2]) / L, back = s1 - (t.s - dist), dx = (Q[0] - P[0]) / L, dy = (Q[1] - P[1]) / L;
-        u.skyT0.value.set(P[0] - back * dx, P[1] - back * dy, P[2] - back * g, t.len); u.skyT1.value.set(dx, dy, (c.left - c.right) / 2 + 2.4, g);
+      u.skyHead.value.set(Math.cos(a), Math.sin(a)); const t = tunnelBox(p, dist, A, u.skyT0.value, u.skyT1.value); let vis = 1;
+      if (t) {
         const e = Math.min(dist - t.s, t.s + t.len - dist) / 3.5; if (e > 0) vis = 1 / (1 + e * e); }
       u.skyQ.value.set(sigma || 0, 2 * u.tanH.value / u.size.value.x, vis);
     },

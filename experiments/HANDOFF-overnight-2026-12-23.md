@@ -123,3 +123,12 @@ MOONLIGHT: real = 0.2 lx facing the moon, 14 deg up, so ~0.05 lx on flat ground 
 - PEOPLE AND DEER (js/drive-three-actormesh.js): same skin, rebuilt without per-point objects, straight into the mesh's buffers. 80 poses, 143,296 points: same layout, within 2e-6 m. 24 actors 5.6 -> 0.9 ms in node; in the city 2.6 -> ~0.85 ms. Always on (no option: output is the same). Not GPU skinning: not needed at this cost.
 - City wet at phone size today: 24.6 -> 22.1 (hillsides) -> 19.9 (people) -> 17.5 ms (reuse).
 - Next: ambient froxels (bounced light), then fog in the same grid. Remaining JS in city wet: surfaceSources ~3.4, blocked/occluded ~2.5.
+
+## Bounced light, first use of the view grid (12-23; `bounceLight` off / tunnels / full, off by default, Look > Weather and traffic)
+- js/drive-three-bounce.js. TUNNELS: closed-form radiosity of a long box, solved once per width: about 1.6 lx (white) on the ceiling, 1.1 walls, 1.4 floor for a 14.5 m bore with the 260 cd lamps. The black ceiling is gone. ~0.2 ms of stage time, no change seen in real frame time.
+- FULL adds our beam's first bounce: reflective shadow map 48 x 32 -> 20 x 12 x 12 boxes (S + direction, one RGBA16F atlas), read with smooth interpolation. Stage 0.3 ms; frame about +0.5 to 1.5 ms (Mac, 880x494 to 2460x1384). Not timed on the phone.
+- OBSERVED: the beam's bounce is nearly invisible on open road (bend at 2300 m: at most 1 of 255 levels; pines at 300 m: 285 pixels above 5 levels). Not a bug: three grid boxes in three scenes match a separate double-precision sum to 0.1 %. The beam throws back only ~80 to 480 lm (asphalt .10, concrete .30).
+- Texture limit (iPhone: 16 per shader): everything-on already used 16, and one more dropped the whole view to the CPU renderer. So `tunnels` reads no texture and `full` takes the polar halo table's slot; with polar halos on, `full` acts as `tunnels`. There is no spare slot left for anything new.
+- Gotcha: object materials copy the uniform list when created, so new uniforms must be set up front (bounceUniforms), or meshes silently read zeros.
+- Limits: bounced light is not shadowed (can leak through a thin wall); ground counts as asphalt whatever it is; street lamps' and traffic's bounce outside tunnels is not included.
+- Next: fog light in the same grid (all lamps, beams, moon), APSF kept for the tight glow round each lamp.

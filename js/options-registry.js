@@ -2682,6 +2682,16 @@
       tests: ['node:glare-reuse'],
       note: 'GLAREREUSE (12-23, Anya): warm start for the wet-road glare\'s mirror search on the 3D road. Each lamp starts from its own mirror points of the frame before; the full search runs every sixth frame per lamp, and at once when a point is lost. Every point is still solved exactly. A bumpy road has more mirror points than either search finds (the full one about half), so the set differs; reuse keeps the same ones and flickers less. A new one can come up to five frames late.',
     },
+    {
+      id: 'bounceLight', kind: 'profile', type: 'enum', values: ['off', 'tunnels', 'full'],
+      default: 'off', label: 'bounced light',
+      control: '[data-dv="bounceLight"]', where: 'more', query: null,
+      group: 'air', cost: 'per-frame-gpu',
+      owner: ['js/drive-three-bounce.js', 'js/drive-three.js', 'js/drive-three-sky.js', 'js/spec-ui.js'],
+      requires: [need('gpuOn'), need('suspensionPass')],
+      tests: ['node:drive-bounce'],
+      note: 'BOUNCED LIGHT (12-23, Anya: a localized ambient glow). tunnels: the lamps\' light passed between floor, walls and ceiling, solved once per tunnel width (radiosity, infinite duct), all bounces. full: also our own beam\'s first bounce, from a 48 x 32 picture of what the beam hits summed into a 20 x 12 x 12 view grid. On dry open road that part is real but faint (well under 1 lx a few metres from the patch). One bounce, no shadowing of the bounced light.',
+    },
   ];
 
   // ---- functions (pure)
