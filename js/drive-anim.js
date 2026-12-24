@@ -259,6 +259,7 @@
   }
   // Exact section edges, with 2 m of settling space before discontinuous curvature starts.
   // Braking envelope v² = v_bend² + 2 b distance; no metre-grid sampling can miss a short bend.
+  const BUMP_SPEED = 25 / 3.6;   // over a speed bump: a 9 x 370 cm hump is comfortable at about 25 to 30 km/h
   function curveEnvelope(src, car) {
     const dir = car.kind === 'oncoming' ? -1 : 1, off = dir < 0 ? src.lane : 0;
     let cap = (RF.Touge.plan ? RF.Touge.plan.tile(Math.floor(car.x / TILE_LEN)).kmh : 80) / 3.6, acceleration = IDM.a;
@@ -277,6 +278,9 @@
         const nextCap = Math.sqrt(v * v + 2 * IDM.b * Math.max(0, gap - travel));
         acceleration = Math.min(acceleration, (nextCap - car.v) / IDM.dt);
       }
+      const bump = RF.Touge.plan && RF.Touge.plan.tile(k0 + dir * i).bump;   // endless road: slow before the front wheels reach a speed bump, speed up once the rear ones are over it
+      if (bump) { const reach = bump.len / 2 + 2.5, at = dir * (bump.s - car.x); if (at > -reach) { const gap = Math.max(0, at - reach), travel = car.v * IDM.dt + .5 * IDM.a * IDM.dt * IDM.dt;
+        cap = Math.min(cap, Math.sqrt(BUMP_SPEED * BUMP_SPEED + 2 * IDM.b * gap)); acceleration = Math.min(acceleration, (Math.sqrt(BUMP_SPEED * BUMP_SPEED + 2 * IDM.b * Math.max(0, gap - travel)) - car.v) / IDM.dt); } }
     }
     return { cap, acceleration };
   }

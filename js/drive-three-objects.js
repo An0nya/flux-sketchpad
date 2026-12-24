@@ -297,10 +297,23 @@ void main() { vec4 p = instanceMatrix * vec4(position, 1); vec3 v = carFromWorld
  gl_Position = vec4(-dot(v, omL) / omTan.x, dot(v, omU) / omTan.y, (2.0 * min(.99999, vD) - 1.0) * x, x); }`;
 const meshMapFragment = `uniform sampler2D pic; uniform int cut; varying vec2 vUv; varying float vSurf, vD;
 void main() { if (cut == 1 && texture2D(pic, vUv).a < .5) discard; if (cut == 2 && int(vSurf + .5) == 1 && texture2D(pic, vUv).a < .5) discard; gl_FragColor = vec4(min(.99999, vD), 0, 0, 1); }`;
+// OUR OWN CAR as a shadow caster (12-24, Anya): a plain saloon round the driver's eye, drawn into the traffic shadow maps only, never into the picture, so a car coming up
+// behind throws our shadow on the road ahead. Endless road only: nothing comes from behind elsewhere. In our own frame: x = 0 at the lamps, the eye at (-2, .37, 1.2).
+export function ownCarGeometry() {
+  const rings = [[[-4.4, .2], [0, .2], [0, .72], [-1.1, .92], [-3.9, .98], [-4.4, .9]], [[-3.9, .97], [-1.1, .91], [-1.9, 1.42], [-3.2, 1.42]]], half = [.9, .72], pos = [];   // side views of the body and the cabin
+  rings.forEach((r, k) => { const w = half[k], n = r.length, v = (i, s) => [r[i % n][0], s * w, r[i % n][1]]; for (let i = 0; i < n; i++) pos.push(...v(i, -1), ...v(i + 1, -1), ...v(i + 1, 1), ...v(i, -1), ...v(i + 1, 1), ...v(i, 1)); for (let i = 1; i + 1 < n; i++) for (const s of [-1, 1]) pos.push(...v(0, s), ...v(i, s), ...v(i + 1, s)); });
+  const g = new T.BufferGeometry(), n = pos.length / 3; g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(2 * n), 2)); g.setAttribute('aSurf', new T.Float32BufferAttribute(new Float32Array(n), 1)); return g;
+}
 export function objects(renderer, uniforms, onModelsReady) {
   const scene = new T.Scene(), camera = new T.Camera(), groups = new Map(), maps = new Map();
   const mapScene = new T.Scene(), omU = { omEye: { value: new T.Vector3() }, omEyeW: { value: new T.Vector3() }, omF: { value: new T.Vector3() }, omL: { value: new T.Vector3() }, omU: { value: new T.Vector3() }, omTan: { value: new T.Vector2(1, 1) }, omRes: { value: new T.Vector2(1, 1) }, omRow: { value: 0 } }; let ver = 0, lastHash = -1;   // SM1b
   const models=modelMeshes(scene,uniforms,onModelsReady),tmesh=treeMeshes(scene,uniforms),umesh=underMeshes(scene,uniforms),rmesh=railMeshes(scene,uniforms),fmesh=furnMeshes(scene,uniforms),wmesh=wireMeshes(scene,uniforms),amesh=actorMeshes(scene,uniforms);
+  let own = null; const ownM = new T.Matrix4();
+  function ownCar(cfw) {   // the body sits rigidly round the eye, so it rides on the suspension too
+    const on = !!globalThis.RF.Touge.plan && !globalThis.SL_SM_NOOWN; if (!on) { if (own) own.visible = false; return; }
+    if (!own) { own = new T.InstancedMesh(ownCarGeometry(), new T.ShaderMaterial({ uniforms: { ...omU, carFromWorld: uniforms.carFromWorld, pic: { value: null }, cut: { value: 0 } }, vertexShader: meshMapVertex, fragmentShader: meshMapFragment, depthTest: true, depthWrite: true, depthFunc: T.LessDepth, side: T.DoubleSide }), 1); own.frustumCulled = false; mapScene.add(own); }
+    ownM.setFromMatrix3(cfw.clone().transpose()).setPosition(uniforms.eye.value); own.setMatrixAt(0, ownM.multiply(new T.Matrix4().makeTranslation(2, -.37, -1.2))); own.instanceMatrix.needsUpdate = true; own.visible = true;
+  }
   const meshMap=new Map();   // pass step 3: caster key -> instanced mesh in mapScene sharing the pool's instance matrices
   function meshMaps(){const seen=new Set();for(const c of [...tmesh.casters(),...umesh.casters(),...rmesh.casters(),...fmesh.casters(),...amesh.casters()]){seen.add(c.key);let m=meshMap.get(c.key);
       if(!m||m.geometry!==c.geometry){if(m){mapScene.remove(m);m.material.dispose();}
@@ -444,6 +457,7 @@ export function objects(renderer, uniforms, onModelsReady) {
             g.mapMesh = new T.InstancedMesh(g.mesh.geometry, mat, g.capacity); g.mapMesh.frustumCulled = false; mapScene.add(g.mapMesh); }
           g.mapMesh.count = g.mesh.count;
         }
+        ownCar(cfw);
         if(globalThis.SL_SM_NOMESH){for(const m of meshMap.values())m.visible=false;}else meshMaps();   // SL_SM_NOMESH: test control, mesh casters left out of the maps
       },
     },
