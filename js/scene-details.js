@@ -163,6 +163,16 @@
   register({ id: 'grade', group: 'own', label: 'Grade', unit: '%', applies: onlyWhen((s) => s.pass, 'the pass only'), read: (s) => s.gradePct });
   register({ id: 'bank', group: 'own', label: 'Bank', unit: '%', applies: onlyWhen((s) => s.pass, 'the pass only'), read: (s) => s.bankPct });
 
+  const onRoad = onlyWhen((s) => s.road, 'the endless 3D road only');
+  for (const [id, label] of [['kind', 'Kind of road picked'], ['mix', 'Allowed mix'], ['here', 'Here'], ['lanes', 'Lanes (ours / oncoming)'], ['limit', 'Speed limit'], ['next', 'Coming up']]) register({ id: 'road-' + id, group: 'road', label, applies: onRoad, read: (s) => s.road && s.road[id] });
+  const LOOK = [['nightSky', 'Night sky'], ['moonShadows', 'Moon shadows'], ['fogLight', 'Fog light'], ['bounceLight', 'Bounced light'], ['suspension', 'Suspension']];
+  for (const [id, label] of LOOK) register({ id: 'look-' + id, group: 'look', label, read: (s) => String((s.look && s.look[id]) || 'off') });
+  register({ id: 'look-wet', group: 'look', label: 'Road wetness', read: (s) => (s.look ? s.look.wetness : null), text: (w) => (w ? Math.round(100 * w) + ' %' : 'dry') });
+  const nearest = (a) => (a.length ? a.length + ', nearest ' + Math.min(...a).toFixed(0) + ' m' : 'none');
+  register({ id: 'cars-ahead', group: 'cars', label: 'Going our way, ahead', applies: onlyWhen((s) => s.cars, 'no traffic'), read: (s) => s.cars.ahead, text: nearest });
+  register({ id: 'cars-behind', group: 'cars', label: 'Going our way, behind', applies: onlyWhen((s) => s.cars, 'no traffic'), read: (s) => s.cars.behind, text: nearest });
+  register({ id: 'cars-oncoming', group: 'cars', label: 'Oncoming', applies: onlyWhen((s) => s.cars, 'no traffic'), read: (s) => s.cars.oncoming, text: (n) => String(n) });
+
   const lineOncoming = (r) => r.dist.toFixed(0) + ' m · ' + format(r.lux, 'lx') + ' lx · peak ' + format(r.peak, 'lx') + ' lx' + (r.peakAt === null ? '' : ' at ' + r.peakAt.toFixed(0) + ' m') + ' · ' + format(r.angle, '°') + '° off';
   register({ id: 'oncoming', group: 'oncoming', label: 'Nearest oncoming cars', applies: onlyWhen((s) => s.oncomingOn, 'oncoming traffic is off'), read: (s) => s.oncoming,
     text: (rows) => (rows.length ? rows.map(lineOncoming) : 'none in range') });
@@ -187,7 +197,7 @@
     text: (d) => (d === null || d === undefined ? 'none lit' : format(d, 'm') + ' m') });
 
   // Panel headings, in display order. A metric's group must be one of these keys.
-  const GROUPS = { own: 'Own car', oncoming: 'Oncoming traffic', glare: 'Glare we receive', hazards: 'Hazards', range: 'Range', lamp: 'Lamp' };
+  const GROUPS = { own: 'Own car', road: 'Road plan', look: 'Night and weather', cars: 'Cars', oncoming: 'Oncoming traffic', glare: 'Glare we receive', hazards: 'Hazards', range: 'Range', lamp: 'Lamp' };
 
   // Display text for a value: null or NaN is a dash, Infinity is ∞ (a straight road has an infinite radius), strings pass through.
   const DP = { 'km/h': 0, m: 0, '%': 1, '°': 1, lx: 2, 'cd/m²': 2, EV: 1 };

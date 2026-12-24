@@ -799,7 +799,7 @@ export function haloPass(renderer, u) {
         const idx = atlas ? (L.idx !== undefined ? L.idx : D.trafficPickIndexOf(p, L.car)) : 0;   // HB: a high-dip source carries its atlas slot
         if (atlas && idx < 0) continue;   // a car with no pool pick has no atlas beam: the CPU twin would use the built-in table (not in the atlas)
         const tn = atlas ? u.beamTint.value[idx] : null;
-        used.push({ L, idx, tint: [tn ? tn.x : 1, tn ? tn.y : 1, tn ? tn.z : 1] });
+        used.push({ L, idx, tint: tn ? [tn.x, tn.y, tn.z] : L.tint || [1, 1, 1] });
       }
       if (halo.gst) halo.gst.lap('halo prep');   // GST: lamp choice, culling plan, uniforms (CPU), since the last lap
       const smCars = smPre;   // CSD (12-02): the car maps are made by carMaps(), before the halo, whether or not the halo runs

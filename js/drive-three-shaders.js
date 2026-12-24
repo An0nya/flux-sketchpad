@@ -830,6 +830,13 @@ void main() {
 }
 `;
 
+// 12-24 (Anya): cars that have no beam of their own light the road in our lamp's colour. Only the one-table loop needs it; the atlas carries a colour per beam.
+export function trafficTintText(s) {
+  const LIGHT = 'rho*vec3(1,1,0.93)*otherIntensity(local)', DECL = 'uniform vec3 eye, lamp[2], lampRGB;';
+  if (!s.includes(LIGHT)) return s;
+  if (!s.includes(DECL)) throw Error('trafficTint: the lamp uniforms changed');
+  return s.replace(DECL, 'uniform vec3 eye, lamp[2], lampRGB, otherRGB;').split(LIGHT).join('rho*vec3(1,1,0.93)*otherRGB*otherIntensity(local)');
+}
 // LAMPTINT (12-23, Anya): shade() ended in r*lampRGB, so our headlamp's colour also tinted street lamps, tunnel lamps, traffic, signals and the night sky. With a lamp that is
 // not white, the light of everything else is set aside before our own lamps' loop (always the last one) and added back untinted. White lamps: the text is not touched.
 export function tintText(s) {

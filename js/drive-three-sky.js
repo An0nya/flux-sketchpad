@@ -59,7 +59,7 @@ const WET = ' if(wetness>0.0&&(id==0||id==5||id==6)&&n.z>.5) { float F=.02+.98*p
 export function skyText(s, shadows = false) {
   if (s.split(FN).length !== 2 || s.split(AMB).length !== 2) throw Error('nightSky: the shade() text changed');
   s = s.replace('vec3 c=vec3(ambient*.012*(1.0+.8*max(0.0,1.0-abs(ray.z)*8.0)));', 'vec3 c=skyFull(ray);')
-    .replace('vec3(ambient*0.012*(1.0+0.8*max(0.0,1.0-up*8.0)))', 'skyVis(p)*skyMirror(v,wn,.06)')
+    .replace('vec3(ambient*0.012*(1.0+0.8*max(0.0,1.0-up*8.0)))', 'skyVis(p)*skyMirror(v,wn,wa)')
     .replace(AIR, (m, d) => (d === 'v' ? 'skyAir(-v)' : 'skyAir(ray)')).replace('?0.0:skyAir(', '?vec3(0.0):skyAir(');
   const decl = shadows ? SKY_DECL.replace('float skySh=1.0;', () => MSM_DECL + 'float skySh=1.0;').replace('/*MOONSH*/', 'skySh=dot(n,skyMoon.xyz)>0.0&&s>.01?moonLit(p,n):0.0;') : SKY_DECL;
   return s.replace(FN, () => decl + FN).replace(AMB, () => 'vec3 r=rho*skyLight(p,n)/PI;' + WET);

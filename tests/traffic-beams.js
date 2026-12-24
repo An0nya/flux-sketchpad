@@ -134,6 +134,10 @@ function run(RF, ok) {
   ok('BT2 flat road: a 3200 K pooled beam tints each oncoming headlamp warm (blue/red under 0.3); the built-in is not (over 0.9)', flatBuilt.length > 0 && flatWarm.length === flatBuilt.length && flatWarm.every(o => flatRB(o) < 0.3) && flatBuilt.every(o => flatRB(o) > 0.9), { built: flatBuilt.slice(0, 2).map(o => +flatRB(o).toFixed(3)), warm: flatWarm.slice(0, 2).map(o => +flatRB(o).toFixed(3)) });
   // negative control: a neutral-tint pick on the flat road gives emit identical to the built-in (no pool at all)
   ok('BT2 flat road: a neutral-tint pick gives emit identical to no pool (byte-equal per lamp)', flatNeutral.length === flatBuilt.length && flatBuilt.every((o, i) => o.emit.every((v, k) => v === flatNeutral[i].emit[k])));
+  // 12-24 (Anya): no beam of its own = our lamp's colour, on both roads, in the light sources too; a library beam keeps its own colour
+  const T0 = RF.CCT.cctToRGB(3200), cool = { entries: [{ id: 'c', lut, conv: 'A', tint: pairTint(6500) }], weights: null };
+  ok('BT3 a car with no beam of its own takes our colour (blue/red as our tint x 0.93), flat road and pass', [flatLamps({ trafficTint: T0 }), passLamps({ trafficTint: T0 })].every(l => l.length > 0 && l.every(o => !(o.emit[0] > 0) || Math.abs(flatRB(o) / (0.93 * T0[2] / T0[0]) - 1) < 1e-6)));
+  ok('BT3 a library beam keeps its own colour under a warm lamp of ours', flatLamps({ trafficTint: T0, trafficPool: cool }).every(o => !(o.emit[0] > 0) || flatRB(o) > 0.9));
 }
 module.exports = { run };
 if (require.main === module) {

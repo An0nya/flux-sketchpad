@@ -1,6 +1,6 @@
 /* Opt-in Drive ground renderer. CPU objects and the established display passes share its WebGL context. */
 import * as T from '../vendor/three/three.module.min.js';
-import { vertex, ground, withLighting, withShimmer, withGroundGrass, withWetBounce, withBouncePlane, tableSource, tablePassSource, tableBlurSource, withMaterialIds, tintText } from './drive-three-shaders.js';
+import { vertex, ground, withLighting, withShimmer, withGroundGrass, withWetBounce, withBouncePlane, tableSource, tablePassSource, tableBlurSource, withMaterialIds, tintText, trafficTintText } from './drive-three-shaders.js';
 // frenchie 11-10 (Anya defect via cyrus 75a8): rewrite the shade() sheen/streak id gates from the live
 // MAT_DEF lists, so the appended road-surface materials (48-51) keep the wet sheen on the GPU like on the CPU.
 // Stock ids are unchanged and first in the lists, so the OFF picture is untouched.
@@ -107,6 +107,8 @@ export function create(canvas, gl, onModelsReady) {
     // NIGHT SKY: on = shading() rewrites the pass programs' sky, fog and ambient terms (skyText)
   let sigLightD = false, sigStat = 0;   // SIGLIGHT (option signalLight): the SIGLIGHT define, on only while the option is on and a signal is lit
   let haloTaaD = false;   // TAA (haloTaa): like HALO_M2, the HALO_TAA define must reach every program that embeds the scatter lookup
+  set('waterT', 0);   // seconds, for the ripples on water
+  let otherD = false; set('otherRGB', new T.Vector3(1, 1, 1));   // 12-24: traffic lit in our lamp's colour
   let tintD = false;   // LAMPTINT: our lamps are not white this frame
   let lampSmD = false;   // PROTOTYPE lampShadows: the LAMPSM define, on only while lamp shadow maps were drawn this frame (every shade() user reads them)
   let haloM2 = false;   // glm5.3flash review fix: the HALO_M2 define must reach EVERY program that embeds the scatter lookup (objects, pass, table pre-pass), not just the GROUND quad
@@ -126,7 +128,7 @@ export function create(canvas, gl, onModelsReady) {
     if (!!material.userData.lsmd !== lampSmD) { material.defines = material.defines || {}; if (lampSmD) material.defines.LAMPSM = 1; else delete material.defines.LAMPSM; material.userData.lsmd = lampSmD; material.needsUpdate = true; }   // PROTOTYPE lampShadows
     if (!!material.userData.m2d !== haloM2) { material.defines = material.defines || {}; if (haloM2) material.defines.HALO_M2 = 1; else delete material.defines.HALO_M2; material.userData.m2d = haloM2; material.needsUpdate = true; }   // glm5.3flash review fix: the M2 lookup is #ifdef'd into every scatter-embedding program
     const wbNow = !!(lastLook && lastLook.wetBounce && D.wetnessOf(lastLook) > 0);   // frenchie (wetBounce): ext B also paints objects, so every world material carries the mirror loop
-    if (material.userData.p2 === enabled && material.userData.tg === mountain && material.userData.tbl === table && material.userData.at === atlas && material.userData.bl === bl && !!material.userData.smr === sr && !!material.userData.wb === wbNow && (material.userData.sky || 0) === (skyD && mountain ? 1 + moonD : 0) && !!material.userData.tint === tintD && (material.userData.bnc || 0) === (mountain ? bounceD : 0) && !!material.userData.fog === (mountain && fogD) && (material.userData.pt || '') === (mountain ? passTestKey() : '')) return;   // PT: pass test switches recompile the pass materials
+    if (material.userData.p2 === enabled && material.userData.tg === mountain && material.userData.tbl === table && material.userData.at === atlas && material.userData.bl === bl && !!material.userData.smr === sr && !!material.userData.wb === wbNow && (material.userData.sky || 0) === (skyD && mountain ? 1 + moonD : 0) && !!material.userData.tint === tintD && !!material.userData.otint === otherD && (material.userData.bnc || 0) === (mountain ? bounceD : 0) && !!material.userData.fog === (mountain && fogD) && (material.userData.pt || '') === (mountain ? passTestKey() : '')) return;   // PT: pass test switches recompile the pass materials
     let source = enabled ? withLighting(material.userData.baseFragment, atlas) : material.userData.baseFragment;
     if (wbNow && !source.includes('uniform vec3 lampM[2];')) source = withWetBounce(source);   // the ground quad's base may already carry it: update() composes wet/plane/shimmer/grass into its base (startup with wetBounce on spliced it twice, 12-02)   // frenchie (wetBounce): surface mirror loop (the road skips it by NoL<=0, objects take it)
     if (table) source = tableSource(source, blend);
@@ -136,6 +138,7 @@ export function create(canvas, gl, onModelsReady) {
     if (bounceD && mountain) material.fragmentShader = bounceText(material.fragmentShader, bounceD); material.userData.bnc = mountain ? bounceD : 0;   // BOUNCED LIGHT
     if (fogD && mountain) material.fragmentShader = fogText(material.fragmentShader); material.userData.fog = mountain && fogD;   // FOG LIGHT
     if (tintD) material.fragmentShader = tintText(material.fragmentShader); material.userData.tint = tintD;   // LAMPTINT
+    if (otherD) material.fragmentShader = trafficTintText(material.fragmentShader); material.userData.otint = otherD;
     if (material.userData.vertexZ) material.vertexShader = mountain && (globalThis.SL_PASS_TEST || {}).depthZ === 'on' ? material.userData.vertexZ : material.userData.vertexBase;   // PT depthZ (the ribbon only)
     material.userData.p2 = enabled; material.userData.at = atlas; material.userData.wb = wbNow; material.userData.pt = mountain ? passTestKey() : ''; material.needsUpdate = true;
   }
@@ -417,6 +420,8 @@ export function create(canvas, gl, onModelsReady) {
     set('pitch', p.pitch || 0); set('yaw', p.yaw || 0); u.cornering.value.set(p.cornerLeft || 0,p.cornerRight || 0);
     const traffic = p.trafficBeams ? D.trafficSources(world.objects, p.eye, p, world.A) : []; set('nTraffic', traffic.length);
     // BA5: a symmetric-mode car with a pool pick reads its beam from the atlas. No pool, or any other mode: the single table, as before.
+    u.waterT.value = (p.time || 0) % 1000;
+    otherD = !!p.trafficTint && traffic.length > 0; u.otherRGB.value.fromArray(p.trafficTint || [1, 1, 1]);
     const pool = D.trafficAtlasPool(p, traffic), atlas = !!pool;   // HB: high-dip always packs the atlas (pool + built-in low + built-in high)
     atlasOn = atlas;
     if (atlas) {
@@ -555,7 +560,7 @@ export function create(canvas, gl, onModelsReady) {
         if (probe) probe.lap('crest map'); moon.place(u.skyMoon.value, world.A, { ...globalThis.RF.Touge.absPose(dist), ...MOON_DIR }, world.A.zAbs || 0); moon.render(objectView.casterList(), pass.geometry, world.objects); if (probe) probe.lap('moon shadows'); }   // MOON SHADOWS
       if (bounceD) { ribbon(); if (probe) probe.lap('crest map'); shading(bounce.material, extras, true, false); if (globalThis.RF.Touge.plan) bounce.tunnel(p, dist, world.A, world.lights || []); else u.bncT0.value.w = 0; if (bounceD === 1) u.bncOn.value = 0; else bounce.beam(u.lamp.value.slice(0, u.nLamp.value), p.lampRGB || [1, 1, 1], pass.geometry, world.objects); if (probe) probe.lap('bounced light'); }   // BOUNCED LIGHT
       if (fogD) { const c = p.lampRGB || [1, 1, 1], f = new T.Vector3(1, 0, 0).applyMatrix3(u.worldFromCar.value), n = u.nTraffic.value, one = n && !atlasOn ? D.trafficBeam(p).lut : null;
-        fog.render(p, dist, world.A, u.sigma.value, world.lights || [], { lamps: u.lamp.value.slice(0, u.nLamp.value), dir: f.toArray(), rgb: c, lut: p.lut }, Array.from({ length: n }, (_, i) => { const q = u.trafficLamp.value[i], d = u.trafficDir.value[i], k = atlasOn ? u.trafficBeamIdx.value[i >> 2].getComponent(i & 3) : 0, t = u.beamTint.value[k]; return { car: litCars[i], x: q.x, y: q.y, z: q.z, w: q.w * (atlasOn ? u.beamMeta.value[k].w : 1), nx: d.x, ny: d.y, pitch: u.trafficPitch.value[i] || 0, tint: atlasOn ? [t.x, t.y, t.z] : [1, 1, .93], lut: atlasOn ? atlasLuts[k] : one }; })); if (probe) probe.lap('fog light'); }   // FOG LIGHT
+        fog.render(p, dist, world.A, u.sigma.value, world.lights || [], { lamps: u.lamp.value.slice(0, u.nLamp.value), dir: f.toArray(), rgb: c, lut: p.lut }, Array.from({ length: n }, (_, i) => { const q = u.trafficLamp.value[i], d = u.trafficDir.value[i], k = atlasOn ? u.trafficBeamIdx.value[i >> 2].getComponent(i & 3) : 0, t = u.beamTint.value[k]; return { car: litCars[i], x: q.x, y: q.y, z: q.z, w: q.w * (atlasOn ? u.beamMeta.value[k].w : 1), nx: d.x, ny: d.y, pitch: u.trafficPitch.value[i] || 0, tint: atlasOn ? [t.x, t.y, t.z] : p.trafficTint ? [p.trafficTint[0], p.trafficTint[1], .93 * p.trafficTint[2]] : [1, 1, .93], lut: atlasOn ? atlasLuts[k] : one }; })); if (probe) probe.lap('fog light'); }   // FOG LIGHT
       if (probe) probe.lap('crest map');   // GST: everything since the last lap (prep when the air table is off) up to the halo build
       const smCars = p.airHold ? null : halo.carMaps(p, world, sm); if (probe && smCars) probe.lap('car shadow maps');   // CSD (12-02): the car maps, made before (and without) the halo
       if (!p.airHold) halo.build(p, world, occ, smCars); else { u.haloOn.value = 0; halo.cone = null; halo.sm = null; halo.smCars = null; }

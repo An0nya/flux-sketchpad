@@ -299,15 +299,17 @@ const meshMapFragment = `uniform sampler2D pic; uniform int cut; varying vec2 vU
 void main() { if (cut == 1 && texture2D(pic, vUv).a < .5) discard; if (cut == 2 && int(vSurf + .5) == 1 && texture2D(pic, vUv).a < .5) discard; gl_FragColor = vec4(min(.99999, vD), 0, 0, 1); }`;
 // OUR OWN CAR as a shadow caster (12-24, Anya): a plain saloon round the driver's eye, drawn into the traffic shadow maps only, never into the picture, so a car coming up
 // behind throws our shadow on the road ahead. Endless road only: nothing comes from behind elsewhere. In our own frame: x = 0 at the lamps, the eye at (-2, .37, 1.2).
+const treeSeed = (id) => { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
 export function ownCarGeometry() {
   const rings = [[[-4.4, .2], [0, .2], [0, .72], [-1.1, .92], [-3.9, .98], [-4.4, .9]], [[-3.9, .97], [-1.1, .91], [-1.9, 1.42], [-3.2, 1.42]]], half = [.9, .72], pos = [];   // side views of the body and the cabin
   rings.forEach((r, k) => { const w = half[k], n = r.length, v = (i, s) => [r[i % n][0], s * w, r[i % n][1]]; for (let i = 0; i < n; i++) pos.push(...v(i, -1), ...v(i + 1, -1), ...v(i + 1, 1), ...v(i, -1), ...v(i + 1, 1), ...v(i, 1)); for (let i = 1; i + 1 < n; i++) for (const s of [-1, 1]) pos.push(...v(0, s), ...v(i, s), ...v(i + 1, s)); });
+  for (const x of [-.85, -3.5]) for (const y of [-.78, .78]) for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, b = a + Math.PI / 5, q = (t, w) => [x + .32 * Math.cos(t), y + w, .32 + .32 * Math.sin(t)]; pos.push(...q(a, -.1), ...q(b, -.1), ...q(b, .1), ...q(a, -.1), ...q(b, .1), ...q(a, .1)); for (const w of [-.1, .1]) pos.push(x, y + w, .32, ...q(a, w), ...q(b, w)); }   // wheels: light still passes under the body between them
   const g = new T.BufferGeometry(), n = pos.length / 3; g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(2 * n), 2)); g.setAttribute('aSurf', new T.Float32BufferAttribute(new Float32Array(n), 1)); return g;
 }
 export function objects(renderer, uniforms, onModelsReady) {
   const scene = new T.Scene(), camera = new T.Camera(), groups = new Map(), maps = new Map();
   const mapScene = new T.Scene(), omU = { omEye: { value: new T.Vector3() }, omEyeW: { value: new T.Vector3() }, omF: { value: new T.Vector3() }, omL: { value: new T.Vector3() }, omU: { value: new T.Vector3() }, omTan: { value: new T.Vector2(1, 1) }, omRes: { value: new T.Vector2(1, 1) }, omRow: { value: 0 } }; let ver = 0, lastHash = -1;   // SM1b
-  const models=modelMeshes(scene,uniforms,onModelsReady),tmesh=treeMeshes(scene,uniforms),umesh=underMeshes(scene,uniforms),rmesh=railMeshes(scene,uniforms),fmesh=furnMeshes(scene,uniforms),wmesh=wireMeshes(scene,uniforms),amesh=actorMeshes(scene,uniforms);
+  const models=modelMeshes(scene,uniforms,onModelsReady),tmesh=treeMeshes(scene,uniforms,renderer),umesh=underMeshes(scene,uniforms),rmesh=railMeshes(scene,uniforms),fmesh=furnMeshes(scene,uniforms),wmesh=wireMeshes(scene,uniforms),amesh=actorMeshes(scene,uniforms);
   let own = null; const ownM = new T.Matrix4();
   function ownCar(cfw) {   // the body sits rigidly round the eye, so it rides on the suspension too
     const on = !!globalThis.RF.Touge.plan && !globalThis.SL_SM_NOOWN; if (!on) { if (own) own.visible = false; return; }
@@ -380,7 +382,7 @@ export function objects(renderer, uniforms, onModelsReady) {
             const fade=fades.get(ob.treeId);if(fade<1)detailed.push({...ob,lod:[fade,1]});
             if(ob.detail){const m=ob.detail,h=m.h||9;
               if(fade<1)prototype.nearTrees++;
-              if(fade>0){const gz=gzOf(m),angle=Math.atan2(.37-m.y,-2-m.x)-(m.yaw||0),view=((Math.round(angle*8/(2*Math.PI))%8)+8)%8,a=view*Math.PI/4+(m.yaw||0);if(m.cardRow!==undefined){const zc=h*D.Models.CARD_H/18,rx=h*D.Models.CARD_W/18;detailed.push({k:'impostor',natural:true,x:m.x,y:m.y,z:zc+gz,rx,rz:zc,r:Math.hypot(rx,zc),...(gz?{gz}:{}),nx:Math.cos(a),ny:Math.sin(a),nz:0,cardIndex:m.cardRow*8+view,birch:m.birch,lod:[fade,-1],mat:'foliage',ntTie:[...m.tint,h/9],treeYaw:m.yaw||0,bs:[m.x,m.y,zc+gz,Math.hypot(rx,zc)]});prototype.farTrees++;}else{detailed.push({k:'impostor',x:m.x,y:m.y,z:h*.5+gz,rx:h*.4,rz:h*.5,r:h*.75,nx:Math.cos(a),ny:Math.sin(a),nz:0,cardIndex:m.variant*8+view,birch:m.birch,lod:[fade,-1],mat:'foliage',bs:[m.x,m.y,h*.5+gz,h*.75]});prototype.farTrees++;}}
+              if(fade>0){const gz=gzOf(m),angle=Math.atan2(.37-m.y,-2-m.x)-(m.yaw||0),view=((Math.round(angle*8/(2*Math.PI))%8)+8)%8,a=view*Math.PI/4+(m.yaw||0);if(m.cardRow!==undefined){const zc=h*D.Models.CARD_H/18,rx=h*D.Models.CARD_W/18;detailed.push({k:'impostor',natural:true,x:m.x,y:m.y,z:zc+gz,rx,rz:zc,r:Math.hypot(rx,zc),...(gz?{gz}:{}),nx:Math.cos(a),ny:Math.sin(a),nz:0,cardIndex:m.cardRow*8+view,birch:m.birch,lod:[fade,-1],mat:'foliage',ntTie:[...m.tint,h/9],treeYaw:m.yaw||0,treeId:m.id===undefined?ob.treeId:m.id,bs:[m.x,m.y,zc+gz,Math.hypot(rx,zc)]});prototype.farTrees++;}else{detailed.push({k:'impostor',x:m.x,y:m.y,z:h*.5+gz,rx:h*.4,rz:h*.5,r:h*.75,nx:Math.cos(a),ny:Math.sin(a),nz:0,cardIndex:m.variant*8+view,birch:m.birch,lod:[fade,-1],mat:'foliage',bs:[m.x,m.y,h*.5+gz,h*.75]});prototype.farTrees++;}}
             }continue;
           }
           if(ob.k==='sdf' && ob.cls!=='veg')prototype.actors++;detailed.push(ob);
@@ -391,11 +393,11 @@ export function objects(renderer, uniforms, onModelsReady) {
             // meshUnder (12-02): undergrowth plants leave the traced pass; the first piece of each plant carries its record (ob.plant). Cards stay traced.
             if(p.meshUnder&&ob.under&&!ob.underCard){if(ob.plant){const pl=ob.plant,x=ob.ntPlane[0],y=ob.ntPlane[1];let h=0;for(const ch of String(pl.id))h=(h*31+ch.charCodeAt(0))>>>0;
               meshUnderList.push({kind:pl.kind,x,y,z:ob.gz||0,r:pl.r,H:pl.H,s:pl.s,yaw:ob.yaw||0,tint:ob.ntTie.slice(0,3),id:h,dist:Math.hypot(x+2,y-.37)});}continue;}
-            if(ob.detailPart==='analytic-tree'){if(ob.detail&&ob.lod&&ob.lod[0]<.5){const m=ob.detail;{const tx=m.x===undefined?ob.x:m.x,ty=m.y===undefined?ob.y:m.y;let sid=0;for(const ch of String(m.id===undefined?ob.treeId:m.id))sid=(sid*31+ch.charCodeAt(0))>>>0;   // stable per tree: the world moves under the eye, so never seed from x, y
+            if(ob.detailPart==='analytic-tree'){if(ob.detail&&ob.lod&&ob.lod[0]<.5){const m=ob.detail;{const tx=m.x===undefined?ob.x:m.x,ty=m.y===undefined?ob.y:m.y;const sid=treeSeed(m.id===undefined?ob.treeId:m.id);   // stable per tree: the world moves under the eye, so never seed from x, y
               meshTreeList.push({x:tx,y:ty,z:gzOf(m),h:m.h||9,yaw:m.yaw||0,species:m.species,dist:Math.hypot(tx+2,ty-.37),seed:sid});}}continue;}
             if(ob.k==='impostor'&&!ob.underCard&&ob.lod){if(ob.lod[0]<.5)continue;
               // meshFar (12-01): natural far cards leave the traced pass for a quad card or the low-detail mesh
-              if(ob.natural&&(p.meshFar==='card'||p.meshFar==='lowmesh')){meshFarList.push({x:ob.x,y:ob.y,z:ob.gz||0,h:ob.ntTie[3]*9,yaw:ob.treeYaw,zc:ob.z,rx:ob.rx,rz:ob.rz,nx:ob.nx,ny:ob.ny,row:ob.cardIndex,tint:ob.ntTie});continue;}
+              if(ob.natural&&(p.meshFar==='card'||p.meshFar==='lowmesh')){meshFarList.push({x:ob.x,y:ob.y,z:ob.gz||0,h:ob.ntTie[3]*9,yaw:ob.treeYaw,zc:ob.z,rx:ob.rx,rz:ob.rz,nx:ob.nx,ny:ob.ny,row:ob.cardIndex,tint:ob.ntTie,seed:p.meshDetail&&p.meshDetail!=='off'?treeSeed(ob.treeId):0});continue;}
               obs.push({...ob,lod:[1,-1]});continue;}
             obs.push(ob);}}
         else obs=detailed;

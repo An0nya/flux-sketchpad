@@ -69,9 +69,16 @@ function tdBody(body, flatWide) {   // flatWide: the endless road has no fixed o
   const f = (x) => (+x).toFixed(1), R = wide.length ? wide.map(([, a, b, w]) => `${f(w)}*min(tdSm((u-${f(a)})/35.0),tdSm((${f(b)}-u)/35.0))`).reduce((x, y) => `max(${x},${y})`) : '0.0';
   const fn = `float tdSm(float x){x=clamp(x,0.0,1.0);return x*x*(3.0-2.0*x);}
 float tdWideR(float u){return ${R};}
+uniform float waterT;
+/* RIPPLES (12-24, Anya: "the water is like glass"): four sizes of wave, 5 m to 0.3 m, each drifting its own way, with a light breeze's steepness in all (0.09 per axis; Cox and Munk's
+   sea at about 2 m/s). A wave smaller than a pixel is not drawn: its steepness goes into the roughness wa instead, so the moon's glint widens with distance and nothing sparkles. */
+vec2 waterSlope(vec2 q,float r,float up,out float wa);
 float tdVN(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.0-2.0*f);
   float a=surfH(i.x*57.3+i.y*13.7),b=surfH((i.x+1.0)*57.3+i.y*13.7),c=surfH(i.x*57.3+(i.y+1.0)*13.7),d=surfH((i.x+1.0)*57.3+(i.y+1.0)*13.7);
   return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);}
+vec2 waterSlope(vec2 q,float r,float up,out float wa){ vec2 s=vec2(0.0); float lost=0.0,px=r*.0018/sqrt(up),L=5.0; vec2 d=vec2(.8,.6);
+  for(int i=0;i<4;i++){ float k=1.0-smoothstep(.12,.45,px/L); vec2 a=(q+d*waterT*sqrt(1.56*L)*.5)/L*2.0+float(i)*17.3; if(k>0.0)s+=k*.225*(vec2(tdVN(a),tdVN(a.yx+31.7))-.5); lost+=.002*(1.0-k*k); d=vec2(d.x*.28-d.y*.96,d.x*.96+d.y*.28); L*=.4; }
+  wa=sqrt(.0009+2.0*lost); return s; }
 vec3 tdOuter(vec3 p,vec3 n,vec3 v,float s,float off,float e0,float hl){
   float S=mod(s+distance,1600.0),nz=clamp(n.z,0.0,1.0),c=tdVN(vec2(S*1.3,off*1.3)),c2=tdVN(vec2(S*4.1+7.0,off*4.1));
   if(off<e0 && off>e0-2.25-tdWideR(S)) return shade(p,n,v,int(verge.x))*(.88+.24*c2);   /* overlook pull-off: gravel */
@@ -142,7 +149,7 @@ float planDash(float s,float hl,float period,float on){return longitudinal(s,hl,
     float ou=coverage(off,ho,-1e9,e0-vR)+coverage(off,ho,e1+vR,1e9);
     if(ou>0.0) { float d=max(e0-off,off-e1)-2.2,k=abs(roadB.z),sd=sign(roadB.z)*sign(off-lane*.5),from=k<1.5?5.5:10.5,to=k<1.5?11.0:1e3;
       bool water=k>3.5?d>2.6:(k>.5&&sd>0.0&&d>from+.8*sin(S0*.21)&&d<to+.8*sin(S0*.17));
-      if(water) { vec2 wv=vec2(tdVN(vec2(S0*.9+iWater,off*1.7)),tdVN(vec2(S0*1.3+5.0,off*1.1+iWater)))-.5; vec3 wn=normalize(vec3(wv*.10,1.0)); float up=max(dot(wn,v),0.0),fr=.02+.98*pow(1.0-up,5.0);   /* still water: a dim body colour, and the sky mirrored by the Fresnel law (12-23; before, flat bright blue) */
+      if(water) { float wa; vec2 wv=waterSlope(vec2(S0,off),length(p-eye),max(v.z,.02),wa); vec3 wn=normalize(vec3(-wv.x*T.x+wv.y*T.y,-wv.x*T.y-wv.y*T.x,1.0)); float up=max(dot(wn,v),0.0),fr=.02+.98*pow(1.0-up,5.0);   /* still water: a dim body colour, and the sky mirrored by the Fresnel law (12-23; before, flat bright blue) */
         vec3 body=shade(p,wn,v,WATER_ID); float bl=dot(body,vec3(.2126,.7152,.0722)); r+=rest*ou*(mix(vec3(bl),body,.45)*.6*(1.0-fr)+fr*vec3(ambient*0.012*(1.0+0.8*max(0.0,1.0-up*8.0)))*vec3(.94,.98,1.05)); }
       else r+=rest*ou*tdOuter(p,n,v,s,off,-1e6,hl); }
   }

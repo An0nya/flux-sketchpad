@@ -351,12 +351,12 @@
     }
     return true;
   }
-  function advanceTraffic(src, state, own, t) {
+  function advanceTraffic(src, state, own, t, ownV) {
     const next = [], plan = roadPlan(src);
     for (const kind of ['oncoming', 'preceding']) {
       const dir = kind === 'oncoming' ? -1 : 1, cars = state.cars.filter((c) => c.kind === kind).sort((a,b) => dir * (b.x - a.x)), ahead = []; let leader = null;
       for (const c of cars) {
-        const ln = plan ? laneOf(src, c) : 0; if (plan) leader = ahead[ln] || null;
+        const ln = plan ? laneOf(src, c) : 0; if (plan) { leader = ahead[ln] || null; if (dir > 0 && ln === 0 && ownV !== undefined && c.x < own && (!leader || leader.x > own)) leader = { x: own - 2.2, v: ownV }; }   // 12-24: a car behind us in our lane follows us (a lane that ends can put it there); it used to drive through us
         if (c.turn) {
           const v = c.v + Math.max(-TRAFFIC_BRAKE * IDM.dt, Math.min(IDM.a * IDM.dt, TURN_SPEED - c.v));
           c.turn.s += (c.v + v) * IDM.dt / 2; c.a = (v - c.v) / IDM.dt; c.v = v;
@@ -410,11 +410,12 @@
     if (!st || t < st.time - 1e-8 || (t === st.time && dist !== st.dist) || Math.abs(dist - st.dist) > 200 || t - st.time > 5) {
       st = tr.state = { time: t, tick: 0, epoch: t, dist, cars: [], seen: new Set() }; seedTraffic(src, st, dist, t, true);
     }
+    if (t > st.time) st.ownV = Math.max(0, (dist - st.dist) / (t - st.time));
     const tick = Math.floor((t - st.epoch) / IDM.dt + 1e-8);
     for (; st.tick < tick; st.tick++) {
       const time = st.epoch + (st.tick + 1) * IDM.dt, f = t === st.time ? 1 : (time - st.time) / (t - st.time), own = st.dist + (dist - st.dist) * f;
       if (SUBTICK) st.prevX = new Map(st.cars.map((c) => [c.id, c.x]));   // TSUB: the positions before this step, to interpolate from
-      seedTraffic(src, st, own, time, false); advanceTraffic(src, st, own, time);
+      seedTraffic(src, st, own, time, false); advanceTraffic(src, st, own, time, st.ownV);
     }
     st.time = t; st.dist = dist;
     const cars = [];
@@ -438,13 +439,14 @@
   // one Headlamp.apply call the built-in path always made, so with no pool the output is unchanged.
   function applyTrafficHeadlamps(out, src, p) {
     const base = { mode: src.traffic.onMode, kcd: src.traffic.onKcd, lut: p.lowLut || p.lut, conv: p.conv, seed: src.traffic.seed };
-    if (!p.trafficPool) { D.Headlamp.apply(out, base); return; }
+    const own = p.trafficTint, dye = (obs, t) => { for (const ob of obs) if (ob.headlamp) { ob.emit = ob.emit.map((v, i) => v * t[i]); ob.beamTint = t; } };
+    if (!p.trafficPool) { D.Headlamp.apply(out, base); if (own) dye(out, own); return; }
     const plain = [], byPick = new Map();
     for (const ob of out) { if (!ob.headlamp) continue; const pk = D.trafficPickOf(p, ob.traffic); if (!pk) plain.push(ob); else { if (!byPick.has(pk)) byPick.set(pk, []); byPick.get(pk).push(ob); } }
-    D.Headlamp.apply(plain, base);
+    D.Headlamp.apply(plain, base); if (own) dye(plain, own);
     for (const [pk, obs] of byPick) {
-      if (base.mode === 'high-dip') { D.Headlamp.apply(obs, { ...base, lut: pk.lut, conv: pk.conv, pickLow: true, tint: pk.tint }); continue; }   // HB: the colour tints the low half only; apply does it
-      D.Headlamp.apply(obs, { ...base, lut: pk.lut, conv: pk.conv }); for (const ob of obs) ob.emit = ob.emit.map((v, i) => v * pk.tint[i]);
+      if (base.mode === 'high-dip') { D.Headlamp.apply(obs, { ...base, lut: pk.lut, conv: pk.conv, pickLow: true, tint: pk.tint, highTint: own }); for (const ob of obs) ob.beamTint = pk.tint; continue; }   // HB: the colour tints the low half only; apply does it
+      D.Headlamp.apply(obs, { ...base, lut: pk.lut, conv: pk.conv }); dye(obs, pk.tint);
     }
   }
   // The endless road: which lane a car keeps to, from its id; sideways places follow the road's own width, so a lane that ends squeezes the car over smoothly.
@@ -2006,13 +2008,15 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     const key = JSON.stringify([I.groundKey, W, H, hfovFor(o.fov, sz.aspect), simCeiling(o), I.us && o.cline === 'broken', !!o.tiles, !!V.three, !!o.trafficBeams, lightRangeOf(o), lightCarsOf(o), !!o.surfaceSheen, !!o.lampPitch, !!o.afs, !!o.corneringLamps, I.lampRGB, !!V.high, ownLowKey, ownHighKey, lampTintOf(I, ownNow).rgb, pool && pool.key, o.wetBounce, o.wetBouncePlane, !!o.roadSurfaces, o.roadSurface || 'stock']);     // V.high: the switch changes the lamp table; own beams (BA2) change it too, so the cached ground and picture rows are rebuilt
     if (V.shuf) V.shuf.title = shuffleTip(o);   // the tooltip follows the renderer, every frame
     const skey = RF.Options.cacheKey('animScene', o, [I.rd.laneDrive, I.us, SUBTICK]), tkey = skey;   // the traffic tail lives in the animScene recipe (js/cache-keys.js) — one key, one source
-    RF.Touge.usePlan(o.mountainPass && o.freeRoad && V.three ? { seed: o.seed, settings: o.freeRoadSettings, dist: S(V.ui).dist || 0, lane: I.rd.laneDrive } : null);   // the endless road, before anything asks the route
+    RF.Touge.usePlan(o.mountainPass && o.freeRoad && V.three ? { seed: o.seed, settings: o.freeRoadSettings, dist: S(V.ui).dist || 0, lane: I.rd.laneDrive, log: V.stateRoad && V.stateRoad.seed === (o.seed | 0) ? V.stateRoad.log : null } : null); V.stateRoad = null;   // the endless road, before anything asks the route
     if (V.skey !== tkey || !V.src) { if (V.akey !== skey) V.act.clear(); V.akey = skey; V.srcArgs = [o.scene, I.rd.laneDrive, I.us, { people: o.people, animals: o.animals, signs: o.signs, posts: o.posts, signalConesOn: !!o.signalConesOn, crossSignals: !!o.crossSignals, powerlines: o.powerlines, veg: o.veg, obstacle: o.obstacle, rpm: o.rpm }, { leafyFoliage: !!o.leafyFoliage, reflectiveClothing: o.reflectiveClothing, wild: !!o.wild, seed: o.seed, density: o.density, scenery: +o.meshTreeRate > 1 ? { roadside: { treeRate: +o.meshTreeRate } } : undefined, cline: o.cline, oncoming: o.oncoming, preceding: o.preceding, onKcd: o.onKcd, onMode: o.onMode, trafficDensity: o.trafficDensity, trafficRange: o.trafficRange, safeGap: o.safeGap, trafficLogic: !!o.trafficLogic, trafficMarkers: !!o.trafficMarkers, trafficLighting: o.trafficLighting, endlessRoad: !!o.endlessRoad, elevatedView: !!o.elevatedView, speed: o.speed, mountainPass: !!o.mountainPass, tiles: !!o.tiles, tileCache: !!o.tileCache, streetLamps: o.streetLamps, tex: o.tex, wet: D.wetnessOf(o) > 0, endlessAxes: o.endlessAxes || '', endlessPreset: o.endlessPreset || 'off', endlessPresetCustom: o.endlessPresetCustom || '', tileTerrain: !!o.tileTerrain, multilaneRoad: !!o.multilaneRoad, endlessTunnel: !!o.endlessTunnel, endlessCrossing: !!o.endlessCrossing, junctionGantries: !!o.junctionGantries, yawSmooth: !!o.yawSmooth, driftMode: !!o.driftMode, lampRule: o.lampRule }]; const old = V.src; V.src = source.apply(null, V.srcArgs); if (old && old.traffic.logic && o.trafficLogic && old.traffic.seed === V.src.traffic.seed && old.traffic.density === V.src.traffic.density && !!old.tiles === !!V.src.tiles && old._tileSig === V.src._tileSig) V.src.traffic.state = old.traffic.state; V.skey = tkey; if ((old && old.traffic.logic) || V.src.traffic.logic) Wk.busy = null; }
+    if (V.stateTraffic) { V.src.traffic.state = V.stateTraffic; V.src.traffic.frame = null; V.stateTraffic = null; }   // a loaded state's own cars, on the fresh source
     const fkey = JSON.stringify([o.scene, o.seed, o.trafficDensity, !!o.trafficLogic]);
     if (V.fkey !== fkey) { V.flash = flashState(); V.fkey = fkey; }
     V.renderScale = sz.scale || 1;
     const own = ownNow, tint = lampTintOf(I, own), baseLow = own.low || I.lut(), pickedLut = V.high && own.high ? combineCached(baseLow, own.high) : D.withHigh(baseLow, !!V.high);
-    V.p = { w: W, h: H, hfov: hfovFor(o.fov, sz.aspect), eye: D.eyeFor(), lampCone: D.lampConeOn(o) ? 'on' : 'off', lampConeGain: o.lampConeGain, lampConeRes: o.lampConeRes, apsfGlow: o.apsfGlow, lampKind: o.streetLamps, lampClass: o.lampClass, lampRoad: o.lampRoad, lamps: I.rd.mdl.lamps, lut: pickedLut, lowLut: baseLow, conv: I.conv, lampRGB: tint.rgb, A: I.A,lane: I.rd.laneDrive, trafficBeams: !!o.trafficBeams, trafficPool: pool, lightRange: lightRangeOf(o), lightCars: lightCarsOf(o), surfaceSheen: !!o.surfaceSheen, afs: !!o.afs, corneringLamps: !!o.corneringLamps, yaw: o.afs && S(V.ui).lighting ? S(V.ui).lighting.yaw : 0, cornerLeft: o.corneringLamps && S(V.ui).lighting ? S(V.ui).lighting.left : 0, cornerRight: o.corneringLamps && S(V.ui).lighting ? S(V.ui).lighting.right : 0, lampPitch: !!o.lampPitch, pitch: o.lampPitch && S(V.ui).pitch ? S(V.ui).pitch.angle : 0, look: { ribbonCache: !!o.ribbonCache, wet: D.wetnessOf(o) > 0, wetness: D.wetnessOf(o), wetSheen: o.wetSheen, powerlineReflectance: o.powerlineReflectance, wetModel: o.wetModel, wetGain: o.wetGain, wetAlong: o.wetAlong, wetAcross: o.wetAcross, wetTail: o.wetTail, wetRoughDry: o.wetRoughDry, wetRipple: o.wetRipple, wetRippleSize: o.wetRippleSize, wetWobble: o.wetWobble, retroStreakCone: o.retroStreakCone, streakLampPattern: o.streakLampPattern === true, streakOcclusion: o.streakOcclusion === true, markingCondition: o.markingCondition, markingWet: o.markingWet, wetPatches: o.wetPatches === true, visibility: o.visibility, weather: o.weather, distantLights: o.distantLights, nightSky: o.nightSky, moonShadows: o.moonShadows, bounceLight: o.bounceLight, fogLight: o.fogLight, signalLight: !!o.signalLight, scatter: o.scatter, trafficHalo: o.trafficHalo, haloCars: o.haloCars, haloRange: o.haloRange, haloBins: o.haloBins, haloDiv: o.haloDiv, crestOcclusion: o.crestOcclusion, haloJitter: o.haloJitter, haloJitterAmount: o.haloJitterAmount, haloLampWin: o.haloLampWin, haloConeEqui: o.haloConeEqui || 'off', haloBlur: o.haloBlur, haloDepthBlur: o.haloDepthBlur, haloAutoRange: o.haloAutoRange, haloNearSub: o.haloNearSub, haloFarStagger: o.haloFarStagger, haloFarFrom: o.haloFarFrom, haloTaa: o.haloTaa, haloTaaJitter: o.haloTaaJitter, haloFarFine: o.haloFarFine, haloCrossingRefine: o.haloCrossingRefine, haloRefineNeighbour: o.haloRefineNeighbour, haloMoment: o.haloMoment, haloWidthStep: o.haloWidthStep, haloConePass: o.haloConePass, haloConeAngle: o.haloConeAngle, trafficShadows: o.trafficShadows, shadowRes: o.shadowRes, trafficShadowRoad: o.trafficShadowRoad, trafficShadowObjects: o.trafficShadowObjects, trafficShadowSoft: o.trafficShadowSoft, scatterCull: o.scatterCull, scatterCullEps: o.scatterCullEps, scatterRange: o.scatterRange, haloGain: o.haloGain, scatterMode: o.scatterMode, scatterRes: o.scatterRes, scatterBlur: o.scatterBlur, scatterTableSteps: o.scatterTableSteps, scatterCache: o.scatterCache, scatterCycle: o.scatterCycle, scatterBinCounts: o.scatterBinCounts, scatterQuality: o.scatterQuality, scatterCycleFade: o.scatterCycleFade, scatterNearFade: o.scatterNearFade, scatterNearFadeRange: o.scatterNearFadeRange, scatterNearBias: o.scatterNearBias, scatterGain: o.scatterGain, grain: o.tex !== false, RL: o.RL / 1000, ambient: o.ambient, trafficSubTick: o.trafficSubTick === 'on', qualityGovernor: o.qualityGovernor === 'on', distanceLod: o.distanceLod || 'off', dryStreaks: o.dryStreaks === true, heatShimmer: o.heatShimmer || 'off', signalConesOn: !!o.signalConesOn, wetBounce: o.wetBounce === true, wetBouncePlane: o.wetBouncePlane === true, roadSurfaces: o.roadSurfaces === true, roadSurface: o.roadSurface || 'stock', groundGrass: o.groundGrass === true, roadMat: roadMatOf(o)   /* §road-surfaces (le-chonk): derived road band material key */ }, src: V.src, us:I.us, leafyFoliage: !!o.leafyFoliage, detailedModels: !!o.detailedModels, treeNear: o.treeNear, treeDist: o.treeDist, treeStyle: o.treeStyle, treeWedges: !!o.treeWedges, treeSeeThrough: !!o.treeSeeThrough, treeTranslucency: !!o.treeTranslucency, meshTrees: !!o.meshTrees, meshFar: o.meshFar, meshHoles: o.meshHoles, meshDetail: o.meshDetail, meshDetailNear: o.meshDetailNear, meshUnder: !!o.meshUnder, lampShadows: o.lampShadows, meshRail: !!o.meshRail, meshLamps: !!o.meshLamps, meshSigns: !!o.meshSigns, meshDelineators: !!o.meshDelineators, meshActors: !!o.meshActors, meshPowerlines: !!o.meshPowerlines, terrainDetail: !!o.terrainDetail, undergrowth: !!o.undergrowth, undergrowthSpread: !!o.undergrowthSpread, underCards: +o.underCards || 0, shadeOnce: !!o.shadeOnce, deerBehaviour: D.Models.deerEnabled(o), touge: !!((o.mountainPass || o.elevatedView) && V.three), mountainPass: !!o.mountainPass };   // elevatedView: every scene through the 3D touge route (flat = height 0), legacy 2D path as fallback
+    const lowTint = RF.Beams.lampFor(own.low ? own.lowColour : null, I.lampRGB, RF.CCT && RF.CCT.cctToRGB).rgb, inherit = V.three && lowTint.some((v) => Math.abs(v - 1) > 1e-6) ? lowTint : null;   // 12-24: cars without a library beam take our low beam's colour (GPU renderer)
+    V.p = { trafficTint: inherit, w: W, h: H, hfov: hfovFor(o.fov, sz.aspect), eye: D.eyeFor(), lampCone: D.lampConeOn(o) ? 'on' : 'off', lampConeGain: o.lampConeGain, lampConeRes: o.lampConeRes, apsfGlow: o.apsfGlow, lampKind: o.streetLamps, lampClass: o.lampClass, lampRoad: o.lampRoad, lamps: I.rd.mdl.lamps, lut: pickedLut, lowLut: baseLow, conv: I.conv, lampRGB: tint.rgb, A: I.A,lane: I.rd.laneDrive, trafficBeams: !!o.trafficBeams, trafficPool: pool, lightRange: lightRangeOf(o), lightCars: lightCarsOf(o), surfaceSheen: !!o.surfaceSheen, afs: !!o.afs, corneringLamps: !!o.corneringLamps, yaw: o.afs && S(V.ui).lighting ? S(V.ui).lighting.yaw : 0, cornerLeft: o.corneringLamps && S(V.ui).lighting ? S(V.ui).lighting.left : 0, cornerRight: o.corneringLamps && S(V.ui).lighting ? S(V.ui).lighting.right : 0, lampPitch: !!o.lampPitch, pitch: o.lampPitch && S(V.ui).pitch ? S(V.ui).pitch.angle : 0, look: { ribbonCache: !!o.ribbonCache, wet: D.wetnessOf(o) > 0, wetness: D.wetnessOf(o), wetSheen: o.wetSheen, powerlineReflectance: o.powerlineReflectance, wetModel: o.wetModel, wetGain: o.wetGain, wetAlong: o.wetAlong, wetAcross: o.wetAcross, wetTail: o.wetTail, wetRoughDry: o.wetRoughDry, wetRipple: o.wetRipple, wetRippleSize: o.wetRippleSize, wetWobble: o.wetWobble, retroStreakCone: o.retroStreakCone, streakLampPattern: o.streakLampPattern === true, streakOcclusion: o.streakOcclusion === true, markingCondition: o.markingCondition, markingWet: o.markingWet, wetPatches: o.wetPatches === true, visibility: o.visibility, weather: o.weather, distantLights: o.distantLights, nightSky: o.nightSky, moonShadows: o.moonShadows, bounceLight: o.bounceLight, fogLight: o.fogLight, signalLight: !!o.signalLight, scatter: o.scatter, trafficHalo: o.trafficHalo, haloCars: o.haloCars, haloRange: o.haloRange, haloBins: o.haloBins, haloDiv: o.haloDiv, crestOcclusion: o.crestOcclusion, haloJitter: o.haloJitter, haloJitterAmount: o.haloJitterAmount, haloLampWin: o.haloLampWin, haloConeEqui: o.haloConeEqui || 'off', haloBlur: o.haloBlur, haloDepthBlur: o.haloDepthBlur, haloAutoRange: o.haloAutoRange, haloNearSub: o.haloNearSub, haloFarStagger: o.haloFarStagger, haloFarFrom: o.haloFarFrom, haloTaa: o.haloTaa, haloTaaJitter: o.haloTaaJitter, haloFarFine: o.haloFarFine, haloCrossingRefine: o.haloCrossingRefine, haloRefineNeighbour: o.haloRefineNeighbour, haloMoment: o.haloMoment, haloWidthStep: o.haloWidthStep, haloConePass: o.haloConePass, haloConeAngle: o.haloConeAngle, trafficShadows: o.trafficShadows, shadowRes: o.shadowRes, trafficShadowRoad: o.trafficShadowRoad, trafficShadowObjects: o.trafficShadowObjects, trafficShadowSoft: o.trafficShadowSoft, scatterCull: o.scatterCull, scatterCullEps: o.scatterCullEps, scatterRange: o.scatterRange, haloGain: o.haloGain, scatterMode: o.scatterMode, scatterRes: o.scatterRes, scatterBlur: o.scatterBlur, scatterTableSteps: o.scatterTableSteps, scatterCache: o.scatterCache, scatterCycle: o.scatterCycle, scatterBinCounts: o.scatterBinCounts, scatterQuality: o.scatterQuality, scatterCycleFade: o.scatterCycleFade, scatterNearFade: o.scatterNearFade, scatterNearFadeRange: o.scatterNearFadeRange, scatterNearBias: o.scatterNearBias, scatterGain: o.scatterGain, grain: o.tex !== false, RL: o.RL / 1000, ambient: o.ambient, trafficSubTick: o.trafficSubTick === 'on', qualityGovernor: o.qualityGovernor === 'on', distanceLod: o.distanceLod || 'off', dryStreaks: o.dryStreaks === true, heatShimmer: o.heatShimmer || 'off', signalConesOn: !!o.signalConesOn, wetBounce: o.wetBounce === true, wetBouncePlane: o.wetBouncePlane === true, roadSurfaces: o.roadSurfaces === true, roadSurface: o.roadSurface || 'stock', groundGrass: o.groundGrass === true, roadMat: roadMatOf(o)   /* §road-surfaces (le-chonk): derived road band material key */ }, src: V.src, us:I.us, leafyFoliage: !!o.leafyFoliage, detailedModels: !!o.detailedModels, treeNear: o.treeNear, treeDist: o.treeDist, treeStyle: o.treeStyle, treeWedges: !!o.treeWedges, treeSeeThrough: !!o.treeSeeThrough, treeTranslucency: !!o.treeTranslucency, meshTrees: !!o.meshTrees, meshFar: o.meshFar, meshHoles: o.meshHoles, meshDetail: o.meshDetail, meshDetailNear: o.meshDetailNear, meshUnder: !!o.meshUnder, lampShadows: o.lampShadows, meshRail: !!o.meshRail, meshLamps: !!o.meshLamps, meshSigns: !!o.meshSigns, meshDelineators: !!o.meshDelineators, meshActors: !!o.meshActors, meshPowerlines: !!o.meshPowerlines, terrainDetail: !!o.terrainDetail, undergrowth: !!o.undergrowth, undergrowthSpread: !!o.undergrowthSpread, underCards: +o.underCards || 0, shadeOnce: !!o.shadeOnce, deerBehaviour: D.Models.deerEnabled(o), touge: !!((o.mountainPass || o.elevatedView) && V.three), mountainPass: !!o.mountainPass };   // elevatedView: every scene through the 3D touge route (flat = height 0), legacy 2D path as fallback
     if (V.gkey !== key || V.rdRef !== I.rd) {
       V.g = V.three || V.src.cross || o.tiles || sheenOn(o) || o.trafficBeams || o.surfaceSheen || o.lampPitch || o.afs || o.corneringLamps ? { A: new Float32Array(3 * W * H), layers: [], ms: 0 } : ground(V.p); V.gkey = key; V.rdRef = I.rd; V.gl.resize(W, H, Math.round(sz.cssW * sz.dpr), Math.round(sz.cssH * sz.dpr)); V.gl.setGround(V.g); if (!TL.cur) tlOpen('rebuild'); tlMark(V.three ? 'ground (GPU path, drawn per frame)' : 'ground built (CPU)', V.three ? null : { groundMs: V.g.ms });
       V.rgba = new Float32Array(4 * W * H); V.band = [0, H];                    // the object texture may hold an older picture: the next frame rewrites all of it
@@ -2269,7 +2273,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     V.frameGlare = sources; V.framePlaced = placed;      // scene details reads these (pointers only)
     const sourceEnd = performance.now(), glProfile = profiling ? {} : null;
     const draw = { profile: glProfile, hfov: V.p.hfov, eye: eyeOf(V.p), pats: patArgs(V.g, st.dist), A: I.A, k: exposureLabel(displayK(exposure(sources), st.t, st.dist)), glare: D.glareStrength(D.capGlare(o.glare)), veil: D.veilStrength(D.capGlare(o.glare)), sources, gm: D.glareModelGPU(o, D.reducedMotion()), hdr: hdrSink(o), flip: I.mirrored, tex: o.tex && !o.tiles ? TEX_AMP * (o.wet ? 0.5 : 1) : 0, texDist: st.dist % TEX_WRAP, lane: V.p.lane };
-    if (V.three) { const world = V.src.tiles ? placed : { A: (V.p.touge ? RF.Touge.elevate(Object.assign({}, V.p.A), st.dist, V.p.lane, false) : V.p.A), objects: placed, ...(V.src.cross ? fixedIntersection(V.src, st.dist) : {}) }; draw.groundGPU = (target, objTarget) => V.three.render(V.p, world, st.dist, target, objTarget, ss); if (V.src.tiles || (o.wet && o.wetSheen)) draw.tex = 0; }   // elevatedView: flat scenes enter the GPU world through elevate() (height 0)
+    V.p.time = st.t; if (V.three) { const world = V.src.tiles ? placed : { A: (V.p.touge ? RF.Touge.elevate(Object.assign({}, V.p.A), st.dist, V.p.lane, false) : V.p.A), objects: placed, ...(V.src.cross ? fixedIntersection(V.src, st.dist) : {}) }; draw.groundGPU = (target, objTarget) => V.three.render(V.p, world, st.dist, target, objTarget, ss); if (V.src.tiles || (o.wet && o.wetSheen)) draw.tex = 0; }   // elevatedView: flat scenes enter the GPU world through elevate() (height 0)
     const tlB = TL.cur ? tlBefore() : null;
     // GST (option gpuStages, GPU renderer only): every STAGE_EVERY-th frame is a probe frame; off, no probe exists and nothing here touches GL.
     if (V.forceProbe && V.three && V.three.setProbe) { draw.probe = V.gl.stageProbe(); V.three.setProbe(draw.probe); }   // GST2: every render of a timeFrame() run is a probe
@@ -2498,7 +2502,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
   // library' makes a full-resolution copy. The shipped table is used as it is (no resampling).
   LIB.builtins = []; LIB.biState = 'idle'; LIB.bi = null;
   const BI_DIR = 'samples/beams/';
-  const libAll = () => [...LIB.items, ...LIB.builtins];
+  const libAll = () => [...LIB.items, ...LIB.builtins, ...(LIB.loaded || [])], poolItems = () => V.statePool || LIB.items;   // loaded: beams that came with a saved state, for this session only
   async function fetchJSON(url) { const r = await fetch(url, { cache: 'no-cache' }); if (!r.ok) throw new Error(url + ' ' + r.status); return r.json(); }
   function ensureBuiltins() {
     if (LIB.bi) return LIB.bi;
@@ -2602,7 +2606,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     return { entries, weights: null, key: JSON.stringify(entries.map(e => [e.id, e.tint])) };
   }
   const beamRGB = (c) => RF.Beams.lampFor(c, [1, 1, 1], RF.CCT && RF.CCT.cctToRGB).rgb;
-  const trafficPoolOf = (o) => poolOfBeams(libLoad(), o, V.three, beamRGB);
+  const trafficPoolOf = (o) => poolOfBeams(poolItems(), o, V.three, beamRGB);
   // The beams the options pick: null = built-in (our design for low, generic for high)
   function ownBeams(o) {
     const lo = o.ownLow && o.ownLow !== 'design' ? libFind(o.ownLow, 'low') : null, hi = o.ownHigh && o.ownHigh !== 'generic' ? libFind(o.ownHigh, 'high') : null;
@@ -2694,7 +2698,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     const stateMsg = E('span', { class: 'anim-speed', 'data-anim': 'state-msg', role: 'status' });
     const stateIn = E('input', { type: 'file', accept: '.json,application/json', 'data-anim': 'state-file', 'aria-label': 'Load a state file', hidden: '' });
     stateIn.addEventListener('change', () => { const f = stateIn.files && stateIn.files[0]; stateIn.value = ''; if (!f) return; fileToText(f).then((txt) => { let d; try { d = JSON.parse(txt); } catch (e) { stateMsg.textContent = 'Not JSON: ' + e.message; return; } stateMsg.textContent = loadState(ui, d, setDV); }, (e) => { stateMsg.textContent = 'Could not read the file: ' + e; }); });
-    btn('save-state', 'Download everything needed to come back to this spot: every option, position and time, where on the road, the Details readouts, the nearest cars, renderer and screen. For bug reports and repros.', () => { const d = stateDump(ui), w = d.where || {}; downloadBeams(d, 'flux-state-' + String(w.tileKind || w.road || 'road').replace(/[^\w-]+/g, '') + '-' + Math.round(w.dist || 0) + 'm.json'); stateMsg.textContent = 'Saved.'; }, 'save state');
+    btn('save-state', 'Download everything needed to come back to this spot: every option, position and time, where on the road, the Details readouts, the nearest cars, renderer and screen. For bug reports and repros.', () => { const d = stateDump(ui, true), w = d.where || {}; downloadBeams(d, 'flux-state-' + String(w.tileKind || w.road || 'road').replace(/[^\w-]+/g, '') + '-' + Math.round(w.dist || 0) + 'm.json'); stateMsg.textContent = 'Saved.'; }, 'save state');
     btn('load-state', 'Load a saved state file: every option and the position, paused there. It replaces your current settings. Traffic logic cars restart from the seed at that spot, so they come back close, not exact.', () => stateIn.click(), 'load state');
     bar.append(stateIn, stateMsg);
     btn('imperial-units', 'Imperial units (opt-in): speed readouts show mph instead of km/h. Display-only; stored speeds stay km/h. Rarely changed, so it lives here in Performance, not the top bar.', () => setDV(ui, 'imperialUnits', !info().o.imperialUnits), 'mph');
@@ -3717,6 +3721,8 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
       glareOn: glare, glareName: D.glareLevel(D.capGlare(o.glare)), veil: D.veilAt([1, 0, 0], sources), veilTop: M.topSource([1, 0, 0], sources),
       ev: o.ev, white: V.white === undefined ? null : V.white,
       hazardsOn: people || animals, hazards, reach, lamp: 'built-in',
+      road: o.freeRoad && RF.Touge.plan && RF.RoadUI ? RF.RoadUI.details(o, dist) : null, look: { nightSky: o.nightSky, moonShadows: o.moonShadows, fogLight: o.fogLight, bounceLight: o.bounceLight, suspension: o.suspension, wetness: D.wetnessOf(o) },
+      cars: src && src.traffic && p ? ((all) => ({ ahead: all.filter((c) => c.kind === 'preceding' && c.rel > 0).map((c) => c.rel), behind: all.filter((c) => c.kind === 'preceding' && c.rel <= 0).map((c) => -c.rel), oncoming: all.filter((c) => c.kind === 'oncoming').length }))(trafficCars(src, dist, st.t)) : null,
     };
   }
   // frenchie (dryStreaks): the wet-sheen path gate — wetness > 0, or the dry-pavement streak floor when dryStreaks is on
@@ -3737,7 +3743,28 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     else Object.assign(w, { road: o.scene || 'road', lapLen: PERIOD, lap: Math.floor(dist / PERIOD), inLap: dist - PERIOD * Math.floor(dist / PERIOD) });
     return w;
   }
-  function stateDump(ui) {
+  // 12-24 (Anya): what the options and the position do not say. live: the simulated cars, the high-beam switch, the eye's adaptation and the endless road's
+  // re-plans (kind of road changed mid-drive). beams: the beam tables in use that another browser would not have (our design, saved library beams).
+  function liveState(ui, o, st) {
+    const tr = V.src && V.src.traffic, s = tr && tr.state, plan = RF.Touge.plan;
+    return { highMode: V.highMode || 'off', high: !!V.high, adapt: V.adapt ? plain(V.adapt) : null, road: plan ? { seed: plan.seed, log: plain(plan.log || []) } : null,
+      traffic: s ? plain({ ...s, prevX: s.prevX ? [...s.prevX] : null, seen: [...s.seen] }) : null };
+  }
+  function stateBeams(o) {
+    const I = info(), pack = (id, e) => ({ id, beam: RF.Beams.serialise(RF.Beams.fromLut(e.lut, { name: e.name, beamKind: e.beamKind, conv: e.conv, colour: e.colour || undefined })) }), own = (id, kind) => { const e = id && !String(id).startsWith('builtin:') ? libFind(id, kind) : null; return e ? pack(id, e) : null; };
+    const pool = o.trafficShuffle === 'library' ? poolOfBeams(poolItems(), o, false, beamRGB) : null, ids = pool ? pool.entries.map((e) => e.id) : [];
+    return { low: o.ownLow && o.ownLow !== 'design' ? own(o.ownLow, 'low') : pack('state:design', { lut: I.lut(), name: 'design in the saved state', beamKind: 'low', conv: I.conv || 'A', colour: sourceColour(I) }), high: own(o.ownHigh, 'high'), pool: pool ? poolItems().filter((e) => ids.includes(e.id)).map((e) => pack(e.id, e)) : null };
+  }
+  // Puts the beams a file carries into this session (never into the library) and returns the option changes they need.
+  function takeBeams(b, opts) {
+    LIB.loaded = []; V.statePool = null; if (!b || b.error) return {};
+    const unpack = (q) => { const m = RF.Beams.parse(q.beam); return { id: q.id, name: m.name, beamKind: m.beamKind, conv: m.conv, colour: m.colour || null, lut: RF.Beams.toLut(m), persisted: false }; }, out = {};
+    for (const q of [b.low, b.high]) if (q && (q.id === 'state:design' || !libFind(q.id))) LIB.loaded.push(unpack(q));
+    if (b.low && b.low.id === 'state:design' && (!opts.ownLow || opts.ownLow === 'design')) out.ownLow = 'state:design';
+    if (b.pool) V.statePool = b.pool.map(unpack);
+    return out;
+  }
+  function stateDump(ui, full) {   // full: with the beam tables, for the saved file (the benches call this often)
     const o = ui.dvOpts || {}, st = S(ui), safe = (f) => { try { return f(); } catch (e) { return { error: String(e && e.message || e) }; } };
     return {
       kind: STATE_KIND, version: STATE_VERSION, saved: new Date().toISOString(), defaultsVersion: RF.Options.DEFAULTS_VERSION,
@@ -3745,6 +3772,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
       changed: safe(() => { const d = RF.Options.defaults(), c = {}; for (const k of Object.keys(o)) if (JSON.stringify(o[k]) !== JSON.stringify(d[k])) c[k] = plain(o[k]); return c; }),
       pose: plain({ dist: st.dist, t: st.t, total: st.total, playing: !!st.playing, camera: st.camera || null }),
       where: safe(() => whereAt(o, st.dist || 0)),
+      live: safe(() => liveState(ui, o, st)), ...(full ? { beams: safe(() => stateBeams(o)) } : {}),
       readouts: safe(() => detailsSnapshot().rows.filter((r) => !r.na).map((r) => ({ id: r.id, label: r.label, shown: r.shown }))),
       cars: safe(() => ((V.flash && V.flash.cars) || []).map((c) => ({ kind: c.kind, x: c.x, y: c.y, v: c.v, dx: c.x - st.dist })).sort((a, b) => Math.abs(a.dx) - Math.abs(b.dx)).slice(0, 8)),
       env: safe(() => { const z = size(), L = ui.driveLayout || {}; return { renderer: stats().renderer, sim: [z.W, z.H], css: [Math.round(z.cssW), Math.round(z.cssH)], dpr: z.dpr, scale: z.scale, layout: L.mode || null, stacked: !!L.tall, userAgent: typeof navigator === 'object' ? navigator.userAgent : '' }; }),
@@ -3758,17 +3786,21 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     const known = (k) => { const e = RF.Options.byId[k]; return !RF.Options.RETIRED_KEYS.includes(k) && (k in d || !!(e && e.kind === 'extra')); };   // 'extra' options (ownLow, wetness, ...) have no default but are saved: keep them
     for (const k of Object.keys(saved)) { if (k === 'defaultsVersion') continue; if (known(k)) opts[k] = plain(saved[k]); else ignored.push(k); }
     for (const k of Object.keys(d)) if (!(k in saved)) missing.push(k);
-    const p = dump.pose || {}, num = (v) => (Number.isFinite(+v) ? +v : 0);
-    return { opts, pose: { dist: num(p.dist), t: num(p.t), total: num(p.total), camera: p.camera && typeof p.camera === 'object' ? plain(p.camera) : null }, ignored, missing };
+    const live = dump.live && !dump.live.error ? dump.live : null, p = dump.pose || {}, num = (v) => (Number.isFinite(+v) ? +v : 0);
+    return { opts, pose: { dist: num(p.dist), t: num(p.t), total: num(p.total), camera: p.camera && typeof p.camera === 'object' ? plain(p.camera) : null }, ignored, missing, live, beams: dump.beams || null };
   }
   // Applies a parsed dump, paused at the saved spot. Returns the message for the Debug row.
   function loadState(ui, dump, setDV) {
     if (ui.dvBase) return 'Leave the game before loading a state.';
     const r = readState(dump); if (r.error) return r.error;
+    let beamNote = ''; try { Object.assign(r.opts, takeBeams(r.beams, r.opts)); } catch (e) { console.warn('saved state: beams not read', e); beamNote = ' The beams in the file could not be read (' + (e.message || e) + ').'; }
     Object.assign(ui.dvOpts, r.opts);
-    const st = S(ui); Object.assign(st, { dist: r.pose.dist, t: r.pose.t, total: r.pose.total, camera: r.pose.camera, lighting: null, pitch: null, acceleration: 0 });
+    const st = S(ui), live = r.live || {};
+    if (HIGH_MODES.includes(live.highMode)) { V.highMode = live.highMode; V.high = !!live.high; V.autoT = undefined; V.autoSt = { high: V.high, timer: 0, reason: 'clear' }; V.autoShown = null; }
+    V.stateTraffic = live.traffic ? { ...plain(live.traffic), seen: new Set(live.traffic.seen || []), prevX: live.traffic.prevX ? new Map(live.traffic.prevX) : undefined } : null;
+    V.stateRoad = live.road || null; Object.assign(st, { dist: r.pose.dist, t: r.pose.t, total: r.pose.total, camera: r.pose.camera, lighting: null, pitch: null, acceleration: 0 });
     if (V.src && V.src.traffic) V.src.traffic.state = null;   // a fresh seeded stream at the saved spot
-    V.peaks = null;
+    V.peaks = null; V.adapt = live.adapt || null;
     setDV(ui, 'playing', false);   // one save of the whole set, then the redraw
     if (V.fillOwn) V.fillOwn();   // a saved library / built-in beam must be fetched and shown, not left as the design fallback
     const w = dump.where || {}, list = (a) => a.slice(0, 6).join(', ') + (a.length > 6 ? ' +' + (a.length - 6) : '');
@@ -3780,7 +3812,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     if (r.ignored.includes('ownHigh')) beamFall.push('high beam fell back to generic');
     if (r.opts.ownLow && r.opts.ownLow !== 'design' && !libFind(r.opts.ownLow, 'low')) beamPending.push('low ' + r.opts.ownLow + (String(r.opts.ownLow).startsWith('builtin:') ? ' (loading)' : ' (unresolved)'));
     if (r.opts.ownHigh && r.opts.ownHigh !== 'generic' && !libFind(r.opts.ownHigh, 'high')) beamPending.push('high ' + r.opts.ownHigh + (String(r.opts.ownHigh).startsWith('builtin:') ? ' (loading)' : ' (unresolved)'));
-    return 'Loaded: ' + [w.road, w.tileKind, Math.round(r.pose.dist) + ' m'].filter(Boolean).join(' · ') + '. Paused.'
+    return 'Loaded: ' + [w.road, w.tileKind, Math.round(r.pose.dist) + ' m'].filter(Boolean).join(' · ') + '. Paused.' + beamNote
       + (r.ignored.length ? ' Not in this build (dropped): ' + list(r.ignored) + '.' : '') + (beamFall.length ? ' ' + beamFall.join('; ') + '.' : '') + (beamPending.length ? ' Beam reference loading: ' + beamPending.join('; ') + '.' : '') + (r.missing.length ? ' Not in the file (default): ' + list(r.missing) + '.' : '');
   }
   function detailsSnapshot() {

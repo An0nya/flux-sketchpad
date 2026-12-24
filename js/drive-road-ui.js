@@ -43,5 +43,14 @@
   }
   // one line for the tile readout: where we are
   const label = (dist) => { const t = RF.Touge.plan.tile(Math.floor(dist / P().TILE)), n = (v) => RUNG[v] || v; return (dist / 1000).toFixed(1) + ' km · ' + t.settlement + ' · ' + n(t.road) + ' · ' + n(t.relief) + ' ' + (100 * RF.Touge.plan.grade(dist)).toFixed(0) + '% · ' + t.cover + (t.water !== 'none' ? ' · ' + (t.water === 'large' ? 'waterside' : t.water) : '') + (t.event ? ' · ' + t.event.type : '') + ' · ' + t.kmh + ' km/h'; };
-  RF.RoadUI = { build, next, PLACES, label, PRESETS, text, which, saved };
+  // the Details tab: what was asked for, and what the road is here
+  function details(o, dist) {
+    const plan = RF.Touge.plan, T = P().TILE, t = plan.tile(Math.floor(dist / T)), n = (v) => RUNG[v] || v, c = P().parse(o.freeRoadSettings || ''), v = which(o.freeRoadSettings || '');
+    const mix = P().AXES.map((a) => { const L = P().LADDERS[a], [i, j] = c[a]; return NAMES[a] + ': ' + (i === 0 && j === L.length - 1 ? 'any' : i === j ? n(L[i]) : n(L[i]) + ' to ' + n(L[j])); });
+    if (c.curviness !== 1) mix.push('Curviness ×' + c.curviness); if (c.bumps !== 1) mix.push('Bumps ×' + c.bumps);
+    const lane = 3.5, e = plan.section(dist, lane), up = Object.entries(PLACES).map(([k, name]) => [next(k, dist - 150, plan), name]).filter(([s]) => s !== null && s + 130 - dist < 2000).map(([s, name]) => [s + 130 - dist, name]).sort((a, b) => a[0] - b[0]).slice(0, 3);
+    return { kind: v[0] === 'p' ? PRESETS[+v.slice(1)][0] : v === 'custom' ? 'Custom' : v.slice(1), mix, here: [NAMES.settlement + ': ' + t.settlement, 'Road: ' + n(t.road), 'Hills: ' + n(t.relief), 'Greenery: ' + t.cover, 'Water: ' + n(t.water)].concat(t.event ? ['In: ' + t.event.type] : []),
+      lanes: Math.max(1, Math.round((e.oursL - e.right) / lane)) + ' / ' + Math.max(1, Math.round((e.left - e.theirsR) / lane)), limit: t.kmh + ' km/h', next: up.length ? up.map(([d, name]) => name + ' in ' + d.toFixed(0) + ' m') : 'nothing within 2 km' };
+  }
+  RF.RoadUI = { build, details, next, PLACES, label, PRESETS, text, which, saved };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

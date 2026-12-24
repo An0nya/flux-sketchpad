@@ -35,4 +35,12 @@ ok('SD load sets the saved options', ui2.dvOpts[pick] === !d[pick] && ui2.dvOpts
 ok('SD load restores the pose, paused', ui2.dvAnim.dist === 395 && ui2.dvAnim.t === 12.5 && calls.length === 1 && calls[0][0] === 'playing' && calls[0][1] === false, { st: ui2.dvAnim, calls });
 ok('SD load message names the spot', /395 m/.test(msg) && /Paused/.test(msg), msg);
 ok('SD load refused during a game', /game/.test(A.loadState({ dvOpts: {}, dvBase: {}, dvAnim: {} }, dump, () => {})));
+// 12-24: what the options do not say: high beam, the road's re-plans, the beams in use
+{ RF.Beams = RF.Beams || require('../js/beams.js'); const g = JSON.parse(JSON.stringify(dump)); g.live = { highMode: 'auto', high: true, adapt: null, road: { seed: 1, log: [['', 0]] }, traffic: null };
+  ok('SD live part is read back, and an old file without it still loads', A.readState(g).live.highMode === 'auto' && A.readState(dump) && !A.readState({ ...dump, live: undefined }).error);
+  const lut = { h0: -10, v0: -5, step: 1, nh: 20, nv: 10, data: Float32Array.from({ length: 200 }, (_, i) => i) }; g.options.ownLow = 'design';
+  g.beams = { low: { id: 'state:design', beam: RF.Beams.serialise(RF.Beams.fromLut(lut, { name: 'x', beamKind: 'low', conv: 'A' })) }, high: null, pool: null };
+  const u = { dvOpts: Object.assign({}, d), dvAnim: { view: 'anim', playing: true, dist: 0, t: 0, total: 0 } }, m = A.loadState(u, g, (q, k, v) => { q.dvOpts[k] = v; });
+  ok('SD the design beam travels in the file and becomes our low beam', u.dvOpts.ownLow === 'state:design' && !/could not be read/.test(m), m);
+  g.beams.low.beam.checksum = 'bad'; const m2 = A.loadState(u, g, (q, k, v) => { q.dvOpts[k] = v; }); ok('SD a damaged beam is reported, and the rest still loads', /could not be read/.test(m2) && /Paused/.test(m2)); }
 console.log(fails ? fails + ' FAILED' : 'all state-dump checks passed'); process.exit(fails ? 1 : 0);

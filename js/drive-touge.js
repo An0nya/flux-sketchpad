@@ -19,7 +19,7 @@
   let PLAN = null, GROUND = null;
   function usePlan(want) {   // want: null | { seed, settings, dist, lane }; called before each frame's route. New settings re-plan only what is past the view.
     if (!want) { PLAN = GROUND = null; return null; } const key = String(want.settings || '');
-    if (!PLAN || PLAN.seed !== (want.seed | 0)) { PLAN = RF.RoadPlan.make(want.seed, key); PLAN.key = key; GROUND = null; } else if (PLAN.key !== key) { PLAN.reroll(key, RF.RoadPlan.rerollFrom(want.dist || 0)); PLAN.key = key; if (GROUND) GROUND.clear(); }
+    if (!PLAN || PLAN.seed !== (want.seed | 0) || want.log && JSON.stringify(PLAN.log) !== JSON.stringify(want.log)) { const log = want.log && want.log.length ? want.log : [[key, 0]]; PLAN = RF.RoadPlan.make(want.seed, log[0][0]); for (const [q, from] of log.slice(1)) PLAN.reroll(q, from); PLAN.log = log.slice(); PLAN.key = log[log.length - 1][0]; GROUND = null; } if (PLAN.key !== key) { const from = RF.RoadPlan.rerollFrom(want.dist || 0); PLAN.reroll(key, from); PLAN.log.push([key, from]); PLAN.key = key; if (GROUND) GROUND.clear(); }
     if (!GROUND || GROUND.lane !== want.lane) GROUND = RF.RoadGround.make(PLAN, want.lane); return PLAN;
   }
   // Our car's body on its springs (option suspension, js/drive-suspension.js): null = the car is fixed to the road, as before. Only used at the exact station it was made for.
@@ -534,7 +534,7 @@
   function trafficLight(obs,A,p){
     const a=attitude(A.dist, A.touge, A),eye=apply([a.forward,a.left,a.up],[-2,.37,1.2]),tr=p.src.traffic,hasDesign=p.lut.data.some(v=>v>0);
     for(const ob of obs)if(ob.headlamp){
-      const pk=D.trafficPickOf(p,ob.traffic), tint=pk&&pk.tint?pk.tint:[1,1,1];   // BT: this car's own beam and colour, when the shuffle gives it one
+      const pk=D.trafficPickOf(p,ob.traffic), own=p.trafficTint||[1,1,1], tint=pk&&pk.tint?pk.tint:own;   // BT: this car's own beam and colour, when the shuffle gives it one
       const f=A.frame(ob.x,ob.y),q=A.surface(f.s,f.off),dir=ob.nx*f.t[0]+ob.ny*f.t[1],forward=unit([ob.nx,ob.ny,q.grade*dir]),left=unit(cross(q.normal,forward)),d=eye.map((v,i)=>v-[ob.x,ob.y,ob.z][i]),local=[dot(d,forward),dot(d,left),dot(d,q.normal)];
       const cosine=Math.max(1e-6,local[0]/Math.hypot(...d));let cd=0,hiCd=0;
       if(local[0]>0 && !blocked(A,eye,[ob.x,ob.y,ob.z])){
@@ -546,7 +546,7 @@
         }
         else{D.hvFast(...local,'A');const [h,v]=D.hv();cd=D.Headlamp.generic(h,v,tr.onMode==='high');}
       }
-      const L=cd/(Math.PI*ob.r*ob.r*cosine),tm=tr.onMode==='high-dip'&&cd>0?tint.map(t=>((cd-hiCd)*t+hiCd)/cd):tint;   // HB: the car's colour tints the low half only
+      const L=cd/(Math.PI*ob.r*ob.r*cosine),tm=tr.onMode==='high-dip'&&cd>0?tint.map((t,i)=>((cd-hiCd)*t+hiCd*own[i])/cd):tint;if(pk||p.trafficTint)ob.beamTint=tint;   // HB: the car's colour tints the low half only
       ob.eyeCd=cd;ob.emit=[L*tm[0],L*tm[1],.93*L*tm[2]];ob.emitPow=1;
       ob.beamCdAt=((E)=>{const e=E.map((v,i)=>v-[ob.x,ob.y,ob.z][i]),lc=[dot(e,forward),dot(e,left),dot(e,q.normal)];if(!(lc[0]>0))return 0;   // ELLCD: the same beam toward any world point (no terrain test: the reflection path has its own)
         if(tr.onMode==='manual')return Math.max(0,tr.onKcd)*500*Math.max(1e-6,lc[0]/Math.hypot(...e))**8;

@@ -753,7 +753,7 @@ const surfTexCPU = (s, off, mat) => {
         ob.beamCdAt = (P) => Headlamp.cd(ob, Object.assign({}, o, { eye: P }));   // ELLCD: a property, so copies of the car keep it (a WeakMap on the object did not survive the pass's copies)
         if (o.mode === 'high-dip' && o.tint && cd > 0) {   // HB: the car's colour tints its low half only, as the road-light split does
           const P = Headlamp.dipParts(ob, o);
-          ob.emit = ob.emit.map((v, i) => v * (P.low * o.tint[i] + P.high) / cd);
+          ob.emit = ob.emit.map((v, i) => v * (P.low * o.tint[i] + P.high * (o.highTint ? o.highTint[i] : 1)) / cd);
         }
       }
       return objects;
@@ -822,11 +822,11 @@ const surfTexCPU = (s, off, mat) => {
   // The beams the GPU atlas packs for high-dip: the pool, then the built-in low (cars with no pick) and the built-in high. Slot numbers are the atlas indices.
   let dipAtlasMemo = null;
   function dipAtlasPool(p) {
-    const pool = dipPoolOf(p), T = dipTables(), n = pool ? pool.entries.length : 0;
-    if (dipAtlasMemo && dipAtlasMemo.src === pool && dipAtlasMemo.pool.entries[n] && dipAtlasMemo.pool.entries[n].lut === T.low) return dipAtlasMemo.pool;
-    const out = { entries: (pool ? pool.entries : []).concat([{ id: 'dip-low', lut: T.low, conv: 'A', tint: [1, 1, 1] }, { id: 'dip-high', lut: T.high, conv: 'A', tint: [1, 1, 1] }]),
-      weights: null, key: JSON.stringify(['dip', pool ? pool.key : null, pool ? pool.weights || null : null]), lowSlot: n, highSlot: n + 1 };
-    dipAtlasMemo = { src: pool, pool: out }; return out;
+    const pool = dipPoolOf(p), T = dipTables(), n = pool ? pool.entries.length : 0, tt = (p && p.trafficTint) || [1, 1, 1];
+    if (dipAtlasMemo && dipAtlasMemo.src === pool && dipAtlasMemo.tt === String(tt) && dipAtlasMemo.pool.entries[n] && dipAtlasMemo.pool.entries[n].lut === T.low) return dipAtlasMemo.pool;
+    const out = { entries: (pool ? pool.entries : []).concat([{ id: 'dip-low', lut: T.low, conv: 'A', tint: tt }, { id: 'dip-high', lut: T.high, conv: 'A', tint: tt }]),
+      weights: null, key: JSON.stringify(['dip', pool ? pool.key : null, pool ? pool.weights || null : null].concat(p && p.trafficTint ? [tt] : [])), lowSlot: n, highSlot: n + 1 };
+    dipAtlasMemo = { src: pool, tt: String(tt), pool: out }; return out;
   }
   // The pool the GPU packs into its atlas for this frame, or null for the single table. symmetric: the shuffle pool when some car has a pick (as before); high-dip: always.
   function trafficAtlasPool(p, traffic) {
@@ -834,10 +834,10 @@ const surfTexCPU = (s, off, mat) => {
     const pool = traffic.length ? p.trafficPool : null; return pool && pool.entries.length && traffic.some(q => q.beam) ? pool : null;
   }
   function dipSplit(q, w, isHead, p, eye) {
-    const pk = trafficPickOf(p, q.car), T = dipTables(), A = dipAtlasPool(p), out = [];
+    const pk = trafficPickOf(p, q.car), T = dipTables(), A = dipAtlasPool(p), out = [], tt = p.trafficTint ? { tint: p.trafficTint } : {};
     const f = isHead ? dipFraction(p.src.traffic.seed, q.car, Math.hypot(q.x - eye[0], q.y - eye[1], q.z - eye[2])) : 0;
-    if (f > 0) out.push(Object.assign({}, q, { w: w * f, beam: { lut: T.high, conv: 'A' }, idx: A.highSlot }));   // the high half: no pick tint (cloned before the low half is written onto q)
-    if (f < 1) out.unshift(Object.assign(q, { w: w * (1 - f), beam: pk ? { lut: pk.lut, conv: pk.conv } : { lut: T.low, conv: 'A' }, idx: pk ? trafficPickIndexOf(p, q.car) : A.lowSlot }, pk ? { tint: pk.tint } : {}));
+    if (f > 0) out.push(Object.assign({}, q, { w: w * f, beam: { lut: T.high, conv: 'A' }, idx: A.highSlot }, tt));   // the high half: no pick tint (cloned before the low half is written onto q)
+    if (f < 1) out.unshift(Object.assign(q, { w: w * (1 - f), beam: pk ? { lut: pk.lut, conv: pk.conv } : { lut: T.low, conv: 'A' }, idx: pk ? trafficPickIndexOf(p, q.car) : A.lowSlot }, pk ? { tint: pk.tint } : tt));
     return out;
   }
   function trafficPickOf(p, carId) {
@@ -845,7 +845,7 @@ const surfTexCPU = (s, off, mat) => {
     return i < 0 ? null : p.trafficPool.entries[i];
   }
   // extra fields on a traffic source: its own beam and colour tint. Empty for the built-in beam, so those sources are unchanged.
-  const trafficBeamFields = (p, carId) => { const pk = trafficPickOf(p, carId); return pk ? { beam: { lut: pk.lut, conv: pk.conv }, tint: pk.tint } : {}; };
+  const trafficBeamFields = (p, carId) => { const pk = trafficPickOf(p, carId); return pk ? { beam: { lut: pk.lut, conv: pk.conv }, tint: pk.tint } : p && p.trafficTint ? { tint: p.trafficTint } : {}; };   // 12-24, Anya: no beam of its own = our lamp's colour
   function trafficSources(objects, eye, p, A) {
     eye = eye || [-2, 0.37, 1.2]; const groups = new Map(), lim = trafficLimits(p);
     for (const ob of objects) if (ob.traffic !== undefined) { if (!groups.has(ob.traffic)) groups.set(ob.traffic, []); groups.get(ob.traffic).push(ob); }
@@ -1669,7 +1669,7 @@ const surfTexCPU = (s, off, mat) => {
   }
   const veilStrength = (v) => glareStrength(v) > 0 ?(glareLevel(v) === 'dry-low' ? 0.5 : 1) : 0;
   function reflectionSources(objects, p) {
-    const lamps = objects.filter((o) => o.headlamp || o.taillamp).map((o) => ({ x: o.x, y: o.y, z: o.z, cd: o.eyeCd === undefined ? o.emit[0] * Math.PI * o.r * o.r : o.eyeCd, rgb: o.taillamp ? [1, 0.03, 0.015] : [1, 1, 0.93] }));
+    const lamps = objects.filter((o) => o.headlamp || o.taillamp).map((o) => ({ x: o.x, y: o.y, z: o.z, cd: o.eyeCd === undefined ? o.emit[0] * Math.PI * o.r * o.r : o.eyeCd, rgb: o.taillamp ? [1, 0.03, 0.015] : o.beamTint ? [o.beamTint[0], o.beamTint[1], 0.93 * o.beamTint[2]] : [1, 1, 0.93] }));
     return p && p.surfaceSheen ? lamps.concat(surfaceSources(objects, p).slice(0, Math.max(0, 64 - lamps.length - (p.pointLights || []).length))) : lamps;
   }
   // Broadening the mirror image mostly along the viewing direction makes a road streak.
