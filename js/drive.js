@@ -744,7 +744,7 @@ const surfTexCPU = (s, off, mat) => {
     },
     apply(objects, o) {
       // Test table availability once per frame, never scan it per lamp.
-      o = Object.assign({}, o); if (o.lut && !o.lut.data) o.lut = null; o.hasDesign = !!(o.lut && o.lut.data.some((x) => x > 0));
+      o = Object.assign({}, o); if (o.lut && !o.lut.data) o.lut = null; o.hasDesign = hasLight(o.lut);
       for (const ob of objects) if (ob.headlamp) {
         const cd = Headlamp.cd(ob, o), e = o.eye || [-2, 0.37, 1.2], dx = e[0] - ob.x, dy = e[1] - ob.y, dz = e[2] - ob.z;
         const cos = Math.max(1e-6, (dx * ob.nx + dy * ob.ny) / Math.hypot(dx, dy, dz));
@@ -770,11 +770,20 @@ const surfTexCPU = (s, off, mat) => {
   // p.lightRange (m) and p.lightCars (nearest cars) come from the drive options; defaults are the original 150 m / 8 cars.
   function trafficLimits(p) { return { range: p && p.lightRange > 0 ? p.lightRange : TRAFFIC_RANGE, cars: p && p.lightCars > 0 ? p.lightCars : TRAFFIC_CARS }; }
   let genericLow;
+  // Does a beam table hold any light? Asked many times a frame (every car, lamp and reflector), and a designed low beam starts with thousands of zeros, so a scan from
+  // the start cost 5 ms a frame with traffic (12-24). Remember where the light was found; look again only if that sample went dark or the table changed.
+  const litAt = new WeakMap();
+  function hasLight(lut) {
+    const d = lut && lut.data; if (!d) return false;
+    const i = litAt.get(d); if (i !== undefined && d[i] > 0) return true;
+    for (let k = 0; k < d.length; k++) if (d[k] > 0) { if (typeof d === 'object') litAt.set(d, k); return true; }
+    return false;
+  }
   function trafficBeam(p) {
     const mode = p.src && p.src.traffic && p.src.traffic.onMode;
     // oncoming cars use OUR LOW table (p.lowLut), never the high-switched one: the high switch is ours alone
     const low = p.lowLut || p.lut;
-    if (mode === 'symmetric' && low && low.data.some(x => x > 0)) return { lut: low, conv: p.conv || 'A' };
+    if (mode === 'symmetric' && hasLight(low)) return { lut: low, conv: p.conv || 'A' };
     if (!genericLow) genericLow = lutFrom((h, v) => Headlamp.generic(h, v, false), { win: [-90, 90, -90, 90], step: 0.25 });
     return { lut: genericLow, conv: 'A' };
   }
@@ -1402,6 +1411,19 @@ const surfTexCPU = (s, off, mat) => {
   // peak, so 8 equiangular cells landed on the unlit side and the per-jitter value swung by 10^7 (measured, SL1). Log spacing swings ~6x per jitter, the same
   // kind of noise as inScatter (SC1). Samples beyond the lamp are kept: a lamp aimed away still lights the air past it.
   const HALO = { steps: 8 };
+  // Cars going our way (12-24, Anya), endless road only: we see their beams from behind, like our own, so the pair of lamps is one source halfway between them (half the
+  // work) at our own beam's strength (look.scatterGain). Runs after the nearest-N cut, so the freed places are a saving, not more cars. A high/low split beam is left alone.
+  const mergeSameWay = (ranked, p) => {
+    const TG = RF.Touge; if (!(p.touge && TG && TG.plan)) return ranked;
+    const by = new Map(); for (const r of ranked) if (String(r.L.car).startsWith('preceding')) by.set(r.L.car, (by.get(r.L.car) || []).concat(r));
+    const g = p.look && p.look.scatterGain != null ? +p.look.scatterGain : 0.5;
+    return ranked.flatMap((r) => {
+      const c = by.get(r.L.car); if (!c || c.length !== 2 || c[0].L.idx !== c[1].L.idx || Math.hypot(c[0].L.x - c[1].L.x, c[0].L.y - c[1].L.y) < 0.2) return [r];
+      if (r !== c[0]) return [];
+      const a = c[0].L, b = c[1].L, w = (L) => (L.w === undefined ? 1 : L.w);
+      return [{ ...r, L: { ...a, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2, w: (w(a) + w(b)) * g } }];
+    });
+  };
   // OHC (10-29): look.haloCars = how many cars scatter (2 lamps each), capped at 16 lamps. trafficHalo is the on/off (on = 16); an old 4 or 8 still caps the lamps.
   // haloCars absent (old looks, Node tests) = no car cap, so trafficHalo alone sets the count as before.
   function haloN(o) {
@@ -1830,5 +1852,5 @@ const surfTexCPU = (s, off, mat) => {
     return { px, k: ex.k, white: ex.white, key: ex.key };
   }
 
-  RF.Drive = { ellipseOf, mergeEllipses, ELL_K, WEATHER, weatherOf, visOf, phaseOf, veilPsi, veilModelAt, spokeTable, spokeKey, GM_BINS, glareModelGPU, reducedMotion, SHEEN_IDS, OWN_STREAK_IDS, wetBounceW, surfSOf, surfKOf, dryStreakFloorOf, inScatter, scatterTableBins, scatRangeOf, haloRangeOf, SCAT_RANGE, glareEmitter, sourceRGB, veilRGBAt, lampConeOn, lampEyeCd, lightVisible, haloLevelOf, haloLevelBundle, HALO_LEVELS_B, HALO_DEFAULTS, HALO_RANGE_KEYS, wetnessOf, sigmaOf, wetnessLevels, cornerAt,ownBeamAt, occluded, dipState, AUTO, eyeFor, autoHighSense, autoHighStep,TRAFFIC_CARS, TRAFFIC_RANGE, SURFACE_SOURCES, trafficBeam, trafficSources, trafficAt, trafficPickOf, trafficPickIndexOf, trafficAtlasPool, dipFraction, dipTables, weightedPick, trafficBeamFields, unitTint, beamAt, surfaceSources, Headlamp, GLARE, GLARE_BANDS, GLARE_WEIGHT, glareSigma, glareLevel, capGlare, glareStrength, brightCap, glareSources, veilAt, inScatter, trafficHalo, haloN, HALO, scatterPhase, scatterJitter, SCAT, scatterTableBins, tableBinSteps, parseBinCounts, binCountsFor, qualityCounts, airLevelBundle, airLevelOf, scatterTableAt, TABLE,veilStrength, reflectionSources, wetLobe, wetGGX, WET_GGX, wetTuneOf, wetRoughK, wetGainOf, markingTuneOf, markCover, MARK_FADE_MEAN, wetPatchAt, wetPatchMat, dryLobeOf, dryGGX, DRY_SURF, rippleAt, RP_L, RW_L, RW_T, tiltLobe, streakBlocked, streakShare, streakVisible, streakGlare, MAT_DEF, MAT_KEYS, materials, lutFrom, lutAt, withHigh, hvFast, hv: () => [HV0, HV1], covLat, covLon, laneMarkings, boundOf, hitObj, hit: () => ({ n: [NX, NY, NZ], u: HU, face: HF, scale: HSCALE }), render, probe, lumaOf, exposureOf, adaptStep, ADAPT_DOWN_S, ADAPT_UP_S, ADAPT_SEEK_S, tonemap, L_REF };
+  RF.Drive = { hasLight, mergeSameWay, ellipseOf, mergeEllipses, ELL_K, WEATHER, weatherOf, visOf, phaseOf, veilPsi, veilModelAt, spokeTable, spokeKey, GM_BINS, glareModelGPU, reducedMotion, SHEEN_IDS, OWN_STREAK_IDS, wetBounceW, surfSOf, surfKOf, dryStreakFloorOf, inScatter, scatterTableBins, scatRangeOf, haloRangeOf, SCAT_RANGE, glareEmitter, sourceRGB, veilRGBAt, lampConeOn, lampEyeCd, lightVisible, haloLevelOf, haloLevelBundle, HALO_LEVELS_B, HALO_DEFAULTS, HALO_RANGE_KEYS, wetnessOf, sigmaOf, wetnessLevels, cornerAt,ownBeamAt, occluded, dipState, AUTO, eyeFor, autoHighSense, autoHighStep,TRAFFIC_CARS, TRAFFIC_RANGE, SURFACE_SOURCES, trafficBeam, trafficSources, trafficAt, trafficPickOf, trafficPickIndexOf, trafficAtlasPool, dipFraction, dipTables, weightedPick, trafficBeamFields, unitTint, beamAt, surfaceSources, Headlamp, GLARE, GLARE_BANDS, GLARE_WEIGHT, glareSigma, glareLevel, capGlare, glareStrength, brightCap, glareSources, veilAt, inScatter, trafficHalo, haloN, HALO, scatterPhase, scatterJitter, SCAT, scatterTableBins, tableBinSteps, parseBinCounts, binCountsFor, qualityCounts, airLevelBundle, airLevelOf, scatterTableAt, TABLE,veilStrength, reflectionSources, wetLobe, wetGGX, WET_GGX, wetTuneOf, wetRoughK, wetGainOf, markingTuneOf, markCover, MARK_FADE_MEAN, wetPatchAt, wetPatchMat, dryLobeOf, dryGGX, DRY_SURF, rippleAt, RP_L, RW_L, RW_T, tiltLobe, streakBlocked, streakShare, streakVisible, streakGlare, MAT_DEF, MAT_KEYS, materials, lutFrom, lutAt, withHigh, hvFast, hv: () => [HV0, HV1], covLat, covLon, laneMarkings, boundOf, hitObj, hit: () => ({ n: [NX, NY, NZ], u: HU, face: HF, scale: HSCALE }), render, probe, lumaOf, exposureOf, adaptStep, ADAPT_DOWN_S, ADAPT_UP_S, ADAPT_SEEK_S, tonemap, L_REF };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

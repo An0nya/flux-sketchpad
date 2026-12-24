@@ -532,7 +532,7 @@
     return false;
   }
   function trafficLight(obs,A,p){
-    const a=attitude(A.dist, A.touge, A),eye=apply([a.forward,a.left,a.up],[-2,.37,1.2]),tr=p.src.traffic,hasDesign=p.lut.data.some(v=>v>0);
+    const a=attitude(A.dist, A.touge, A),eye=apply([a.forward,a.left,a.up],[-2,.37,1.2]),tr=p.src.traffic,hasDesign=D.hasLight(p.lut);
     for(const ob of obs)if(ob.headlamp){
       const pk=D.trafficPickOf(p,ob.traffic), own=p.trafficTint||[1,1,1], tint=pk&&pk.tint?pk.tint:own;   // BT: this car's own beam and colour, when the shuffle gives it one
       const f=A.frame(ob.x,ob.y),q=A.surface(f.s,f.off),dir=ob.nx*f.t[0]+ob.ny*f.t[1],forward=unit([ob.nx,ob.ny,q.grade*dir]),left=unit(cross(q.normal,forward)),d=eye.map((v,i)=>v-[ob.x,ob.y,ob.z][i]),local=[dot(d,forward),dot(d,left),dot(d,q.normal)];

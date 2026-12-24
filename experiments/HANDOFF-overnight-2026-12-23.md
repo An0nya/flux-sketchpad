@@ -181,3 +181,10 @@ Still pictures, div 2.8 against 1.8: 0.6% of pixels differ by more than 3 levels
 
 - BACKLOG (Anya, 12-24): sturdier working intersections on the endless road (cross traffic, turns, signals and give-way), to go with the brake and turn signal lamps.
 - The phone link host (rawcdn.githack.com) now shows an "External Content Notice" first; tap "Open the page". My automated link check stops at that notice: check the files' status codes and load the same commit locally instead.
+- 12-24 fog speed (Anya's phone recording, 42 to 12 fps in 32 s):
+  - OBSERVED on the phone: nearly every stage, JavaScript and GPU, took about twice as long by the end; objects 3.5 to 22 ms as triangles went 0.46M to 1.7M (her state draws every tree in 140 m at full detail).
+  - OBSERVED on the Mac: the same stretch is no slower after 60 s of driving (25.5, then 22.7 ms), so no leak. INFERRED: the phone throttles.
+  - FIXED: trafficBeam and two others scanned the beam table for a first lit sample on every call; a designed low beam starts with thousands of zeros (the placeholder low does not, so earlier timings hid it). D.hasLight remembers it.
+  - Same-way cars: the two lamps are one fog source at our own beam's strength (D.mergeSameWay), endless road only.
+  - Mac, her state with traffic: 24.2 to 16.3 ms; same-way cars only 18.7 to 11.3; no traffic 12.3 to 10.4.
+  - Fog presets: our own beam is the baseline level at every step (her taste).

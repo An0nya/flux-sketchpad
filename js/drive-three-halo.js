@@ -758,7 +758,7 @@ export function haloPass(renderer, u) {
       const eye = p.eye || [-2, 0.37, 1.2], traffic = toCarFrame(D.trafficSources(world.objects, eye, p, world.A), u.carFromWorld.value, world.A, look.wetBouncePlane === true);
       if (!traffic.length) return null;
       const atlas = !!D.trafficAtlasPool(p, traffic), legacy = atlas ? null : D.trafficBeam(p), N = D.haloN(p) || HALO_MAXL;
-      const ranked = traffic.map((L, i) => ({ L, i, d: Math.hypot(L.x - eye[0], L.y - eye[1], L.z - eye[2]) })).sort((a, b) => a.d - b.d || a.i - b.i).slice(0, Math.min(N, HALO_MAXL));
+      const ranked = D.mergeSameWay(traffic.map((L, i) => ({ L, i, d: Math.hypot(L.x - eye[0], L.y - eye[1], L.z - eye[2]) })).sort((a, b) => a.d - b.d || a.i - b.i).slice(0, Math.min(N, HALO_MAXL)), p);
       const used = [];
       for (const { L } of ranked) { const idx = atlas ? (L.idx !== undefined ? L.idx : D.trafficPickIndexOf(p, L.car)) : 0; if (atlas && idx < 0) continue; used.push({ L, idx }); }
       const smRes = SM_RES[look.shadowRes] || SM_RES['1024x512'], smCap = Math.max(1, Math.floor((renderer.capabilities.maxTextureSize || 4096) / smRes[1]));   // the maps stack vertically in one texture: never taller than the GPU allows (fewer maps, nearest kept)
@@ -793,7 +793,7 @@ export function haloPass(renderer, u) {
       halo.sources = traffic;   // test hook: the sources the table was built from (beam, tint, axis)
       const atlas = !!D.trafficAtlasPool(p, traffic);   // HB: the same test as drive-three.js
       const tanH = Math.tan(p.hfov * Math.PI / 360), sig = D.sigmaOf(p.look || {}), legacy = atlas ? null : D.trafficBeam(p);
-      const ranked = traffic.map((L, i) => ({ L, i, d: Math.hypot(L.x - eye[0], L.y - eye[1], L.z - eye[2]) })).sort((a, b) => a.d - b.d || a.i - b.i).slice(0, Math.min(N, HALO_MAXL));
+      const ranked = D.mergeSameWay(traffic.map((L, i) => ({ L, i, d: Math.hypot(L.x - eye[0], L.y - eye[1], L.z - eye[2]) })).sort((a, b) => a.d - b.d || a.i - b.i).slice(0, Math.min(N, HALO_MAXL)), p);
       const used = [];
       for (const { L } of ranked) {
         const idx = atlas ? (L.idx !== undefined ? L.idx : D.trafficPickIndexOf(p, L.car)) : 0;   // HB: a high-dip source carries its atlas slot

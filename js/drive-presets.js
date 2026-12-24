@@ -20,7 +20,8 @@
   const WET2 = Object.assign({}, WET1, { surfaceSheen: true, streakLampPattern: true, streakOcclusion: true, markingWet: 'standard', wetRipple: 0.25 });
   const SHADOW_KEYS = ['trafficShadows', 'shadowRes', 'trafficShadowSoft'];   // the Shadows group owns these; the halo bundles also carry them
   const RANGE_KEYS = ['haloRange', 'trafficRange', 'trafficLightRange'];       // written with a fog step, not compared (like haloLevelOf)
-  const fog = (level, res) => Object.assign({ trafficHalo: 16, lampConeRes: res }, D().airLevelBundle(level), omit(D().haloLevelBundle(level), SHADOW_KEYS));
+  // 12-24 (Anya): our own beam is the baseline level at every step: coarse, half size and strongly blurred looks more like real mist than the finer levels
+  const fog = (level, res) => Object.assign({ trafficHalo: 16, lampConeRes: res }, D().airLevelBundle('baseline'), omit(D().haloLevelBundle(level), SHADOW_KEYS));
   const GLARE = (o) => (o && o.glare && o.glare !== 'off' ? {} : { glare: 'dry' });   // a glare strength already chosen in the top strip stays
 
   // step: [id, label, bundle | (options) => bundle, what it does]
@@ -49,9 +50,9 @@
       ['lamps', 'Cars and lamps', { trafficShadows: 'all', shadowRes: '512x512', trafficShadowSoft: '2x2', lampShadows: '4' }, 'softer, plus four street lamps (needs mesh trees)']] },
     { id: 'fog', label: 'Fog and beams', skip: RANGE_KEYS, steps: [
       ['basic', 'Basic', { scatter: 0, trafficHalo: 0, lampConeRes: 'legacy' }, 'no headlamp beams in the air'],
-      ['low', 'Low', () => fog('low', 'quarter'), 'coarse beams from the two nearest cars'],
-      ['medium', 'Medium', () => fog('medium', 'quarter'), 'beams from four cars'],
-      ['high', 'High', () => fog('high', 'half'), 'fine beams from eight cars']],
+      ['low', 'Low', () => fog('low', 'quarter'), 'your beam, and the two nearest cars'],
+      ['medium', 'Medium', () => fog('medium', 'quarter'), 'your beam, and four cars'],
+      ['high', 'High', () => fog('high', 'half'), 'your beam, and finer beams from eight cars']],
     note: 'A beam step in clear air starts a light haze.' },
     { id: 'glare', label: 'Eye glare', steps: [
       ['off', 'Off', { glare: 'off', glareModel: 'current' }, 'lamps never dazzle'],
