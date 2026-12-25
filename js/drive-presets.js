@@ -21,7 +21,7 @@
   const SHADOW_KEYS = ['trafficShadows', 'shadowRes', 'trafficShadowSoft'];   // the Shadows group owns these; the halo bundles also carry them
   const RANGE_KEYS = ['haloRange', 'trafficRange', 'trafficLightRange'];       // written with a fog step, not compared (like haloLevelOf)
   // 12-24 (Anya): our own beam is the baseline level at every step: coarse, half size and strongly blurred looks more like real mist than the finer levels
-  const fog = (level, res) => Object.assign({ trafficHalo: 16, lampConeRes: res }, D().airLevelBundle('baseline'), omit(D().haloLevelBundle(level), SHADOW_KEYS));
+  const fog = (level, res) => Object.assign({ trafficHalo: 16, lampConeRes: res }, D().airLevelBundle('baseline'), omit(D().haloLevelBundle(level), SHADOW_KEYS), { haloDiv: 4 });   // 12-24: a quarter of the picture width looks the same as 1/1.4 and costs half the frame in foggy traffic; coarser than that gains nothing
   const GLARE = (o) => (o && o.glare && o.glare !== 'off' ? {} : { glare: 'dry' });   // a glare strength already chosen in the top strip stays
 
   // step: [id, label, bundle | (options) => bundle, what it does]
