@@ -3001,7 +3001,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     const ownHigh = E('select', { 'data-anim': 'own-high', 'aria-label': 'Own high beam', title: 'Our high beam when the high switch is on: the generic high beam, or a saved high beam from the library (it is added to our low beam).' });
     const renderTrafficList = () => {
       const o = info() ? info().o : ui.dvOpts || {}, out = Array.isArray(o.trafficOutIds) ? o.trafficOutIds : [];   // the list can be built before the first picture
-      V.trafficList.replaceChildren(E('summary', {}, 'use in traffic'), ...trafficItems().filter(e => e.beamKind === 'low').map(e => E('label', {}, E('input', { type: 'checkbox', checked: !out.includes(e.id), 'data-id': e.id }), ' ' + beamLabel(e))));
+      V.trafficList.replaceChildren(E('summary', {}, 'use in traffic'), ...trafficItems().filter(e => e.beamKind === 'low').map(e => E('label', {}, E('input', { type: 'checkbox', ...(out.includes(e.id) ? {} : { checked: '' }), 'data-id': e.id }), ' ' + beamLabel(e))));
     };
     const fillOwn = () => {
       const keep = { l: info() && info().o.ownLow, h: info() && info().o.ownHigh }, lo = libFind(keep.l, 'low'), hi = libFind(keep.h, 'high');

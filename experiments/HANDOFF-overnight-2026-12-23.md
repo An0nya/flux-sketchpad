@@ -237,3 +237,5 @@ Still pictures, div 2.8 against 1.8: 0.6% of pixels differ by more than 3 levels
 - Tried, not kept: trees sorted near to far (no gain); a depth-only pass for bark (Mac: -7 % of the object draw in woods, but it draws the bark twice, and the phone looks bound by draws and data, not pixels).
 - Mac, object draw alone: detailed trees are up to about two thirds of it in wooded places (43 trees, 8.5 ms); traced boxes (buildings) 2-3 ms in the city.
 - FOUND, not fixed: the endless road never plants undergrowth (0 plants at every spot checked, with the option on): undergrowth() turns verge plants into bushes, and that road has no verge plants.
+- 71fb4c1: full run 277 tests, the same 25 old failing checks plus one, BT-traffic-beams "still unticked after a reload". Not from 71fb4c1: 6a40134 fails it 3 of 3, 71fb4c1 2 of 3. Cause: the box was built with
+  checked="false", which HTML reads as ticked; a later refresh usually hid it. Fixed (the attribute is left out), 6 of 6 runs pass. d220992 had claimed this fixed; it was only fixed in timing.
