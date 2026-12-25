@@ -108,7 +108,8 @@ vec3 tdOuter(vec3 p,vec3 n,vec3 v,float s,float off,float e0,float hl){
 function planBody(body) {
   const b = tdBody(body, true), i = b.indexOf('float e0=-lane/2.0, e1=1.5*lane;'), j = b.indexOf('if(grain>0.0');
   if (i < 0 || j < i) throw new Error('endless road: surface() text moved');
-  const head = `float planTex(float S,float off,float hl,float rough,out vec2 tilt){   /* brightness of the asphalt, and its small slopes (along, across) */
+  const head = `uniform float paintMode;
+float planTex(float S,float off,float hl,float rough,out vec2 tilt){   /* brightness of the asphalt, and its small slopes (along, across) */
   float near=1.0-smoothstep(.02,.2,hl),mid=1.0-smoothstep(.15,1.2,hl),k=clamp(rough/.035,0.0,1.6);
   float F=mod(S,64.0),stone=1.0-smoothstep(.002,.02,hl),a=tdVN(vec2(F*7.0,off*7.0)),g1=tdVN(vec2(F*55.0,off*55.0)),g2=tdVN(vec2(F*55.0+17.0,off*55.0+5.0)),big=tdVN(vec2(S*.12,off*.45));
   float w=1.7,e=.12,h0=tdVN(vec2(S*w,off*w*.6)),hs=tdVN(vec2((S+e)*w,off*w*.6)),ho=tdVN(vec2(S*w,(off+e)*w*.6));
@@ -121,7 +122,7 @@ function planBody(body) {
 float planDash(float s,float hl,float period,float on){return longitudinal(s,hl,vec4(-60.0-mod(distance,period),1e5,period,on));}
 `;
   const road = `float e0=roadA.x,eO=roadA.y,eT=roadA.z,e1=roadA.w,S0=s+distance; bool town=roadB.x>19.0,eu=mod(floor(roadB.x/10.0),2.0)>.5; int style=int(floor(mod(roadB.x,10.0)+.5)); float sh=roadB.y,mid=.5*(eO+eT);
-  geoN=n; vec2 tilt; float tone=planTex(mod(S0,1600.0),off,hl,roadC,tilt); vec2 T=f.zw; vec3 nr=normalize(n-vec3(T*tilt.x+vec2(-T.y,T.x)*tilt.y,0.0));
+  geoN=n; vec2 tilt=vec2(0.0),T=f.zw; float tone=1.0; if(paintMode<1.5) tone=planTex(mod(S0,1600.0),off,hl,roadC,tilt);
   float white=0.0,yellow=0.0,W=.06;
   if(style>0) white+=coverage(off,ho,e0+.2-W,e0+.2+W)+coverage(off,ho,e1-.2-W,e1-.2+W);
   if(style==1||style==3) { if(eu) white+=coverage(off,ho,eO-W,eO+W)*(style==3?1.0:planDash(s,hl,12.0,4.0)); else yellow+=coverage(off,ho,eO-.16,eO-.05)+coverage(off,ho,eO+.05,eO+.16); }
@@ -142,7 +143,14 @@ float planDash(float s,float hl,float period,float on){return longitudinal(s,hl,
 #ifdef MARKFADE
   { float mc=markCover(S0,off,hl); white*=mc; yellow*=mc; }
 #endif
+  if(paintMode>1.5) { if(white+yellow<.004) discard; tone=planTex(mod(S0,1600.0),off,hl,roadC,tilt); } else if(paintMode>.5) { white=0.0; yellow=0.0; }   /* SHARP LINES: 1 = the picture without its paint, 2 = only the paint, as the difference from the asphalt under it */
+  vec3 nr=normalize(n-vec3(T*tilt.x+vec2(-T.y,T.x)*tilt.y,0.0));
   if(white>0.0)r+=white*shade(p,nr,v,5); if(yellow>0.0)r+=yellow*shade(p,nr,v,6); rest-=white+yellow;
+  if(paintMode>1.5) {
+#ifdef WETPATCH
+    wpSet(S0,off);
+#endif
+    return r-(white+yellow)*tone*shade(p,nr,v,roadId); }
   if(rest>0.0) {
     bool res=style==4; float paved=res?coverage(off,ho,e0-sh,eO+.4)+coverage(off,ho,eT-.4,e1+sh):coverage(off,ho,e0-sh,e1+sh); paved=max(paved,arm);
     if(paved>0.0) {
@@ -192,7 +200,7 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
   const material = new T.ShaderMaterial({ uniforms: u, vertexShader: vertex, fragmentShader: fragment, side: T.DoubleSide, depthTest: true, depthWrite: true });
   material.userData.fragPlain = fragment; material.userData.fragDetail = prefix + 'varying vec3 worldPoint, roadNormal; varying vec4 roadUV;\n' + bodyTD + tail;   // drive-three.js swaps the base text on the route's terrainDetail flag
   const PV = 'varying vec4 roadA, roadB; varying float roadC;\n';
-  material.userData.fragRoad = () => 'vec3 geoN;\n' + prefix + 'varying vec3 worldPoint, roadNormal; varying vec4 roadUV;\n' + PV + planBody(rep(rep(ground.slice(ground.indexOf('uniform sampler2D marks;'), ground.indexOf('void main()')), 'vec4 f=roadFrame(p.xy);', 'vec4 f=roadUV;', true), 'n=vec3(0,0,1);', 'n=normalize(roadNormal);', true)) + tail;   // the endless road, built only when it is first used
+  material.userData.fragRoad = () => 'vec3 geoN;\n' + prefix + 'varying vec3 worldPoint, roadNormal; varying vec4 roadUV;\n' + PV + planBody(rep(rep(ground.slice(ground.indexOf('uniform sampler2D marks;'), ground.indexOf('void main()')), 'vec4 f=roadFrame(p.xy);', 'vec4 f=roadUV;', true), 'n=vec3(0,0,1);', 'n=normalize(roadNormal);', true)) + rep(tail, ' if(sigma>0.0){float T=exp(-sigma*t); c=c*T', ' if(paintMode>1.5){gl_FragColor=vec4(c*exp(-sigma*t),1);gl_FragDepth=min(.99999,t/5000.0)-1e-5;return;}   // SHARP LINES: no air here, the picture already has it\n if(sigma>0.0){float T=exp(-sigma*t); c=c*T');   // the endless road, built only when it is first used
   material.userData.vertexRoad = 'attribute vec4 secA, secB; attribute float secC;\n' + PV + rep(vertex, 'void main(){', 'void main(){roadA=secA;roadB=secB;roadC=secC;');
   // PT depthZ: the lit material's vertex text with a real depth (t/5000 at each vertex, as gl_FragDepth wrote per pixel); drive-three.js shading() swaps it in
   material.userData.vertexBase = vertex; material.userData.vertexZ = rep(vertex, 'gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),0,q.x);', 'gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),(2.0*min(.99999,length(position-eye)/5000.0)-1.0)*q.x,q.x);');
@@ -286,7 +294,20 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
     if(changed){geomVer++;for(const k in at)at[k].needsUpdate=true;}
   }
   let geomVer=0, shKey=null;   // BRIEF J: geomVer moves when update() changes a stored ribbon value; shKey = the inputs of the last shadow render
-  return { scene, camera, material, skyMaterial, skyLast, geometry, get geomVer(){return geomVer;}, shadowStats(){return {...stat};},   // SM: the ribbon and its version (drive-three-shadowmaps.js renders it per car)
+  // SHARP LINES (option sharpReflectors, 12-25, Anya: lane markings should stay clean in a 480 or 360 picture). The endless road's paint leaves the picture (paintMode 1) and
+  // is added at canvas resolution (2) as its difference from the asphalt under it, so the fog and lamp glow already in the picture count once. Depth: the objects' from the
+  // picture (30 cm + 1% slack), then the road's own at canvas resolution; no extra texture in the road shader (iPhones allow 16).
+  let paint=null;
+  const paintDraw=(renderer,out,objDepth)=>{
+    if(!paint){const scene=new T.Scene(),mat=new T.ShaderMaterial({uniforms:{d:{value:null}},vertexShader:'varying vec2 q;void main(){q=position.xy*.5+.5;gl_Position=vec4(position.xy,0,1);}',fragmentShader:'uniform sampler2D d;varying vec2 q;void main(){float z=texture2D(d,q).r;gl_FragDepth=min(1.0,z*1.01+.00006);gl_FragColor=vec4(0);}',depthFunc:T.AlwaysDepth,colorWrite:false}),m=new T.Mesh(new T.PlaneGeometry(2,2),mat);m.frustumCulled=false;scene.add(m);
+      const lines=new T.Scene(),l=new T.Mesh(geometry,material);l.frustumCulled=false;lines.add(l);paint={scene,mat,m,lines};}
+    paint.mat.uniforms.d.value=objDepth;const ac=renderer.autoClear;renderer.autoClear=false;renderer.setRenderTarget(out);renderer.clear(false,true,false);renderer.render(paint.scene,camera);
+    shadowMaterial.colorWrite=false;renderer.render(shadowScene,camera);shadowMaterial.colorWrite=true;
+    const k={transparent:material.transparent,blending:material.blending,blendSrc:material.blendSrc,blendDst:material.blendDst};
+    Object.assign(material,{transparent:true,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor});u.paintMode.value=2;
+    try{renderer.render(paint.lines,camera);}finally{Object.assign(material,k);u.paintMode.value=0;renderer.autoClear=ac;}
+  };
+  return { scene, camera, material, skyMaterial, skyLast, geometry, paintDraw, get geomVer(){return geomVer;}, shadowStats(){return {...stat};},   // SM: the ribbon and its version (drive-three-shadowmaps.js renders it per car)
     shadows(renderer){
       // BRIEF J: the depth maps read only the lamp eyes (u.lamp, nLamp), carFromWorld and the ribbon position (eye, tanH, size are set here).
       // Same inputs as the last render = the maps already hold that depth, so the two renders are skipped. The texture assignments stay unconditional.
@@ -381,6 +402,6 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
       }
       if(changed){geomVer++;for(const key of ['position','normal','routeUV'])geometry.attributes[key].needsUpdate=true;}
     },
-    dispose(){if(crest.rt){crest.rt.dispose();crest.mat.dispose();}geometry.dispose();material.dispose();shadowMaterial.dispose();shadows.forEach(q=>q.dispose());sky.geometry.dispose();skyMaterial.dispose();}
+    dispose(){if(paint){paint.mat.dispose();paint.m.geometry.dispose();}if(crest.rt){crest.rt.dispose();crest.mat.dispose();}geometry.dispose();material.dispose();shadowMaterial.dispose();shadows.forEach(q=>q.dispose());sky.geometry.dispose();skyMaterial.dispose();}
   };
 }

@@ -401,7 +401,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `qualityGovernor` | quality governor | profile | More | "off" | - |
 | `distanceLod` | distance LOD | profile | More | "off" | - |
 | `ribbonCache` | ribbon cache (mountain pass road mesh) | profile | no control | false | needs `gpu` [tooltip] |
-| `sharpReflectors` | sharp far reflectors | profile | More | "off" | needs `gpuOn` [none] |
+| `sharpReflectors` | sharp reflectors and lane lines | profile | More | "off" | needs `gpuOn` [none] |
 
 #### Panels and layout (`diagnostics`)
 

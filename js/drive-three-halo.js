@@ -842,7 +842,8 @@ export function haloPass(renderer, u) {
       const ar = /^([\d.]+)-([\d.]+)$/.exec(String(look.haloAutoRange || '4-8')) || ['', '4', '8'];
       if (nRule <= HALO_FEW) autoFew = true; else if (nRule >= HALO_FEW + 2) autoFew = false;
       const divAuto = +look.haloDiv > 0 ? +look.haloDiv : (autoFew ? +ar[1] : +ar[2]); halo.div = divAuto;
-      ensure(p, used.length, divAuto, ffN); halo.fine = lay ? { n: lay.F, tab: [lay.tw, lay.th], fine: [lay.fw, lay.fh], size: [lay.W, lay.H] } : null;
+      ensure(p, used.length, divAuto * (p.tableK || 1), ffN);   // 12-25: under 640 wide the table keeps the size it has at 640, or the cutoff goes
+      halo.fine = lay ? { n: lay.F, tab: [lay.tw, lay.th], fine: [lay.fw, lay.fh], size: [lay.W, lay.H] } : null;
       const timing = !!globalThis.SL_HALO_TIMING; if (timing) { renderer.getContext().finish(); } const t0 = timing ? performance.now() : 0;   // test hook: wall time of the table pass, synchronised by a 1-pixel readback
       const nearSub = [1, 2, 4].includes(+look.haloNearSub) ? +look.haloNearSub : HALO_SUB;   // AT: sub-passes for lamps within HALO_NEAR (4 = as before)
       const useOcc = !!(occ && p.touge); halo.occ = useOcc; const refineN = [8, 16, 32, 64, 128, 256, 512, 2048].includes(+look.haloCrossingRefine) ? +look.haloCrossingRefine : 0;   // P1c: the crossing bin's extra steps (0 = the shipped six; 32..2048 = the refined ladder's cell count); CE (haloConeEqui) replaces the ladder, so the effective value is ceN ? 0 : refineN

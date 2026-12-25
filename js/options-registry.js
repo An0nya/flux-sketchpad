@@ -1798,13 +1798,13 @@
       note: 'Normalised at load: unknown stored values become 8 (TL2).',
     },
     {
-      id: 'simCeiling', kind: 'profile', type: 'enum', values: ['low', 'medium', 'high', 'ultra', 'native'],
+      id: 'simCeiling', kind: 'profile', type: 'enum', values: ['tiny', 'small', 'low', 'medium', 'high', 'ultra', 'native'],
       default: 'high', label: 'resolution ceiling',
       control: '[data-anim="resolution"]', where: 'more', query: null,
       group: 'performance', cost: 'scene-regenerate',
       owner: ['js/drive-anim.js'],
       tests: ['node:barbicane-simCeiling'],
-      note: 'low 640, medium 960, high 1600, ultra 2560, native up to 3840.',
+      note: 'tiny 360, small 480 (12-25; best with sharpReflectors on), low 640, medium 960, high 1600, ultra 2560, native up to 3840.',
     },
     {
       id: 'minFps', kind: 'profile', type: 'enum', values: [20, 30, 45, 60],
@@ -2673,13 +2673,13 @@
     },
     {
       id: 'sharpReflectors', kind: 'profile', type: 'enum', values: ['off', 'on'],
-      default: 'off', label: 'sharp far reflectors',
+      default: 'off', label: 'sharp reflectors and lane lines',
       control: '[data-dv="sharpReflectors"]', where: 'more', query: null,
       group: 'performance', cost: 'recompile',
       owner: ['js/drive-three-objects.js', 'js/drive-three.js', 'js/drive-anim.js', 'js/spec-ui.js'],
       requires: [need('gpuOn')],
       tests: ['node:drive-sharp', 'SR-sharp-reflectors'],
-      note: 'SHARP REFLECTORS (12-24, Anya: far reflectors look wrong in a 640-wide picture). Reflectors and lamp lenses smaller than a picture pixel are drawn at the canvas resolution and added before the picture is clipped to white. Same light. Does nothing when the picture is already as fine as the canvas, or with the bloom glare.',
+      note: 'SHARP REFLECTORS (12-24, Anya: far reflectors look wrong in a 640-wide picture). Reflectors and lamp lenses smaller than a picture pixel are drawn at the canvas resolution and added before the picture is clipped to white. Same light. 12-25: on the endless road the lane lines and crossings too. Does nothing when the picture is already as fine as the canvas, or with the bloom glare.',
     },
   ];
 

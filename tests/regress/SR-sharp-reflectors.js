@@ -27,6 +27,12 @@ setTimeout(() => { console.log('[FAIL] watchdog: no result after 5 min'); proces
     ok('1. on: a canvas-size layer, the picture gives the discs up, less white on the screen', on.layer && !off.layer && on.canvas[0] > on.sim[0] && on.sum < off.sum && on.white > 0 && on.white < off.white, { off, on });
     await set({ sharpReflectors: 'off' }); await sleep(1500); const back = await shot(); ok('2. off again: the same bytes', back.h === off.h && !back.layer, { off: off.h, back: back.h });
     await page.setViewportSize({ width: 1200, height: 860 }); await set({ sharpReflectors: 'on', simCeiling: 'ultra' }); await sleep(2000); const fine = await shot(); ok('3. a picture as fine as the canvas makes no layer', !fine.layer && fine.renderer === 'three', fine);
+    // SHARP LINES (12-25): on the endless road a small picture with the option on must match a big one along the lane lines better than the small picture alone
+    await page.setViewportSize({ width: 1900, height: 1200 }); await set({ freeRoad: true, mountainPass: true, trafficDensity: 0, glare: 'off', simCeiling: 'native', sharpReflectors: 'off' }); await sleep(5000);
+    const px = () => page.evaluate(() => { const A = RF.DriveAnim._, V = A.V; A.frame(); const a = V.gl.readCanvas(), W = V.gl.cw, H = V.gl.ch, o = []; for (let y = Math.round(H * .1); y < H * .4; y += 2) for (let x = 0; x < W; x += 2) o.push(a[4 * (y * W + x) + 1]); return { o, road: !!(RF.Touge && RF.Touge.plan), canvas: V.p.canvas, fail: String(V.gpuFailure || '') }; });
+    const big = await px(); await set({ simCeiling: 'tiny' }); await sleep(3000); const small = await px(); await set({ sharpReflectors: 'on' }); await sleep(3000); const lines = await px();
+    const far = (q) => q.o.reduce((n, v, i) => n + (Math.abs(v - big.o[i]) > 12 ? 1 : 0), 0) / q.o.length;
+    ok('5. lane lines: 360 wide with the layer is closer to the full picture than without', big.road && lines.canvas && !lines.fail && far(lines) < far(small) * 0.7, { small: far(small), lines: far(lines), road: big.road, canvas: lines.canvas, fail: lines.fail });
     ok('4. no page errors, GPU renderer throughout', !errors.length && [off, on, back, fine].every((q) => q.renderer === 'three'), errors);
   } finally { await browser.close(); }
   const bad = checks.filter((x) => !x).length; console.log(bad ? 'FAILED ' + bad : 'all ' + checks.length + ' SR checks passed'); process.exit(bad ? 1 : 0);
