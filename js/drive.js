@@ -1127,7 +1127,12 @@ const surfTexCPU = (s, off, mat) => {
         const t = ((q.p[0] - eye[0]) * n[0] + (q.p[1] - eye[1]) * n[1] + (q.p[2] - eye[2]) * n[2]) / dn; if (!(t > 0)) return null;
         const P = [eye[0] + t * rx, eye[1] + t * ry, eye[2] + t * rz], l = [L[0] - P[0], L[1] - P[1], L[2] - P[2]], v = [-rx, -ry, -rz];
         const off = q.off + (P[0] - q.p[0]) * q.lat[0] + (P[1] - q.p[1]) * q.lat[1] + (P[2] - q.p[2]) * q.lat[2]; return { rx, P, l, v, road: off >= q.lo && off <= q.hi }; };   // road band per eye ray: the sheen lives on asphalt and paint
-      const align = (ph) => { const H = hit(ph); if (!H) return -2; const ll = Math.hypot(...H.l), h = [H.l[0] / ll + H.v[0], H.l[1] / ll + H.v[1], H.l[2] / ll + H.v[2]]; return dotv(h, n) / Math.hypot(...h); };
+      const n0 = n[0], n1 = n[1], n2 = n[2], num = (q.p[0] - eye[0]) * n[0] + (q.p[1] - eye[1]) * n[1] + (q.p[2] - eye[2]) * n[2];
+      const align = (ph) => {   // the same sums as hit(), without its lists (12-25): this runs about 1300 times per lamp and frame
+        const rx = Math.cos(az + ph) * cl, ry = Math.sin(az + ph) * cl, rz = -sl, dn = rx * n0 + ry * n1 + rz * n2; if (!(dn < 0)) return -2;
+        const t = num / dn; if (!(t > 0)) return -2;
+        const lx = L[0] - (eye[0] + t * rx), ly = L[1] - (eye[1] + t * ry), lz = L[2] - (eye[2] + t * rz), ll = Math.hypot(lx, ly, lz), h0 = lx / ll + -rx, h1 = ly / ll + -ry, h2 = lz / ll + -rz;
+        return (h0 * n0 + h1 * n1 + h2 * n2) / Math.hypot(h0, h1, h2); };
       let best = 0, bv = align(0);   // re-centre: coarse scan of +-6 deg, then one parabola step
       for (let j = -12; j <= 12; j++) { const ph = j * 0.5 * D2R, a = align(ph); if (a > bv) { bv = a; best = ph; } }
       { const h = 0.5 * D2R, am = align(best - h), ap = align(best + h), den = am - 2 * bv + ap; if (den < 0) best += 0.5 * h * (am - ap) / den; }

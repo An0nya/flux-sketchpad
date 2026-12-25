@@ -10,19 +10,20 @@
   const noise = (seed, salt, x) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return h32(seed, salt, i) * (1 - u) + h32(seed, salt, i + 1) * u; };   // 0..1
   const WATER_DROP = { creek: 2.2, river: 5, large: 6 };
   function make(plan, lane) {
-    const seed = plan.seed, cache = new Map();
+    const seed = plan.seed, cache = new Array(8192).fill(null);   // 12-25: a fixed table, one record per slot; a clash only means working that station out again
     // values that belong to a tile, blended over the 80 m each side of a tile edge
     const blend = (S, f) => { const k = Math.floor(S / TILE), u = S - k * TILE, a = f(plan.tile(k)); if (u < 80) return f(plan.tile(k - 1)) * (.5 - .5 * smooth(u / 80)) * (1) + a * (.5 + .5 * smooth(u / 80)); if (u > 120) { const w = .5 * smooth((u - 120) / 80); return a * (1 - w) + f(plan.tile(k + 1)) * w; } return a; };
     const event = (S) => { const t = plan.tile(Math.floor(S / TILE)); return t.event ? { ...t.event, u: S - t.s0, t } : null; };
     const open = (S, soft) => { const e = event(S); return e ? Math.min(smooth((e.u - e.a + soft) / soft), smooth((e.b + soft - e.u) / soft)) : 0; };   // 1 inside a structure, easing to 0 over soft metres outside it
-    function row(S) {   // everything about station S that does not depend on the offset
-      S = Math.round(S * 1e6) / 1e6; const key = S; let r = cache.get(key); if (r) return r;   // keyed by the exact station: a coarser key made the answer depend on who asked first
-      const t = plan.tile(Math.floor(S / TILE)), sec = plan.section(S, lane), u = S - t.s0, e = event(S);
-      const lean = (q, v) => { if (!q.curvature) return 0; const cl = q.sections[1][1], m = (TILE - cl) / 2; return -clamp(q.curvature * q.kmh * q.kmh / 127 * .4, -.06, .06) * smooth(Math.min((v - m + 30) / 40, (m + cl + 30 - v) / 40)); };   // banking runs in from 30 m before the bend
-      const k = Math.floor(S / TILE), bank = clamp(lean(plan.tile(k - 1), u + TILE) + lean(t, u) + lean(plan.tile(k + 1), u - TILE), -.06, .06),   // neighbours too: a bend near a tile's end banks past it, so left into right rolls over smoothly
-        crown = sec.crown * (1 - Math.abs(bank) / .06);
-      let bump = 0; if (t.bump) { const x = Math.abs(S - t.bump.s), L = t.bump.len / 2; bump = t.bump.table ? t.bump.h * smooth((L + 1.8 - x) / 1.8) : x < L ? t.bump.h * (1 - (x / L) * (x / L)) : 0; }
-      const side = (sd) => {   // heights at the knots, relative to the road's height. Worked out only when asked for (12-23): a point on the road itself needs neither hillside, and the wet-road mirror search asks for thousands of those a frame
+    // 12-25: a record per station is made thousands of times a frame, so its functions are shared (made per record, they cost more than the sums)
+    const lean = (q, v) => { if (!q.curvature) return 0; const cl = q.sections[1][1], m = (TILE - cl) / 2; return -clamp(q.curvature * q.kmh * q.kmh / 127 * .4, -.06, .06) * smooth(Math.min((v - m + 30) / 40, (m + cl + 30 - v) / 40)); };   // banking runs in from 30 m before the bend
+    class Row {
+      constructor(S, sec, bank, crown, bump, event, t, k) { this.S = S; this.sec = sec; this.bank = bank; this.crown = crown; this.bump = bump; this.eR = sec.right - VERGE; this.eL = sec.left + VERGE; this.z = plan.z(S); this.event = event; this.t = t; this.k = k; this.sR = null; this.sL = null; }
+      get R() { return this.sR || (this.sR = side(this, -1)); }
+      get L() { return this.sL || (this.sL = side(this, 1)); }
+    }
+    function side(r, sd) {   // heights at the knots, relative to the road's height. Worked out only when asked for (12-23): a point on the road itself needs neither hillside, and the wet-road mirror search asks for thousands of those a frame
+        const { S, t, k, event: e } = r;
         const n = (salt, cell) => noise(seed, salt + (sd > 0 ? 100 : 0), S / cell), amp = blend(S, (q) => RP.RELIEF[q.relief].side), steep = smooth((amp - 6) / 25);
         const lean = clamp((noise(seed, 7, S / 700) - .5) * 5, -1, 1) * sd, own = (n(3, 170) - .5) * 1.6, dirn = lean * (.45 + .55 * steep) + own * (1 - .6 * steep);   // in high ground one side climbs and the other falls; in low ground each side does its own thing
         const structure = open(S, 14), type = e && e.type, tunnel = type === 'tunnel' ? open(S, 22) : 0, drop = structure > 0 && !tunnel ? (type === 'viaduct' ? 24 : WATER_DROP[e.over] || 4) : 0;
@@ -36,10 +37,15 @@
         });
         const j = RF.Junction && RF.Junction.at(plan, k), arm = j && j.sides.includes(sd) ? smooth((lane + 22 - Math.abs(S - j.s)) / 16) : 0; if (arm > 0) return { h: out.map((q) => q * (1 - arm)), wet: wet * (1 - arm), drop: 0 };   // a side road runs out level, the hillside eases down to it
         return { h: out, wet, drop: drop * structure };
-      };
-      let sR = null, sL = null;
-      r = { S, sec, bank, crown, bump, eR: sec.right - VERGE, eL: sec.left + VERGE, get R() { return sR || (sR = side(-1)); }, get L() { return sL || (sL = side(1)); }, z: plan.z(S), event: e };
-      if (cache.size > 6000) cache.clear(); cache.set(key, r); return r;
+      }
+    function row(S) {   // everything about station S that does not depend on the offset
+      S = Math.round(S * 1e6) / 1e6; const slot = Math.floor(S * 1009) & 8191; let r = cache[slot]; if (r !== null && r.S === S) return r;   // keyed by the exact station: a coarser key made the answer depend on who asked first
+      const t = plan.tile(Math.floor(S / TILE)), sec = plan.section(S, lane), u = S - t.s0, e = event(S);
+      const k = Math.floor(S / TILE), bank = clamp(lean(plan.tile(k - 1), u + TILE) + lean(t, u) + lean(plan.tile(k + 1), u - TILE), -.06, .06),   // neighbours too: a bend near a tile's end banks past it, so left into right rolls over smoothly
+        crown = sec.crown * (1 - Math.abs(bank) / .06);
+      let bump = 0; if (t.bump) { const x = Math.abs(S - t.bump.s), L = t.bump.len / 2; bump = t.bump.table ? t.bump.h * smooth((L + 1.8 - x) / 1.8) : x < L ? t.bump.h * (1 - (x / L) * (x / L)) : 0; }
+      r = new Row(S, sec, bank, crown, bump, e, t, k);
+      cache[slot] = r; return r;
     }
     // the carriageway itself: camber falls away from the middle of each carriageway (one middle without a reserve, two with), unevenness in three lengths
     const strips = (o, x) => { const a = clamp(o, -9, 30) / 1.6, i = Math.floor(a), u = smooth(a - i); return noise(seed, 220 + i, x) * (1 - u) + noise(seed, 221 + i, x) * u; };   // each 1.6 m strip has its own ripple, eased into the next
@@ -61,7 +67,7 @@
     // the junction for the shader, in the speed-bump channel: 3000 both arms, 4000 right only, 5000 left only, +3000 with signals; plus metres past the middle
     function junctionCode(t, S) { const j = RF.Junction.at(plan, t.k); return 3000 + (j.sides.length > 1 ? 0 : j.sides[0] < 0 ? 1000 : 2000) + (j.signal ? 3000 : 0) + clamp(S - j.s, -99, 99); }
     const town = (S) => { const q = plan.tile(Math.floor(S / TILE)).settlement; return q === 'city' || q === 'suburb'; };
-    return { town, plan, lane, height, columns, attrs, row, cols: OUT.length * 2 + 7, bank: (S) => row(S).bank, clear: () => cache.clear() };
+    return { town, plan, lane, height, columns, attrs, row, cols: OUT.length * 2 + 7, bank: (S) => row(S).bank, clear: () => cache.fill(null) };
   }
   RF.RoadGround = { make, OUT, VERGE };
   if (typeof module === 'object' && module && module.exports) module.exports = RF.RoadGround;

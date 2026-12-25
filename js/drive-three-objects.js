@@ -18,6 +18,20 @@ varying vec2 screen;
 void main() { center=aCenter; shape=aShape; pose=aPose; emission=aEmit; planes=aPlane; ties=aTie; matInfo=aMat; flags=aFlags.xy;lod=aFlags.zw; order=aMat.z;
  screen=mix(aBounds.xz,aBounds.yw,position.xy+0.5); gl_Position=vec4(screen,0,1); }
 `;
+// SHARP REFLECTORS (option sharpReflectors, 12-24, Anya: far reflectors look wrong with a 640-wide picture). A disc smaller than a picture pixel is drawn as a
+// pixel-sized spot (and one a few pixels wide as a block) many times brighter than display white, so stretching the picture to the screen turns it into a white square. On, discs under about 4.5 pixels across leave the picture
+// (sharpOut) and are drawn into a layer at canvas resolution (sharpIn), which the display step adds before it clips to white. Their light is unchanged.
+const SUB = 'if(flags.x>0.0 && PI*shape.x*shape.x<footprint*footprint){';
+const swapOnce = (s, a, b) => { if (s.split(a).length !== 2) throw Error('sharpReflectors: object text changed near ' + a.slice(0, 40)); return s.replace(a, () => b); };
+export const sharpOut = (s) => swapOnce(s, SUB, 'if((maskMode==0||maskMode==4)&&flags.x>0.0&&PI*shape.x*shape.x<16.0*footprint*footprint)discard;\n   ' + SUB);
+export function sharpIn(s) {
+  s = swapOnce(s, 'uniform int mapped, maskMode, signKind;', 'uniform int mapped, maskMode, signKind;\nuniform sampler2D sharpDepth; uniform float simPx;');
+  s = swapOnce(s, SUB, 'if(PI*shape.x*shape.x>=16.0*t*t*simPx*simPx)discard;\n   ' + SUB);
+  s = swapOnce(s, 'if(!(t>1e-4 && t<5000.0))discard;vec3 p=eye+t*ray;', 'if(!(t>1e-4 && t<5000.0))discard;vec3 p=eye+t*ray;\n if(t-0.3-0.01*t>5000.0*texture2D(sharpDepth,gl_FragCoord.xy/(size*samples)).r)discard;');   // hidden by an object; the slack covers a pixel of a surface seen edge on
+  s = swapOnce(s, ' if(sigma>0.0){float T=exp(-sigma*t);', ' vec3 lit=sigma>0.0?color*exp(-sigma*t):color;\n if(sigma>0.0){float T=exp(-sigma*t);');
+  return swapOnce(s, ' gl_FragColor=vec4(color,flags.y>0.0?0.0:1.0);', ' gl_FragColor=vec4(min(lit,vec3(65000.0)),1.0);');   // the disc's own light only: the fog in front of it is already in the picture
+}
+const sharpVertex = swapOnce(objectVertex, 'gl_Position=vec4(screen,0,1); }', 'gl_Position=vec4(screen,0,1); if(aFlags.x<=0.0||aShape.w!=3.0)gl_Position=vec4(2,2,2,1); }');
 export const objectFragment = ground.slice(0, ground.indexOf('vec4 roadFrame')).replace('retro*Ep;', 'retro*Ep*retroScale*pow(NoL,eyeFalloff);').replace('vec3 shade(', 'float retroScale=1.0,eyeFalloff=0.0;\nvec3 shade(') + `
 flat varying vec3 center; flat varying vec4 shape, pose, emission, planes, ties; flat varying vec3 matInfo; flat varying vec2 flags,lod; flat varying float order;
 uniform sampler2DArray materialMap;
@@ -125,20 +139,6 @@ void main() {
  gl_FragColor=vec4(color,flags.y>0.0?0.0:1.0);
 }
 `;
-// SHARP REFLECTORS (option sharpReflectors, 12-24, Anya: far reflectors look wrong with a 640-wide picture). A disc smaller than a picture pixel is drawn as a
-// pixel-sized spot (and one a few pixels wide as a block) many times brighter than display white, so stretching the picture to the screen turns it into a white square. On, discs under about 4.5 pixels across leave the picture
-// (sharpOut) and are drawn into a layer at canvas resolution (sharpIn), which the display step adds before it clips to white. Their light is unchanged.
-const SUB = 'if(flags.x>0.0 && PI*shape.x*shape.x<footprint*footprint){';
-const swapOnce = (s, a, b) => { if (s.split(a).length !== 2) throw Error('sharpReflectors: object text changed near ' + a.slice(0, 40)); return s.replace(a, () => b); };
-export const sharpOut = (s) => swapOnce(s, SUB, 'if((maskMode==0||maskMode==4)&&flags.x>0.0&&PI*shape.x*shape.x<16.0*footprint*footprint)discard;\n   ' + SUB);
-export function sharpIn(s) {
-  s = swapOnce(s, 'uniform int mapped, maskMode, signKind;', 'uniform int mapped, maskMode, signKind;\nuniform sampler2D sharpDepth; uniform float simPx;');
-  s = swapOnce(s, SUB, 'if(PI*shape.x*shape.x>=16.0*t*t*simPx*simPx)discard;\n   ' + SUB);
-  s = swapOnce(s, 'if(!(t>1e-4 && t<5000.0))discard;vec3 p=eye+t*ray;', 'if(!(t>1e-4 && t<5000.0))discard;vec3 p=eye+t*ray;\n if(t-0.3-0.01*t>5000.0*texture2D(sharpDepth,gl_FragCoord.xy/(size*samples)).r)discard;');   // hidden by an object; the slack covers a pixel of a surface seen edge on
-  s = swapOnce(s, ' if(sigma>0.0){float T=exp(-sigma*t);', ' vec3 lit=sigma>0.0?color*exp(-sigma*t):color;\n if(sigma>0.0){float T=exp(-sigma*t);');
-  return swapOnce(s, ' gl_FragColor=vec4(color,flags.y>0.0?0.0:1.0);', ' gl_FragColor=vec4(min(lit,vec3(65000.0)),1.0);');   // the disc's own light only: the fog in front of it is already in the picture
-}
-const sharpVertex = swapOnce(objectVertex, 'gl_Position=vec4(screen,0,1); }', 'gl_Position=vec4(screen,0,1); if(aFlags.x<=0.0||aShape.w!=3.0)gl_Position=vec4(2,2,2,1); }');
 // Only leaf buckets compile this source. The off shader above remains byte-identical to M2.
 // Object-local metres anchor the pattern through camera motion, bends and repeated chunks.
 export const leafyFragment = objectFragment.replace(
