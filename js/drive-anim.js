@@ -1671,7 +1671,8 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     const R = {
       gl, W: 0, H: 0, cw: 0, ch: 0,
       finSharp: (gm) => gm ? P.finGMS || (P.finGMS = prog(withSharp(FS_FINAL_GM))) : P.finS || (P.finS = prog(withSharp(FS_FINAL))),
-      finRain: (gm, sharp) => { const k = 'rain' + (gm ? 'GM' : '') + (sharp ? 'S' : ''), s = gm ? FS_FINAL_GM : FS_FINAL; return P[k] || (P[k] = prog(RF.Rain.withRain(sharp ? withSharp(s) : s))); },   // WINDSCREEN (option windscreen)
+      finFront: (gm, sharp, rain, cabin) => { const k = 'front' + [gm, sharp, rain, cabin].map(Number).join(''); if (P[k]) return P[k]; let s = gm ? FS_FINAL_GM : FS_FINAL; if (sharp) s = withSharp(s); if (rain) s = RF.Rain.withRain(s); if (cabin) s = RF.Cabin3D.withCabin(s); return P[k] = prog(s); },   // WINDSCREEN (option windscreen) and the 3D cabin (cabinStyle '3d')
+      cabin: () => R.cabin3 || (R.cabin3 = RF.Cabin3D.renderer(gl)),
       finGM: () => P.finGM || (P.finGM = prog(FS_FINAL_GM)),
       hdrEnc: () => P.hdrEnc || (P.hdrEnc = prog(FS_HDR_ENC)),
       readDisp() { if (!T.disp) return null; const a = new Float32Array(4 * T.disp.w * T.disp.h); gl.bindFramebuffer(gl.FRAMEBUFFER, T.disp.f); gl.readPixels(0, 0, T.disp.w, T.disp.h, gl.RGBA, gl.FLOAT, a); return { w: T.disp.w, h: T.disp.h, a }; },   // tests: the linear display frame, rows bottom-up
@@ -1739,8 +1740,9 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
           if (pr) pr.lap('glare');
         }
         const tGlare = timing ? performance.now() : 0;
+        const cabinTex = f.cabin ? R.cabin().draw(f.cabin, R.cw, R.ch, tanH, tanV, vao) : null;
         gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, R.cw, R.ch);
-        const gm = f.gm && f.glare > 0 ? f.gm : null, sharpTex = f.sharp ? f.sharp() : null, FP = f.rain ? R.finRain(!!gm, !!sharpTex) : sharpTex ? R.finSharp(!!gm) : gm ? R.finGM() : P.fin;   // the glare level stays the master switch
+        const gm = f.gm && f.glare > 0 ? f.gm : null, sharpTex = f.sharp ? f.sharp() : null, FP = f.rain || f.cabin ? R.finFront(!!gm, !!sharpTex, !!f.rain, !!f.cabin) : sharpTex ? R.finSharp(!!gm) : gm ? R.finGM() : P.fin;   // the glare level stays the master switch
         if (gm) {
           if (R.spkKey !== gm.spokeKey) { R.spkKey = gm.spokeKey; const tb = D.spokeTable(gm.gp); R.spkTotal = tb[2 * (D.GM_BINS - 1)]; if (!T.spk) { T.spk = { t: gl.createTexture() }; gl.bindTexture(gl.TEXTURE_2D, T.spk.t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG32F, D.GM_BINS, 1); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); } gl.bindTexture(gl.TEXTURE_2D, T.spk.t); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, D.GM_BINS, 1, gl.RG, gl.FLOAT, tb); }
           const hdr = f.hdr || null;
@@ -1753,7 +1755,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
         } else use(FP, { uSize: [R.cw, R.ch], uK: f.k, uFlip: f.flip ? 1 : 0, uGl: f.glare > 0 ? 1 : 0, uVeil: f.veil || 0, uTanH: tanH, uTanV: tanV });
         if (f.rain) { const q = RF.Rain.uniforms(f.rain, R.cw, R.ch); for (const k in q) gl.uniform4fv(FP.u[k], q[k]); }
         const sources = f.sources || [], sa = new Float32Array(128); const sc = new Float32Array(96); sources.slice(0, 32).forEach((q, i) => { sa.set(q.slice(0, 4), i * 4); sc.set([q[4] === undefined ? 1 : q[4], q[5] === undefined ? 1 : q[5], q[6] === undefined ? 1 : q[6]], i * 3); }); gl.uniform1i(FP.u.uNS, Math.min(32, sources.length)); gl.uniform4fv(FP.u['uSources[0]'], sa); gl.uniform3fv(FP.u['uSrcRGB[0]'], sc); if (FP.u['uSrcSize[0]']) { const sz = new Float32Array(32); sources.slice(0, 32).forEach((q, i) => { sz[i] = q[7] > 0 ? q[7] : 0; }); gl.uniform1fv(FP.u['uSrcSize[0]'], sz); } if (FP.u['uSrcShape[0]']) { const sh = new Float32Array(96); sources.slice(0, 32).forEach((q, i) => { sh[i * 3] = q[7] > 0 ? q[7] : 0; sh[i * 3 + 1] = q[8] > 0 ? q[8] : 0; sh[i * 3 + 2] = q[9] > 0 ? q[9] : 0; }); gl.uniform3fv(FP.u['uSrcShape[0]'], sh); }   /* GLAREELL: the perceptual shader packs size + ellipse */   // VEILSTREAK: q[7] = angular size (rad) of an extended source, 0 = a point   // BRIEF-U: per-source rgb (veil = E * rgb)
-        bindTex(0, 'hdr', FP.u.uHdr); bindTex(1, 'acc', FP.u.uGlare); if (sharpTex) { gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, sharpTex); gl.uniform1i(FP.u.uSharp, 3); } gl.drawArrays(gl.TRIANGLES, 0, 3);
+        bindTex(0, 'hdr', FP.u.uHdr); bindTex(1, 'acc', FP.u.uGlare); if (sharpTex) { gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, sharpTex); gl.uniform1i(FP.u.uSharp, 3); } if (cabinTex) { gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, cabinTex); gl.uniform1i(FP.u.uCabin, 4); } gl.drawArrays(gl.TRIANGLES, 0, 3);
         if (gm && f.hdr) {   // hand the linear display frame to the WebGPU presenter (same task as the draw: the canvas buffer is only valid now)
           const hd = f.hdr, sink = hd.sink, E_ = R.hdrEnc(); sink.size(R.cw, R.ch);
           const encode = (mode, fb) => { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, R.cw, R.ch); use(E_, { uMode: mode, uPeak: hd.peak }); bindTex(0, 'disp', E_.u.uD); gl.drawArrays(gl.TRIANGLES, 0, 3); };
@@ -2174,6 +2176,17 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
   // cabinView overlay: dashboard + windshield frame + gauges drawn over the GL canvas; absent (zero render cost)
   // when off. Styles: 'modern' (two round binnacle gauges), 'miata' (NA tombstone binnacle), 'digital80s' (segment digits).
   // cabinLight adds a lit dome + a stray-light veil over the windshield AND dims the render exposure (see frame()).
+  function cabinFrame(o, st, placed, sources, gOpts) {
+    const C = RF.Cabin3D, tanH = Math.tan(V.p.hfov * Math.PI / 360), tanV = tanH * V.p.h / V.p.w, eye = eyeOf(V.p), touge = !!V.p.touge;
+    for (let i = sources.length - 1; i >= 0; i--) { const f = C.clear(sources[i], tanH, tanV); if (f === 0) sources.splice(i, 1); else if (f < 1) { sources[i] = sources[i].slice(); sources[i][3] *= f; } }
+    let axes = null, we = eye; if (touge) { const a = RF.Touge.attitude(st.dist, placed.A.touge, placed.A); axes = [a.forward, a.left, a.up]; we = [0, 1, 2].map((j) => eye[0] * a.forward[j] + eye[1] * a.left[j] + eye[2] * a.up[j]); }
+    const objs = touge || V.src.tiles ? placed.objects : placed, L = C.lights(placed.lights, objs, axes, eye, (q) => D.lampEyeCd(q, we, gOpts)), front = objs.filter((ob) => ob.headlamp);
+    if (front.length) for (const q of touge ? RF.Touge.glareSources(front, st.dist, placed.A, Object.assign({}, gOpts, { lights: [], wetVeil: false })) : D.glareSources(front, eye, objs, Object.assign({}, gOpts, { lights: [], wetVeil: false }))) L.lamps.push(q);
+    L.lamps.sort((a, b) => b[3] - a[3]);
+    const v = st.game ? st.game.v : st.camera && typeof st.camera.v === 'number' ? st.camera.v : kmhOf() / 3.6, mph = !!o.imperialUnits, u = mph ? 2.236936 : 3.6, plan = touge ? RF.Touge.plan : null, lim = plan ? plan.tile(Math.max(0, Math.floor(st.dist / 200))).kmh : 0, curv = (s) => curvatureAt(V.src, s);
+    return { steer: C.steerAngle(curv(st.dist)), lamps: L.lamps, behind: L.behind, ambient: +o.ambient || 0, dome: o.cabinLight ? 20 : 0, lit: Math.max(4, Math.min(1500, .15 * (+o.ambient || 0))),
+      info: { speed: v * u, unit: mph ? 'mph' : 'km/h', limit: lim ? Math.round(mph ? lim * .621371 / 5 : lim / 5) * 5 : 0, power: Math.min(.95, .06 + v * v / 3600), high: !!V.high, flip: !!info().mirrored, map: RF.Minimap ? { curv, dist: st.dist, plan, lap: touge && !plan } : null } };
+  }
   function drawCabin(V, on, style, light, kmh, yaw, fov, mirrors, oncoming) {   // yaw: driftCabin rotates the overlay to match the car's yaw (looking out the side window). fov: cabinFovFrame (ayrton, Anya 11-04). mirrors: rear-view mirror cars (ayrton 11-04, Anya). oncoming: lx at the eye from oncoming headlamps (miata photo dash glow)
     const cv = V.cabin; if (!cv) return;
     if (!on) { if (cv.parentNode) cv.parentNode.removeChild(cv); cv.width = 0; return; }
@@ -2338,7 +2351,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     if (!V.three) V.gl.setObjects(V.rgba, had ? Math.min(pb[0], rows[0]) : rows[0], had ? Math.max(pb[1], rows[1]) : rows[1]); V.band = rows;      // upload the rows either frame touched
     const t2 = performance.now();
     const gOpts = glareOpts(o, placed), sources = V.p.touge ? RF.Touge.glareSources(placed.objects,st.dist,placed.A,o.glareReuse === 'on' ? { ...gOpts, glareReuse: 'on' } : gOpts) : D.glareSources(V.src.tiles ? placed.objects : placed, eyeOf(V.p), undefined, gOpts);
-    if (o.cabinLight) sources.push([1, 0, 0.02, 0.2, 1, 0.95, 0.8]);   // cabinLight: interior stray light as a forward glare source — adapt/auto exposure dims through the existing veil path (measured ~17% at glare=rain); manual EV and glare=off unaffected, by design
+    if (o.cabinLight && !(o.cabinView && o.cabinStyle === '3d')) sources.push([1, 0, 0.02, 0.2, 1, 0.95, 0.8]);   // cabinLight: interior stray light as a forward glare source — adapt/auto exposure dims through the existing veil path (measured ~17% at glare=rain); manual EV and glare=off unaffected, by design
     if (_mc) for (const mc of _mc) {   // ayrton 11-04 (Anya: rear mirrors): following-car headlamps reflected in the rear-view mirrors contribute to the glare veil. The direction is the MIRROR VIRTUAL-IMAGE bearing (~45° off forward), NOT the raw behind bearing — veilAt weights 10·q[3]/θ² from forward dir=[1,0,0], so a raw behind source (θ≈180°) would be silently inert. The mirror reflects the behind-light forward into the driver's eye at ~45° off axis. Intensity = eyeLux = candela / distance² × reflectance (~0.4 day).
       const reflectance = 0.4, eyeLux = mc.candela * 1000 / (mc.distance * mc.distance) * reflectance;   // candela is in kcd here; ×1000 for cd
       const sgn = mc.bearing >= 0 ? 1 : -1, ang = sgn * (45 + Math.abs(mc.bearing) * 0.5) * Math.PI / 180;   // virtual-image angle off forward: ~45° + |bearing|/2, sign = side (symmetric L/R — pencroff review)
@@ -2348,10 +2361,13 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     // headlamps alone (no street lamps, tail or marker lamps, cabinLight or mirror sources; a preceding car's headlamps face away and give 0)
     const _heads = o.cabinView && o.cabinStyle === 'miata' ? (V.src.tiles || V.p.touge ? placed.objects : placed).filter((ob) => ob.headlamp) : null, _hOpts = _heads && Object.assign({}, gOpts, { lights: [], wetVeil: false });
     const _cabE = _heads && _heads.length ? (V.p.touge ? RF.Touge.glareSources(_heads, st.dist, placed.A, _hOpts) : D.glareSources(_heads, eyeOf(V.p), V.src.tiles ? placed.objects : placed, _hOpts)).reduce((e, q) => e + q[3], 0) : 0;
-    drawCabin(V, o.cabinView && (st.popout || ui.display === 'drive'), o.cabinStyle || 'modern', !!o.cabinLight, (st.game ? st.game.v : st.camera && typeof st.camera.v === 'number' ? st.camera.v : kmhOf() / 3.6) * 3.6, o.driftCabin ? (V.driftA || 0) : 0, o.cabinFovFrame ? o.fov : 0, _mc, _cabE);   // after the sources: the miata dash glow reads this frame's oncoming light
+    // THE 3D CABIN: lamps it hides leave the glare list before the eye adapts; what lights it is worked out here, in the car's axes
+    const cabin3 = !!(o.cabinView && o.cabinStyle === '3d' && RF.Cabin3D && (st.popout || ui.display === 'drive')) ? cabinFrame(o, st, placed, sources, gOpts) : null;
+    drawCabin(V, o.cabinView && !cabin3 && (st.popout || ui.display === 'drive'), o.cabinStyle || 'modern', !!o.cabinLight, (st.game ? st.game.v : st.camera && typeof st.camera.v === 'number' ? st.camera.v : kmhOf() / 3.6) * 3.6, o.driftCabin ? (V.driftA || 0) : 0, o.cabinFovFrame ? o.fov : 0, _mc, _cabE);   // after the sources: the miata dash glow reads this frame's oncoming light
     V.frameGlare = sources; V.framePlaced = placed;      // scene details reads these (pointers only)
     const sourceEnd = performance.now(), glProfile = profiling ? {} : null;
     const draw = { profile: glProfile, hfov: V.p.hfov, eye: eyeOf(V.p), pats: patArgs(V.g, st.dist), A: I.A, k: exposureLabel(displayK(exposure(sources), st.t, st.dist)), glare: D.glareStrength(D.capGlare(o.glare)), veil: D.veilStrength(D.capGlare(o.glare)), sources, gm: D.glareModelGPU(o, D.reducedMotion()), hdr: hdrSink(o), flip: I.mirrored, tex: o.tex && !o.tiles ? TEX_AMP * (o.wet ? 0.5 : 1) : 0, texDist: st.dist % TEX_WRAP, lane: V.p.lane };
+    draw.cabin = cabin3;
     // SHARP REFLECTORS: only when the canvas is finer than the picture, and not with the bloom (it reads the picture, which no longer holds the discs)
     V.p.canvas = V.three && o.sharpReflectors === 'on' && V.gl.cw > V.p.w * ss && !(draw.glare > 0 && (!draw.gm || draw.gm.bloom)) ? [V.gl.cw, V.gl.ch] : null; if (V.p.canvas) draw.sharp = () => V.three.sharpTexture();
     { const v = st.game ? st.game.v : st.camera && typeof st.camera.v === 'number' ? st.camera.v : kmhOf() / 3.6, rain = V.three && RF.Rain ? RF.Rain.state(o, st.dist, st.t, v) : null; V.p.rain = rain; draw.rain = rain && rain.screen !== 'off' && rain.glass > 0 ? rain : null; }   // RAIN
@@ -3207,7 +3223,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     const dm = E('button', { type: 'button', class: 'toggle', 'data-anim': 'driftMode', 'aria-pressed': 'false', title: 'Drift mode (easter egg, opt-in): opposite-lock yaw on bends, scaling with speed. Render-level only; the plain drive stays the default.' }, 'drift');
     dm.addEventListener('click', () => setDV(ui, 'driftMode', !info().o.driftMode));
     ui.driveExtras.append(dm);   // driftMode toggle
-    const cst = E('select', { 'data-anim': 'cabinStyle', title: 'Cabin dashboard style (cabin view): modern round gauges, NA Miata tombstone, or 80s digital' }, ...['modern', 'miata', 'digital80s'].map((v) => E('option', { value: v }, v)));
+    const cst = E('select', { 'data-anim': 'cabinStyle', title: 'Cabin dashboard style (cabin view): modern round gauges, NA Miata tombstone, or 80s digital' }, ...['modern', 'miata', 'digital80s', '3d'].map((v) => E('option', { value: v }, v === '3d' ? '3D (lit by the street)' : v)));
     cst.addEventListener('change', () => setDV(ui, 'cabinStyle', cst.value));
     ui.driveExtras.append(cst);   // cabinStyle select
     const cl = E('button', { type: 'button', class: 'toggle', 'data-anim': 'cabinLight', 'aria-pressed': 'false', title: 'Cabin light (opt-in): dome light + stray-light veil over the windshield, and the road render is dimmed ~18% — demonstrates how cabin light reduces road visibility.' }, 'cabin light');

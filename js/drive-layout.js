@@ -12,7 +12,7 @@
   const LAYOUT = [
     ['look', null, 'Endless road', [an('free-road')]],   // shown only while that scene is picked (js/drive-road-ui.js)
     ['look', null, 'Map', [dv('minimap')]],
-    ['look', null, 'Our car', [an('suspension')]],   // 12-23: 3D road only
+    ['look', null, 'Our car', [an('suspension'), an('cabinView'), an('cabinStyle')]],   // 12-23: 3D road only
     ['look', null, 'Weather and traffic', [dv('weather'), dv('wetness'), dv('rainFall'), dv('windscreen'), dv('nightSky'), dv('moonShadows'), dv('bounceLight'), dv('fogLight'), an('street-lamps'), an('traffic-density')]],   // DRIVE PRESETS (12-23): the everyday controls sit under the presets (js/drive-presets.js)
     ['lighting', 'oncoming', 'Oncoming headlamp scatter', [dv('trafficHalo'), dv('haloCars'), dv('haloQuality'), dv('haloRangeRow'), '.drive-halo-adv']],
     ['lighting', 'oncoming', 'Oncoming lamps', [dv('onMode'), '[data-dv-aim]', an('traffic-shuffle'), an('traffic-beam-list'), an('traffic-light-range'), an('traffic-nearest')]],
@@ -38,7 +38,7 @@
     // owner 11-02: the prototype controls that had no row (they sat in Performance > Other). Placed so they can be tried; each still needs testing
     // and integration into its proper group before the "Prototype" label comes off
     ['scene', null, 'Prototype: endless road (needs testing; most need route tiles on)', [an('endlessRoad'), an('elevatedView'), an('endlessPreset'), an('endlessPresetCustom'), an('endlessAxes'), an('tileTerrain'), an('multilaneRoad'), an('endlessTunnel'), an('endlessCrossing'), an('junctionGantries'), an('yawSmooth')]],
-    ['scene', null, 'Prototype: cabin and drift (needs testing)', [an('cabinView'), an('cabinStyle'), an('cabinLight'), an('cabinFovFrame'), an('cabinDigitalRedesign'), an('cabinWetnessSlider'), an('cabinMirror'), an('cabinGaugeLight'), '.cabin-zoom', '.cabin-offset', an('driftMode'), an('driftDynamics'), an('driftAfs'), an('driftCabin')]],
+    ['scene', null, 'Prototype: cabin and drift (needs testing)', [an('cabinLight'), an('cabinFovFrame'), an('cabinDigitalRedesign'), an('cabinWetnessSlider'), an('cabinMirror'), an('cabinGaugeLight'), '.cabin-zoom', '.cabin-offset', an('driftMode'), an('driftDynamics'), an('driftAfs'), an('driftCabin')]],
     ['lighting', 'glare', 'Prototype: extras (needs testing)', [dv('wetVeil'), dv('trafficMarkers')]],
     ['details', null, '', [an('scene-details'), an('scene-details-panel'), an('endless-details-panel')]],
     ['timings', null, '', [an('phone-bench'), an('size-bench'), an('object-bench'), an('bench-save'), an('bench-device'), an('phone-bench-out'), an('debug-timings'), an('gpu-stages'), an('time-frame'), an('perf-readout')]],

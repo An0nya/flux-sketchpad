@@ -25,7 +25,7 @@ ok('gate: NODE registers this test and MAP routes js/cabin-miata.js to it (membe
 ok('asset is a PNG under 1.5 MB when present (warn-and-pass while the host has not committed img/cabin/miata-wide.png — the photo cabin falls back to the vector tombstone by design)', (() => { const p = path.join(ROOT, M.SRC); if (!fs.existsSync(p)) { console.log('[warn] asset missing: ' + M.SRC + ' — photo cabin falls back to the vector tombstone until the host commits it'); return true; } const b = fs.readFileSync(p); return b.slice(1, 4).toString() === 'PNG' && b.length < 1.5e6; })());
 
 // ---- wiring in drive-anim
-const iSrc = anim.indexOf('const gOpts = glareOpts(o, placed)'), iCall = anim.indexOf("drawCabin(V, o.cabinView && (st.popout || ui.display === 'drive')");
+const iSrc = anim.indexOf('const gOpts = glareOpts(o, placed)'), iCall = anim.indexOf("drawCabin(V, o.cabinView && !cabin3 && (st.popout || ui.display === 'drive')");
 ok('drawCabin runs after this frame\'s glare sources (the dash glow reads this frame\'s oncoming light)', iSrc > 0 && iCall > iSrc && anim.includes('_mc, _cabE);'));
 ok('oncoming light = D.glareSources on headlamps only, no street lamps, no wet mirrors', anim.includes('.filter((ob) => ob.headlamp)') && anim.includes('{ lights: [], wetVeil: false }') && anim.includes('.reduce((e, q) => e + q[3], 0)'));
 ok('photo path is gated on the miata style and falls back to the vector tombstone until loaded', anim.includes("photo = style === 'miata' && !!CM && CM.ready(") && anim.includes("face(cx - 150 * k, 110 * k, kmh / 260"));

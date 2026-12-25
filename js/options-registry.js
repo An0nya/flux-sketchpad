@@ -1323,14 +1323,14 @@
       note: 'le-chonk (10-31, Anya: corner entry/exit yaw snap is jarring): the arc tangent jumps where a bend\'s curve section starts, so the camera yaw snaps. With this on, the render arc tangent is averaged over [-8 m, +36 m], rounding the snap over ~44 m. Render-only (tiles are animation-only); OFF (default) uses the shipped arc untouched.',
     },
     {
-      id: 'cabinStyle', kind: 'profile', type: 'enum', values: ['modern', 'miata', 'digital80s'],
+      id: 'cabinStyle', kind: 'profile', type: 'enum', values: ['modern', 'miata', 'digital80s', '3d'],
       default: 'modern', label: 'cabin dashboard style (cabin view)',
       control: '[data-anim="cabinStyle"]', where: 'more', query: null,
       group: 'view', cost: 'free',
       owner: ['js/drive-anim.js'],
       requires: [need('cabinView')],
       tests: ['node:le-chonk-cabin'],
-      note: "le-chonk (10-31, Anya's wishlist): cabinView overlay dashboard style — 'modern' round binnacle gauges, 'miata' NA-style tombstone binnacle, 'digital80s' segment-digit dash. Overlay only; no render change.",
+      note: "le-chonk (10-31, Anya's wishlist): cabinView overlay dashboard style — 'modern' round binnacle gauges, 'miata' NA-style tombstone binnacle, 'digital80s' segment-digit dash. Overlay only; no render change. 12-25: '3d' = a modelled cabin (js/drive-cabin3d.js) drawn in the last pass, lit through the windows by street lamps and other cars; it hides lamps from the glare.",
     },
     {
       id: 'driftCabin', kind: 'profile', type: 'bool', values: null,
