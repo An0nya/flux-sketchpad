@@ -77,13 +77,13 @@ void main(){
 
 export const kitShaders = { vertex, fragment };   // the skinned actors draw with the same pair (drive-three-actormesh.js)
 // build(key) -> { geometry, triangles }; sets: [[key, ...], ...]; prefix: caster key prefix (caster key = prefix + key)
-export function kitMeshes(scene, uniforms, build, sets, prefix, casts = () => true) {   // casts(key): does this piece go into the shadow maps
+export function kitMeshes(scene, uniforms, build, sets, prefix, casts = () => true, shaders = kitShaders) {   // casts(key): does this piece go into the shadow maps
   const samplesU = { value: 1 }, pools = new Map(), order = [];
   const state = { pieces: 0, triangles: 0 };
   function pool(built) {
     const local = { ...uniforms, samples: samplesU, maskMode: { value: 0 } }; let mesh = null, cap = 0;
     const ensure = (n) => { if (mesh && cap >= n) return; cap = Math.max(64, n * 2); if (mesh) { scene.remove(mesh); mesh.material.dispose(); }
-      mesh = new T.InstancedMesh(built.geometry, new T.ShaderMaterial({ uniforms: local, vertexShader: vertex, fragmentShader: fragment, depthTest: true, depthWrite: true, side: T.DoubleSide }), cap); mesh.frustumCulled = false; scene.add(mesh); };
+      mesh = new T.InstancedMesh(built.geometry, new T.ShaderMaterial({ uniforms: local, vertexShader: shaders.vertex, fragmentShader: shaders.fragment, depthTest: true, depthWrite: true, side: T.DoubleSide }), cap); mesh.frustumCulled = false; scene.add(mesh); };
     const m4 = new T.Matrix4();
     return {
       triangles: built.triangles,
