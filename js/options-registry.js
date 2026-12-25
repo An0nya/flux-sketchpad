@@ -2638,8 +2638,8 @@
       group: 'surface', cost: 'free',
       owner: ['js/drive-touge.js', 'js/drive-anim.js', 'js/spec-ui.js'],
       requires: [need('wetOn'), need('wetSheenOn'), need('wetVeilOn')],
-      tests: ['node:glare-reuse'],
-      note: 'GLAREREUSE (12-23, Anya): warm start for the wet-road glare\'s mirror search on the 3D road. Each lamp starts from its own mirror points of the frame before; the full search runs every sixth frame per lamp, and at once when a point is lost. Every point is still solved exactly. A bumpy road has more mirror points than either search finds (the full one about half), so the set differs; reuse keeps the same ones and flickers less. A new one can come up to five frames late.',
+      tests: ['node:glare-reuse', 'node:streak-hold'],
+      note: 'GLAREREUSE (12-23, Anya): warm start for the wet-road glare\'s mirror search on the 3D road. Each lamp starts from its own mirror points of the frame before; the full search runs every sixth frame per lamp, and at once when a point is lost. Every point is still solved exactly. A bumpy road has more mirror points than either search finds (the full one about half), so the set differs; reuse keeps the same ones and flickers less. A new one can come up to five frames late. STREAKHOLD (12-25): a lamp\'s finished road streak and the light a sign or reflector returns are also kept for up to three frames, moved along with their source; near or fast-changing ones are worked out every frame.',
     },
     {
       id: 'bounceLight', kind: 'profile', type: 'enum', values: ['off', 'tunnels', 'full'],

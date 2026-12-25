@@ -627,6 +627,16 @@
       if(dbg)Object.assign(dbg,{starts:starts.length,images:found.length},best?{s:best.s,off:best.off,deg:best.deg}:{}),found.length||(dbg.why=starts.length?'no reflection on the road band':'source not above its road');
       return found.map(r=>({p:toCar(r.p),n:toCar(r.n),g:spread(r.s,r.off,S),s:r.s,off:r.off}));
     }
+    // STREAKHOLD (12-25): the finished streak of a source, kept with its reflections. hold() hands it back turned to where the source is now, or null when it is due
+    // (every third frame, by the source's id), new, or has come more than 4 % nearer or 2 degrees round since. cd: the source's strength toward the eye (0: not known).
+    const HOLD_EVERY=3,srcKey=S=>{const F=A.frame(S[0],S[1]);return F?[A.dist+F.s,F.off,S[2]+(A.zAbs||0)]:null;};
+    const matchOf=(list,key,free)=>{let hit=null,bd=2.5;for(const e of list){if(free&&e.used)continue;const d=Math.hypot(e.key[0]-key[0],e.key[1]-key[1],e.key[2]-key[2]);if(d<bd){bd=d;hit=e;}}return hit;};
+    function hold(x,y,z,cd){
+      const key=srcKey(toW([x,y,z])),e=key&&matchOf(W.prev,key,true);if(!e||!e.streak||(W.n+e.id)%HOLD_EVERY===0)return null;
+      const k=e.streak,r=Math.hypot(x-eyeC[0],y-eyeC[1]),az=Math.atan2(y-eyeC[1],x-eyeC[0]),da=az-k.az;if(!(Math.abs(r/k.r-1)<.04)||!(Math.abs(da)<.035)||(cd>0)!==(k.cd>0))return null;
+      e.used=true;W.next.push({id:e.id,key,roots:e.roots,streak:k});W.held=(W.held||0)+1;
+      const c=Math.cos(da),s=Math.sin(da),g=cd>0?cd/k.cd:1;return k.rows.map(q=>{const o=q.slice();o[0]=q[0]*c-q[1]*s;o[1]=q[0]*s+q[1]*c;o[3]=q[3]*g;return o;});}
+    function keep(x,y,z,cd,rows){const key=srcKey(toW([x,y,z])),e=key&&matchOf(W.next.slice(-1),key,false);if(e)e.streak={rows,cd,r:Math.hypot(x-eyeC[0],y-eyeC[1]),az:Math.atan2(y-eyeC[1],x-eyeC[0])};}
     function warmMirrors(x,y,z,S,F){
       const key=[A.dist+F.s,F.off,S[2]+(A.zAbs||0)];let old=null,bd=2.5;
       for(const e of W.prev){if(e.used)continue;const d=Math.hypot(e.key[0]-key[0],e.key[1]-key[1],e.key[2]-key[2]);if(d<bd){bd=d;old=e;}}
@@ -650,7 +660,7 @@
       const hx=x-eyeC[0],hy=y-eyeC[1],d=Math.hypot(hx,hy),ux=hx/d,uy=hy/d;
       return deps.map(dl=>{const u=eyeC[2]/Math.tan(dl),w=toW([eyeC[0]+u*ux,eyeC[1]+u*uy,0]),f=A.frame(w[0],w[1]);if(!f)return null;const q=A.surface(f.s,f.off);return {p:toCar(q.p),n:toCar(q.normal),off:f.off,lat:toCar([-f.t[1],f.t[0],0]),lo:-Lw/2,hi:1.5*Lw};});
     }
-    return {mirror,mirrors,line};
+    return W?{mirror,mirrors,line,hold,keep}:{mirror,mirrors,line};
   }
   function glareSources(obs,dist,A,opts){
     opts=opts||{};
