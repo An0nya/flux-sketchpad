@@ -2181,7 +2181,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     const C = RF.Cabin3D, tanH = Math.tan(V.p.hfov * Math.PI / 360), tanV = tanH * V.p.h / V.p.w, eye = eyeOf(V.p), touge = !!V.p.touge;
     for (let i = sources.length - 1; i >= 0; i--) { const f = C.clear(sources[i], tanH, tanV); if (f === 0) sources.splice(i, 1); else if (f < 1) { sources[i] = sources[i].slice(); sources[i][3] *= f; } }
     let axes = null, we = eye; if (touge) { const a = RF.Touge.attitude(st.dist, placed.A.touge, placed.A); axes = [a.forward, a.left, a.up]; we = [0, 1, 2].map((j) => eye[0] * a.forward[j] + eye[1] * a.left[j] + eye[2] * a.up[j]); }
-    const objs = touge || V.src.tiles ? placed.objects : placed, L = C.lights(placed.lights, objs, axes, eye, (q) => D.lampEyeCd(q, we, gOpts)), front = objs.filter((ob) => ob.headlamp);
+    const objs = touge || V.src.tiles ? placed.objects : placed, L = C.lights(placed.lights, objs, axes, eye, (q) => D.lampEyeCd(q, we, gOpts), (ob) => { const pk = V.p.trafficPool && D.trafficPickOf(V.p, ob.traffic); return pk ? pk.tint : V.p.trafficTint; }), front = objs.filter((ob) => ob.headlamp);
     if (front.length) for (const q of touge ? RF.Touge.glareSources(front, st.dist, placed.A, Object.assign({}, gOpts, { lights: [], wetVeil: false })) : D.glareSources(front, eye, objs, Object.assign({}, gOpts, { lights: [], wetVeil: false }))) L.lamps.push(q);
     L.lamps.sort((a, b) => b[3] - a[3]);
     const v = st.game ? st.game.v : st.camera && typeof st.camera.v === 'number' ? st.camera.v : kmhOf() / 3.6, mph = !!o.imperialUnits, u = mph ? 2.236936 : 3.6, plan = touge ? RF.Touge.plan : null, lim = plan ? plan.tile(Math.max(0, Math.floor(st.dist / 200))).kmh : 0, curv = (s) => curvatureAt(V.src, s);

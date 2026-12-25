@@ -90,7 +90,7 @@ float window(vec3 q, vec3 d) {
 void main() {
   vec3 N = normalize(n), V = normalize(-p); if (dot(N, V) < 0.0) N = -N; vec3 c = vec3(0.0), alb = vec3(.11, .11, .115); float gloss = .10, pw = 14.0;
   if (m == ${M.mirror}) { vec3 r = reflect(-V, N); c = vec3(.35, .42, .55) * uAmb * .12 * smoothstep(-.12, .10, r.z) + vec3(.012);
-    for (int i = 0; i < ${MAXB}; i++) { if (i >= uNB) break; float a = acos(clamp(dot(r, uB[i].xyz), -1.0, 1.0)); c += .45 * uBc[i] * uB[i].w * (min(4000.0 * exp(-a * a / 5e-5), 900.0) + .012 / (a * a + 4e-4)); } o = vec4(c, 1.0); return; }
+    for (int i = 0; i < ${MAXB}; i++) { if (i >= uNB) break; float a = acos(clamp(dot(r, uB[i].xyz), -1.0, 1.0)); c += .45 * uBc[i] * uB[i].w * (min(4000.0 * exp(-a * a / 5e-5), 900.0) + 4e-4 / (a * a + 4e-5)); } o = vec4(c, 1.0); return; }
   if (m == ${M.dash}) { float g = noise(vec2(p.x * 900.0, p.y * 900.0)); alb = vec3(.12, .12, .125) * (.82 + .36 * g); float st = abs(p.x - .690); if (st < .0016 && abs(p.y) > .215) alb = mix(vec3(.30, .26, .20), alb, step(.55, fract(p.y * 130.0))); gloss = .05; pw = 6.0; }
   else if (m == ${M.face}) { alb = vec3(.085, .085, .09); gloss = .06; pw = 10.0; }
   else if (m == ${M.cloth}) { alb = vec3(.13, .13, .135) * (.9 + .2 * noise(p.yz * 1400.0 + p.x * 700.0)); gloss = 0.0; }
@@ -151,10 +151,12 @@ void main() {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, rf); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(back); return out; } };
   }
   // street lamps within reach and the headlamps behind us, seen from the driver's seat. axes: the car's forward, left and up in the world the objects are placed in (null: already the car's)
-  function lights(placed, objects, axes, eye, lampCd) {
+  function lights(placed, objects, axes, eye, lampCd, tint) {
     const dirOf = (o) => { const d = axes ? axes.map((a) => dot(a, [o.x, o.y, o.z])) : [o.x, o.y, o.z], v = sub(d, eye), r = Math.hypot(...v); return [v[0] / r, v[1] / r, v[2] / r, r]; }, lamps = [], behind = [];
     for (const L of placed || []) { const d = dirOf(L); if (d[3] > 60) continue; lamps.push([d[0], d[1], d[2], lampCd(L) / (d[3] * d[3]), ...(RF.Drive.sourceRGB ? RF.Drive.sourceRGB(L.rgb) : L.rgb || [1, 1, 1])]); }
-    for (const o of objects || []) if (o.headlamp) { const d = dirOf(o); if (d[0] < -.3 && d[3] > 5 && d[3] < 160) behind.push([d[0], d[1], d[2], 1500 / (d[3] * d[3]), 1, .95, .88]); }   // 1500 cd: a low beam above its cut-off, INFERRED, not a measurement
+    // cars going our way are built with tail lamps only: their headlamps sit a car's length ahead of those, facing the other way. 1500 cd: a low beam above its cut-off, INFERRED, not a measurement
+    for (const o of objects || []) { if (!o.headlamp && !(o.taillamp && !o.chmsl && o.traffic !== undefined)) continue; const h = o.headlamp ? o : { x: o.x - 4.35 * o.nx, y: o.y - 4.35 * o.ny, z: o.z - 4.35 * (o.nz || 0) }, d = dirOf(h);
+      if (d[0] < -.3 && d[3] > 5 && d[3] < 160) { const c = (tint && tint(o)) || [1, .95, .88]; behind.push([d[0], d[1], d[2], 1500 / (d[3] * d[3]), c[0], c[1], c[2]]); } }
     const top = (a) => a.filter((q) => q[3] > 1e-4).sort((a_, b) => b[3] - a_[3]); return { lamps: top(lamps), behind: top(behind) };
   }
   RF.Cabin3D = { geometry, clear, steerAngle, withCabin, renderer, lights, span, WHEEL, GLASS, MAXL, MAXB };
