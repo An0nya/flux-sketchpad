@@ -41,7 +41,7 @@
     ['scene', null, 'Prototype: cabin and drift (needs testing)', [an('cabinView'), an('cabinStyle'), an('cabinLight'), an('cabinFovFrame'), an('cabinDigitalRedesign'), an('cabinWetnessSlider'), an('cabinMirror'), an('cabinGaugeLight'), '.cabin-zoom', '.cabin-offset', an('driftMode'), an('driftDynamics'), an('driftAfs'), an('driftCabin')]],
     ['lighting', 'glare', 'Prototype: extras (needs testing)', [dv('wetVeil'), dv('trafficMarkers')]],
     ['details', null, '', [an('scene-details'), an('scene-details-panel'), an('endless-details-panel')]],
-    ['timings', null, '', [an('phone-bench'), an('bench-save'), an('bench-device'), an('phone-bench-out'), an('debug-timings'), an('gpu-stages'), an('time-frame'), an('perf-readout')]],
+    ['timings', null, '', [an('phone-bench'), an('size-bench'), an('bench-save'), an('bench-device'), an('phone-bench-out'), an('debug-timings'), an('gpu-stages'), an('time-frame'), an('perf-readout')]],
     ['timings', null, 'Older benchmarks', [an('benchmark'), an('timedemo'), an('soak'), an('mesh-ab'), an('far-ab'), an('holes-ab'), an('detail-ab'), an('under-ab'), an('lamp-ab'), an('all-ab'), an('pass-ab'), an('recv-ab'), an('furn-ab'), an('rail-ab'), an('kit-ab')]],
   ];
   const TOP = [dv('scene'), an('play'), '[data-game=toggle]'];
