@@ -15,8 +15,8 @@
   function at(P, s, off = 0) { const u = Math.max(0, Math.min(P.length - 1.0001, (s - P[0].s) / STEP)), i = Math.floor(u), f = u - i, p = P[i], q = P[i + 1], a = p.a + (q.a - p.a) * f; return { x: p.x + (q.x - p.x) * f - Math.cos(a) * off, y: p.y + (q.y - p.y) * f - Math.sin(a) * off, a }; }
   // what stands on that stretch: { type, a, b } in metres from the car. plan = the endless road's, lap = the pass.
   function marks(plan, lap, dist, back, ahead) {
-    const out = [], add = (type, a, b = a) => { if (b >= dist - back && a <= dist + ahead) out.push({ type, a: a - dist, b: b - dist }); };
-    if (plan) { const T = RF.RoadPlan.TILE; for (let k = Math.max(0, Math.floor((dist - back) / T)); k <= Math.floor((dist + ahead) / T); k++) { const t = plan.tile(k), e = t.event; if (e) add(e.type === 'tunnel' ? 'tunnel' : 'bridge', t.s0 + e.a, t.s0 + e.b); if (t.junction) add('junction', t.s0 + 100); if (t.bump) add('bump', t.bump.s); if (t.piece === 'crossing' || t.piece === 'works') add(t.piece, t.s0 + 100); } }
+    const out = [], add = (type, a, b = a, more) => { if (b >= dist - back && a <= dist + ahead) out.push({ type, a: a - dist, b: b - dist, ...more }); };
+    if (plan) { const T = RF.RoadPlan.TILE; for (let k = Math.max(0, Math.floor((dist - back) / T)); k <= Math.floor((dist + ahead) / T); k++) { const t = plan.tile(k), e = t.event; if (e) add(e.type === 'tunnel' ? 'tunnel' : 'bridge', t.s0 + e.a, t.s0 + e.b); if (t.junction) { const j = RF.Junction && RF.Junction.at(plan, k); add('junction', t.s0 + 100, t.s0 + 100, { sides: j ? j.sides : [-1, 1] }); } if (t.bump) add('bump', t.bump.s); if (t.piece === 'crossing' || t.piece === 'works') add(t.piece, t.s0 + 100); } }
     else if (lap) for (let s = Math.ceil((dist - back) / LAP) * LAP; s <= dist + ahead; s += LAP) if (s >= 0) add('lap', s);
     return out;
   }
@@ -36,7 +36,7 @@
       const a = Math.max(m.a, P[0].s), b = Math.min(m.b, ahead);
       if (m.type === 'tunnel') { g.strokeStyle = '#101a2a'; g.lineWidth = 3.4 * unit; g.setLineDash([2.5 * unit, 2.5 * unit]); line(a, b); g.setLineDash([]); }
       else if (m.type === 'bridge') { g.strokeStyle = '#9fc4ff'; g.lineWidth = 1.2 * unit; line(a, b, 4 * unit / k); line(a, b, -4 * unit / k); }
-      else if (m.type === 'junction') { g.strokeStyle = '#e8eef8'; g.lineWidth = 2 * unit; const j = RF.Junction && RF.Junction.at(plan, Math.floor(a / RF.RoadPlan.TILE)); bar(a, 7 * unit, !j || j.sides.includes(1) ? 1 : 0, !j || j.sides.includes(-1) ? 1 : 0); }
+      else if (m.type === 'junction') { g.strokeStyle = '#e8eef8'; g.lineWidth = 2 * unit; bar(a, 7 * unit, m.sides.includes(1) ? 1 : 0, m.sides.includes(-1) ? 1 : 0); }
       else if (m.type === 'crossing') { g.strokeStyle = '#ffd24a'; g.lineWidth = 1.2 * unit; for (const d of [-2, 0, 2]) bar(Math.max(P[0].s, Math.min(ahead, a + d * unit / k)), 4 * unit); }
       else if (m.type === 'lap') { g.strokeStyle = '#ffd24a'; g.lineWidth = 2 * unit; bar(a, 5 * unit); }
       else { const p = at(P, a, 6 * unit / k), x = X(p), y = Y(p); g.fillStyle = '#ffd24a'; g.beginPath(); if (m.type === 'works') { g.moveTo(x, y - 3 * unit); g.lineTo(x + 3 * unit, y + 2.4 * unit); g.lineTo(x - 3 * unit, y + 2.4 * unit); g.closePath(); } else g.arc(x, y, 1.6 * unit, 0, 7); g.fill(); }

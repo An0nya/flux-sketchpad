@@ -205,3 +205,5 @@ Still pictures, div 2.8 against 1.8: 0.6% of pixels differ by more than 3 levels
   - Also fixed: where a lane ended, new cars kept merging in front of a standing queue (up to 7 minutes stuck, on d220992 too); a car creeping off as the light went amber ran the red (endless road only).
   - The sideways-jump check in tests/drive-road-world.js now skips turning cars; only those tripped it.
   - Not done: turning off ourselves, side-road street lamps, cars beyond the 68 m of side road.
+  - Cost on the Mac at phone size, same benchmark spots: city 18.9 to 19.4 ms per frame against 18.7 to 19.2 on d220992; forest hills 13.3 on both. No real difference.
+  - Caught before pushing: a mistake in the minimap's junction mark stopped the renderer whenever a junction was on the map. tests/drive-minimap.js now draws every kind of mark.
