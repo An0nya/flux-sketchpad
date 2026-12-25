@@ -34,6 +34,7 @@
           if (drop) h = h * (1 - structure) - drop * structure * (d === 0 ? .02 : Math.min(1, d / 3)); if (tunnel) h = h * (1 - tunnel) + tunnel * (8 + 14 * Math.min(1, d / 19) + ledge) * (d === 0 ? 0 : 1);
           return h;
         });
+        const j = RF.Junction && RF.Junction.at(plan, k), arm = j && j.sides.includes(sd) ? smooth((lane + 22 - Math.abs(S - j.s)) / 16) : 0; if (arm > 0) return { h: out.map((q) => q * (1 - arm)), wet: wet * (1 - arm), drop: 0 };   // a side road runs out level, the hillside eases down to it
         return { h: out, wet, drop: drop * structure };
       };
       let sR = null, sL = null;
@@ -56,7 +57,9 @@
     function columns(S) { const r = row(S), s = r.sec, out = []; for (let i = OUT.length - 1; i >= 0; i--) out.push(r.eR - OUT[i]); out.push(s.right, 0, s.oursL, (s.oursL + s.theirsR) / 2, Math.max(s.theirsR, s.oursL), (s.theirsR + s.left) / 2, s.left); for (const d of OUT) out.push(r.eL + d); return out; }
     const LINES = { none: 0, two: 1, turn: 2, divided: 3, motorway: 4 };
     // what the road shader needs at S: [right, oursL, theirsR, left], [line style, shoulder, water side (-1, 0, 1), metres to the nearest speed bump (99 = none)]
-    function attrs(S) { const r = row(S), s = r.sec, t = plan.tile(Math.floor(S / TILE)); return [[s.right, s.oursL, s.theirsR, s.left], [LINES[s.lines], s.shoulder, r.event && r.event.over && r.L.drop > 1 ? 4 : (r.L.wet > .5 ? 1 : r.R.wet > .5 ? -1 : 0) * ({ creek: 1, river: 2, large: 3 }[t.water] || 0), t.piece === 'crossing' ? 1000 - Math.min(99, Math.abs(S - t.s0 - 100)) : t.bump ? clamp(S - t.bump.s, -99, 99) : 99]]; }
+    function attrs(S) { const r = row(S), s = r.sec, t = plan.tile(Math.floor(S / TILE)); return [[s.right, s.oursL, s.theirsR, s.left], [LINES[s.lines], s.shoulder, r.event && r.event.over && r.L.drop > 1 ? 4 : (r.L.wet > .5 ? 1 : r.R.wet > .5 ? -1 : 0) * ({ creek: 1, river: 2, large: 3 }[t.water] || 0), t.junction && RF.Junction ? junctionCode(t, S) : t.piece === 'crossing' ? 1000 - Math.min(99, Math.abs(S - t.s0 - 100)) : t.bump ? clamp(S - t.bump.s, -99, 99) : 99]]; }
+    // the junction for the shader, in the speed-bump channel: 3000 both arms, 4000 right only, 5000 left only, +3000 with signals; plus metres past the middle
+    function junctionCode(t, S) { const j = RF.Junction.at(plan, t.k); return 3000 + (j.sides.length > 1 ? 0 : j.sides[0] < 0 ? 1000 : 2000) + (j.signal ? 3000 : 0) + clamp(S - j.s, -99, 99); }
     const town = (S) => { const q = plan.tile(Math.floor(S / TILE)).settlement; return q === 'city' || q === 'suburb'; };
     return { town, plan, lane, height, columns, attrs, row, cols: OUT.length * 2 + 7, bank: (S) => row(S).bank, clear: () => cache.clear() };
   }

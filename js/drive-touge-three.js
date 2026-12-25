@@ -130,13 +130,21 @@ float planDash(float s,float hl,float period,float on){return longitudinal(s,hl,
   if(style>2) { float d=eu?planDash(s,hl,18.0,6.0):planDash(s,hl,12.0,3.0); for(int i=1;i<3;i++) { float a=e0+float(i)*lane,b=e1-float(i)*lane; if(a<eO-1.5)white+=d*coverage(off,ho,a-W,a+W); if(b>eT+1.5)white+=d*coverage(off,ho,b-W,b+W); } }
   float bp=roadB.w; if(abs(bp)<1.9 && off>e0 && off<e1) { float q=fract((off-e0)/1.2),tri=1.0-abs(q-.5)*2.0; white=max(white,.85*step(abs(bp)/1.9,tri)*smoothstep(0.0,.3,tri)); }   /* painted teeth on a speed bump */
   if(bp>500.0) { float zb=coverage(bp,hl,998.2,1001.0); if(zb>0.0) { float cz=0.0; for(int i=-1;i<2;i++) { float c=floor(off)+float(i)+.25; cz+=coverage(off,ho,c,c+.5); } white=mix(white,cz*step(e0+.1,off)*step(off,e1-.1),zb); yellow*=1.0-zb; } }   /* zebra crossing: bp is 1000 at its middle line */
+  float arm=0.0;   /* a side road (12-24): drive-road-ground.js junctionCode in bp */
+  if(bp>2500.0) { bool sg=bp>5500.0; float b=sg?bp-6000.0:bp-3000.0,mm=floor(b/1000.0+.5),d=b-1000.0*mm,midR=.5*(e0+e1),xo=off<midR?e0-sh-off:off-e1-sh; bool mine=off<midR?mm<1.5:(mm<.5||mm>1.5);
+    float in_=coverage(d,hl,-lane-3.6,lane+3.6); if(mine||xo<-.5) { white*=1.0-in_; yellow*=1.0-in_; }
+    if(xo>0.0&&mine) { float g=max(0.0,5.0-xo),w=lane+5.0-sqrt(25.0-g*g),q=off<midR?d:-d; arm=coverage(d,hl,-w,w);
+      white+=coverage(xo,ho,1.6,2.0)*step(.15,q)*step(q,lane-.2)*(sg?1.0:step(.45,fract(q*1.4)));
+      if(xo>2.2) { if(eu) white+=coverage(d,hl,-.06,.06)*step(.5,fract(xo/6.0)); else yellow+=coverage(d,hl,-.16,-.05)+coverage(d,hl,.05,.16); } }
+    if(sg&&off>e0+.1&&off<e1-.1) { white+=coverage(d,hl,-lane-4.7,-lane-4.3)*step(off,eO-.1)+coverage(d,hl,lane+4.3,lane+4.7)*step(eT+.1,off);
+      float zb=coverage(abs(d),hl,lane+1.0,lane+3.4); if(zb>0.0) { float cz=0.0; for(int i=-1;i<2;i++) { float c=floor(off)+float(i)+.25; cz+=coverage(off,ho,c,c+.5); } white=mix(white,cz,zb); yellow*=1.0-zb; } } }
   white=clamp(white,0.0,1.0); yellow=clamp(yellow,0.0,1.0-white);
 #ifdef MARKFADE
   { float mc=markCover(S0,off,hl); white*=mc; yellow*=mc; }
 #endif
   if(white>0.0)r+=white*shade(p,nr,v,5); if(yellow>0.0)r+=yellow*shade(p,nr,v,6); rest-=white+yellow;
   if(rest>0.0) {
-    bool res=style==4; float paved=res?coverage(off,ho,e0-sh,eO+.4)+coverage(off,ho,eT-.4,e1+sh):coverage(off,ho,e0-sh,e1+sh);
+    bool res=style==4; float paved=res?coverage(off,ho,e0-sh,eO+.4)+coverage(off,ho,eT-.4,e1+sh):coverage(off,ho,e0-sh,e1+sh); paved=max(paved,arm);
     if(paved>0.0) {
 #ifdef WETPATCH
       wpSet(S0,off); r+=rest*paved*tone*shade(p,nr,v,roadId); wpOn=false; wpK=1.0; wpA=1.0;
@@ -145,8 +153,8 @@ float planDash(float s,float hl,float period,float on){return longitudinal(s,hl,
 #endif
     }
     if(res) { float m=coverage(off,ho,eO+.4,eT-.4); if(m>0.0)r+=rest*m*shade(p,n,v,int(verge.y))*(.7+.6*tdVN(vec2(mod(S0,8000.0)*2.1,off*2.1))); }
-    float vR=town?sh+2.6:max(sh+.3,vergeWidth),ga=coverage(off,ho,e0-vR,e0-sh)+coverage(off,ho,e1+sh,e1+vR); if(ga>0.0)r+=rest*ga*shade(p,n,v,town?4:int(verge.x))*(town?1.0-.35*max(coverage(off,ho,e0-sh-.14,e0-sh-.10)+coverage(off,ho,e1+sh+.10,e1+sh+.14),planDash(s,hl,1.5,.03)):.8+.4*tdVN(vec2(mod(S0,8000.0)*5.0,off*5.0)));   /* in town a paved walk with a kerb line and slab joints */
-    float ou=coverage(off,ho,-1e9,e0-vR)+coverage(off,ho,e1+vR,1e9);
+    float vR=town?sh+2.6:max(sh+.3,vergeWidth),ga=coverage(off,ho,e0-vR,e0-sh)+coverage(off,ho,e1+sh,e1+vR); ga*=1.0-arm; if(ga>0.0)r+=rest*ga*shade(p,n,v,town?4:int(verge.x))*(town?1.0-.35*max(coverage(off,ho,e0-sh-.14,e0-sh-.10)+coverage(off,ho,e1+sh+.10,e1+sh+.14),planDash(s,hl,1.5,.03)):.8+.4*tdVN(vec2(mod(S0,8000.0)*5.0,off*5.0)));   /* in town a paved walk with a kerb line and slab joints */
+    float ou=coverage(off,ho,-1e9,e0-vR)+coverage(off,ho,e1+vR,1e9); ou*=1.0-arm;
     if(ou>0.0) { float d=max(e0-off,off-e1)-2.2,k=abs(roadB.z),sd=sign(roadB.z)*sign(off-lane*.5),from=k<1.5?5.5:10.5,to=k<1.5?11.0:1e3;
       bool water=k>3.5?d>2.6:(k>.5&&sd>0.0&&d>from+.8*sin(S0*.21)&&d<to+.8*sin(S0*.17));
       if(water) { float wa; vec2 wv=waterSlope(vec2(S0,off),length(p-eye),max(v.z,.02),wa); vec3 wn=normalize(vec3(-wv.x*T.x+wv.y*T.y,-wv.x*T.y-wv.y*T.x,1.0)); float up=max(dot(wn,v),0.0),fr=.02+.98*pow(1.0-up,5.0);   /* still water: a dim body colour, and the sky mirrored by the Fresnel law (12-23; before, flat bright blue) */

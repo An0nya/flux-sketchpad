@@ -160,8 +160,9 @@
   // Both directions are through traffic on the same road, so their heads share the main-road green (not the cross-road phase).
   // The endless 3D road's zebra crossings: red while someone is on the road or about to step on it (js/drive-road-world.js crosser).
   function crossingSignal(src, car, t) {
-    if (src.tiles.flags && src.tiles.flags.people === false) return null; const plan = RF.Touge.plan, W = RF.RoadWorld, dir = car.kind === 'oncoming' ? -1 : 1, k0 = Math.floor(car.x / TILE_LEN); let best = null;
-    for (let i = 0; i <= 2; i++) { const k = k0 + dir * i; if (k < 0 || !W.crosses(plan, k)) continue; const tile = plan.tile(k), line = tile.s0 + 100 - dir * W.CROSS.line, gap = dir * (line - car.x) - IDM.length / 2; if (gap >= -1e-7 && (!best || gap < best.gap)) best = { tile, line, gap, lit: W.crosser(plan, k, t, src.lane).stop ? 'red' : 'green' }; }
+    const plan = RF.Touge.plan, W = RF.RoadWorld, dir = car.kind === 'oncoming' ? -1 : 1, k0 = Math.floor(car.x / TILE_LEN); let best = null;
+    for (let i = 0; i <= 2; i++) { const k = k0 + dir * i, j = RF.Junction.at(plan, k); const ask = j && !j.signal && car.id !== 'camera' && src.traffic.state && src.traffic.state.ask && src.traffic.state.ask[k]; if (j && (j.signal || ask)) { const line = j.s - dir * RF.Junction.lineOf(src.lane), gap = dir * (line - car.x) - IDM.length / 2; if (gap >= -1e-7 && (!best || gap < best.gap)) best = { tile: plan.tile(k), line, gap, lit: ask ? 'red' : RF.Junction.signal(j, t).main }; }   // ask: someone has waited 20 s for a gap here, so the traffic lets them go
+      if (k < 0 || !W.crosses(plan, k) || src.tiles.flags && src.tiles.flags.people === false) continue; const tile = plan.tile(k), line = tile.s0 + 100 - dir * W.CROSS.line, gap = dir * (line - car.x) - IDM.length / 2; if (gap >= -1e-7 && (!best || gap < best.gap)) best = { tile, line, gap, lit: W.crosser(plan, k, t, src.lane).stop ? 'red' : 'green' }; }
     return best;
   }
   function trafficSignal(src, car, t) {
@@ -187,8 +188,9 @@
     return Math.min(top, Math.max(30, src.traffic.speed) / 3.6 * ([.8, 1.12, 1.24][ln] + .08 * u));
   }
   function seedPassing(src, state, dist, t) {   // faster cars come up from behind in the lanes beside ours
-    const tr = src.traffic, m = Math.floor(t / 3 + 1e-6); if (!tr.preceding || state.passing === m) return; state.passing = m;
-    const n = lanesAt(src, 'preceding', dist), H = (s) => RF.RoadPlan.hash(tr.seed + s + m); if (n < 2 || H('p') % 1000 > 1000 * Math.min(.9, tr.density * (.2 + RF.Touge.plan.tile(Math.max(0, Math.floor(dist / TILE_LEN))).traffic) * .5 * (n - 1))) return;
+    const tr = src.traffic, m = Math.floor(t / 3 + 1e-6); if (!tr.preceding || state.passing === m) return; state.passing = m; if (state.ownV !== undefined && state.ownV < 4) return;   // nobody new comes up behind a standing queue (12-24: where a lane ended they kept merging in front of us, for minutes)
+    { const x = dist - 95, q = RF.Touge.plan.tile(Math.max(0, Math.floor(x / TILE_LEN))); if ((q.piece === 'crossing' || q.junction) && x > q.s0 + 40 && x < q.s0 + 112) return; }   // nor on top of a crossing or junction, where it could not stop in time
+    const n = Math.min(lanesAt(src, 'preceding', dist), lanesAt(src, 'preceding', dist + 200), lanesAt(src, 'preceding', dist + 400)), H = (s) => RF.RoadPlan.hash(tr.seed + s + m); if (n < 2 || H('p') % 1000 > 1000 * Math.min(.9, tr.density * (.2 + RF.Touge.plan.tile(Math.max(0, Math.floor(dist / TILE_LEN))).traffic) * .5 * (n - 1))) return;
     const c = { id: 'preceding:p' + m, kind: 'preceding', x: dist - 95, v: 0, ln: 1 + H('l') % (n - 1) }; c.v = laneSpeed(src, c, approachSpeed(src, c)); if (!state.cars.some((o) => o.kind === 'preceding' && laneOf(src, o) === laneOf(src, c) && Math.abs(o.x - c.x) < 45)) state.cars.push(c);
   }
   function seedTraffic(src, state, dist, t, initial) {
@@ -312,7 +314,7 @@
     if (car.signalK !== sig.tile.k) {
       car.signalK = sig.tile.k;
       // Decide once at onset/first encounter. A committed car clears this line even after red begins.
-      car.commit = car.v * car.v / (2 * TRAFFIC_BRAKE) > Math.max(0, sig.gap - IDM.s0) ? sig.tile.k : undefined;
+      car.commit = car.v * car.v / (2 * TRAFFIC_BRAKE) > Math.max(roadPlan(src) ? Math.min(.5, sig.gap) : 0, sig.gap - IDM.s0) ? sig.tile.k : undefined;   // endless road: a car creeping off as the light changes can still stop
     }
     return car.commit === sig.tile.k ? undefined : (car.kind === 'oncoming' ? -1 : 1) * sig.line;
   }
@@ -359,13 +361,62 @@
     const on = n.v < 0.3 || n.a < (prev.brake ? -0.25 : -0.6), held = prev.brake ? (prev.brakeT || 0) + dt : 0;
     n.brake = on || (!!prev.brake && held < 0.4); n.brakeT = n.brake ? held : 0; return n;
   }
+  // Turn signals (12-24): amber, about 300 cd on the axis (FMVSS 108: 200 to 750 in front), at the corner where the side marker sits, which they replace while the car signals.
+  function signalled(model, car) {
+    const lamp = model.find((ob) => ob.taillamp || ob.headlamp); if (!lamp) return model; const F = lamp.headlamp ? Math.sign(lamp.nx) || 1 : -Math.sign(lamp.nx) || 1, sd = (car.ind === 'left' ? 1 : -1) * F, r = .045, I = 300 / (Math.PI * r * r), out = model.filter((ob) => !(ob.mat === 'marker-amber' || ob.mat === 'marker-red') || Math.sign(ob.y) !== sd);
+    for (const end of [1, -1]) out.push({ ...lamp, headlamp: undefined, taillamp: undefined, detail: undefined, markerLamp: !!car.on, mat: 'marker-amber', sub: true, x: end * F * 2.205, y: sd * .84, z: end > 0 ? .6 : .66, r, nx: end * F, ny: 0, nz: 0, emitPow: 2, emit: car.on ? [I, .48 * I, .02 * I] : null }); return out;
+  }
   const chmslOf = (tail) => ({ ...tail, x: -1.41, y: 0, z: 1.3, r: 0.035, chmsl: true, emit: tail.emit.map((v) => v * (LAMP_CD.chmsl / LAMP_CD.model) * (tail.r / 0.035) ** 2) });
+  // ---- side roads on the endless road (js/drive-junction.js): cars that turn off, cross and join. state.cross = the movers.
+  // the main-road car's plan at the next junction: { k, path, start, enter } while it means to turn there, { k, path: null } when it goes straight on
+  function sideRoute(src, c, plan) {
+    const J = RF.Junction, dir = c.kind === 'oncoming' ? -1 : 1, k0 = Math.floor(c.x / TILE_LEN);
+    for (let i = 0; i <= 1; i++) { const j = J.at(plan, k0 + dir * i); if (!j || dir * (j.s - c.x) < 0 || dir * (j.s - c.x) > 170) continue; if (c.jr && c.jr.k === j.k) return c.jr;
+      const name = dir > 0 ? 'ours' : 'theirs', e = plan.section(j.s, src.lane), n = J.lanesOf(e, src.lane), ln = laneOf(src, { ...c, x: j.s }), can = j.sides.map((sd) => (sd < 0 ? 'R' : 'L')).filter((to) => J.laneFor(name, J.turnOf(name, to), n) === ln), u = RF.RoadPlan.hash(c.id + '@' + j.k) % 1000 / 1000;
+      const to = can[Math.floor(u / .16)], path = to ? J.path(name, to, e, src.lane) : null; return (c.jr = path && c.id !== 'camera' ? { k: j.k, path, start: j.s + path.p[0], enter: false } : { k: j.k, path: null }); }
+    return null;
+  }
+  // the main road's cars as a junction sees them. held: stopped by our red light, so not coming
+  function mainCars(src, state, j, own, ownV, t) {
+    const J = RF.Junction, red = j.signal ? J.signal(j, t).main !== 'green' : !!(state.ask && state.ask[j.k]), line = J.lineOf(src.lane), out = [], add = (id, dir, x, v, off, commit, jr) => { const gap = dir * (j.s - x) - line - J.LEN / 2; out.push({ id, dir, x, v, off, ...(jr && jr.k === j.k && jr.path ? { path: jr.path, enter: jr.enter, start: jr.start } : {}), held: red && (j.signal || id !== 'own') && gap > -.6 && commit !== j.k && v * v / (2 * TRAFFIC_BRAKE) <= gap + 1 }); };
+    for (const c of state.cars) if (Math.abs(c.x - j.s) < 260) add(c.id, c.kind === 'oncoming' ? -1 : 1, c.x, c.v, roadLane(c, c.x, src.lane), c.commit, c.jr);
+    if (ownV !== undefined && Math.abs(own - j.s) < 260) add('own', 1, own, ownV, 0);
+    out.sort((a, b) => b.dir * (b.x - j.s) - a.dir * (a.x - j.s));   // front cars first, so being held passes back along a queue
+    for (const c of out) if (out.some((o) => o !== c && o.dir === c.dir && (o.held || o.path && !o.enter) && Math.abs(o.off - c.off) < 1 && o.dir * (o.x - c.x) > 0)) c.held = true;   // stuck behind a car that waits: not coming either
+    return out;
+  }
+  function seedSide(src, state, own, t) {
+    const J = RF.Junction, plan = RF.Touge.plan, tr = src.traffic, arms = state.arms || (state.arms = {}); if (!tr.density) return;
+    for (let k = Math.max(0, Math.floor((own - 60) / TILE_LEN)); k <= Math.floor((own + 520) / TILE_LEN); k++) { const j = J.at(plan, k); if (!j) continue;
+      for (const sd of j.sides) { const key = k + ':' + sd, every = Math.max(6, Math.min(70, 11 / (tr.density * (.15 + j.busy)))), n = Math.floor(t / every + J.hash(j.seed, sd, 1)), fresh = arms[key] === undefined; if (arms[key] === n) continue; arms[key] = n;
+        const put = (i, s) => { const from = sd < 0 ? 'R' : 'L', u = J.hash(j.seed, sd, n, i, 5), others = ['ours', 'theirs', ...(j.sides.length > 1 ? [sd < 0 ? 'L' : 'R'] : [])], path = J.path(from, others[Math.floor(u * others.length)], plan.section(j.s, src.lane), src.lane), id = 'cross:' + (k * 64 + (sd < 0 ? 0 : 32) + ((n * 4 + i) % 32 + 32) % 32) + ':' + n;
+          if (state.cross.some((m) => m.k === k && m.path.from === from && Math.abs(m.s - s) < 9)) return; state.cross.push({ id, k, at: j.s, path, s, v: s ? 0 : J.V_ARM, go: false, a: 0, brake: false, brakeT: 0 }); };
+        if (fresh) for (let i = 0; i < Math.floor(J.hash(j.seed, sd, 2) * 3 * Math.min(1, j.busy + .2)); i++) put(i + 1, J.path(sd < 0 ? 'R' : 'L', 'ours', plan.section(j.s, src.lane), src.lane).stop - i * 7.5);
+        else if (J.hash(j.seed, sd, n, 3) < .75) put(0, 0); } }
+    for (const key of Object.keys(arms)) if ((parseInt(key, 10) + 1) * TILE_LEN < own - 100) delete arms[key];
+  }
+  function advanceSide(src, state, own, t, ownV) {
+    const J = RF.Junction, plan = RF.Touge.plan, dt = IDM.dt, keep = [], byK = new Map(); for (const m of state.cross) byK.set(m.k, (byK.get(m.k) || []).concat(m));
+    for (const [k, list] of byK) { const j = J.at(plan, k); if (!j || j.s < own - 90 || j.s > own + 760) continue; const light = J.signal(j, t), main = mainCars(src, state, j, own, ownV, t); list.sort((a, b) => b.s - a.s);
+      for (const m of list) { const q = m.path;
+        if (!m.go && q.stop - m.s < (j.signal ? 14 : 4) && (!j.signal || light.side === 'green') && !list.some((o) => o !== m && o.path.from === q.from && !o.go && o.s > m.s) && J.go(j, m, main, list, light)) m.go = true;
+        let lead = null; const me = J.pose(q, m.s);   // the nearest car on my own path ahead that is going my way
+        const look = (x, off, yaw, v) => { for (let u = 1.5; u <= 30; u += 1.5) { const p = J.pose(q, m.s + u); if ((p.d - x) ** 2 + (p.off - off) ** 2 < 3.2) { if (Math.cos(p.yaw - yaw) > .5 && (!lead || u < lead.x - m.s)) lead = { x: m.s + u, v: v * Math.cos(p.yaw - yaw) }; return; } } };
+        for (const o of list) if (o !== m) { const p = J.pose(o.path, o.s); if (Math.abs(p.d - me.d) + Math.abs(p.off - me.off) < 40) look(p.d, p.off, p.yaw, o.v); } if (m.go && (q.to === 'ours' || q.to === 'theirs')) for (const c of main) if ((c.dir > 0) === (q.to === 'ours') && Math.abs(c.x - j.s) < 45) look(c.x - j.s, c.off, c.dir > 0 ? 0 : Math.PI, c.v);
+        const top = q.turn === 'straight' || m.s > q.clear ? J.V_ARM : Math.sqrt(J.V_TURN ** 2 + 2 * IDM.b * Math.max(0, q.L0 - m.s)), n = idmStep({ x: m.s, v: m.v }, lead, dt, Math.min(top, J.V_ARM), m.go ? undefined : q.stop + IDM.length / 2 + IDM.s0, { maxBrake: TRAFFIC_BRAKE, maxAccel: IDM.a * 1.4 });
+        m.a = (n.v - m.v) / dt; m.s = n.x; m.v = n.v; brakeStep({ brake: m.brake, brakeT: m.brakeT }, m, dt);
+        if ((q.to === 'ours' || q.to === 'theirs') && m.s >= q.end) { const p = J.place(m); state.cars.push({ id: m.id, kind: q.to === 'ours' ? 'preceding' : 'oncoming', x: p.x, v: m.v, a: m.a, ln: q.ln, brake: m.brake, brakeT: m.brakeT, jr: { k, path: null } }); }
+        else if (m.s < q.end) keep.push(m); } }
+    state.cross = keep;
+  }
   function advanceTraffic(src, state, own, t, ownV) {
-    const next = [], plan = roadPlan(src);
+    const next = [], plan = roadPlan(src); if (plan) { state.cross = state.cross || []; seedSide(src, state, own, t);
+      state.ask = {}; for (const m of state.cross) { m.w = !m.go && m.path.stop - m.s < 1.5 ? (m.w || 0) + IDM.dt : 0; if (m.w > 20) state.ask[m.k] = true; }
+      for (const c of state.cars) if (c.jr && c.jr.path) { c.jr.w = !c.jr.enter && Math.abs(c.jr.start - c.x) < 1.5 ? (c.jr.w || 0) + IDM.dt : 0; if (c.jr.w > 20) state.ask[c.jr.k] = true; } }
     for (const kind of ['oncoming', 'preceding']) {
       const dir = kind === 'oncoming' ? -1 : 1, cars = state.cars.filter((c) => c.kind === kind).sort((a,b) => dir * (b.x - a.x)), ahead = []; let leader = null;
       for (const c of cars) {
-        const ln = plan ? laneOf(src, c) : 0; if (plan) { leader = ahead[ln] || null; if (dir > 0 && ln === 0 && ownV !== undefined && c.x < own && (!leader || leader.x > own)) leader = { x: own - 2.2, v: ownV }; }   // 12-24: a car behind us in our lane follows us (a lane that ends can put it there); it used to drive through us
+        const ln = plan ? laneOf(src, c) : 0; if (plan) { leader = ahead[ln] || null; if (dir > 0 && ln === 0 && ownV !== undefined && c.x < own && (!leader || leader.x > own)) leader = { x: own - 2.2, v: ownV }; const b = RF.Junction.blocker(state.cross, c.x, dir, roadLane(c, c.x, src.lane)); if (b && (!leader || dir * b.x < leader.x)) leader = { x: dir * b.x, v: b.v }; }   // 12-24: a car behind us in our lane follows us (a lane that ends can put it there); it used to drive through us
         if (c.turn) {
           const v = c.v + Math.max(-TRAFFIC_BRAKE * IDM.dt, Math.min(IDM.a * IDM.dt, TURN_SPEED - c.v));
           c.turn.s += (c.v + v) * IDM.dt / 2; c.a = (v - c.v) / IDM.dt; c.v = v;
@@ -376,6 +427,10 @@
         const route = junctionPlan(src, c), turning = route && route.take;
         let desired = Math.min(approachSpeed(src, c), src.traffic.logic || !(src.tiles && src.tiles.mountain) ? Infinity : TRAFFIC_SPEED[c.kind]), stop = stopFor(src, c, t);
         if (plan) desired = laneSpeed(src, c, approachSpeed(src, c));
+        const jr = plan ? sideRoute(src, c, plan) : null;
+        if (jr && jr.path) { const J = RF.Junction, j = J.at(plan, jr.k), left = dir * (jr.start - c.x); desired = Math.min(desired, Math.sqrt(J.V_TURN ** 2 + 2 * IDM.b * Math.max(0, left)));
+          const all = !jr.enter && left < 9 ? mainCars(src, state, j, own, ownV, t) : null; if (all && !all.find((o) => o.id === c.id).held && J.go(j, { id: c.id, path: jr.path, s: 0, v: Math.min(c.v, J.V_TURN) }, all, state.cross.filter((m) => m.k === jr.k), J.signal(j, t))) jr.enter = true;
+          if (!jr.enter) stop = Math.min(stop === undefined ? Infinity : stop, dir * jr.start + IDM.length / 2 + IDM.s0); }
         if (turning) {
           desired = Math.min(desired, Math.sqrt(TURN_SPEED * TURN_SPEED + 2 * IDM.b * Math.max(0, route.start - c.x)));
           const distance = Math.max(0, route.start - c.x), eta = 2 * distance / Math.max(1, c.v + TURN_SPEED);
@@ -391,10 +446,12 @@
           n.x = turnPose(n).x;
         }
         if (plan) brakeStep(c, n, IDM.dt);
+        if (jr && jr.path && jr.enter && dir * (n.x - jr.start) >= 0) { const m = { id: n.id, k: jr.k, at: RF.Junction.at(plan, jr.k).s, path: jr.path, s: dir * (n.x - jr.start), v: n.v, go: true, a: n.a || 0, brake: !!n.brake, brakeT: n.brakeT || 0 }; state.cross.push(m); ahead[ln] = { x: dir * n.x, v: n.v * .3 }; continue; }
         next.push(n); leader = { x: dir * n.x, v: n.v }; if (plan) ahead[ln] = leader;
       }
     }
-    state.cars = next.filter((c) => c.x > own - 100 && c.x < own + 2100 && (!c.turn || Math.abs(turnPose(c).off) < 35));
+    if (plan) { state.cars = next; advanceSide(src, state, own, t, ownV); }
+    state.cars = (plan ? state.cars : next).filter((c) => c.x > own - 100 && c.x < own + 2100 && (!c.turn || Math.abs(turnPose(c).off) < 35));
   }
   // Put our car somewhere else on the road (the endless road's "Go to"): traffic starts afresh around it, the clock keeps running.
   function jumpTo(dist) { const st = S(V.ui); st.dist = st.total = dist; st.camera = { x: dist, v: Math.min(st.camera && st.camera.v || 0, 14) }; V.adapt = null; if (!st.playing) RF.SpecUI.setDV(V.ui, 'playing', false); }   // paused: draws the new place
@@ -410,6 +467,7 @@
       if (c.kind !== 'preceding' || c.x <= camera.x || (c.turn && Math.abs(turnPose(c).off) >= 3.2) || plan && laneOf(src, c)) continue;
       if (!leader || c.x < leader.x) leader = { x: c.x, v: c.turn ? c.v * Math.cos(turnPose(c).yaw) : c.v };
     }
+    if (plan && src.traffic.state) { const b = RF.Junction.blocker(src.traffic.state.cross, camera.x, 1, 0); if (b && (!leader || b.x < leader.x)) leader = b; }
     const c = Object.assign({}, camera, { id: 'camera', kind: 'preceding' }), stop = src.traffic.logic || plan ? stopFor(src, c, t) : undefined;
     return idmStep(c, leader, dt, Math.min(desired, approachSpeed(src, c)), stop, { maxBrake: TRAFFIC_BRAKE, maxAccel: approachAcceleration(src, c) });
   }
@@ -439,11 +497,14 @@
       if (SUBTICK && frac > 0 && !c.turn && st.prevX && st.prevX.has(c.id)) { const px = st.prevX.get(c.id); cx = px + (c.x - px) * frac; }
       const pose = c.turn ? turnPose(c, t) : { x: cx, off: 0, yaw: 0 }, rel = pose.x - dist;
       if (rel < (RF.Touge.plan && c.kind === 'preceding' ? -95 : -6) || rel > (tr.cull || CULL)) continue;   // endless road: a car coming up behind lights the road before it is level with us
-      cars.push({ id: c.id, kind: c.kind, rel, off: (RF.Touge.plan ? roadLane(c, pose.x, src.lane) : c.kind === 'oncoming' ? src.lane : 0) + pose.off, yaw: pose.yaw, v: c.v, turning: !!c.turn, brake: !!c.brake });
+      cars.push({ id: c.id, kind: c.kind, rel, off: (RF.Touge.plan ? roadLane(c, pose.x, src.lane) : c.kind === 'oncoming' ? src.lane : 0) + pose.off, yaw: pose.yaw, v: c.v, turning: !!c.turn, brake: !!c.brake, ...(c.jr && c.jr.path && Math.abs(c.jr.start - c.x) < 55 ? { ind: c.jr.path.turn, on: RF.Junction.blink(c.id, t) } : {}) });
     }
+    // cars on the side roads: drawn with their headlamps when we are in front of them, with their tail lamps when we are behind (a model has one or the other)
+    if (roadPlan(src) && (tr.oncoming || tr.preceding)) for (const m of st.cross || []) { const s = m.s + (SUBTICK ? m.v * (frac - 1) * IDM.dt : 0), q = RF.Junction.place({ ...m, s: Math.max(0, s) }), rel = q.x - dist; if (rel < -60 || rel > (tr.cull || CULL)) continue;
+      const front = Math.cos(q.yaw) * -rel + Math.sin(q.yaw) * -q.off > 0, yaw = front ? q.yaw - Math.PI : q.yaw; cars.push({ id: m.id, kind: front ? 'oncoming' : 'preceding', side: true, rel, off: q.off, yaw, v: m.v, turning: true, brake: !!m.brake, ...(m.path.turn !== 'straight' && m.s < m.path.L0 + m.path.R * 1.3 ? { ind: m.path.turn, on: RF.Junction.blink(m.id, t) } : {}) }); }
     return cars;
   }
-  const copyTraffic = (s) => s && Object.assign({}, s, { cars: s.cars.map((c) => Object.assign({}, c, { route: c.route && Object.assign({}, c.route) }, c.turn ? { turn: Object.assign({}, c.turn) } : {})), seen: new Set(s.seen) });
+  const copyTraffic = (s) => s && Object.assign({}, s, { cars: s.cars.map((c) => Object.assign({}, c, { route: c.route && Object.assign({}, c.route) }, c.jr ? { jr: { ...c.jr } } : {}, c.turn ? { turn: Object.assign({}, c.turn) } : {})), seen: new Set(s.seen) }, s.cross ? { cross: s.cross.map((m) => ({ ...m })), arms: { ...s.arms } } : {});
   // Rotate the whole car around its centre (including emitter normals), so it stays rigid on a bend.
   // BT: the headlamp table per car. A car with a pick from the shuffle pool gets its own beam and colour; every other car gets the
   // one Headlamp.apply call the built-in path always made, so with no pool the output is unchanged.
@@ -468,7 +529,7 @@
     const out = [];
     for (const car of cars) {
       const q = A ? A.at(car.rel, car.off) : { p: [car.rel, car.off], t: [1, 0] }, yaw = Math.atan2(q.t[1], q.t[0]) + (car.yaw || 0), c = car.yaw ? Math.cos(yaw) : q.t[0], sn = car.yaw ? Math.sin(yaw) : q.t[1];
-      const model = src.traffic.models[car.kind], tail = RF.Touge.plan ? model.find((ob) => ob.taillamp) : null, red = (car.brake ? LAMP_CD.stop : LAMP_CD.tail) / LAMP_CD.model;
+      const model = car.ind ? signalled(src.traffic.models[car.kind], car) : src.traffic.models[car.kind], tail = RF.Touge.plan ? model.find((ob) => ob.taillamp) : null, red = (car.brake ? LAMP_CD.stop : LAMP_CD.tail) / LAMP_CD.model;
       for (const ob of tail && car.brake ? model.concat(chmslOf(tail)) : model) {
         const n = Object.assign({}, ob, { x: q.p[0] + ob.x * c - ob.y * sn, y: q.p[1] + ob.x * sn + ob.y * c, bs: undefined, traffic: car.id, modelId:car.id });
         if (ob.detail) n.detail = {...ob.detail,x:q.p[0]+ob.detail.x*c-ob.detail.y*sn,y:q.p[1]+ob.detail.x*sn+ob.detail.y*c,yaw:ob.detail.yaw+yaw,id:car.id};

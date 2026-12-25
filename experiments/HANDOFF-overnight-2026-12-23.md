@@ -198,3 +198,10 @@ Still pictures, div 2.8 against 1.8: 0.6% of pixels differ by more than 3 levels
   - People are about 118k of the city spot's 163k triangles. BACKLOG: simpler people at a distance.
 - 12-24 FIXED: loading a state left any setting the file did not mention at its old value (wetness, glare model, ...), so a loaded repro could differ from the original.
 - The bundled beams in the shuffle: the "use in traffic" list could show an unticked beam as ticked after a reload; fixed.
+- 12-24 suite on d220992: 272 tests, the 17 known old failures, nothing new.
+- 12-24 junctions (endless road, js/drive-junction.js). The planner always chose them; nothing drew or drove them until now. Paved side roads one or both sides, stop lines, crosswalks and signals (60 s cycle) or give-way signs; hillside, posts, trees and buildings keep clear. Cars wait, cross, join and turn off, with amber turn signals. Our car stays on the main road and obeys the lights.
+  - Rules: the main road goes first; a car reserves the middle before entering; after 20 s without a gap the main road's cars let it in; a queue behind a waiting car counts as waiting.
+  - Simulated, 36 drives of 700 to 900 s, 221 km, 1889 side cars, dense traffic: 0 contacts, longest wait for us 54 s. Test: tests/drive-junction.js.
+  - Also fixed: where a lane ended, new cars kept merging in front of a standing queue (up to 7 minutes stuck, on d220992 too); a car creeping off as the light went amber ran the red (endless road only).
+  - The sideways-jump check in tests/drive-road-world.js now skips turning cars; only those tripped it.
+  - Not done: turning off ourselves, side-road street lamps, cars beyond the 68 m of side road.

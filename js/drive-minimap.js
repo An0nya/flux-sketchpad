@@ -29,14 +29,14 @@
   function draw(g, W, H, P, M, cars, ahead, view) {
     const k = view.k, X = (p) => W / 2 + (p.x - view.x) * k, Y = (p) => H / 2 - (p.y - view.y) * k, unit = H / 130;
     const line = (a, b, off = 0) => { g.beginPath(); for (let s = a; s <= b + .01; s += STEP) { const p = at(P, s, off); s === a ? g.moveTo(X(p), Y(p)) : g.lineTo(X(p), Y(p)); } g.stroke(); };
-    const bar = (s, half) => { const l = at(P, s, half / k), r = at(P, s, -half / k); g.beginPath(); g.moveTo(X(l), Y(l)); g.lineTo(X(r), Y(r)); g.stroke(); };
+    const bar = (s, half, L = 1, R = 1) => { const l = at(P, s, L * half / k), r = at(P, s, -R * half / k); g.beginPath(); g.moveTo(X(l), Y(l)); g.lineTo(X(r), Y(r)); g.stroke(); };
     g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(5,10,18,.66)'; g.fillRect(0, 0, W, H); g.lineCap = 'butt'; g.lineJoin = 'round';
     g.strokeStyle = '#7f93ad'; g.lineWidth = 2.4 * unit; line(P[0].s, 0); g.strokeStyle = '#e8eef8'; g.lineWidth = 3.2 * unit; line(0, ahead);
     for (const m of M) {
       const a = Math.max(m.a, P[0].s), b = Math.min(m.b, ahead);
       if (m.type === 'tunnel') { g.strokeStyle = '#101a2a'; g.lineWidth = 3.4 * unit; g.setLineDash([2.5 * unit, 2.5 * unit]); line(a, b); g.setLineDash([]); }
       else if (m.type === 'bridge') { g.strokeStyle = '#9fc4ff'; g.lineWidth = 1.2 * unit; line(a, b, 4 * unit / k); line(a, b, -4 * unit / k); }
-      else if (m.type === 'junction') { g.strokeStyle = '#e8eef8'; g.lineWidth = 2 * unit; bar(a, 7 * unit); }
+      else if (m.type === 'junction') { g.strokeStyle = '#e8eef8'; g.lineWidth = 2 * unit; const j = RF.Junction && RF.Junction.at(plan, Math.floor(a / RF.RoadPlan.TILE)); bar(a, 7 * unit, !j || j.sides.includes(1) ? 1 : 0, !j || j.sides.includes(-1) ? 1 : 0); }
       else if (m.type === 'crossing') { g.strokeStyle = '#ffd24a'; g.lineWidth = 1.2 * unit; for (const d of [-2, 0, 2]) bar(Math.max(P[0].s, Math.min(ahead, a + d * unit / k)), 4 * unit); }
       else if (m.type === 'lap') { g.strokeStyle = '#ffd24a'; g.lineWidth = 2 * unit; bar(a, 5 * unit); }
       else { const p = at(P, a, 6 * unit / k), x = X(p), y = Y(p); g.fillStyle = '#ffd24a'; g.beginPath(); if (m.type === 'works') { g.moveTo(x, y - 3 * unit); g.lineTo(x + 3 * unit, y + 2.4 * unit); g.lineTo(x - 3 * unit, y + 2.4 * unit); g.closePath(); } else g.arc(x, y, 1.6 * unit, 0, 7); g.fill(); }

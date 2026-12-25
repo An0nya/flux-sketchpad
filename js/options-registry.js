@@ -2586,9 +2586,9 @@
       default: false, label: 'endless road on the 3D ribbon (prototype)',
       control: '[data-dv="scene"] value __free', where: 'toolbar', query: null,
       group: 'road', cost: 'scene-regenerate',
-      owner: ['js/drive-road-plan.js', 'js/drive-road-ground.js', 'js/drive-road-world.js', 'js/drive-touge.js', 'js/drive-touge-three.js'],
+      owner: ['js/drive-road-plan.js', 'js/drive-road-ground.js', 'js/drive-road-world.js', 'js/drive-junction.js', 'js/drive-touge.js', 'js/drive-touge-three.js'],
       requires: [need('gpuOn')],
-      tests: ['node:drive-road-plan', 'node:drive-road-ground', 'node:drive-road-world'],
+      tests: ['node:drive-road-plan', 'node:drive-road-ground', 'node:drive-road-world', 'node:drive-junction'],
       note: 'PROTOTYPE (12-23): an endless generated road drawn by the mountain pass pipeline, to the 11-09 spec: settlement, road class, relief, cover and water as five independent axes, multi-lane roads, camber, bumps, bridges and tunnels. The scene seed picks the road. Replaces the 1.6 km pass lap while on; the older flat endless road is untouched.',
     },
     {
