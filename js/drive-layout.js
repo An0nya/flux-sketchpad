@@ -31,7 +31,7 @@
     ['scene', null, 'Traffic', [an('traffic-logic'), an('gap'), an('traffic-range'), an('flashes'), an('reset-flashes'), dv('signalConesOn'), dv('crossSignals'), dv('signalLight')]],   // frenchie: signalConesOn lives with traffic
     ['scene', null, 'Our car', [an('afs'), an('cornering-lamps'), an('lamp-pitch')]],
     ['performance', null, 'Exposure', [dv('expMode'), dv('evm'), dv('evp')]],
-    ['performance', null, 'Resolution', [an('resolution'), an('dynamic-resolution'), an('min-fps'), an('quality-governor'), an('distance-lod'), an('heat-shimmer'), dv('samples')]],   // 3-P/3-LOD/heatShimmer selects sit with the frame-time controls   // 3-P/3-LOD: governor + distance-LOD selects sit with the other frame-time controls   // 3-P: the governor select sits with the other frame-time controls
+    ['performance', null, 'Resolution', [an('resolution'), an('dynamic-resolution'), an('min-fps'), an('quality-governor'), an('distance-lod'), an('heat-shimmer'), dv('samples'), dv('sharpReflectors')]],   // 3-P/3-LOD/heatShimmer selects sit with the frame-time controls   // 3-P/3-LOD: governor + distance-LOD selects sit with the other frame-time controls   // 3-P: the governor select sits with the other frame-time controls
     ['performance', null, 'Renderer', [an('gpu-renderer'), ...C(['mt']), an('tile-cache')]],
     ['performance', null, 'Debug', [an('save-state'), an('load-state'), an('state-file'), an('state-msg')]],
     ['performance', null, 'View', [dv('fov'), an('canvas-shape'), an('panel-mode'), dv('driveScrub'), an('scrub'), an('scrub-lab'), an('fps-counter'), an('large-card'), an('animate-ui'), an('imperial-units'), an('endless-details')]],

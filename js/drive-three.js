@@ -96,6 +96,7 @@ export function create(canvas, gl, onModelsReady) {
   const smRoadText = (s, obj = false) => { if (s.split(SM_LOOP).length !== 2) return s; const nl = s.indexOf('\n') + 1; const ACC = 'otherIntensity(local)*NoL/(PI*r2)*trafficLamp[i].w'; if (s.split(ACC).length !== 2) throw Error('SM3: traffic accumulation text changed');
     return (s.slice(0, nl) + (obj ? '#define SM_SLOPE\n' : '') + SM_DECL + SM_ROAD + s.slice(nl)).replace(SM_LOOP, 'if(NoL<=0.0) continue; float smVis=1.0-smRoadF(i,p,n); if(smVis<=0.0) continue;\n    vec3 local=vec3(forward').replace(ACC, ACC + '*smVis'); };   // smVis: the lit fraction (PCF)
   let streakPatD = false;   // STREAKPAT (option streakLampPattern): the define, on only while the option is on and the road lamp light is the table
+  let sharpOn = false, sharpTarget = null;   // SHARP REFLECTORS
   let retroConeD = false;   // RETROCONE (option retroStreakCone): the define
   let dryStreakD = false;   // DRYGRAZE (option dryStreaks): the DRYSTREAK define
   let wetRippleD = false;   // WETRIPPLE (option wetRipple): the define, on only while the amount is > 0 and the wet sheen is on
@@ -593,6 +594,13 @@ export function create(canvas, gl, onModelsReady) {
       }
       else if (lcLow) lampCone.drawLow(p, world, target, null, lcFr);
       if (lcLow) { renderer.resetState(); renderer.setRenderTarget(target); blitGround(); }
+      sharpOn = !!(objectDestination && p.canvas);   // SHARP REFLECTORS (option sharpReflectors): the far discs at canvas resolution, added by the display step
+      if (sharpOn) {
+        const [cw, ch] = p.canvas; if (!sharpTarget || sharpTarget.width !== cw || sharpTarget.height !== ch) { if (sharpTarget) sharpTarget.dispose(); sharpTarget = new T.WebGLRenderTarget(cw, ch, { type: T.HalfFloatType, depthBuffer: false, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); }
+        renderer.resetState(); for (const m of objectView.sharpList()) shading(m, extras, !!p.touge, tableOn, true, false);
+        u.size.value.set(cw, ch); try { objectView.sharpDraw(renderer, sharpTarget, objectTarget.depthTexture, 2 * Math.tan(p.hfov * Math.PI / 360) / (p.w * ss)); } finally { u.size.value.set(p.w, p.h); }
+        if (failure) throw Error(failure);
+      }
       if (probe) probe.lap('objects');
       renderer.setRenderTarget(null); renderer.resetState();
     },
@@ -605,6 +613,7 @@ export function create(canvas, gl, onModelsReady) {
       if (debug) return pixels;
       return { mask, body: mask.map((b, i) => b & ~eyes[i]) };
     },
+    sharpTexture() { return sharpOn && sharpTarget ? renderer.properties.get(sharpTarget.texture).__webglTexture : null; },   // SHARP REFLECTORS: rows bottom-up
     fogLevel() { return fog ? fog.state.level : 0; },   // FOG LIGHT: cd/m2, for the eye's adaptation
     fogLightState() { return fog && fog.probe(); },   // FOG LIGHT test hook
     bounceState() { return bounce && bounce.probe(); },   // BOUNCED LIGHT test hook
@@ -628,6 +637,6 @@ export function create(canvas, gl, onModelsReady) {
         if(gl.getQueryParameter(query,gl.QUERY_RESULT_AVAILABLE)){const gpuMs=gl.getQueryParameter(query,gl.QUERY_RESULT)/1e6/repeats;gl.deleteQuery(query);return {gpuMs,repeats};}}
       gl.deleteQuery(query);return {gpuMs:null,reason:'timer timeout'};
     },
-    dispose() { renderer.setRenderTarget(null); renderer.debug.onShaderError = null; objectView.dispose(); lamps.dispose(); moon.dispose(); if (bounce) bounce.dispose(); if (fog) fog.dispose(); if (objectTarget) objectTarget.dispose(); if (preTarget) preTarget.dispose(); if (target) target.dispose(); if (atlasTexture) atlasTexture.dispose(); if (beamTexture) beamTexture.dispose(); if (otherTexture) otherTexture.dispose(); materialTexture.dispose(); markTexture.dispose(); mat.dispose(); mesh.geometry.dispose(); pass.dispose(); renderer.resetState(); },       // the renderer itself stays with the GL context (see shared)
+    dispose() { if (sharpTarget) sharpTarget.dispose(); renderer.setRenderTarget(null); renderer.debug.onShaderError = null; objectView.dispose(); lamps.dispose(); moon.dispose(); if (bounce) bounce.dispose(); if (fog) fog.dispose(); if (objectTarget) objectTarget.dispose(); if (preTarget) preTarget.dispose(); if (target) target.dispose(); if (atlasTexture) atlasTexture.dispose(); if (beamTexture) beamTexture.dispose(); if (otherTexture) otherTexture.dispose(); materialTexture.dispose(); markTexture.dispose(); mat.dispose(); mesh.geometry.dispose(); pass.dispose(); renderer.resetState(); },       // the renderer itself stays with the GL context (see shared)
   };
 }

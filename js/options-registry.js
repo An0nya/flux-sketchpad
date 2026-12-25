@@ -2671,6 +2671,16 @@
       tests: ['node:drive-minimap'],
       note: 'MINIMAP (12-24, Anya): a 2D drawing over the picture, metres ahead; a fifth of that behind. Every scene. Redrawn at most 10 times a second from the curvature the car steers by. The pass does not close on itself, so it is a stretch of road and not a loop.',
     },
+    {
+      id: 'sharpReflectors', kind: 'profile', type: 'enum', values: ['off', 'on'],
+      default: 'off', label: 'sharp far reflectors',
+      control: '[data-dv="sharpReflectors"]', where: 'more', query: null,
+      group: 'performance', cost: 'recompile',
+      owner: ['js/drive-three-objects.js', 'js/drive-three.js', 'js/drive-anim.js', 'js/spec-ui.js'],
+      requires: [need('gpuOn')],
+      tests: ['node:drive-sharp', 'SR-sharp-reflectors'],
+      note: 'SHARP REFLECTORS (12-24, Anya: far reflectors look wrong in a 640-wide picture). Reflectors and lamp lenses smaller than a picture pixel are drawn at the canvas resolution and added before the picture is clipped to white. Same light. Does nothing when the picture is already as fine as the canvas, or with the bloom glare.',
+    },
   ];
 
   // ---- functions (pure)

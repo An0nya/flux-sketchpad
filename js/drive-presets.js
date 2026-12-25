@@ -59,9 +59,9 @@
       ['simple', 'Simple', (o) => Object.assign({ glareModel: 'current' }, GLARE(o)), 'haze around bright lamps'],
       ['perceptual', 'Perceptual', (o) => Object.assign({ glareModel: 'perceptual' }, GLARE(o), RF.Options.GLARE_MODELS.perceptual), 'starbursts and scatter, as an eye sees them']] },
     { id: 'resolution', label: 'Resolution', steps: [
-      ['battery', 'Battery', { simCeiling: 'medium', dynamicResolution: true, qualityGovernor: 'on', samples: '1' }, 'smaller picture, sheds detail to hold the frame rate'],
-      ['standard', 'Standard', { simCeiling: 'high', dynamicResolution: false, qualityGovernor: 'off', samples: '1' }, 'the usual size'],
-      ['sharp', 'Sharp', { simCeiling: 'ultra', dynamicResolution: false, qualityGovernor: 'off', samples: '1' }, 'up to 2560 wide']] },
+      ['battery', 'Battery', { simCeiling: 'medium', dynamicResolution: true, qualityGovernor: 'on', samples: '1', sharpReflectors: 'on' }, 'smaller picture, sheds detail to hold the frame rate'],
+      ['standard', 'Standard', { simCeiling: 'high', dynamicResolution: false, qualityGovernor: 'off', samples: '1', sharpReflectors: 'off' }, 'the usual size'],
+      ['sharp', 'Sharp', { simCeiling: 'ultra', dynamicResolution: false, qualityGovernor: 'off', samples: '1', sharpReflectors: 'off' }, 'up to 2560 wide']] },
   ];
   const LEVELS = [
     ['classic', 'Classic', { trees: 'classic', roadside: 'classic', terrain: 'smooth', wet: 'off', shadows: 'cars', fog: 'basic', glare: 'off', resolution: 'standard' }, 'the original look'],

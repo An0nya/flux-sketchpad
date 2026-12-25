@@ -1059,6 +1059,7 @@
       fov.addEventListener('change', () => setDV(ui, 'fov', +fov.value)); bar.append(fov);
       const samples = el('select', { 'data-dv': 'samples', 'aria-label': 'supersampling: 1 / 2 / auto', title: 'Samples per pixel for the drive view. 1 is the default. 2 renders objects and foliage at twice the view size (4x the pixels) and is costly on phones. auto uses 2 on canvases up to 1100 px wide and drops to 1 while frames run slow; wider canvases use 1.' }, ...[['1', 'supersampling: 1'], ['2', 'supersampling: 2'], ['auto', 'supersampling: auto']].map(([v, t]) => el('option', { value: v }, t)));
       samples.addEventListener('change', () => setDV(ui, 'samples', samples.value)); bar.append(samples);
+      dvSelect('sharpReflectors', 'Sharp far reflectors', 'Draws far reflectors and lamps at full screen resolution when the picture is smaller than the screen, so they stay small points instead of white squares.', [['off', 'far reflectors: as the picture'], ['on', 'far reflectors: sharp']], (s) => setDV(ui, 'sharpReflectors', s.value));
       btn('expMode', 'Exposure. Fixed: an absolute EV, so two designs at the same EV are comparable (EV 0 puts 10 cd/m² at white). Auto: the average lit pixel goes to mid grey, so every picture looks exposed and brightness differences hide. Adapt: fixed reference white plus the oncoming veil at the centre of view, updated every frame.', () => setDV(ui, 'expMode', ['fixed', 'auto', 'adapt'][(['fixed', 'auto', 'adapt'].indexOf(dvOpts(ui).expMode) + 1) % 3]));
       btn('evm', 'Half a stop darker', () => setDV(ui, 'ev', Math.max(-8, dvOpts(ui).ev - 0.5)));
       btn('ev', 'Exposure value (click to reset)', () => setDV(ui, 'ev', DV_DEF.ev));
@@ -1116,6 +1117,7 @@
       if (k === 'scene') b.value = o.mountainPass ? (o.freeRoad ? '__free' : '__pass') : (o.endlessRoad && o.tiles ? '__endless' : o.scene);   // endless-road-v2 (harbert): the endless pick reflects tiles+endlessRoad
       else if (k === 'onMode') b.value = o.onMode;
       else if (k === 'fov') b.value = String(o.fov);
+      else if (k === 'sharpReflectors') { b.value = o.sharpReflectors === 'on' ? 'on' : 'off'; b.hidden = !o.gpuRenderer; }
       else if (k === 'samples') b.value = ['1', '2', 'auto'].includes(String(o.samples)) ? String(o.samples) : '1';
       else if (k === 'wetSheen') { b.textContent = 'wet sheen'; b.disabled = !(RF.Drive.wetnessOf(o) > 0 || o.dryStreaks); b.setAttribute('aria-pressed', String(o.wetSheen)); }   // frenchie (dryStreaks): sheen is also meaningful on dry pavement
       else if (k === 'wetModel') { b.textContent = 'streaks: ' + (o.wetModel === 'ggx' ? 'GGX' : 'legacy'); b.disabled = !((RF.Drive.wetnessOf(o) > 0 || o.dryStreaks) && o.wetSheen); b.setAttribute('aria-pressed', String(o.wetModel === 'ggx')); }

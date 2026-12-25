@@ -125,6 +125,20 @@ void main() {
  gl_FragColor=vec4(color,flags.y>0.0?0.0:1.0);
 }
 `;
+// SHARP REFLECTORS (option sharpReflectors, 12-24, Anya: far reflectors look wrong with a 640-wide picture). A disc smaller than a picture pixel is drawn as a
+// pixel-sized spot (and one a few pixels wide as a block) many times brighter than display white, so stretching the picture to the screen turns it into a white square. On, discs under about 4.5 pixels across leave the picture
+// (sharpOut) and are drawn into a layer at canvas resolution (sharpIn), which the display step adds before it clips to white. Their light is unchanged.
+const SUB = 'if(flags.x>0.0 && PI*shape.x*shape.x<footprint*footprint){';
+const swapOnce = (s, a, b) => { if (s.split(a).length !== 2) throw Error('sharpReflectors: object text changed near ' + a.slice(0, 40)); return s.replace(a, () => b); };
+export const sharpOut = (s) => swapOnce(s, SUB, 'if((maskMode==0||maskMode==4)&&flags.x>0.0&&PI*shape.x*shape.x<16.0*footprint*footprint)discard;\n   ' + SUB);
+export function sharpIn(s) {
+  s = swapOnce(s, 'uniform int mapped, maskMode, signKind;', 'uniform int mapped, maskMode, signKind;\nuniform sampler2D sharpDepth; uniform float simPx;');
+  s = swapOnce(s, SUB, 'if(PI*shape.x*shape.x>=16.0*t*t*simPx*simPx)discard;\n   ' + SUB);
+  s = swapOnce(s, 'if(!(t>1e-4 && t<5000.0))discard;vec3 p=eye+t*ray;', 'if(!(t>1e-4 && t<5000.0))discard;vec3 p=eye+t*ray;\n if(t-0.3-0.01*t>5000.0*texture2D(sharpDepth,gl_FragCoord.xy/(size*samples)).r)discard;');   // hidden by an object; the slack covers a pixel of a surface seen edge on
+  s = swapOnce(s, ' if(sigma>0.0){float T=exp(-sigma*t);', ' vec3 lit=sigma>0.0?color*exp(-sigma*t):color;\n if(sigma>0.0){float T=exp(-sigma*t);');
+  return swapOnce(s, ' gl_FragColor=vec4(color,flags.y>0.0?0.0:1.0);', ' gl_FragColor=vec4(min(lit,vec3(65000.0)),1.0);');   // the disc's own light only: the fog in front of it is already in the picture
+}
+const sharpVertex = swapOnce(objectVertex, 'gl_Position=vec4(screen,0,1); }', 'gl_Position=vec4(screen,0,1); if(aFlags.x<=0.0||aShape.w!=3.0)gl_Position=vec4(2,2,2,1); }');
 // Only leaf buckets compile this source. The off shader above remains byte-identical to M2.
 // Object-local metres anchor the pattern through camera motion, bends and repeated chunks.
 export const leafyFragment = objectFragment.replace(
@@ -341,9 +355,10 @@ export function objects(renderer, uniforms, onModelsReady) {
     const tex=new T.DataArrayTexture(data,w,h,6);tex.format=T.RedFormat;tex.needsUpdate=true;
     cached={tex,extent:mapExtent,mode,signKind};maps.set(cacheKey,cached);return cached;
   }
-  function drop(g){scene.remove(g.mesh);g.mesh.geometry.dispose();g.mesh.dispose();g.mesh.material.dispose();if(g.mapMesh){mapScene.remove(g.mapMesh);g.mapMesh.dispose();g.mapMesh.material.dispose();}}
-  function group(key, count, map, leafy, once) {
-    const base=key==='NT-tree'?naturalFragment():leafy?leafyFragment:objectFragment,frag=once?shadeOnceFragment(base):base;
+  function drop(g){if(g.sharpMesh){sharpScene.remove(g.sharpMesh);g.sharpMesh.dispose();g.sharpMesh.material.dispose();}scene.remove(g.mesh);g.mesh.geometry.dispose();g.mesh.dispose();g.mesh.material.dispose();if(g.mapMesh){mapScene.remove(g.mapMesh);g.mapMesh.dispose();g.mapMesh.material.dispose();}}
+  const sharpScene=new T.Scene();   // SHARP REFLECTORS
+  function group(key, count, map, leafy, once, sharp) {
+    const base=key==='NT-tree'?naturalFragment():leafy?leafyFragment:objectFragment,plain=once?shadeOnceFragment(base):base,frag=sharp?sharpOut(plain):plain;
     let g=groups.get(key);if(g && g.capacity>=count && g.frag===frag)return g;
     if(g)drop(g);
     const capacity=Math.max(16,2**Math.ceil(Math.log2(count))),geometry=new T.PlaneGeometry(1,1),attrs={};
@@ -430,7 +445,7 @@ export function objects(renderer, uniforms, onModelsReady) {
         const source=typeof ob.mat==='function'?String(ob.mat):'',key=ob.natural?'NT-tree':leafy?'FO-leaves':source.includes('hivis-tape')?'vest':source.includes('face === 5')?'cabin':source?ob.mat:'constant';if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push({ob,index,bounds,leafy});count++;if(leafy)prototype.leafPrimitives++;if(ob.natural)prototype.naturalPieces++;if(ob.under)prototype.underPieces++;if(ob.underCard)prototype.underCards++;
       });
       for(const g of groups.values())g.mesh.count=0;
-      for(const [key,items]of buckets){const g=group(key,items.length,materialMap(items[0].ob),items[0].leafy,!!p.shadeOnce&&!p.touge);g.mesh.count=items.length;g.mesh.renderOrder=items[0].index;g.uniforms.samples.value=ss;g.uniforms.wallBase.value=items[0].ob.wallBase||0;g.uniforms.detailed.value=!!p.detailedModels;g.uniforms.sdfNodes.value=nodeTexture;g.uniforms.treeCard.value=key==='NT-tree'?naturalCard||card:card;if(key==='NT-tree'){g.uniforms.underCard.value=underCardTex;}if(key==='NT-tree')g.uniforms.treeFx.value.set(p.treeWedges?1:0,p.treeSeeThrough?1:0,p.treeTranslucency?1:0);
+      for(const [key,items]of buckets){const g=group(key,items.length,materialMap(items[0].ob),items[0].leafy,!!p.shadeOnce&&!p.touge,!!p.canvas);g.sharp=!!p.canvas&&items.some(q=>q.ob.sub&&!q.ob.natural);g.mesh.count=items.length;g.mesh.renderOrder=items[0].index;g.uniforms.samples.value=ss;g.uniforms.wallBase.value=items[0].ob.wallBase||0;g.uniforms.detailed.value=!!p.detailedModels;g.uniforms.sdfNodes.value=nodeTexture;g.uniforms.treeCard.value=key==='NT-tree'?naturalCard||card:card;if(key==='NT-tree'){g.uniforms.underCard.value=underCardTex;}if(key==='NT-tree')g.uniforms.treeFx.value.set(p.treeWedges?1:0,p.treeSeeThrough?1:0,p.treeTranslucency?1:0);
         items.forEach(({ob,index,bounds},i)=>{const k=ob.k,kind=k==='cone'?8:k==='sdf'?4:k==='impostor'?5:k==='rect'?6:k==='ell'?0:k==='box'?1:k==='cyl'?(ob.axis?7:2):3,zc=k==='box'||k==='cyl'?(ob.z0+ob.z1)/2:ob.z;
           const values={aCenter:[ob.x,ob.y,zc],aShape:k==='cone'?[ob.ra,ob.rb,ob.hl,kind]:k==='sdf'?[ob.r,ob.r,ob.r,kind]:k==='impostor'||k==='rect'?[ob.rx,ob.rx,ob.rz,kind]:k==='ell'?[ob.rx,ob.ry,ob.rz,kind]:k==='box'?[ob.hx,ob.hy,(ob.z1-ob.z0)/2,kind]:[ob.r,ob.r,k==='cyl'?(ob.z1-ob.z0)/2:ob.r,kind],aPose:[k==='impostor'?(ob.birch?1:0):(ob.yaw||0),...(ob.axis||[ob.nx||0,ob.ny||0,ob.nz||0])],aBounds:bounds,aTie:ob.ntTie||(p.touge ? (ob.passSlope||[0,0,0,0]) : tieRanks.get(ob)||[0,0,0,0]),aPlane:ob.ntPlane||(k==='sdf'?[ob.sdfRow,ob.nodeCount,0,0]:k==='impostor'?[0,0,ob.cardIndex,0]:[ob.x-(ob.hx||0),ob.x+(ob.hx||0),ob.y-(ob.hy||0),ob.y+(ob.hy||0)]),aEmit:[...(ob.emit||[0,0,0]),ob.emit?(ob.emitPow||1):-1],aMat:[Math.max(0,D.MAT_KEYS.indexOf(ob.mat)),ob.gameHazard||0,index],aFlags:[ob.sub?1:0,ob.glow?1:0,...(ob.lod||[ob.eyeFalloff?-ob.eyeFalloff:ob.facadeStyle||0,0])]};
           for(const [name,v]of Object.entries(values))g.attrs[name].array.set(v,i*fields[name]);
@@ -463,6 +478,9 @@ export function objects(renderer, uniforms, onModelsReady) {
         if(globalThis.SL_SM_NOMESH){for(const m of meshMap.values())m.visible=false;}else meshMaps();   // SL_SM_NOMESH: test control, mesh casters left out of the maps
       },
     },
+    // SHARP REFLECTORS: list() makes the meshes (the caller patches their shaders like the others), draw() renders them at the canvas size.
+    sharpList(){const out=[];for(const g of groups.values()){if(g.sharp&&!g.sharpMesh){const mat=new T.ShaderMaterial({uniforms:{...g.uniforms,samples:{value:1},maskMode:{value:0},sharpDepth:{value:null},simPx:{value:0}},vertexShader:sharpVertex,fragmentShader:sharpIn(g.base),depthTest:false,depthWrite:false,transparent:true,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor});g.sharpMesh=new T.InstancedMesh(g.mesh.geometry,mat,g.capacity);g.sharpMesh.frustumCulled=false;sharpScene.add(g.sharpMesh);}if(g.sharpMesh){g.sharpMesh.visible=!!g.sharp;g.sharpMesh.count=g.mesh.count;if(g.sharp)out.push(g.sharpMesh.material);}}return out;},
+    sharpDraw(renderer,out,depth,simPx){for(const m of sharpScene.children)if(m.visible){m.material.uniforms.sharpDepth.value=depth;m.material.uniforms.simPx.value=simPx;}renderer.setRenderTarget(out);renderer.setClearColor(0x000000,0);renderer.clear(true,false,false);renderer.render(sharpScene,this.camera);renderer.setClearColor(0x000000,1);},
     casterList(){return [...tmesh.casters(),...umesh.casters(),...rmesh.casters(),...fmesh.casters(),...amesh.casters()];},   // PROTOTYPE lampShadows
     mask(on){models.mask(on);tmesh.mask(on);umesh.mask(typeof on==='number'?on:on?1:0);rmesh.mask(typeof on==='number'?on:on?1:0);fmesh.mask(typeof on==='number'?on:on?1:0);wmesh.mask(typeof on==='number'?on:on?1:0);amesh.mask(typeof on==='number'?on:on?1:0);for(const g of groups.values())g.uniforms.maskMode.value=typeof on==='number'?on:on?1:0;},
     // shadeOnce pass A: depth of the nearest object per pixel into pre (cleared to 1 = nothing); mesh cars hidden meanwhile. Then pass B reads it.
