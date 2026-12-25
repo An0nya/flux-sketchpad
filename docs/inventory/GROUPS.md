@@ -90,7 +90,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `halo` | Traffic halo | 37 | 0 | 4 | 0 | 33 | 0 | 0 |
 | `street-lamps` | Street lamps | 9 | 0 | 9 | 0 | 0 | 0 | 0 |
 | `traffic` | Traffic | 19 | 0 | 16 | 0 | 0 | 1 | 2 |
-| `scenery` | Scenery and objects | 38 | 0 | 38 | 0 | 0 | 0 | 0 |
+| `scenery` | Scenery and objects | 39 | 0 | 39 | 0 | 0 | 0 | 0 |
 | `own-lamp` | Our lamp | 7 | 0 | 6 | 0 | 0 | 1 | 0 |
 | `exposure` | Exposure and eye | 34 | 1 | 33 | 0 | 0 | 0 | 0 |
 | `performance` | Speed and quality | 12 | 0 | 10 | 0 | 0 | 0 | 2 |
@@ -336,6 +336,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `meshPowerlines` | mesh power lines (prototype) | profile | More | false | needs `gpuOn` [none], `powerlinesOn` [hidden] |
 | `terrainDetail` | terrain detail (prototype) | profile | More | false | needs `gpuOn` [none] |
 | `meshActors` | mesh deer and people (prototype) | profile | More | false | needs `gpuOn` [none] |
+| `carModels` | car bodies | profile | More | "classic" | needs `gpuOn` [none] |
 
 #### Our lamp (`own-lamp`)
 

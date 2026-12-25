@@ -2703,6 +2703,16 @@
       tests: ['node:drive-rain'],
       note: 'WINDSCREEN (12-25, Anya): drops that bend the picture in the final pass, so lamps and their glare bend too. They gather until the next wipe; in a tunnel they dry off over 4 s.',
     },
+    {
+      id: 'carModels', kind: 'profile', type: 'enum', values: ['classic', 'modern', 'lineup'],
+      default: 'classic', label: 'car bodies',
+      control: '[data-dv="carModels"]', where: 'more', query: null,
+      group: 'scenery', cost: 'per-frame-gpu',
+      owner: ['js/car-shapes.js', 'js/drive-three-cars.js', 'js/drive-three-models.js', 'js/spec-ui.js'],
+      requires: [need('gpuOn')],
+      tests: ['node:car-shapes'],
+      note: 'MODERN CARS (12-25, Anya: some models to look at). modern: five bodies made in code, each with another kind of lamp. lineup: the same, plus one of each parked by the 3D road every 400 m. The lamp places follow the body, so glare and light move with them.',
+    },
   ];
 
   // ---- functions (pure)

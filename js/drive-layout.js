@@ -12,7 +12,7 @@
   const LAYOUT = [
     ['look', null, 'Endless road', [an('free-road')]],   // shown only while that scene is picked (js/drive-road-ui.js)
     ['look', null, 'Map', [dv('minimap')]],
-    ['look', null, 'Our car', [an('suspension'), an('cabinView'), an('cabinStyle')]],   // 12-23: 3D road only
+    ['look', null, 'Cars and cabin', [an('suspension'), an('cabinView'), an('cabinStyle'), dv('carModels')]],   // 12-23: 3D road only
     ['look', null, 'Weather and traffic', [dv('weather'), dv('wetness'), dv('rainFall'), dv('windscreen'), dv('nightSky'), dv('moonShadows'), dv('bounceLight'), dv('fogLight'), an('street-lamps'), an('traffic-density')]],   // DRIVE PRESETS (12-23): the everyday controls sit under the presets (js/drive-presets.js)
     ['lighting', 'oncoming', 'Oncoming headlamp scatter', [dv('trafficHalo'), dv('haloCars'), dv('haloQuality'), dv('haloRangeRow'), '.drive-halo-adv']],
     ['lighting', 'oncoming', 'Oncoming lamps', [dv('onMode'), '[data-dv-aim]', an('traffic-shuffle'), an('traffic-beam-list'), an('traffic-light-range'), an('traffic-nearest')]],
@@ -29,7 +29,7 @@
     ['scene', null, 'Prototype trees', [an('proto-today'), an('proto-mesh'), an('proto-everything'), an('mesh-trees'), an('proto-far'), an('proto-holes'), an('proto-detail'), an('proto-under'), an('proto-lamps'), an('proto-rail'), an('proto-lampmesh'), an('proto-signmesh'), an('proto-delinmesh'), an('proto-plmesh'), an('proto-actormesh'), an('proto-terrain'), an('mesh-tree-rate'), an('mesh-detail-near')]],
     ['scene', null, 'Road', [dv('shape'), an('tiles'), an('tile-status'), ...C(['wild']), an('seed'), an('dice'), an('density'), an('cline'), ...C(['tex'])]],
     ['scene', null, 'Traffic', [an('traffic-logic'), an('gap'), an('traffic-range'), an('flashes'), an('reset-flashes'), dv('signalConesOn'), dv('crossSignals'), dv('signalLight')]],   // frenchie: signalConesOn lives with traffic
-    ['scene', null, 'Our car', [an('afs'), an('cornering-lamps'), an('lamp-pitch')]],
+    ['scene', null, 'Cars and cabin', [an('afs'), an('cornering-lamps'), an('lamp-pitch')]],
     ['performance', null, 'Exposure', [dv('expMode'), dv('evm'), dv('evp')]],
     ['performance', null, 'Resolution', [an('resolution'), an('dynamic-resolution'), an('min-fps'), an('quality-governor'), an('distance-lod'), an('heat-shimmer'), dv('samples'), dv('sharpReflectors')]],   // 3-P/3-LOD/heatShimmer selects sit with the frame-time controls   // 3-P/3-LOD: governor + distance-LOD selects sit with the other frame-time controls   // 3-P: the governor select sits with the other frame-time controls
     ['performance', null, 'Renderer', [an('gpu-renderer'), ...C(['mt']), an('tile-cache')]],

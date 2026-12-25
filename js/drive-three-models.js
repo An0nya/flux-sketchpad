@@ -2,6 +2,7 @@
 import * as T from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 import { ground } from './drive-three-shaders.js';
+import { modernCars } from './drive-three-cars.js';
 const D=globalThis.RF.Drive, names=['sedan','suv','hatchback-sports'];
 let assets,loading,assetError='';
 // A GPU-only metal finish, using the existing microfacet lighting equation; no shared material-table change.
@@ -31,10 +32,20 @@ void main(){vec3 p=worldPoint,n=normalize(worldNormal),ray=normalize(p-eye);floa
 `;
 export function modelMeshes(scene,uniforms,onReady) {
   const groups=new Map(),matrix=new T.Matrix4(),rotation=new T.Quaternion(),scale=new T.Vector3(1,1,1),position=new T.Vector3();let disposed=false,waiting=false;
-  const state={ready:false,error:'',cars:0,triangles:0,mounts:[]};
+  const state={ready:false,error:'',cars:0,triangles:0,mounts:[]};let modern=null;const isModern=()=>D.Models.carSetNow==='modern';
+  // MODERN CARS (option carModels): every lamp disc goes to its place on the body; near ones are shown by the body's own lamp pattern instead
+  const adaptModern=(obs,p)=>{
+    if(!modern)modern=modernCars(scene,uniforms);modern.begin();state.mounts=[];const roots=new Map(),out=[],eye=p.eye||[-2,.37,1.2];for(const ob of obs)if(ob.detailPart==='car'&&ob.detail)roots.set(ob.modelId,ob.detail);
+    for(const ob of obs){const m=roots.get(ob.modelId);if(!m||ob.detailPart!=='car'){out.push(ob);continue;}if(ob.k!=='disc'){if(ob.detail)out.push({...ob,k:'mesh-car'});continue;}
+      const F=m.face===-1?-1:1,B=m.normal?D.Models.carBasis(m):{X:[Math.cos(m.yaw)*F,Math.sin(m.yaw)*F,0],Y:[-Math.sin(m.yaw)*F,Math.cos(m.yaw)*F,0],U:[0,0,1]},d=[ob.x-m.x,ob.y-m.y],k=ob.meshKey?ob.meshKey.split(':'):[d[0]*B.X[0]+d[1]*B.X[1]>0?1:-1,ob.mat==='plate'?'plate':ob.mat==='reflector-red'?'reflector':ob.mat==='marker-amber'||ob.mat==='marker-red'?'marker':ob.headlamp?'head':ob.chmsl?'chmsl':'tail',0],type=k[1],side=ob.meshKey?+k[2]:type==='plate'||type==='chmsl'?0:Math.sign(d[0]*B.Y[0]+d[1]*B.Y[1])||1;
+      if(modern.lamp(m.id,ob,type,Math.hypot(m.x-eye[0],m.y-eye[1])))continue;const mt=D.Models.meshMount(m.id,+k[0],type,side);if(!mt){out.push(ob);continue;}const P=mt.p,N=mt.n,w=(v,i)=>B.X[i]*v[0]+B.Y[i]*v[1]+B.U[i]*v[2],q={...ob,x:m.x+w(P,0),y:m.y+w(P,1),z:(m.z||0)+w(P,2),nx:w(N,0),ny:w(N,1),nz:w(N,2),bs:undefined};
+      if(type==='plate'){q.k='rect';q.rx=(p.us?.305:.520)/2;q.rz=(p.us?.152:.110)/2;q.r=Math.hypot(q.rx,q.rz);q.sub=false;}out.push(q);}
+    if(p.carModels==='lineup'&&p.touge&&p.lineupAt!==undefined)for(const m of p.lineupAt){out.push({k:'mesh-car',detail:m});modern.lamp(m.id,{emit:[1,1,1]},'head',0);if(m.stop)modern.lamp(m.id,{emit:[1,0,0]},'chmsl',0);if(m.blink)modern.lamp(m.id,{ind:1,emit:[1,.5,0]},'marker',0);}
+    return out;
+  };
   return {
     get ready(){return state.ready;},state,
-    load(){
+    load(){if(isModern()){if(!modern)modern=modernCars(scene,uniforms);return;}
       if(!loading && !assets && !assetError){const loader=new GLTFLoader();loading=Promise.all(names.map(name=>loader.loadAsync(new URL('../vendor/models/'+name+'.glb',import.meta.url).href))).then(gltfs=>{
         assets=gltfs.map(g=>{g.scene.updateMatrixWorld(true);const bounds=new T.Box3().setFromObject(g.scene),size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3()),parts=[];
           // glTF Y up, +Z front -> app Z up, +X front. Fit the asset envelope; mounts are measured against each transformed body below.
@@ -87,7 +98,7 @@ export function modelMeshes(scene,uniforms,onReady) {
       if(!disposed){state.ready=!!assets;state.error=assetError;}
     },
     adapt(obs,p){
-      if(!assets)return obs;const roots=new Map();for(const ob of obs)if(ob.detailPart==='car'&&ob.detail)roots.set(ob.modelId,ob.detail);
+      if(isModern())return adaptModern(obs,p);if(!assets)return obs;const roots=new Map();for(const ob of obs)if(ob.detailPart==='car'&&ob.detail)roots.set(ob.modelId,ob.detail);
       const out=[];state.mounts=[];
       for(const ob of obs){const m=roots.get(ob.modelId);if(!m||ob.detailPart!=='car'){out.push(ob);continue;}if(ob.k!=='disc'){if(ob.detail)out.push({...ob,k:'mesh-car'});continue;}
         const a=D.Models.stableId(m.id)%assets.length,F=m.face===-1?-1:1,yaw=m.yaw+(F===-1?Math.PI:0),c=Math.cos(yaw),s=Math.sin(yaw),end=ob.meshKey?+ob.meshKey.split(':')[0]:((ob.x-m.x)*Math.cos(m.yaw)+(ob.y-m.y)*Math.sin(m.yaw))*F>0?1:-1,type=ob.mat==='plate'?'plate':ob.mat==='reflector-red'?'reflector':ob.mat==='marker-amber'||ob.mat==='marker-red'?'marker':ob.headlamp?'head':ob.chmsl?'chmsl':'tail',side=ob.meshKey?+ob.meshKey.split(':')[2]:type==='plate'||type==='chmsl'?0:Math.sign(-(ob.x-m.x)*s+(ob.y-m.y)*c),mount=assets[a].mounts[ob.meshKey||(end+':'+type+':'+side)];if(!mount){out.push(ob);continue;}   // §5-M: a marker mount may be absent on some body styles
@@ -101,7 +112,8 @@ export function modelMeshes(scene,uniforms,onReady) {
     },
     update(p,cars,ss,on){
       state.cars=cars.length;state.triangles=0;for(const g of groups.values()){g.mesh.count=0;g.local.samples.value=ss;}
-      if(on && assets)for(let a=0;a<assets.length;a++){
+      if(modern){modern.update(on&&isModern()?cars:[],p.eye||[-2,.37,1.2],ss);state.triangles+=modern.state.triangles;}
+      if(on && assets && !isModern())for(let a=0;a<assets.length;a++){
         const list=cars.filter(ob=>D.Models.stableId(ob.detail.id)%assets.length===a);if(!list.length)continue;
         assets[a].forEach((part,j)=>{if(part.region!==undefined&&part.region!==!!p.us)return;const key=a+':'+j;let g=groups.get(key);
           if(!g || g.mesh.instanceMatrix.count<list.length){if(g){scene.remove(g.mesh);g.mesh.dispose();g.mesh.material.dispose();}
@@ -121,8 +133,8 @@ export function modelMeshes(scene,uniforms,onReady) {
         });
       }
     },
-    mask(on){for(const g of groups.values())g.local.maskMode.value=typeof on==='number'?on:on?1:0;},
-    dispose(){disposed=true;const geometries=new Set(),textures=new Set();for(const g of groups.values()){scene.remove(g.mesh);geometries.add(g.mesh.geometry);textures.add(g.local.bodyMap.value);g.mesh.dispose();g.mesh.material.dispose();}for(const geometry of geometries)geometry.dispose();for(const tex of textures)if(tex)tex.dispose();groups.clear();},
+    mask(on){if(modern)modern.mask(typeof on==='number'?on:on?1:0);for(const g of groups.values())g.local.maskMode.value=typeof on==='number'?on:on?1:0;},
+    dispose(){disposed=true;if(modern)modern.dispose();const geometries=new Set(),textures=new Set();for(const g of groups.values()){scene.remove(g.mesh);geometries.add(g.mesh.geometry);textures.add(g.local.bodyMap.value);g.mesh.dispose();g.mesh.material.dispose();}for(const geometry of geometries)geometry.dispose();for(const tex of textures)if(tex)tex.dispose();groups.clear();},
   };
 }
 // trees-road (option treeStyle 'natural'): the natural trees' cards (D.Models.bakeNaturalCards), 128 x 256 per view, unfiltered. bakeTree below is the classic set, unchanged.

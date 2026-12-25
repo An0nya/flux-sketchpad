@@ -58,6 +58,7 @@ const EXEMPT = {
   fogLight:        'GPU-only recompile + per-frame grid; in V.p.look (12-23)',
   rainFall:        'GPU-only per-frame; in V.p.look (12-25)',
   windscreen:      'final pass only; in V.p.look (12-25)',
+  carModels:       'GPU-only per-frame; in V.p, D.Models.carSet (12-25)',
   signalLight:     'GPU-only per-frame; in V.p.look',
   streakLampPattern: 'GPU-only per-frame; in V.p.look',
   wetVeilStreak:   'GPU-only per-frame; glare sources (glareOpts)',
