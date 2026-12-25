@@ -12,7 +12,7 @@ const port = +(process.argv[2] || 8806);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const checks = [], ok = (name, pass, detail) => { checks.push(!!pass); console.log((pass ? '[PASS] ' : '[FAIL] ') + name + (detail !== undefined ? ' ' + JSON.stringify(detail).slice(0, 700) : '')); };
 const errors = [];
-const BASE = { obj: 1088197629, leafy: 1987181204 };   // eed5ae7
+const BASE = { obj: 3731608260, leafy: 1920162935 };   // re-pinned 12-24: the shared lighting code changed on purpose (lamp shadows, tunnel lamps, headlamp tint, traffic tint, halo polar removal)
 setTimeout(() => { console.log('[FAIL] watchdog: no result after 6 min (checks so far: ' + checks.length + ')'); process.exit(1); }, 6 * 60 * 1000).unref();
 (async () => {
   const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--enable-unsafe-swiftshader'] });

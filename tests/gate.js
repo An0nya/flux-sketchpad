@@ -122,7 +122,7 @@ function runOne(name, port) {
     c.on('close', (code) => { clearTimeout(to); try { process.kill(-c.pid, 'SIGKILL'); } catch (e) { /* gone */ }   // reap leftover browsers of this test's process group
       const fails = (out.match(/^\s*\[?(FAIL|✗|not ok)/gm) || []).length; const s = ((Date.now() - t0) / 1000).toFixed(0);
       try { fs.mkdirSync(path.join(root, 'tests/gate-logs'), { recursive: true }); fs.writeFileSync(path.join(root, 'tests/gate-logs', name.replace(':', '-') + '.log'), out); } catch (e) { /* ignore */ }
-      resolve({ name, code: timedOut ? 'TIMEOUT' : code, fails, s }); });
+      resolve({ name, code: timedOut ? 'TIMEOUT' : code, fails, s, names: out.split('\n').filter((l) => /^\s*\[?(FAIL|✗|not ok)/.test(l)).map((l) => l.trim().slice(0, 150)) }); });
   });
 }
 async function pool(items, n, fn) { const res = []; let i = 0; await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const it = items[i++]; const r = await fn(it); res.push(r); console.log(`${r.name} exit ${r.code} fails ${r.fails} ${r.s}s`); } })); return res; }
@@ -151,5 +151,6 @@ async function pool(items, n, fn) { const res = []; let i = 0; await Promise.all
   const bad = res.filter((r) => r.code !== 0 || r.fails > 0);
   const flaky = res.filter((r) => r.flaky); if (flaky.length) console.log('LOAD-SENSITIVE (failed in the pool, passed alone): ' + flaky.map((r) => r.name).join(' '));
   console.log(`\n${res.length} tests, ${bad.length} not clean, ${((Date.now() - t0) / 1000).toFixed(0)}s` + (bad.length ? '\nNOT CLEAN: ' + bad.map((r) => `${r.name}(${r.code}/${r.fails})`).join(' ') : ''));
+  for (const r of bad) for (const n of r.names || []) console.log('  ' + r.name + ': ' + n);   // by name: a count hid a new failure behind an old one for two days (12-24, the tunnel lamps broke the traced trees)
   process.exit(bad.length ? 1 : 0);
 })();

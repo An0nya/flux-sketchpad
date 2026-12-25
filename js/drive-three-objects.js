@@ -200,7 +200,7 @@ vec4 leafCell(vec3 q,vec3 n,float kk,out float filterLeaf){
 float retroScale=1.0,eyeFalloff=0.0;
 vec3 shade(`],
     // translucency: a lamp behind a leaf lights it through at treeTr (0.4 when on, foliage only); no extra light loops
-    ['max(0.0,dot(d,n))/(PI*r2*sqrt(r2))', '(vec3(max(0.0,dot(d,n)))+treeTrV(d,v,n))/(PI*r2*sqrt(r2))'],
+    ['max(0.0,dot(d,n))/(PI*r2*sqrt(r2))', '(vec3(max(0.0,dot(d,n)))+treeTrV(d,v,n))/(PI*r2*sqrt(r2))', 2],   // the street lamp loop and the tunnel lamp loop
     // headlamps sit at the eye, so a leaf is never lit from behind by them as seen: only the faint floor of the lobe below
     ['NoL=-dot(d,n)/rr; if(NoL<=0.0) continue;', 'NoL=-dot(d,n)/rr; if(NoL<=0.0){if(treeTr<=0.0) continue; NoL=-NoL*treeTr*treeEdge*.15;}'],
     ['t=(-b-sqrt(disc))/(2.0*a);', 't=(-b-sqrt(disc))/(2.0*a);tFar=(-b+sqrt(disc))/(2.0*a);nFar=normalize((o+tFar*ray)/(shape.xyz*shape.xyz));'],
@@ -257,7 +257,7 @@ vec3 shade(`],
     ['vec3 color=shade(p,n,v,id);', 'treeTr=id==' + FOL + '?.4*treeFx.z:0.0;vec3 color=shade(p,n,v,id)*treeAO*(id==' + FOL + '?ties.rgb:vec3(1));'],
   ];
   let src = objectFragment;
-  for (const [a, b] of swaps) { if (src.split(a).length !== 2) throw Error('treeStyle: object text changed near ' + a.slice(0, 40)); src = src.replace(a, b); }
+  for (const [a, b, times = 1] of swaps) { if (src.split(a).length !== times + 1) throw Error('treeStyle: object text changed near ' + a.slice(0, 40)); src = src.split(a).join(b); }
   return naturalSource = src;
 }
 
