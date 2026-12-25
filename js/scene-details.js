@@ -165,7 +165,7 @@
 
   const onRoad = onlyWhen((s) => s.road, 'the endless 3D road only');
   for (const [id, label] of [['kind', 'Kind of road picked'], ['mix', 'Allowed mix'], ['here', 'Here'], ['lanes', 'Lanes (ours / oncoming)'], ['limit', 'Speed limit'], ['next', 'Coming up']]) register({ id: 'road-' + id, group: 'road', label, applies: onRoad, read: (s) => s.road && s.road[id] });
-  const LOOK = [['nightSky', 'Night sky'], ['moonShadows', 'Moon shadows'], ['fogLight', 'Fog light'], ['bounceLight', 'Bounced light'], ['suspension', 'Suspension']];
+  const LOOK = [['nightSky', 'Night sky'], ['moonShadows', 'Moon shadows'], ['fogLight', 'Fog light'], ['bounceLight', 'Bounced light'], ['suspension', 'Suspension'], ['rainFall', 'Rain'], ['windscreen', 'Windscreen']];
   for (const [id, label] of LOOK) register({ id: 'look-' + id, group: 'look', label, read: (s) => String((s.look && s.look[id]) || 'off') });
   register({ id: 'look-wet', group: 'look', label: 'Road wetness', read: (s) => (s.look ? s.look.wetness : null), text: (w) => (w ? Math.round(100 * w) + ' %' : 'dry') });
   const nearest = (a) => (a.length ? a.length + ', nearest ' + Math.min(...a).toFixed(0) + ' m' : 'none');

@@ -69,9 +69,20 @@
     ['balanced', 'Balanced', { trees: 'far', roadside: 'mesh', terrain: 'detailed', wet: 'simple', shadows: 'cars', fog: 'low', glare: 'perceptual', resolution: 'standard' }, 'mesh everything, light effects kept cheap'],
     ['full', 'Full', { trees: 'max', roadside: 'mesh', terrain: 'detailed', wet: 'full', shadows: 'lamps', fog: 'high', glare: 'perceptual', resolution: 'standard' }, 'everything on: heavy'],
   ];
-  const groupOf = (id) => GROUPS.find((g) => g.id === id);
+  // WEATHER (12-25, Anya: a rainy preset). Its own row, in no whole-look level: air, wetness, falling drops and the windscreen together
+  const DRYAIR = { weather: 'legacy', visibility: null, wetness: 0, wet: false, rainFall: 'off', windscreen: 'off' };
+  const wetLook = (b) => (o) => (stepOf(o, 'wet') === 'off' ? Object.assign({}, WET1, b) : Object.assign({}, b));   // rain without a sheen on the road looks dry
+  const SKYROW = { id: 'weather', label: 'Weather', skip: Object.keys(WET0), steps: [
+    ['clear', 'Clear and dry', DRYAIR, 'dry road, clear air'],
+    ['mist', 'Mist', Object.assign({}, DRYAIR, { weather: 'mist', wetness: 0.3, wet: true }), 'damp road, a kilometre of visibility'],
+    ['fog', 'Fog', Object.assign({}, DRYAIR, { weather: 'fog', wetness: 0.3, wet: true }), 'damp road, 300 m of visibility'],
+    ['rain', 'Rain', wetLook({ weather: 'rain', visibility: null, wetness: 0.6, wet: true, rainFall: 'steady', windscreen: 'wipers' }), 'wet road, falling rain, wipers'],
+    ['downpour', 'Downpour', wetLook({ weather: 'light-mist', visibility: null, wetness: 1, wet: true, rainFall: 'heavy', windscreen: 'wipers' }), 'standing water, heavy rain, fast wipers']],
+    note: 'Falling drops and wipers show on the 3D road.' };
+  const ROWS = [SKYROW, ...GROUPS];
+  const groupOf = (id) => ROWS.find((g) => g.id === id);
   const defs = (() => { let d = null; return () => d || (d = RF.Options.defaults ? RF.Options.defaults() : {}); })();
-  const val = (o, k) => (o && o[k] !== undefined ? o[k] : k === 'glareModel' ? 'current' : defs()[k]);
+  const val = (o, k) => (k === 'wetness' ? D().wetnessOf(o || {}) : k === 'wet' ? D().wetnessOf(o || {}) > 0 : o && o[k] !== undefined ? o[k] : k === 'glareModel' ? 'current' : defs()[k]);
   const same = (a, b) => (typeof b === 'boolean' ? !!a === b : typeof b === 'number' ? Number(a) === b : String(a) === String(b));
   const bundle = (g, id, o) => { const s = g.steps.find((x) => x[0] === id); return s ? Object.assign({}, typeof s[2] === 'function' ? s[2](o || {}) : s[2]) : null; };
   // the step whose bundle the options already hold, else 'custom'. Eye glare Simple and Perceptual accept any glare strength but off.
@@ -109,7 +120,7 @@
       b.addEventListener('click', () => apply(levelPatch(ui.dvOpts, id))); levelRow.append(b); U.levels[id] = b;
     }
     U.custom = E('span', { class: 'look-custom', 'data-look': 'custom', hidden: '' }, 'Custom'); levelRow.append(U.custom);
-    for (const g of GROUPS) {
+    for (const g of ROWS) {
       const s = E('select', { 'data-look-group': g.id, 'aria-label': g.label }, ...g.steps.map(([id, label]) => E('option', { value: id }, label)), E('option', { value: 'custom', disabled: '', hidden: '' }, 'Custom'));
       const what = E('small', {}); s.addEventListener('change', () => apply(stepPatch(ui.dvOpts, g.id, s.value)));
       const row = E('label', { class: 'look-row' }, E('span', {}, g.label), s, what); groupBox.append(row); U.groups[g.id] = { row, s, what };
@@ -118,15 +129,15 @@
   }
   function sync(ui) {
     const U = ui.drivePresets, o = ui.dvOpts; if (!U || !o) return;
-    const lv = levelOf(o), at = GROUPS.map((g) => (g.shown && !g.shown(o) ? '-' : stepOf(o, g.id))), sig = lv + '|' + at.join();
+    const lv = levelOf(o), at = ROWS.map((g) => (g.shown && !g.shown(o) ? '-' : stepOf(o, g.id))), sig = lv + '|' + at.join();
     if (sig === U.sig) return; U.sig = sig;
     for (const id in U.levels) U.levels[id].setAttribute('aria-pressed', String(id === lv));
     U.custom.hidden = lv !== 'custom';
-    GROUPS.forEach((g, i) => {
+    ROWS.forEach((g, i) => {
       const { row, s, what } = U.groups[g.id], step = g.steps.find((x) => x[0] === at[i]);
       row.hidden = at[i] === '-'; if (row.hidden) return;
       s.value = at[i]; what.textContent = step ? step[3] + '.' + (g.note && at[i] !== g.steps[0][0] ? ' ' + g.note : '') : 'changed by hand in Advanced.';
     });
   }
-  RF.DrivePresets = { GROUPS, LEVELS, stepOf, stepPatch, levelOf, levelPatch, build, sync };
+  RF.DrivePresets = { GROUPS, ROWS, LEVELS, stepOf, stepPatch, levelOf, levelPatch, build, sync };
 })(typeof window !== 'undefined' ? window : globalThis);
