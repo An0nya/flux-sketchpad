@@ -6,7 +6,7 @@ import { treeMeshes } from './drive-three-treemesh.js';   // PROTOTYPE meshTrees
 import { underMeshes } from './drive-three-undermesh.js';
 import { railMeshes } from './drive-three-railmesh.js';   // PROTOTYPE meshLamps / meshSigns (proto/mesh-trees 12-02)
 import { furnMeshes } from './drive-three-furnmesh.js';
-import { actorMeshes } from './drive-three-actormesh.js';   // option meshActors (12-23)
+import { actorMeshes, levelOf } from './drive-three-actormesh.js';   // option meshActors (12-23)
 import { wireMeshes } from './drive-three-wiremesh.js';   // PROTOTYPE meshPowerlines (proto/mesh-trees 12-03)   // PROTOTYPE meshRail (proto/mesh-trees)   // PROTOTYPE meshUnder (proto/mesh-trees)
 import { ground } from './drive-three-shaders.js';
 import { passShader } from './drive-touge-three.js';
@@ -419,8 +419,9 @@ export function objects(renderer, uniforms, onModelsReady) {
       }
       // meshActors: the posed deer and people leave the traced draw; their joints get a skin (nearest first). The eyes stay traced discs.
       const meshActorList=[];if(p.meshActors){if(!p.detailedModels)obs=D.Models.actors(obs,'mesh');const taken=obs.filter(ob=>ob.k==='sdf'&&ob.pose);if(taken.length){obs=obs.filter(ob=>!(ob.k==='sdf'&&ob.pose));
-        taken.sort((a,b)=>Math.hypot(a.x,a.y)-Math.hypot(b.x,b.y));for(const ob of taken){const P=ob.pose,f=P.point,gz=ob.z-P.zc;meshActorList.push({...P,point:q=>{const w=f(q);return [w[0]+ob.x,w[1]+ob.y,w[2]+gz];}});}}}
-      const cars=obs.filter(ob=>ob.k==='mesh-car');models.update(p,cars,ss,p.detailedModels);tmesh.samples(ss);tmesh.update(meshTreeList,!!p.meshTrees,{mode:p.meshFar,trees:meshFarList,texture:naturalCard},p.meshHoles||'off',p.meshDetail||'off',p.meshDetailNear===undefined?20:+p.meshDetailNear);rmesh.samples(ss);rmesh.update(railOn?rail:[]);fmesh.samples(ss);fmesh.update(furnOn?furn:[]);wmesh.samples(ss);wmesh.update(wireOn?wires:[]);amesh.samples(ss);amesh.update(meshActorList);prototype.meshActors=amesh.state.actors;prototype.actorTris=amesh.state.triangles;umesh.samples(ss);umesh.update(meshUnderList,!!p.meshUnder&&!!p.meshTrees,p.meshDetailNear===undefined?20:+p.meshDetailNear);prototype.meshUnder=umesh.state.plants;prototype.meshUnderTriangles=umesh.state.triangles;prototype.meshUnderKinds=umesh.state.byKind;prototype.meshDetailReady=tmesh.state.detailReady;prototype.meshDetailFull=tmesh.state.detailFull;prototype.meshDetailError=tmesh.state.detailError;prototype.meshTrees=tmesh.state.trees;prototype.meshTreeTriangles=tmesh.state.triangles;prototype.meshFar=tmesh.state.far;prototype.meshFarTriangles=tmesh.state.farTriangles;obs=obs.filter(ob=>ob.k!=='mesh-car');
+        taken.sort((a,b)=>Math.hypot(a.x,a.y)-Math.hypot(b.x,b.y));for(const ob of taken){const P=ob.pose,f=P.point,gz=ob.z-P.zc,level=globalThis.SL_ACTOR_FULL?0:levelOf(p.w/(2*Math.tan((p.hfov||60)*Math.PI/360)*Math.max(1,Math.hypot(ob.x+2,ob.y-.37))));meshActorList.push({...P,level,point:q=>{const w=f(q);return [w[0]+ob.x,w[1]+ob.y,w[2]+gz];}});}}}
+      const cars=globalThis.SL_NO_CARS?[]:obs.filter(ob=>ob.k==='mesh-car'),bare=!!globalThis.SL_NO_FURN;   /* SL_NO_*: objects benchmark, one kind left out of the draw */
+      models.update(p,cars,ss,p.detailedModels);tmesh.samples(ss);tmesh.update(meshTreeList,!!p.meshTrees,{mode:p.meshFar,trees:meshFarList,texture:naturalCard},p.meshHoles||'off',p.meshDetail||'off',p.meshDetailNear===undefined?20:+p.meshDetailNear);rmesh.samples(ss);rmesh.update(railOn&&!bare?rail:[]);fmesh.samples(ss);fmesh.update(furnOn&&!bare?furn:[]);wmesh.samples(ss);wmesh.update(wireOn&&!bare?wires:[]);amesh.samples(ss);amesh.update(globalThis.SL_NO_ACTORS?[]:meshActorList);prototype.meshActors=amesh.state.actors;prototype.actorTris=amesh.state.triangles;umesh.samples(ss);umesh.update(meshUnderList,!!p.meshUnder&&!!p.meshTrees,p.meshDetailNear===undefined?20:+p.meshDetailNear);prototype.meshUnder=umesh.state.plants;prototype.meshUnderTriangles=umesh.state.triangles;prototype.meshUnderKinds=umesh.state.byKind;prototype.meshDetailReady=tmesh.state.detailReady;prototype.meshDetailFull=tmesh.state.detailFull;prototype.meshDetailError=tmesh.state.detailError;prototype.meshTrees=tmesh.state.trees;prototype.meshTreeTriangles=tmesh.state.triangles;prototype.meshFar=tmesh.state.far;prototype.meshFarTriangles=tmesh.state.farTriangles;obs=obs.filter(ob=>ob.k!=='mesh-car');
       const sdfs=obs.filter(ob=>ob.k==='sdf');
       if(!nodeData || nodeData.length<D.Models.MAX_NODES*12*Math.max(1,sdfs.length)){
         if(nodeTexture)nodeTexture.dispose();const capacity=Math.max(1,sdfs.length*2);nodeData=new Float32Array(D.Models.MAX_NODES*12*capacity);
@@ -435,6 +436,7 @@ export function objects(renderer, uniforms, onModelsReady) {
       for(const values of planes.values())if(values.length>1){values.sort((a,b)=>a.d-b.d);values.forEach((v,i)=>tieRanks.get(v.ob)[v.face]=i);}
       const buckets=new Map(),tanH=Math.tan(p.hfov*Math.PI/360),tanV=tanH*p.h/p.w,eye=p.eye||[-2,.37,1.2];let count=0;
       obs.forEach((ob,index)=>{
+        if(globalThis.SL_NO_BOXES&&ob.k==='box')return;
         if(!ob.bs){if(ob.k==='rect')ob.bs=[ob.x,ob.y,ob.z,ob.r];else D.boundOf(ob);}const [x,y,z,R]=ob.bs; let dx=x-eye[0],dy=y-eye[1],dz=z-eye[2];
         if(p.touge){const q=new T.Vector3(x,y,z).sub(uniforms.eye.value).applyMatrix3(uniforms.carFromWorld.value);dx=q.x;dy=q.y;dz=q.z;}
         const d=Math.hypot(dx,dy,dz);

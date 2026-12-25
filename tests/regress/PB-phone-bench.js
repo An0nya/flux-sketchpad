@@ -26,6 +26,10 @@ setTimeout(() => { console.log('[FAIL] watchdog'); process.exit(1); }, 9 * 60 * 
     ok('picture sizes: ran through, a base row after every step, the same frames throughout', !z.o.error && !z.o.restoreError && z.o.rows.length === 2 * z.n + 1 && new Set(z.o.rows.map((x) => x.track)).size === 1, { error: z.o.error, rows: z.o.rows.length, seconds: z.o.seconds });
     { const w = (v) => (z.o.rows.find((x) => x.variant === v) || { sim: [0] }).sim[0]; ok('picture sizes: 360, 480 and 640 really are different sizes', w('360 wide') > 0 && w('360 wide') < w('480 wide') && w('480 wide') < w('everything on'), z.o.rows.map((x) => x.variant + ' ' + x.sim)); }
     ok('picture sizes: whole frames on the page, settings back', /fps  frame/.test(z.text) && z.rows.length === z.n + 1 && z.rows.every((x) => x.ms > 0) && (await snap()) === before, z.rows[0]);
+    const q = await p.evaluate(async () => { const B = RF.DriveBench, S0 = B.OBJECTS[0], o = await B.objects({ spots: [{ ...S0, variants: S0.variants.filter(([n]) => /^(trees|car|people|skipping)/.test(n)) }], real: 20, realWarm: 5, stages: 6, stageWarm: 2, alone: 8 }); return { o, text: document.querySelector('[data-anim="phone-bench-out"]').textContent, left: ['SL_NO_CARS', 'SL_NO_BOXES', 'SL_NO_FURN', 'SL_NO_ACTORS', 'SL_RESEND'].filter((k) => globalThis[k]) }; });
+    ok('objects: ran through on the same frames, the switches are off again', !q.o.error && !q.o.restoreError && q.o.rows.length === 7 && new Set(q.o.rows.map((x) => x.track)).size === 1 && q.left.length === 0, { error: q.o.error, tracks: q.o.rows.map((x) => x.track), left: q.left });
+    { const all = q.o.rows[0], less = (n) => q.o.rows.find((x) => x.variant.startsWith(n)).tris < all.tris; ok('objects: cars and people really leave the picture', less('car') && less('people'), q.o.rows.map((x) => [x.variant, x.tris])); }
+    ok('objects: JavaScript is timed with the GPU idle; result on the page, settings back', q.o.rows.every((x) => x.alone > 0) && /JS alone/.test(q.text) && (await snap()) === before, q.o.rows[0].alone);
     ok('no page errors', errs.length === 0, errs);
   } finally { await b.close(); }
   process.exit(bad ? 1 : 0);

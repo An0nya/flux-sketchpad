@@ -10,18 +10,23 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b, k = 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const unit = (a) => { const L = Math.hypot(...a) || 1; return [a[0] / L, a[1] / L, a[2] / L]; }, mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
+// DETAIL (12-25): a figure is ~3300 triangles, rebuilt every frame, also when it is 15 pixels tall. By its size in the picture (pixels per metre at its distance): 0 as modelled, 1 above a
+// person of ~44 pixels, 2 below. Fewer sides per limb and fewer rings between joints; joints, materials and bands stay. A tube with few sides is thinner than a round one, so it is widened to the same mean width.
+const LEVELS = [{ side: 1, min: 3, steps: 9 }, { side: .6, min: 6, steps: 2 }, { side: .4, min: 5, steps: 1 }];
+export const levelOf = (pxPerM) => (!(pxPerM < 60) ? 0 : pxPerM >= 25 ? 1 : 2);
 const RINGS = 96, SIDES = 24, turn = new Map();   // turn: cos and sin of each side, per side count
 const ringF = new Float64Array(RINGS * 11), ringM = new Int32Array(RINGS), PT = new Float64Array(RINGS * SIDES * 3), NT = new Float64Array(RINGS * SIDES * 3), CT = new Float64Array(RINGS * 3);   // scratch, shared by every loft
 const sides = (n) => { let t = turn.get(n); if (!t) { t = new Float64Array(2 * n); for (let k = 0; k < n; k++) { t[2 * k] = Math.cos(2 * Math.PI * k / n); t[2 * k + 1] = Math.sin(2 * Math.PI * k / n); } turn.set(n, t); } return t; };
 // to: { pos, nor, mat, idx } typed arrays to write into (the mesh's own buffers), so a frame makes no garbage. `full` = something did not fit.
 export function skinBuilder(to) {
-  const pos = to.pos, nor = to.nor, mat = to.mat, idx = to.idx; let nv = 0, ni = 0, full = false, lastMap = null; const M = new Float64Array(12);
+  const pos = to.pos, nor = to.nor, mat = to.mat, idx = to.idx; let nv = 0, ni = 0, full = false, lastMap = null, lv = LEVELS[0]; const M = new Float64Array(12);
   // the maps are all rigid moves (with a scale): read one off as a matrix from four points
   function matrixOf(map) { if (map === lastMap) return; lastMap = map; const o = map([0, 0, 0]), x = map([1, 0, 0]), y = map([0, 1, 0]), z = map([0, 0, 1]); for (let r = 0; r < 3; r++) { M[4 * r] = x[r] - o[r]; M[4 * r + 1] = y[r] - o[r]; M[4 * r + 2] = z[r] - o[r]; M[4 * r + 3] = o[r]; } }
   // R rings in ringF (centre, two axes, radii a and b) and ringM (material from this ring to the next)
-  function build(R, n, map) {
+  function build(R, n0, map) {
+    const n = lv === LEVELS[0] ? n0 : Math.min(n0, Math.max(lv.min, Math.round(n0 * lv.side))), grow = n === n0 ? 1 : (1 + Math.cos(Math.PI / n0)) / (1 + Math.cos(Math.PI / n));
     matrixOf(map); const cs = sides(n), w = 3 * n; if (nv + 2 * R * n > mat.length || ni + 6 * R * n > idx.length) { full = true; return; }
-    for (let i = 0; i < R; i++) { const f = 11 * i, cx = ringF[f], cy = ringF[f + 1], cz = ringF[f + 2], a = ringF[f + 9], b = ringF[f + 10];
+    for (let i = 0; i < R; i++) { const f = 11 * i, cx = ringF[f], cy = ringF[f + 1], cz = ringF[f + 2], a = ringF[f + 9] * grow, b = ringF[f + 10] * grow;
       for (let r = 0; r < 3; r++) CT[3 * i + r] = M[4 * r] * cx + M[4 * r + 1] * cy + M[4 * r + 2] * cz + M[4 * r + 3];
       for (let k = 0; k < n; k++) { const x = cs[2 * k] * a, y = cs[2 * k + 1] * b, px = cx + x * ringF[f + 3] + y * ringF[f + 6], py = cy + x * ringF[f + 4] + y * ringF[f + 7], pz = cz + x * ringF[f + 5] + y * ringF[f + 8], q = i * w + 3 * k;
         PT[q] = M[0] * px + M[1] * py + M[2] * pz + M[3]; PT[q + 1] = M[4] * px + M[5] * py + M[6] * pz + M[7]; PT[q + 2] = M[8] * px + M[9] * py + M[10] * pz + M[11]; } }
@@ -41,7 +46,8 @@ export function skinBuilder(to) {
   // rings: [{ c, u, v, a, b, m }] centre, two axes with radii a and b, material from this ring to the next. map: local point -> world point.
   function loft(rings, n, map) { for (let i = 0; i < rings.length; i++) { const r = rings[i], f = 11 * i; for (let k = 0; k < 3; k++) { ringF[f + k] = r.c[k]; ringF[f + 3 + k] = r.u[k]; ringF[f + 6 + k] = r.v[k]; } ringF[f + 9] = r.a; ringF[f + 10] = r.b; ringM[i] = r.m; } build(rings.length, n, map); }
   // a limb through joints: pts [[x,y,z]...], radius and material per joint; Catmull-Rom between joints, rings square to the path
-  function limb(pts, rad, mats, n, map, steps = 3) {
+  function limb(pts, rad, mats, n, map, steps0 = 3) {
+    const steps = Math.min(steps0, lv.steps);
     const L = pts.length; let R = 2;   // two rings are kept free at each end for the rounded caps
     for (let i = 0; i + 1 < L; i++) { const a = pts[Math.max(0, i - 1)], b = pts[i], d = pts[i + 1], e = pts[Math.min(L - 1, i + 2)];
       for (let s = 0; s < steps; s++) { const t = s / steps, f = 11 * R; for (let j = 0; j < 3; j++) ringF[f + j] = .5 * (2 * b[j] + (d[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * d[j] - e[j]) * t * t + (3 * b[j] - a[j] - 3 * d[j] + e[j]) * t * t * t); ringF[f + 9] = rad[i] + (rad[i + 1] - rad[i]) * t; ringM[R++] = mats[i]; } }
@@ -57,7 +63,7 @@ export function skinBuilder(to) {
       ringF[f + 3] = ux; ringF[f + 4] = uy; ringF[f + 5] = uz; ringF[f + 6] = ty * uz - tz * uy; ringF[f + 7] = tz * ux - tx * uz; ringF[f + 8] = tx * uy - ty * ux; ringF[f + 10] = ringF[f + 9]; }
     build(R, n, map);
   }
-  return { loft, limb, get points() { return nv; }, get indices() { return ni; }, get full() { return full; } };
+  return { loft, limb, level(l) { lv = LEVELS[l] || LEVELS[0]; }, get points() { return nv; }, get indices() { return ni; }, get full() { return full; } };
 }
 const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
 const stack = (rows, m, cy = 0) => rows.map(([z, cx, a, b, mm]) => ({ c: [cx, cy, z], u: X, v: Y, a, b, m: mm === undefined ? m : mm }));   // rings lying flat, stacked up z
@@ -111,7 +117,7 @@ function deer(B, q) {
   }
 }
 export const fillForTest = (to, list) => fill(to, list);   // timing hook
-const fill = (to, list) => { const B = skinBuilder(to); for (const q of list) { (q.kind === 'deer' ? deer : person)(B, q); if (B.full) break; } return B; };
+const fill = (to, list) => { const B = skinBuilder(to); for (const q of list) { B.level(q.level || 0); (q.kind === 'deer' ? deer : person)(B, q); if (B.full) break; } return B; };
 export function skin(list) { const to = { pos: new Float32Array(MAX_V * 3), nor: new Float32Array(MAX_V * 3), mat: new Float32Array(MAX_V), idx: new Uint32Array(MAX_I) }, B = fill(to, list); return { pos: [...to.pos.subarray(0, 3 * B.points)], nor: [...to.nor.subarray(0, 3 * B.points)], mat: [...to.mat.subarray(0, B.points)], idx: [...to.idx.subarray(0, B.indices)] }; }   // test hook
 
 export function actorMeshes(scene, uniforms) {

@@ -224,3 +224,16 @@ Still pictures, div 2.8 against 1.8: 0.6% of pixels differ by more than 3 levels
   Tried and reverted: climbing instead of scanning in streakGlareRibbon (glare identical in 120 of 120 frames, 3.3 -> 2.6 ms in the profile, no gain in the whole frame) and a limit from the last part in frame() (identical, slower).
 - 12-25, STREAKHOLD (Anya: "Please"), part of glareReuse: a source's veil streak rows and a sign's or reflector's 64-point sum are kept for up to 3 frames, spread by id; moved with the source; worked out at once when new, 4 % nearer or 2 degrees round. Off = unchanged code path. Mac, her benchmark scene at 640, old and new builds in turn, two runs each: frame 24.6 / 23.6 -> 20.6 / 20.4 ms, JavaScript 22.1 / 21.2 -> 16.0 / 15.6. tests/streak-hold.js: road glare within 1.7 % of working it out every frame, frame-to-frame steps equal; signs 1 %. Screenshots in motion could not separate it from run-to-run differences (old off vs old on differ as much), so nothing is claimed from pixels. Not timed on a phone.
 - 12-25, black dots on wet road (from a18f6bf, sharp lines): paint minus asphalt could take more than the 640 picture held. The display step now keeps at least 30 % of the picture there.
+
+## 12-25, objects: what they cost
+- 6a40134: full run 276 tests, the same 25 old failing checks by name. regress-node hit its 600 s limit there because a second copy was running; alone it passes (985 checks, 498 s).
+- OBSERVED, her phone (hot, 6a40134, size benchmark): 640 wide 20.7 ms per frame (23.1-24.5 before the streak hold), 480 18.6, 360 17.5, 960 29.3. The objects stage took ~8 ms at 360, 480 and 640 alike.
+- CORRECTION: "her foggy drive is JavaScript-bound" was partly wrong. The benchmark's JS column is main-thread time, which includes waiting for a busy GPU (the uniform calls stall: 3-8 ms back to back,
+  0.4 ms with idle gaps, on the Mac). Rows now also carry `alone`: the same frames with the GPU finished first. Mac, foggy drive: ~13 ms alone of ~19.
+- skipRepeats (js/drive-three.js): 88 % of the array uniforms three sends repeat what the program holds (1260 of 1625 calls, 130 000 of 148 000 floats a frame). Those are skipped. Checked by reading values back from
+  the GPU at 5954 random skips: 0 wrong. No gain measurable on the Mac; whether it helps on the phone is a GUESS until the objects benchmark runs there.
+- People and deer: ~3300 triangles each at any distance, rebuilt every frame. Now by size in the picture (levels 0/1/2, js/drive-three-actormesh.js): 36k -> 14k triangles for 11 figures; outline within 1 cm.
+- New: Objects benchmark (Timings tab), leaves out one kind at a time (SL_NO_* switches, not options).
+- Tried, not kept: trees sorted near to far (no gain); a depth-only pass for bark (Mac: -7 % of the object draw in woods, but it draws the bark twice, and the phone looks bound by draws and data, not pixels).
+- Mac, object draw alone: detailed trees are up to about two thirds of it in wooded places (43 trees, 8.5 ms); traced boxes (buildings) 2-3 ms in the city.
+- FOUND, not fixed: the endless road never plants undergrowth (0 plants at every spot checked, with the option on): undergrowth() turns verge plants into bushes, and that road has no verge plants.

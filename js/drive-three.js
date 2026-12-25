@@ -33,12 +33,34 @@ function countCompiles(gl) {
     gl[name] = function (...a) { const t0 = performance.now(); try { return f.apply(gl, a); } finally { const dt = performance.now() - t0; C.ms += dt; if (name === 'linkProgram') { C.programs++; C.log.push({ at: Math.round(t0), ms: 0 }); if (C.log.length > 40) C.log.shift(); } if (C.log.length) C.log[C.log.length - 1].ms += dt; } };
   }
 }
+// REPEATS (12-25): three sends every array uniform again for every material, although a program keeps its values from draw to draw and frame to frame. In a foggy city that is
+// about 1600 arrays (150 000 floats) a frame, 88% of them exactly what the program already holds. An array of 8 or more floats that repeats the last one sent to the same location is
+// skipped, so no pixel can change. Safari passes every GL call to another process. One location object per program and name, so two holders of a location cannot disagree about what was sent last.
+// globalThis.SL_RESEND = true sends everything again (tests, objects benchmark). globalThis.SL_SENT = { sent, skipped } counts.
+export function skipRepeats(gl) {
+  if (gl.__slRepeats) return; gl.__slRepeats = true;
+  const C = globalThis.SL_SENT = { sent: 0, skipped: 0 }, held = new WeakMap(); let byProgram = new WeakMap();
+  const find = gl.getUniformLocation, link = gl.linkProgram;
+  gl.getUniformLocation = function (program, name) { let m = byProgram.get(program); if (!m) byProgram.set(program, m = new Map()); if (!m.has(name)) { const loc = find.call(gl, program, name); if (!loc) return loc; m.set(name, loc); } return m.get(name); };
+  gl.linkProgram = function (program) { byProgram.delete(program); return link.call(gl, program); };   // a new link resets every value and makes new locations
+  for (const name of ['uniform1fv', 'uniform2fv', 'uniform3fv', 'uniform4fv']) {
+    const f = gl[name];
+    gl[name] = function (loc, data, ...rest) {
+      if (!loc || !data || rest.length || data.length < 8) { if (loc) held.delete(loc); return f.call(gl, loc, data, ...rest); }
+      const n = data.length, was = held.get(loc);
+      if (was && was.length === n && !globalThis.SL_RESEND) { let i = 0; while (i < n && was[i] === data[i]) i++; if (i === n) { C.skipped++; return; } }
+      if (was && was.length === n) was.set(data); else held.set(loc, Float32Array.from(data));
+      C.sent++; f.call(gl, loc, data);
+    };
+  }
+}
 const renderers = new WeakMap();
 function shared(canvas, gl) {
   let renderer = renderers.get(gl);
   if (renderer && gl.isContextLost()) { renderers.delete(gl); renderer.dispose(); renderer = null; }
   if (renderer) return renderer;
   countCompiles(gl);   // SC: compile counter (globalThis.SL_COMPILE)
+  skipRepeats(gl);   // REPEATS
   renderer = new T.WebGLRenderer({ canvas, context: gl, antialias: false }); renderers.set(gl, renderer);
   canvas.addEventListener('webglcontextlost', () => { if (renderers.get(gl) === renderer) renderers.delete(gl); renderer.dispose(); });   // the old GL objects died with the context; the restored one gets a fresh renderer
   return renderer;
