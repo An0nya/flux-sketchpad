@@ -288,3 +288,9 @@ Road surfaces: happy with the result. KEEP OPEN: she wants to dig into how they 
 - Fuel stop mesh: `drive-three-buildmesh.js` fuelStop, key `bld-f-<n>`. Test: `tests/drive-road-sites.js`.
 - LIMITS: the arm we do not take has no traffic and runs out at about 195 m; no signals at a corner; our car has no turn signal yet.
 - Car shadow settings (trafficShadows, shadowRes) are no longer hidden in clear air: the maps have worked there since 12-02.
+
+### 12-26 night: streak limit (Anya: skip streaks that would not show; an option for fewer in the city)
+- Option `streakLimit` off / faint / fewer / fewest (`RF.Drive.STREAK_LIMIT`). Shader define STREAKCUT: per road pixel, a source whose streak there is under the floor (3e-4 of display white for faint) stops before the costly half; dry streaks also stop when the light is higher than 2.6 x dryS. fewer / fewest: 24 / 12 strongest sources, faded at the cut. `glarePick`: glare points off the road under 1/500 of the total go, their light shared among the rest; 32 / 10 / 5 kept.
+- OBSERVED (Mac, stage probe, 2552 x 1436, two city spots, 19-21 sources): dry streaks 7 ms of the road stage -> 3 (faint) -> 2 (fewest); wet 8.5 -> 6.5 -> 4.5; last stage up to 5.8 -> 3. Largest picture change: faint 4 of 255; fewest 78 in 0.04 % of wet pixels. JS side: streaks 1-4 ms in the city, not the five-fold; the phone's GPU is INFERRED as the cause. Not timed on the phone.
+- A trap: replaying a pass to time it gives nonsense (early depth rejects everything). Use `gpuStages` + `V.gl.stageProbe`.
+- Wet road presets Simple and up use faint. Reuse reflections is no longer greyed out on a dry road with dry streaks (13.8 -> 11.2 ms JS in the city).

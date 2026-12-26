@@ -85,7 +85,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 |---|---|---|---|---|---|---|---|---|
 | `view` | Camera and playback | 21 | 3 | 18 | 0 | 0 | 0 | 0 |
 | `road` | Road and route | 21 | 3 | 16 | 0 | 0 | 0 | 2 |
-| `surface` | Road surface | 32 | 0 | 29 | 0 | 0 | 1 | 2 |
+| `surface` | Road surface | 33 | 0 | 30 | 0 | 0 | 1 | 2 |
 | `air` | Fog and air beam | 24 | 0 | 12 | 10 | 1 | 0 | 1 |
 | `halo` | Traffic halo | 37 | 0 | 4 | 0 | 33 | 0 | 0 |
 | `street-lamps` | Street lamps | 9 | 0 | 9 | 0 | 0 | 0 | 0 |
@@ -185,6 +185,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `retroStreakCone` | retroreflector streak cone | profile | More | 0 | needs `wetSheenOn` [disabled] |
 | `glareReuse` | reuse last frame's reflections | profile | More | "off" | needs `wetOn` [disabled], `wetSheenOn` [disabled], `wetVeilOn` [disabled] |
 | `roadWear` | road surface by road type | profile | More | "off" | needs `gpuOn` [none], `suspensionPass` [hidden] |
+| `streakLimit` | limit on road streaks | profile | More | "off" | needs `gpuOn` [none] |
 
 #### Fog and air beam (`air`)
 

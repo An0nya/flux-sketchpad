@@ -58,6 +58,11 @@ uniform vec4 wrP; float wrK=1.0, wrA=1.0; vec3 wwT=vec3(0.0);
 #define wwAmt wrP.z
 /* PACK: amount, size, wobble in one slot. RIPSIZE: wrS cell scale; WOBBLE: wwT = the film normal's tilt across the road */
 #endif
+#ifdef STREAKCUT
+// STREAKCUT (option streakLimit, 12-26, Anya: skip the streaks that would not show): scCut = the faintest streak worth adding, cd/m2 on the road. scC = 4 scCut / (this source's
+// strength), set by the streak loops only (0 = keep everything): D is compared with it before the costly rest, and F and G never exceed 1, so only light below scCut is dropped.
+uniform float scCut; float scC=0.0;
+#endif
 #ifdef ROADCHAR
 // ROADCHAR (option roadWear, 12-26): the road's own character at this point, set by rcSet() before the road band is shaded (3D road only). rcP = dry roughness, dry streak weight,
 // how low the light must come, wet roughness scale; rcR = brightness of the surface, rcG = water held in the wheel tracks, rcNear = 1 beside the car, 0 from 32 m on (ripple size).
@@ -341,6 +346,9 @@ float dryGGX(vec3 d,vec3 v,vec3 n) { float rr=length(d); vec3 l=d/rr, h=normaliz
   if(rcOn) { aD=rcP.x; sD=rcP.z; kD=rcP.y*dryP.w; }
 #endif
   float a=max(0.1,aD*sqrt(0.5*(NoV+NoL))), a2=a*a, hn=dot(h,n), e=hn*hn*(a2-1.0)+1.0, D=a2/(PI*e*e);
+#ifdef STREAKCUT
+  if(D*kD*exp(-NoL*NoL/(sD*sD))<scC*NoV*rr*rr) return 0.0;
+#endif
   float Lv=(sqrt(1.0+a2*(1.0-NoV*NoV)/(NoV*NoV))-1.0)*0.5, Ll=(sqrt(1.0+a2*(1.0-NoL*NoL)/(NoL*NoL))-1.0)*0.5;
   float G=1.0/(1.0+Lv+Ll), F=0.02+0.98*pow(1.0-max(0.0,dot(v,h)),5.0), q=NoL/sD; return kD*exp(-q*q)*D*F*G/(4.0*NoV*rr*rr); }
 #endif
@@ -369,6 +377,12 @@ float wetGGX(vec3 d,vec3 v,vec3 n) {
   vec3 pt=v-n*NoV; vec3 t=length(pt)>1e-6 ? normalize(pt) : vec3(1.0,0.0,0.0), bt=cross(n,t);
   float ht=dot(h,t), hb=dot(h,bt), hn=dot(h,n);
   float e=ht*ht/(a*a)+hb*hb/(b*b)+hn*hn, D=1.0/(PI*a*b*e*e);
+#ifdef STREAKCUT
+#ifdef WETTUNE
+  if(wetBeck<=0.5)
+#endif
+  if(D<scC*NoV*rr*rr) return 0.0;
+#endif
   float lt=dot(l,t), lb=dot(l,bt), vt=dot(v,t), vb=dot(v,bt);
   float Lv=(sqrt(1.0+(a*a*vt*vt+b*b*vb*vb)/(NoV*NoV))-1.0)*0.5, Ll=(sqrt(1.0+(a*a*lt*lt+b*b*lb*lb)/(NoL*NoL))-1.0)*0.5;
 #ifdef WETTUNE
@@ -427,9 +441,22 @@ vec3 shade(vec3 p,vec3 n,vec3 v,int id) {
   for(int i=0;i<8;i++) { if(i>=nSig) break; vec3 d=sigL[i].xyz-p; float r2=dot(d,d); if(r2<0.01) continue; float rr=sqrt(r2), th=acos(clamp(dot(-d/rr,sigN[i]),-1.0,1.0)); r+=rho*sigRGB[i]*sigL[i].w*exp(-th*th*7.295)*max(0.0,dot(d,n))/(PI*r2*rr)*fogT(rr); }   // 7.295 = 1 / (2 x (15 deg in rad)^2). The wet-road streak already exists: lit signal discs are in the reflection list via surfaceSources
 #endif
   // wet sheen: 0 asphalt, 4 concrete, 5 white paint, 6 yellow paint (the order of MAT_DEF in drive.js; SB2 adds the paint ids, drive.js SHEEN_IDS)
+#ifdef STREAKCUT
+  if((id==0||id==4||id==5||id==6) && sheen>0.0) { for(int i=0;i<64;i++) { if(i>=nReflection) break; vec3 d=reflection[i].xyz-p; float nl=dot(d,n), rr=length(d), q=reflection[i].w*max(reflectionRGB[i].x,max(reflectionRGB[i].y,reflectionRGB[i].z)); if(nl<=0.0||q<=0.0) continue; float s=0.0;
+    if(WETK>0.0) { scC=4.0*scCut/(WETK*q); s=WETK*(wetModel>0.5 ? wetGGX(d,v,n) : wetLobe(d,v)); }
+#ifdef DRYSTREAK
+#ifdef ROADCHAR
+    if(dryK>0.0 && nl<2.6*rr*(rcOn ? rcP.z : dryS)) { scC=4.0*scCut/(dryK*q); s+=dryK*dryGGX(d,v,n); }
+#else
+    if(dryK>0.0 && nl<2.6*rr*dryS) { scC=4.0*scCut/(dryK*q); s+=dryK*dryGGX(d,v,n); }   // a light higher than this keeps under 0.12 % of its dry streak
+#endif
+#endif
+    if(s>0.0) r+=s*reflection[i].w*fogT(rr)*reflectionRGB[i]*SPAT(i,p-reflection[i].xyz); } scC=0.0; }
+#else
   if(sheen>0.0 && (id==0||id==4||id==5||id==6)) for(int i=0;i<64;i++) { if(i>=nReflection) break; r+=WETK*reflection[i].w*(wetModel>0.5 ? wetGGX(reflection[i].xyz-p,v,n) : wetLobe(reflection[i].xyz-p,v))*fogT(length(reflection[i].xyz-p))*reflectionRGB[i]*SPAT(i,p-reflection[i].xyz); }
 #ifdef DRYSTREAK
   if(dryK>0.0 && sheen>0.0 && (id==0||id==4||id==5||id==6)) for(int i=0;i<64;i++) { if(i>=nReflection) break; r+=dryK*reflection[i].w*dryGGX(reflection[i].xyz-p,v,n)*fogT(length(reflection[i].xyz-p))*reflectionRGB[i]*SPAT(i,p-reflection[i].xyz); }
+#endif
 #endif
   for(int i=0;i<2;i++) { if(i>=nLamp) break; vec3 d=p-lamp[i]; float r2=dot(d,d), rr=sqrt(r2), NoL=-dot(d,n)/rr; if(NoL<=0.0) continue;
     float I=intensity(d); I*=fogT(rr); if(I<=0.0) continue;
@@ -687,7 +714,8 @@ export function withMaterialIds(source, sheenIds, streakIds) {
   if (source.split(SHEEN).length !== 2 || source.split(STREAK).length !== 2) throw Error('sheen/streak id gates changed (withMaterialIds)');
   const list = (ids) => 'if(sheen>0.0 && (' + ids.map((i) => 'id==' + i).join('||') + '))';
   const DRYG = 'if(dryK>0.0 && sheen>0.0 && (id==0||id==4||id==5||id==6))';   // DRYGRAZE: the dry lobe's loop takes the sheen ids too (absent unless DRYSTREAK text is present)
-  return source.replace(SHEEN, list(sheenIds)).replace(STREAK, list(streakIds)).replace(DRYG, 'if(dryK>0.0 && sheen>0.0 && (' + sheenIds.map((i) => 'id==' + i).join('||') + '))');
+  return source.replace(SHEEN, list(sheenIds)).replace(STREAK, list(streakIds)).replace(DRYG, 'if(dryK>0.0 && sheen>0.0 && (' + sheenIds.map((i) => 'id==' + i).join('||') + '))')
+    .replace('if((id==0||id==4||id==5||id==6) && sheen>0.0)', 'if((' + sheenIds.map((i) => 'id==' + i).join('||') + ') && sheen>0.0)');   // STREAKCUT's one loop for both
 }
 export function withWetBounce(source) {
   const DECL = 'vec3 inScatter(vec3 dir,float sEnd,float jit) {';

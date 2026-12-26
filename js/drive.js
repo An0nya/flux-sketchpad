@@ -1075,6 +1075,22 @@ const surfTexCPU = (s, off, mat) => {
     return n / 16;
   }
   // the reflection sources with blocked streaks on: hidden ones dropped, partly hidden ones dimmed, the rest the same objects
+  // STREAKLIMIT (option streakLimit, 12-26, Anya: streaks slow a busy city down): floor = the faintest streak drawn, as a share of display white; keep = how many sources may
+  // throw one, strongest at the eye first. A source fades out as it nears the cut (full from 1.5 x the first one left out), so none pops. TUNING values.
+  const STREAK_LIMIT = { faint: { floor: 3e-4, keep: 64, glare: 32 }, fewer: { floor: 1e-3, keep: 24, glare: 10 }, fewest: { floor: 2e-3, keep: 12, glare: 5 } };
+  const streakLimitOf = (look) => (look && STREAK_LIMIT[look.streakLimit]) || null;
+  function streakPick(list, eye, lim) {
+    if (!lim || list.length <= lim.keep) return list;
+    const s = list.map((q, i) => ({ q, i, e: q.cd * Math.max(q.rgb[0], q.rgb[1], q.rgb[2]) / Math.max(1, (q.x - eye[0]) ** 2 + (q.y - eye[1]) ** 2 + (q.z - eye[2]) ** 2) })).sort((a, b) => b.e - a.e || a.i - b.i), cut = s[lim.keep].e;
+    return s.slice(0, lim.keep).map(({ q, e }) => { const w = cut > 0 ? Math.min(1, 2 * (e / cut - 1)) : 1; return w === 1 ? q : w > 0 ? { ...q, cd: q.cd * w } : null; }).filter(Boolean);
+  }
+  // The glare off the road (wetVeilStreak) is a list of points, each drawn over the whole picture. Points under 1/500 of all the glare go, then the weakest beyond lim.glare, with the
+  // same fade; the light of those left out is shared among those kept, so the eye adapts as before. Lamps seen directly are never touched.
+  function glarePick(out, lim) {
+    if (!lim) return out; const sum = (l) => l.reduce((s, q) => s + q[3], 0), road = out.filter((q) => q[7] > 0), least = sum(out) / 500, r = road.filter((q) => q[3] > least).sort((a, b) => b[3] - a[3]); if (!r.length) return out;
+    const cut = r.length > lim.glare ? r[lim.glare][3] : 0, kept = r.slice(0, lim.glare).map((q) => { const w = cut > 0 ? Math.min(1, 2 * (q[3] / cut - 1)) : 1; const c = q.slice(); c[3] *= w; return c; }).filter((q) => q[3] > 0); if (!kept.length) return out;
+    const k = sum(road) / sum(kept); for (const q of kept) q[3] *= k; return out.filter((q) => !(q[7] > 0)).concat(kept);
+  }
   const streakVisible = (list, eye, occ) => list.map((q) => { const w = streakShare(q, eye, occ); return w === 1 ? q : w > 0 ? { ...q, cd: q.cd * w } : null; }).filter(Boolean);
   function lightVisible(L, eye, occ) { return !occluded([L.x, L.y, L.z], eye, occ); }
   // BRIEF-U colour: a source's emission colour, scaled so its brightest channel is 1 (the same convention that takes a source's candela from its brightest
@@ -1348,7 +1364,7 @@ const surfTexCPU = (s, off, mat) => {
       out.push([dx / rr, dy / rr, dz / rr, cd * dx / rr / (rr * rr), ...rgb]);
       if (wetVeil) mirrorOf(L.x, L.y, L.z, cd, rgb);
     }
-    return out.sort((a, b) => b[3] - a[3]).slice(0, 32);
+    return glarePick(out, streakLimitOf(opts)).sort((a, b) => b[3] - a[3]).slice(0, 32);
   }
   function veilAt(dir, sources) {
     let L = 0; for (const q of sources || []) { const theta = Math.max(1, Math.acos(Math.max(-1, Math.min(1, dir[0] * q[0] + dir[1] * q[1] + dir[2] * q[2]))) / D2R, (q[7] || 0) / D2R); /* VEILSTREAK: q[7] = an extended source's size */ L += 10 * q[3] / (theta * theta); } return L;
@@ -1879,5 +1895,5 @@ const surfTexCPU = (s, off, mat) => {
     return { px, k: ex.k, white: ex.white, key: ex.key };
   }
 
-  RF.Drive = { get streakHold() { return HOLD; }, resetStreakHold() { HOLD = null; }, hasLight, mergeSameWay, ellipseOf, mergeEllipses, ELL_K, WEATHER, weatherOf, visOf, phaseOf, veilPsi, veilModelAt, spokeTable, spokeKey, GM_BINS, glareModelGPU, reducedMotion, SHEEN_IDS, OWN_STREAK_IDS, wetBounceW, surfSOf, surfKOf, dryStreakFloorOf, inScatter, scatterTableBins, scatRangeOf, haloRangeOf, SCAT_RANGE, glareEmitter, sourceRGB, veilRGBAt, lampConeOn, lampEyeCd, lightVisible, haloLevelOf, haloLevelBundle, HALO_LEVELS_B, HALO_DEFAULTS, HALO_RANGE_KEYS, wetnessOf, sigmaOf, wetnessLevels, cornerAt,ownBeamAt, occluded, dipState, AUTO, eyeFor, autoHighSense, autoHighStep,TRAFFIC_CARS, TRAFFIC_RANGE, SURFACE_SOURCES, trafficBeam, trafficSources, trafficAt, trafficPickOf, trafficPickIndexOf, trafficAtlasPool, dipFraction, dipTables, weightedPick, trafficBeamFields, unitTint, beamAt, surfaceSources, Headlamp, GLARE, GLARE_BANDS, GLARE_WEIGHT, glareSigma, glareLevel, capGlare, glareStrength, brightCap, glareSources, veilAt, inScatter, trafficHalo, haloN, HALO, scatterPhase, scatterJitter, SCAT, scatterTableBins, tableBinSteps, parseBinCounts, binCountsFor, qualityCounts, airLevelBundle, airLevelOf, scatterTableAt, TABLE,veilStrength, reflectionSources, wetLobe, wetGGX, WET_GGX, wetTuneOf, wetRoughK, wetGainOf, markingTuneOf, markCover, MARK_FADE_MEAN, wetPatchAt, wetPatchMat, dryLobeOf, dryGGX, DRY_SURF, rippleAt, RP_L, RW_L, RW_T, tiltLobe, streakBlocked, streakShare, streakVisible, streakGlare, MAT_DEF, MAT_KEYS, materials, lutFrom, lutAt, withHigh, hvFast, hv: () => [HV0, HV1], covLat, covLon, laneMarkings, boundOf, hitObj, hit: () => ({ n: [NX, NY, NZ], u: HU, face: HF, scale: HSCALE }), render, probe, lumaOf, exposureOf, adaptStep, ADAPT_DOWN_S, ADAPT_UP_S, ADAPT_SEEK_S, tonemap, L_REF };
+  RF.Drive = { STREAK_LIMIT, streakLimitOf, streakPick, glarePick, get streakHold() { return HOLD; }, resetStreakHold() { HOLD = null; }, hasLight, mergeSameWay, ellipseOf, mergeEllipses, ELL_K, WEATHER, weatherOf, visOf, phaseOf, veilPsi, veilModelAt, spokeTable, spokeKey, GM_BINS, glareModelGPU, reducedMotion, SHEEN_IDS, OWN_STREAK_IDS, wetBounceW, surfSOf, surfKOf, dryStreakFloorOf, inScatter, scatterTableBins, scatRangeOf, haloRangeOf, SCAT_RANGE, glareEmitter, sourceRGB, veilRGBAt, lampConeOn, lampEyeCd, lightVisible, haloLevelOf, haloLevelBundle, HALO_LEVELS_B, HALO_DEFAULTS, HALO_RANGE_KEYS, wetnessOf, sigmaOf, wetnessLevels, cornerAt,ownBeamAt, occluded, dipState, AUTO, eyeFor, autoHighSense, autoHighStep,TRAFFIC_CARS, TRAFFIC_RANGE, SURFACE_SOURCES, trafficBeam, trafficSources, trafficAt, trafficPickOf, trafficPickIndexOf, trafficAtlasPool, dipFraction, dipTables, weightedPick, trafficBeamFields, unitTint, beamAt, surfaceSources, Headlamp, GLARE, GLARE_BANDS, GLARE_WEIGHT, glareSigma, glareLevel, capGlare, glareStrength, brightCap, glareSources, veilAt, inScatter, trafficHalo, haloN, HALO, scatterPhase, scatterJitter, SCAT, scatterTableBins, tableBinSteps, parseBinCounts, binCountsFor, qualityCounts, airLevelBundle, airLevelOf, scatterTableAt, TABLE,veilStrength, reflectionSources, wetLobe, wetGGX, WET_GGX, wetTuneOf, wetRoughK, wetGainOf, markingTuneOf, markCover, MARK_FADE_MEAN, wetPatchAt, wetPatchMat, dryLobeOf, dryGGX, DRY_SURF, rippleAt, RP_L, RW_L, RW_T, tiltLobe, streakBlocked, streakShare, streakVisible, streakGlare, MAT_DEF, MAT_KEYS, materials, lutFrom, lutAt, withHigh, hvFast, hv: () => [HV0, HV1], covLat, covLon, laneMarkings, boundOf, hitObj, hit: () => ({ n: [NX, NY, NZ], u: HU, face: HF, scale: HSCALE }), render, probe, lumaOf, exposureOf, adaptStep, ADAPT_DOWN_S, ADAPT_UP_S, ADAPT_SEEK_S, tonemap, L_REF };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

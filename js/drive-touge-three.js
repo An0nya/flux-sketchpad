@@ -39,6 +39,7 @@ export function passShader(source, vertex = false) {
     vec3 x=normalize(vec3(normal.z,0,-normal.x)), y=cross(normal,x);
     d=vec3(dot(d,x),dot(d,y),dot(d,normal));v=vec3(dot(v,x),dot(v,y),dot(v,normal));`, true),
     'wetLobe(reflection[i].xyz-p,v)', 'wetLobe(reflection[i].xyz-p,v,n)', true), 'wetLobe(-d,v)', 'wetLobe(-d,v,n)', true);
+  s = rep(s, 'wetLobe(d,v)', 'wetLobe(d,v,n)', true);   // STREAKCUT's loop
   // Analytic proxies retain their actual-world rays; only the camera projection changes.
   s = rep(s, 'n=vec3(0,0,1), v=-ray;', 'n=vec3(0,0,1), v=-ray; ray=worldFromCar*ray; v=-ray;', true);
   s = rep(s, 'if(ray.z<0.0 && t>=-eye.z/ray.z)discard;', 'if(t/5000.0>texture2D(passDepth,gl_FragCoord.xy/(size*samples)).r+0.000002)discard;', true);
