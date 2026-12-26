@@ -303,3 +303,14 @@ Road surfaces: happy with the result. KEEP OPEN: she wants to dig into how they 
   - Sourced: ITE 2005 LED minimums 365 / 910 / 475 cd (red / yellow / green; Wisconsin DOT product lists); beads, then encapsulated beads in the 70s, prisms in the 80s (FHWA); mercury from the 50s, sodium from the 70s (LA street lighting history).
   - Guessed: bulb signals at half the LED figures, fade 0.09 s, sheeting x0.28 / x3, mercury 7600 lm and its colour, all beam shapes and candela.
 - Raw shader pins TS-undergrowth / tree-style / shade-once moved: the dry-streak block gained `aMin`, which is the old constant 0.1 unless DRYSOFT is on.
+
+## P520 (Quadro RTX 4000, Xeon W-2133, Firefox 154) against the Mac (M4, headless Chrome 151), 12-26
+Same foggy drive (samples/bench/phone-drive.json), DriveBench.sizes, one run each. OBSERVED, ms per frame:
+| picture | P520 frame / JS | Mac frame / JS |
+|---|---|---|
+| 640x360 | 67-70 / 49-53 | 22 / 15 |
+| 1534x862 | 85-86 / 51-55 | 52-65 / 17-19 |
+| 1534x862 supersampled | 109 / 49 | 106 / 26 |
+Raw probes (heatProbe, best of a few): GPU shader loop 9 ms Quadro at full clock, 21 ms M4; one-thread JS sum 37 ms Xeon, 29 ms M4.
+Quadro sat at <=37% busy at small sizes, <=62% in the ladder. JS is ~3.4x slower there but the raw loop only ~1.3x: the rest is unexplained (Firefox is the suspect; UNTESTED).
+Not checked: a screenshot of the P520's picture (my capture failed twice). WebGL needs a logged-in desktop session; over ssh alone it is refused.
