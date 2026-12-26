@@ -110,7 +110,15 @@ vec3 tdOuter(vec3 p,vec3 n,vec3 v,float s,float off,float e0,float hl){
 function planBody(body) {
   const b = tdBody(body, true), i = b.indexOf('float e0=-lane/2.0, e1=1.5*lane;'), j = b.indexOf('if(grain>0.0');
   if (i < 0 || j < i) throw new Error('endless road: surface() text moved');
+  const st = globalThis.RF.RoadGround.SITE, F = (v) => v.toFixed(2);
   const head = `uniform float paintMode;
+uniform vec4 turnA,turnB,turnEA,turnEB,turnSh; uniform float turnK;   /* a street corner (12-26): its two roads as straight strips. point + direction, edges, [shoulder, line style] of each; turnK 0 none, 1 the old road carries straight on, 2 it ends here, 3 both carry on */
+float turnDash(float u,float h,float period,float on){float a=mod(u,period);return coverage(a,h,0.0,on)+coverage(a,h,period,period+on);}
+void turnLines(float u,float o,float hu,float ho,vec4 e,float code,vec2 keep,inout float white,inout float yellow){   /* keep: 0 = leave out the right / left edge line here */
+  bool eu=mod(floor(code/10.0),2.0)>.5; int style=int(floor(mod(code,10.0)+.5)); float W=.06; if(style==0) return;
+  white+=keep.x*coverage(o,ho,e.x+.2-W,e.x+.2+W)+keep.y*coverage(o,ho,e.w-.2-W,e.w-.2+W);
+  if(style==1||style==3) { if(eu) white+=coverage(o,ho,e.y-W,e.y+W)*(style==3?1.0:turnDash(u,hu,12.0,4.0)); else yellow+=coverage(o,ho,e.y-.16,e.y-.05)+coverage(o,ho,e.y+.05,e.y+.16); }
+  if(style==2) yellow+=coverage(o,ho,e.y-.16,e.y-.05)+coverage(o,ho,e.z+.05,e.z+.16); }
 float planTex(float S,float off,float hl,float rough,out vec2 tilt){   /* brightness of the asphalt, and its small slopes (along, across) */
   float near=1.0-smoothstep(.02,.2,hl),mid=1.0-smoothstep(.15,1.2,hl),k=clamp(rough/.035,0.0,1.6);
   float F=mod(S,64.0),stone=1.0-smoothstep(.002,.02,hl),a=tdVN(vec2(F*7.0,off*7.0)),g1=tdVN(vec2(F*55.0,off*55.0)),g2=tdVN(vec2(F*55.0+17.0,off*55.0+5.0)),big=tdVN(vec2(S*.12,off*.45));
@@ -145,6 +153,30 @@ float planDash(float s,float hl,float period,float on){return longitudinal(s,hl,
       if(xo>2.2) { if(eu) white+=coverage(d,hl,-.06,.06)*step(.5,fract(xo/6.0)); else yellow+=coverage(d,hl,-.16,-.05)+coverage(d,hl,.05,.16); } }
     if(sg&&off>e0+.1&&off<e1-.1) { white+=coverage(d,hl,-lane-4.7,-lane-4.3)*step(off,eO-.1)+coverage(d,hl,lane+4.3,lane+4.7)*step(eT+.1,off);
       float zb=coverage(abs(d),hl,lane+1.0,lane+3.4); if(zb>0.0) { float cz=0.0; for(int i=-1;i<2;i++) { float c=floor(off)+float(i)+.25; cz+=coverage(off,ho,c,c+.5); } white=mix(white,cz,zb); yellow*=1.0-zb; } } }
+  float lb=roadC.w,ld=roadC.z;   /* a layby or fuel stop: ld = metres from its middle, along; lb = 1 layby, 2 fuel stop, minus = on the right */
+  if(abs(lb)>.5) { bool left=lb>0.0; float xo=left?off-e1-sh:e0-sh-off;
+    if(abs(lb)<1.5) { float w=LB_DEEP*clamp((LB_HALF+LB_TAPER-ld)/LB_TAPER,0.0,1.0); if(w>0.0) { arm=max(arm,coverage(xo,ho,-1.0,w));
+        float el=left?coverage(off,ho,e1-.2-W,e1-.2+W):coverage(off,ho,e0+.2-W,e0+.2+W); white-=el*(1.0-planDash(s,hl,3.0,1.5)); white+=coverage(xo,ho,w-.32,w-.2)*step(.5,w); } }
+    else { float fl=.9*max(0.0,3.0-xo),door=coverage(abs(ld-FU_DOOR),hl,-1.0,FU_W+fl)*coverage(xo,ho,-1.0,FU_NEAR+.1),lot=coverage(xo,ho,FU_NEAR,FU_DEEP)*coverage(ld,hl,-1.0,FU_HALF); arm=max(arm,max(door,lot));
+        float el=left?coverage(off,ho,e1-.2-W,e1-.2+W):coverage(off,ho,e0+.2-W,e0+.2+W); white-=el*coverage(abs(ld-FU_DOOR),hl,-1.0,FU_W+2.0); } }
+  if(turnK>.5) { vec2 ra=p.xy-turnA.xy,rb=p.xy-turnB.xy; float ua=dot(ra,turnA.zw),oa=dot(ra,vec2(-turnA.w,turnA.z)),ub=dot(rb,turnB.zw),ob=dot(rb,vec2(-turnB.w,turnB.z)),R=TURN_R;
+    if(ua>-30.0&&ub<30.0) {
+      float ca=abs(dot(turnA.zw,T)),sa=sqrt(max(0.0,1.0-ca*ca)),hau=ca*hl+sa*ho+1e-4,hao=sa*hl+ca*ho+1e-4,cb=abs(dot(turnB.zw,T)),sb=sqrt(max(0.0,1.0-cb*cb)),hbu=cb*hl+sb*ho+1e-4,hbo=sb*hl+cb*ho+1e-4;
+      bool endA=turnK>1.5&&turnK<2.5,endB=turnK<1.5;
+      float pa=coverage(oa,hao,turnEA.x-turnSh.x,turnEA.w+turnSh.x)*(endA?step(ua,R):1.0),pb=coverage(ob,hbo,turnEB.x-turnSh.z,turnEB.w+turnSh.z)*(endB?step(-R,ub):1.0);
+      arm=max(arm,max(pa,pb)); white=0.0; yellow=0.0;
+      /* how far outside each road's own width this point is (negative = on it) */
+      float xa=max(turnEA.x-turnSh.x-oa,oa-turnEA.w-turnSh.x),xb=max(turnEB.x-turnSh.z-ob,ob-turnEB.w-turnSh.z); bool mainB=endA; float w1=0.0,y1=0.0;
+      if(!mainB) {   /* the old road is the through road: its lines run on, broken only at the mouths; the new road's stop at a give-way line */
+        vec2 k=vec2(1.0); if(xb<1.0) { if(!endB) k=vec2(0.0); else if(turnB.w*turnA.z-turnB.z*turnA.w>0.0) k.y=0.0; else k.x=0.0; }
+        if(pa>0.0) { turnLines(ua,oa,hau,hao,turnEA,turnSh.y,k,w1,y1); w1*=pa; y1*=pa; }
+        if(xa>.3&&pb>0.0) { turnLines(ub,ob,hbu,hbo,turnEB,turnSh.w,vec2(1.0),w1,y1); bool far=(ub+R)>0.0; float gl=coverage(xa,hbu,.6,1.0)*step(.45,fract(ob*1.4)); w1+=gl*(far?step(turnEB.z,ob)*step(ob,turnEB.w-.3):step(turnEB.x+.3,ob)*step(ob,turnEB.y)); }
+      } else {
+        vec2 k=vec2(1.0); if(xa<1.0) { if(turnB.z*turnA.w-turnB.w*turnA.z>0.0) k.x=0.0; else k.y=0.0; }
+        if(pb>0.0) { turnLines(ub,ob,hbu,hbo,turnEB,turnSh.w,k,w1,y1); w1*=pb; y1*=pb; }
+        if(xb>.3&&pa>0.0) { turnLines(ua,oa,hau,hao,turnEA,turnSh.y,vec2(1.0),w1,y1); w1+=coverage(xb,hau,.6,1.0)*step(.45,fract(oa*1.4))*step(turnEA.x+.3,oa)*step(oa,turnEA.y); }
+      }
+      white=w1; yellow=y1; } }
   white=clamp(white,0.0,1.0); yellow=clamp(yellow,0.0,1.0-white);
   if(roadC.y>.02&&white+yellow>0.0) { float F=mod(S0,96.0),k=mix(-.08,.47,roadC.y),q=.65*tdVN(vec2(F/.5,off/.08))+.35*tdVN(vec2(F/.15+17.0,off/.03+17.0)),wc=mix(smoothstep(k-.07,k+.07,q),1.0-smoothstep(.2,.8,k),smoothstep(.15,.6,hl))*(1.0-.3*roadC.y); white*=wc; yellow*=wc; }   /* how worn this stretch's paint is (RF.RoadPlan.upkeep). F stays short: the noise's hash runs out of digits past a few hundred metres */
 #ifdef MARKFADE
@@ -176,7 +208,7 @@ float planDash(float s,float hl,float period,float on){return longitudinal(s,hl,
         vec3 body=shade(p,wn,v,WATER_ID); float bl=dot(body,vec3(.2126,.7152,.0722)); r+=rest*ou*(mix(vec3(bl),body,.45)*.6*(1.0-fr)+fr*vec3(ambient*0.012*(1.0+0.8*max(0.0,1.0-up*8.0)))*vec3(.94,.98,1.05)); }
       else r+=rest*ou*tdOuter(p,n,v,s,off,-1e6,hl); }
   }
-  `.split('WATER_ID').join(String(globalThis.RF.Drive.MAT_KEYS.indexOf('water'))).split('iWater').join('0.0');
+  `.split('LB_DEEP').join(F(st.layby.deep)).split('LB_HALF').join(F(st.layby.half)).split('LB_TAPER').join(F(st.layby.taper)).split('FU_DOOR').join(F(st.fuel.door)).split('FU_W').join(F(st.fuel.width)).split('FU_NEAR').join(F(st.fuel.near)).split('FU_DEEP').join(F(st.fuel.deep)).split('FU_HALF').join(F(st.fuel.half)).split('TURN_R').join(F(globalThis.RF.RoadPlan.TURN.R)).split('WATER_ID').join(String(globalThis.RF.Drive.MAT_KEYS.indexOf('water'))).split('iWater').join('0.0');
   let t = b.slice(0, i) + road + rep(b.slice(j), 'if(grain>0.0 && off>', 'if(false && off>')   /* the shared grain (three sine waves) reads as knitting; this road has its own */;
   t = rep(t, 'vec3 surface(vec3 p,vec3 v,float t,float sinB) {', head + 'vec3 surface(vec3 p,vec3 v,float t,float sinB) {');
   return t;
@@ -188,6 +220,7 @@ const NEAR_ROWS = 191, FAR_ROWS = 45, FAR_STEP = 8;
 export const farStation = (start, i) => i < NEAR_ROWS ? start + i * 2 : (Math.floor((start + (NEAR_ROWS - 1) * 2) / FAR_STEP) + 1 + i - NEAR_ROWS) * FAR_STEP;
 const TD_COLS = 29;   // PROTOTYPE terrainDetail: the ribbon's columns per row (RF.Touge.tdColumns: 2 x (5 knot pairs + edge pair) + far ends + 3 road columns)
 export function surface(u) {
+  for (const k of ['turnA', 'turnB', 'turnEA', 'turnEB', 'turnSh']) if (!u[k]) u[k] = { value: new T.Vector4() }; if (!u.turnK) u.turnK = { value: 0 };   // the endless road's corner (planBody)
   const geometry = new T.BufferGeometry(), scene = new T.Scene(), camera = new T.Camera();
   const prefix = ground.slice(0, ground.indexOf('vec4 roadFrame'));
   let body = ground.slice(ground.indexOf('uniform sampler2D marks;'), ground.indexOf('void main()'));   // B14: starts at the `marks` declaration (just before surface())
@@ -213,9 +246,9 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
  gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),0,q.x);}`;
   const material = new T.ShaderMaterial({ uniforms: u, vertexShader: vertex, fragmentShader: fragment, side: T.DoubleSide, depthTest: true, depthWrite: true });
   material.userData.fragPlain = fragment; material.userData.fragDetail = prefix + 'varying vec3 worldPoint, roadNormal; varying vec4 roadUV;\n' + bodyTD + tail;   // drive-three.js swaps the base text on the route's terrainDetail flag
-  const PV = 'varying vec4 roadA, roadB; varying vec2 roadC;\n#ifdef ROADCHAR\nvarying vec4 roadD, roadE;\n#endif\n';
+  const PV = 'varying vec4 roadA, roadB, roadC;\n#ifdef ROADCHAR\nvarying vec4 roadD, roadE;\n#endif\n';
   material.userData.fragRoad = () => 'vec3 geoN;\n' + prefix + 'varying vec3 worldPoint, roadNormal; varying vec4 roadUV;\n' + PV + planBody(rep(rep(ground.slice(ground.indexOf('uniform sampler2D marks;'), ground.indexOf('void main()')), 'vec4 f=roadFrame(p.xy);', 'vec4 f=roadUV;', true), 'n=vec3(0,0,1);', 'n=normalize(roadNormal);', true)) + rep(tail, ' if(sigma>0.0){float T=exp(-sigma*t); c=c*T', ' if(paintMode>1.5){gl_FragColor=vec4(c*exp(-sigma*t),1);gl_FragDepth=min(.99999,t/5000.0)-1e-5;return;}   // SHARP LINES: no air here, the picture already has it\n if(sigma>0.0){float T=exp(-sigma*t); c=c*T');   // the endless road, built only when it is first used
-  material.userData.vertexRoad = 'attribute vec4 secA, secB; attribute vec2 secC;\n#ifdef ROADCHAR\nattribute vec4 secD, secE;\n#endif\n' + PV + rep(vertex, 'void main(){', 'void main(){roadA=secA;roadB=secB;roadC=secC;\n#ifdef ROADCHAR\nroadD=secD;roadE=secE;\n#endif\n');
+  material.userData.vertexRoad = 'attribute vec4 secA, secB, secC;\n#ifdef ROADCHAR\nattribute vec4 secD, secE;\n#endif\n' + PV + rep(vertex, 'void main(){', 'void main(){roadA=secA;roadB=secB;roadC=secC;\n#ifdef ROADCHAR\nroadD=secD;roadE=secE;\n#endif\n');
   // PT depthZ: the lit material's vertex text with a real depth (t/5000 at each vertex, as gl_FragDepth wrote per pixel); drive-three.js shading() swaps it in
   material.userData.vertexBase = vertex; material.userData.vertexZ = rep(vertex, 'gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),0,q.x);', 'gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),(2.0*min(.99999,length(position-eye)/5000.0)-1.0)*q.x,q.x);');
   const shadowMaterial = new T.ShaderMaterial({uniforms:u,vertexShader:vertex,fragmentShader:'uniform vec3 eye;varying vec3 worldPoint;void main(){gl_FragDepth=min(.99999,length(worldPoint-eye)/5000.0);gl_FragColor=vec4(0);}',side:T.DoubleSide});
@@ -246,7 +279,7 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
   function rowFresh(A,dist,station,cols,offsets){   // the old loop's math for one row, in the car's frame
     if(typeof offsets==='function')offsets=offsets(station);   // PROTOTYPE terrainDetail: columns per station
     const s=station-dist,tile=globalThis.RF.Touge.tile(0,Math.floor(station/200)),u=station-tile.s0,t=A.at(s).t,p=new Float64Array(cols*3),n=new Float64Array(cols*3),off=new Float64Array(cols);
-    const fade=Math.max(0,Math.min(1,(u-15)/35,(185-u)/35)),limit=tile.curvature ? 70*(1-fade)+.7/Math.abs(tile.curvature)*fade : 75;
+    const fade=Math.max(0,Math.min(1,(u-15)/35,(185-u)/35)),limit=tile.turn?1e9:tile.curvature ? 70*(1-fade)+.7/Math.abs(tile.curvature)*fade : 75;
     for(let j=0;j<cols;j++){const o=tile.curvature>0?Math.min(offsets[j],limit):tile.curvature<0?Math.max(offsets[j],-limit):offsets[j],q=A.surface(s,o);p.set(q.p,j*3);n.set(q.normal,j*3);off[j]=o;}
     if(A.terrainDetail&&!A.ground)for(const [sd,j] of [[-1,0],[1,cols-1]])if(globalThis.RF.Touge.tdReach(station,sd)<75)p[j*3+2]-=14;   // a bank cut short where another leg's begins: its outermost column hangs down, closing the seam
     return {p,n,t:[t[0],t[1]],off};
@@ -296,16 +329,18 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
   }
   // The endless road: rows as above, each with its own columns (drive-road-ground.js) and the road's shape at that station on every point. Always through the row cache.
   function updateRoad(A,dist){
+    const RG=globalThis.RF.RoadGround,cr=RG.corner(A.ground.plan,A,dist,A.lane),LN=globalThis.RF.RoadGround.LINES,eu0=A.euLines?10:0; u.turnK.value=cr?{ahead:1,end:2,cross:3}[cr.kind]:0;
+    if(cr){for(const [q,P,E] of [[cr.a,u.turnA,u.turnEA],[cr.b,u.turnB,u.turnEB]]){P.value.set(q.p[0],q.p[1],q.t[0],q.t[1]);E.value.set(q.e.right,q.e.oursL,q.e.theirsR,q.e.left);}u.turnSh.value.set(cr.a.e.shoulder,LN[cr.a.e.lines]+eu0,cr.b.e.shoulder,LN[cr.b.e.lines]+eu0);}
     const G=A.ground,start=Math.floor((dist-35)/2)*2,rows=191,cols=G.cols,count=rows*cols;
     if(!geometry.attributes.position){
-      for(const [k,n] of [['position',3],['normal',3],['routeUV',4],['secA',4],['secB',4],['secC',2],['secD',4],['secE',4]])geometry.setAttribute(k,new T.BufferAttribute(new Float32Array(count*n),n).setUsage(T.DynamicDrawUsage));
+      for(const [k,n] of [['position',3],['normal',3],['routeUV',4],['secA',4],['secB',4],['secC',4],['secD',4],['secE',4]])geometry.setAttribute(k,new T.BufferAttribute(new Float32Array(count*n),n).setUsage(T.DynamicDrawUsage));
       const idx=[];for(let i=0;i<rows-1;i++)for(let j=0;j<cols-1;j++){const a=i*cols+j,b=a+cols;idx.push(a,b,a+1,a+1,b,b+1);}geometry.setIndex(idx);
     }
     const at=geometry.attributes,pos=at.position.array,normals=at.normal.array,uv=at.routeUV.array;let changed=false;
     const put=(arr,i,src,n)=>{for(let c=0;c<n;c++){const v=Math.fround(src[c]);if(arr[i+c]!==v){arr[i+c]=v;changed=true;}}};
     cachedRows(A,dist,start,rows,cols,G.columns,pos,normals,uv,put,'road'+G.plan.seed);
     const a=at.secA.array,b=at.secB.array,c=at.secC.array;
-    for(let i=0;i<rows;i++){const S=start+i*2,[x,y]=G.attrs(S),eu=(A.euLines?10:0)+(G.town(S)?20:0),q=[y[0]+eu,y[1],y[2],y[3]],ro=[G.row(S).sec.rough,globalThis.RF.RoadPlan.upkeep(G.plan,S,!!A.euLines).wear];for(let j=0;j<cols;j++){const k=i*cols+j;put(a,k*4,x,4);put(b,k*4,q,4);put(c,k*2,ro,2);}}
+    for(let i=0;i<rows;i++){const S=start+i*2,[x,y]=G.attrs(S),eu=(A.euLines?10:0)+(G.town(S)?20:0),q=[y[0]+eu,y[1],y[2],y[3]],ro=[G.row(S).sec.rough,globalThis.RF.RoadPlan.upkeep(G.plan,S,!!A.euLines).wear,...G.site(S)];for(let j=0;j<cols;j++){const k=i*cols+j;put(a,k*4,x,4);put(b,k*4,q,4);put(c,k*4,ro,4);}}
     if(charOn){const d=at.secD.array,e=at.secE.array;for(let i=0;i<rows;i++){const q=G.surfaceAt(start+i*2),A4=q.slice(0,4),B4=q.slice(4);for(let j=0;j<cols;j++){const k=i*cols+j;put(d,k*4,A4,4);put(e,k*4,B4,4);}}}   // ROADCHAR
     if(changed){geomVer++;for(const k in at)at[k].needsUpdate=true;}
   }

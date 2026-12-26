@@ -1,5 +1,5 @@
 /* BUILDINGS on the endless road (12-25, Anya: "building realism and variety"). Meshes through the shared kit (drive-three-kitmesh.js), one geometry per design,
-   key 'bld-<c|s|r>-<n>-<hx>-<hy>-<z1>' (c city, s suburb, r countryside; sizes in cm: the same box RF.RoadWorld keeps for the CPU's sight tests).
+   key 'bld-<c|s|r|f>-<n>-<hx>-<hy>-<z1>' (c city, s suburb, r countryside; sizes in cm: the same box RF.RoadWorld keeps for the CPU's sight tests).
    Local frame: x along the road, front = -y (towards the road), z = 0 at the building's own ground; walls run 3 m down as a footing on slopes.
    Triangles carry the outline (roofs, cornices, balconies, shop awnings, chimneys, porches). Windows, brick courses, boards and panel joints are worked out per pixel
    from (u, z) on the wall: a window is set 14 cm back, and a lit one shows a room behind it (one ray against the room's box), so it shifts as you drive by.
@@ -9,7 +9,7 @@ import * as T from '../vendor/three/three.module.min.js';
 import { kitMeshes, kitShaders, MAT } from './drive-three-kitmesh.js';
 
 // surface kinds (aB.x)
-const WALL = 0, TRIM = 1, ROOF = 2, METAL = 3, SHOP = 4, AWNING = 5, DOOR = 6, PLAIN = 7, GARAGE = 8, LAMP = 9;
+const WALL = 0, TRIM = 1, ROOF = 2, METAL = 3, SHOP = 4, AWNING = 5, DOOR = 6, PLAIN = 7, GARAGE = 8, LAMP = 9, SIGN = 10;
 // wall finish (aB.y): 0 brick, 1 smooth render, 2 boards, 3 concrete panels, 4 metal and glass
 const FOOT = -3;
 const hash = (...v) => { let q = 0x811c9dc5; for (const x of v) { q = Math.imul(q ^ (x | 0), 0x01000193); q ^= q >>> 15; q = Math.imul(q, 0x85ebca6b); q ^= q >>> 13; } return (q >>> 0) / 4294967296; };
@@ -126,7 +126,19 @@ function house(n, hx, hy, H, rural) {
   if (u(11) < .6) { const x = -hx * .55, y = hy * .35; B.box(x, x + .7, y, y + .6, e, e + rise + .9, { k: PLAIN, fin: 0, pal: 0, cap: trim(5) }, 'u'); }
   return B.finish();
 }
-export function buildingGeometry(key) { const [, z, n, a, b, c] = key.split('-'), q = [+n, a / 100, b / 100, c / 100]; return z === 'c' ? city(...q) : house(...q, z === 'r'); }
+// ---------- fuel stop (12-26): canopy on four columns, two pumps, a small shop and a price sign by the road. Its frame's middle is the forecourt's middle
+function fuelStop(n) {
+  const B = builder(900 + n), pole = { k: PLAIN, fin: 1, pal: 9 }, y0 = -6.5, y1 = 3.5;
+  B.box(-9, 9, y0, y1, 4.72, 5.6, { k: SIGN, pal: n % 4, win: 0, cap: { k: PLAIN, fin: 1, pal: 9 } });
+  for (const x of [-7, 7]) for (const y of [-4.6, 1.6]) B.box(x - .16, x + .16, y - .16, y + .16, 0, 4.72, pole, 'tu');
+  for (const x of [-5, 0, 5]) for (const y of [-4, 1]) B.box(x - .45, x + .45, y - .3, y + .3, 4.68, 4.71, { k: LAMP, lit: .5 }, 't');
+  for (const x of [-4.5, 4.5]) { B.box(x - 1.6, x + 1.6, -2, -1, 0, .16, { k: PLAIN, fin: 3, pal: 5 }, 'u'); B.box(x - .42, x + .42, -1.78, -1.22, .16, 1.75, { k: SIGN, pal: n % 4, win: 1, z0: .16 }, 'u'); }
+  B.box(-7, 11, 8.1, 14.9, FOOT, 3.7, { k: PLAIN, fin: 1, pal: 9, cap: roofS(3) }, 'fu'); B.box(-7, 11, 8, 8.1, 2.9, 3.7, { k: SIGN, pal: n % 4, win: 0 }, 'b'); B.box(-7, 11, 8.05, 8.12, FOOT, .35, { k: PLAIN, fin: 1, pal: 5 }, 'btu');
+  B.poly([[-7, 8.1, .35], [11, 8.1, .35], [11, 8.1, 2.9], [-7, 8.1, 2.9]], { k: SHOP, lit: .95, bay: 4.5, pal: 3, win: 1, top: 2.9, z0: .35 }, [[0, .35], [18, .35], [18, 2.9], [0, 2.9]]);
+  B.box(9.85, 10.15, -13.6, -11.4, 0, 6, { k: SIGN, pal: n % 4, win: 2 }, 'u');   // price sign on the grass between the two ways in
+  return B.finish();
+}
+export function buildingGeometry(key) { const [, z, n, a, b, c] = key.split('-'), q = [+n, a / 100, b / 100, c / 100]; return z === 'f' ? fuelStop(+n) : z === 'c' ? city(...q) : house(...q, z === 'r'); }
 
 // ---------- shaders: the kit's own, with the wall worked out per pixel ----------
 const swap = (s, a, b) => { if (s.split(a).length !== 2) throw Error('building shader: anchor not found once: ' + a.slice(0, 50)); return s.replace(a, () => b); };
@@ -169,6 +181,14 @@ void surfaceAt(vec3 n,vec3 ray,float t,inout vec3 sn){
  if(kind==6){vec3 a=pal==0?vec3(.20,.04,.03):pal==1?vec3(.04,.08,.06):pal==2?vec3(.05,.07,.14):vec3(.16,.09,.05);vec2 g=vec2(fract(q.x/.46),fract(q.y/.68));bRho=a*(g.x>.16&&g.x<.84&&g.y>.12&&g.y<.88?1.0:.8);bGloss=vec2(.3,.04);if(q.y>1.62&&q.y<1.9&&q.x>.14&&q.x<.78){bRho=vec3(.03);bEmit=vec3(2.0,1.4,.7);}return;}
  if(kind==8){bRho=(pal==1?vec3(.24,.22,.20):vec3(.48,.47,.45))*(1.0-.35*(1.0-smoothstep(.05,.2,fw.y))*(1.0-span(fract(q.y/.54),.04,1.0,fw.y/.54)));if(pal==1)bRho*=1.0-.5*(1.0-span(abs(q.x-1.9),.03,9.0,fw.x));return;}
  if(kind==9){bRho=vec3(.4);bEmit=vec3(60,43,22)*vW.z;return;}
+ if(kind==10){   // a lit company sign: win 0 a band with a bright stripe, 1 a pump, 2 the price sign
+  vec3 c=pal==0?vec3(.75,.06,.05):pal==1?vec3(.05,.22,.75):pal==2?vec3(.04,.42,.16):vec3(.85,.45,.03);int w=int(vW.y+.5);bRho=mix(vec3(.45),c,.5)*.6;
+  if(abs(n.z)>.5){bRho=vec3(.4);bEmit=w==0&&n.z<0.0?vec3(1.0):vec3(0);return;}
+  if(w==0){float h=fract((q.y-4.72)/.88);if(q.y<4.0)h=(q.y-2.9)/.8;bEmit=mix(vec3(2.6),c*3.4,span(h,.32,.86,fw.y/.88));return;}
+  if(w==1){float s=span(q.y,1.15,1.55,fw.y);bRho=mix(c*.6,vec3(.5),step(q.y,1.0));bEmit=vec3(2.2,2.4,2.6)*s+c*1.2*span(q.y,1.6,1.75,fw.y);return;}
+  float d=fract(q.y/.95),row=floor(q.y/.95),xx=fract(abs(q.x)*2.2);vec3 e=q.y>4.3?mix(c*3.2,vec3(3.0),span(q.y,4.9,5.3,fw.y)):vec3(.05);
+  if(q.y<4.3&&row>0.0)e+=vec3(2.6,2.2,1.4)*span(d,.25,.75,fw.y/.95)*mix(step(.25,xx)*step(.3,bh(vec3(floor(abs(q.x)*8.8),floor(d*6.0),row))),.45,smoothstep(.05,.2,fw.x));
+  bEmit=e;return;}
  if(kind==7){bRho=finishOf(fin,pal,q,fw);return;}
  vec3 tg=vec3(-n.y,n.x,0);float nd=max(.04,-dot(ray,n));vec3 into=vec3(dot(ray,tg),ray.z,nd);
  if(kind==4){   // shop or lobby window

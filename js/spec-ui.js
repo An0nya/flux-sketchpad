@@ -1180,8 +1180,8 @@
       else if (k === 'haloRefineNeighbour') { b.value = o.haloRefineNeighbour === 'on' ? 'on' : 'off'; b.hidden = clearAir(o); b.disabled = !+o.haloCrossingRefine; }
       else if (k === 'haloMoment') { b.value = ['off', 'on', 'blend', 'moment2'].includes(String(o.haloMoment)) ? String(o.haloMoment) : 'off'; b.hidden = clearAir(o); }
       else if (k === 'haloConePass') { b.value = ['1', '2'].includes(String(o.haloConePass)) ? String(o.haloConePass) : 'off'; b.hidden = clearAir(o); }
-      else if (k === 'trafficShadows') { b.value = ['1', '2', '3', 'all'].includes(String(o.trafficShadows)) ? String(o.trafficShadows) : 'off'; b.hidden = clearAir(o) || !o.mountainPass; }
-      else if (k === 'shadowRes') { b.value = ['512x256', '512x512', '512x1024', '1024x1024', '2048x1024'].includes(o.shadowRes) ? o.shadowRes : '1024x512'; b.hidden = clearAir(o) || !o.mountainPass || !['1', '2', '3', 'all'].includes(String(o.trafficShadows)); }
+      else if (k === 'trafficShadows') { b.value = ['1', '2', '3', 'all'].includes(String(o.trafficShadows)) ? String(o.trafficShadows) : 'off'; b.hidden = !o.mountainPass; }
+      else if (k === 'shadowRes') { b.value = ['512x256', '512x512', '512x1024', '1024x1024', '2048x1024'].includes(o.shadowRes) ? o.shadowRes : '1024x512'; b.hidden = !o.mountainPass || !['1', '2', '3', 'all'].includes(String(o.trafficShadows)); }
       else if (k === 'trafficShadowSoft') { b.value = ['off', '3x3'].includes(o.trafficShadowSoft) ? o.trafficShadowSoft : '2x2'; b.hidden = !o.mountainPass || !['1', '2', '3', 'all'].includes(String(o.trafficShadows)) || o.trafficShadowRoad === 'off'; }
       else if (k === 'trafficShadowObjects') { b.value = o.trafficShadowObjects === 'off' ? 'off' : 'on'; b.hidden = !o.mountainPass || !['1', '2', '3', 'all'].includes(String(o.trafficShadows)); }
       else if (k === 'trafficShadowRoad') { b.value = o.trafficShadowRoad === 'off' ? 'off' : 'on'; b.hidden = !o.mountainPass || !['1', '2', '3', 'all'].includes(String(o.trafficShadows)); }

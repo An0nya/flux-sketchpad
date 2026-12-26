@@ -281,3 +281,10 @@ Road surfaces: happy with the result. KEEP OPEN: she wants to dig into how they 
 - Poles with phone bundles: `drive-road-world.js` + `RF.Touge.POLE_TEL`, also on the pass. No earlier note about phone lines was found.
 - Trees: new step "Flat cards", used by Balanced and when the endless road is first picked. `treeDist` / `underCards` value 1 = cards only.
 - Noise trap: `tdVN` returns near-constant values for coordinates past ~100k (paint vanished at 1000 m into each 1600 m); keep its input short.
+
+### 12-26 night: laybys, fuel stops, turning off (Anya: "go ahead with the laybys, fuel stops and side roads")
+- Plan (`drive-road-plan.js`): `piece` 'layby' / 'fuel' + `at` (side); `turn` = a 12 m corner in the middle of a tile, kinds ahead / end / cross, new road class after it. Settings `turns` 0..1 (off by default) and `ask: {dir, from}` (one request, one turn; part of the road's settings, so it is logged and saved). Heading base resets to 0 after a corner; corners at least 5 tiles apart, bends 2 tiles clear.
+- Ground: `RoadGround.SITE`, `corner()` (the two roads as straight strips in the car's frame), `onArm()`, `onSite()`. Inner columns stop at the corner's centre. Paint: `turnLines` in `drive-touge-three.js`, uniforms turnA..turnK; secC is now 4 wide (rough, wear, site distance, site code).
+- Fuel stop mesh: `drive-three-buildmesh.js` fuelStop, key `bld-f-<n>`. Test: `tests/drive-road-sites.js`.
+- LIMITS: the arm we do not take has no traffic and runs out at about 195 m; no signals at a corner; our car has no turn signal yet.
+- Car shadow settings (trafficShadows, shadowRes) are no longer hidden in clear air: the maps have worked there since 12-02.

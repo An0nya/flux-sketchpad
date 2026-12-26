@@ -35,6 +35,10 @@
     flat: { g: [0, .004], bend: .25, R: 600, side: .6, flip: .5 }, rolling: { g: [.008, .025], bend: .35, R: 350, side: 3, flip: .65 }, hilly: { g: [.02, .05], bend: .5, R: 200, side: 9, flip: .55 },
     mountain: { g: [.035, .07], bend: .65, R: 100, side: 22, flip: .3 }, pass: { g: [.05, .09], bend: .75, R: 50, side: 34, flip: .22 }, 'steep-pass': { g: [.08, .12], bend: .85, R: 28, side: 42, flip: .15 },
   };
+  // TURNS (12-26, Anya: side roads you can turn onto). At a turn the route itself goes round a street corner onto another road: a 90 degree bend of TURN.R metres in the middle of
+  // the tile, the road's class changing in it, level ground around. kind: 'ahead' = our old road carries straight on without us, 'end' = it stops at the other road, 'cross' = both roads carry on.
+  // A turn comes from the turns setting (0 never .. 1 often) or from ask = { dir: 1 left | -1 right, from: tile }: the road gets ready from that tile on and turns as soon as it can.
+  const TURN = { R: 12, len: 12 * Math.PI / 2, roads: ['suburban-1+1', 'two-lane', 'street', 'backroad'] };
   // how well two values go together: 1 = fine, 0 = never (unless both are pinned). Unlisted pairs are 1.
   const PAIRS = [
     ['settlement', 'city', 'relief', { mountain: .15, pass: .02, 'steep-pass': 0 }], ['settlement', 'suburb', 'relief', { mountain: .4, pass: .08, 'steep-pass': .02 }],
@@ -58,12 +62,17 @@
     const out = {};
     for (const a of AXES) { const L = LADDERS[a], v = o[a]; let lo = 0, hi = L.length - 1; if (L.includes(v)) lo = hi = L.indexOf(v); else if (v && typeof v === 'object') { const x = L.indexOf(v.min), y = L.indexOf(v.max); if (x >= 0) lo = x; if (y >= 0) hi = y; if (lo > hi) [lo, hi] = [hi, lo]; } out[a] = [lo, hi]; }
     const num = (v, d, a, b) => (v === undefined || v === null || v === '' || !Number.isFinite(+v) ? d : clamp(+v, a, b));
-    out.curviness = num(o.curviness, 1, .25, 4); out.bumps = num(o.bumps, 1, 0, 3); return out;
+    out.curviness = num(o.curviness, 1, .25, 4); out.bumps = num(o.bumps, 1, 0, 3); out.turns = num(o.turns, 0, 0, 1);
+    out.ask = o.ask && typeof o.ask === 'object' && Number.isInteger(o.ask.from) && (o.ask.dir === 1 || o.ask.dir === -1) ? { dir: o.ask.dir, from: o.ask.from } : null; return out;
   }
   function make(seed, settings) {
     let cfg = parse(settings); const tiles = [], runs = Object.fromEntries(AXES.map((a) => [a, []])); seed |= 0;
     const last = (a) => runs[a][runs[a].length - 1], value = (a) => { const r = last(a); return r ? r.value : null; };
     const limit = () => Math.min(SETTLE[value('settlement') || 'rural'].kmh, ROAD[value('road') || 'two-lane'].kmh);
+    const corners = () => { const L = LADDERS.road, [lo, hi] = cfg.road; return TURN.roads.filter((r) => L.indexOf(r) >= lo && L.indexOf(r) <= hi); };   // the kinds of road a turn may join, within the settings
+    const asking = (k) => !!cfg.ask && k >= cfg.ask.from && corners().length > 0 && cfg.water[0] === 0 && !tiles.slice(cfg.ask.from).some((t) => t.turn);
+    const joined = (k) => { const L = corners(), old = value('road'), st = value('settlement'), re = value('relief'), w = L.map((r) => (r === old ? .5 : 1) * pair('road', r, 'settlement', st) * pair('road', r, 'relief', re)); let r = h32(seed, 23, k, 7) * w.reduce((a, b) => a + b, 0); for (let i = 0; i < L.length; i++) { r -= w[i]; if (r < 0) return L[i]; } return L[0]; };
+    const force = (a, v, k, n) => { const r = last(a); if (r && r.value === v && !(r.end <= k)) return; if (r && r.value === v) { r.end = k + n; return; } if (r) r.end = k; runs[a].push({ value: v, from: r ? r.value : null, start: k, end: k + n, style: 'gradual', forced: true }); };
     function pick(a, k) {
       const L = LADDERS[a], [lo, hi] = cfg[a], prev = last(a), i0 = prev ? L.indexOf(prev.value) : -1, n = runs[a].length; if (lo === hi && (a !== 'relief' || i0 < 0 || Math.abs(i0 - lo) <= 1)) return lo;
       if (a === 'relief' && i0 >= 0 && (i0 < lo || i0 > hi)) return i0 + Math.sign(lo - i0 || hi - i0);   // walk to the wanted range one rung at a time
@@ -77,7 +86,10 @@
       let r = h32(seed, SALT[a], n, 1) * sum; for (let i = lo; i <= hi; i++) { r -= w[i - lo]; if (r < 0) return i; } return hi;
     }
     function step(k) {   // decide every axis for tile k: a run that has ended, left the settings, or stopped fitting its neighbours is replaced
+      const was = tiles[k - 1]; if (was && was.turn) force('road', was.turn.road, k, 8);
+      if (k > 0 && asking(k)) { if (!corners().includes(value('road'))) force('road', joined(k), k, 6); if (value('water') !== 'none') force('water', 'none', k, 6); for (const a of ['road', 'water']) last(a).end = Math.max(last(a).end, k + 3); }   // on the way to a turn: a road that has corners, and dry ground
       for (const a of AXES) {
+        if (last(a) && last(a).forced && k < last(a).start + 3) continue;
         const r = last(a), L = LADDERS[a], i = r ? L.indexOf(r.value) : -1, out = r && (i < cfg[a][0] || i > cfg[a][1]);
         const clash = r && a !== 'settlement' && cfg[a][0] !== cfg[a][1] && AXES.some((b) => b !== a && AXES.indexOf(b) < AXES.indexOf(a) && last(b).start === k && pair(a, r.value, b, value(b)) < .1);
         if (r && k < r.end && !out && !clash) continue;
@@ -97,22 +109,31 @@
       const g0 = p ? p.grade : 0, dir0 = p ? p.dir : R(3) < .5 ? -1 : 1, z = p ? p.zc : 0, turn = re.flip + clamp(z * dir0 / 600, -.2, .5); t.dir = R(4) < turn ? -dir0 : dir0;
       const cap = v.road === 'dense-highway' ? .05 : v.road === 'remote-highway' ? .065 : .12; t.grade = clamp(t.dir * (re.g[0] + (re.g[1] - re.g[0]) * R(5)), g0 - .15, g0 + .15); t.grade = clamp(t.grade, -cap, cap);
       // events: over water a bridge, in the high ground a tunnel or viaduct. Kept straight, never next to each other, never on the first two tiles.
-      const wr = last('water'), high = ['mountain', 'pass', 'steep-pass'].indexOf(v.relief), free = k > 1 && !(p && p.event) && v.road !== 'street';
+      const wr = last('water'), high = ['mountain', 'pass', 'steep-pass'].indexOf(v.relief), near = (n) => tiles.slice(Math.max(0, k - n)).some((q) => q.turn), quiet = asking(k) || near(2), free = k > 1 && !(p && p.event) && v.road !== 'street' && !quiet;
       if (free && v.water !== 'none') { const chance = (v.water === 'creek' ? .3 : v.water === 'river' ? .22 : .1) * (wr.start === k ? 2 : 1); if (R(6) < chance) t.event = { type: v.water === 'creek' ? 'culvert' : 'bridge', a: v.water === 'creek' ? 92 : v.water === 'river' ? 55 : 25, b: v.water === 'creek' ? 108 : v.water === 'river' ? 145 : 175, over: v.water }; }
       if (free && !t.event && high >= 0) { const q = R(7), tun = [.07, .13, .2][high], via = [.05, .08, .1][high]; if (q < tun) t.event = { type: 'tunnel', a: 30, b: 170 }; else if (q < tun + via) t.event = { type: 'viaduct', a: 35, b: 165 }; }
       // bend: tighter with the ground and the class, never past what the class is built for unless the ground forces it. The heading stays within 85 degrees of the
       // road's overall direction, so the road always makes progress one way and can never cross itself (a hairpin turns from one side to the other).
       const H = p ? p.heading1 : 0, LIM = 85 * Math.PI / 180, steep = v.relief === 'pass' || v.relief === 'steep-pass', bend = clamp(re.bend * cfg.curviness * (rd.minR > 300 ? 1.1 : 1), 0, .95); t.heading0 = H; let ang = 0, len = 0;
-      if (k > 0 && !(t.event && t.event.type !== 'culvert') && R(8) < bend) {
+      const mayTurn = k > 3 && !t.event && !p.event && v.water === 'none' && TURN.roads.includes(v.road) && corners().length > 0 && p.road === v.road && !p.bump && !near(4) && [1, 2].every((i) => Math.abs((tiles[k - i].curvature || 0) * 180) < .4);
+      if (mayTurn && (asking(k) || R(16) < cfg.turns)) {
+        const dir = asking(k) ? cfg.ask.dir : R(17) < .5 ? -1 : 1, q = R(18), m = (TILE - TURN.len) / 2; t.turn = { dir, kind: q < .5 ? 'ahead' : q < .8 ? 'end' : 'cross', road: joined(k), s: t.s0 + TILE / 2, a: t.s0 + m, b: t.s0 + m + TURN.len };
+        t.curvature = dir / TURN.R; t.sections = [[t.s0, m, 0], [t.s0 + m, TURN.len, t.curvature], [t.s0 + m + TURN.len, m, 0]]; t.kind = 'turn ' + (dir > 0 ? 'left' : 'right'); t.grade = clamp(t.grade, -.02, .02);
+      }
+      if (k > 0 && !t.turn && !quiet && !(t.event && t.event.type !== 'culvert') && R(8) < bend) {
         const tight = clamp(Math.max(re.R, rd.minR * (v.relief === 'steep-pass' && rd.minR <= 90 ? .3 : steep ? .55 : 1)) / Math.sqrt(cfg.curviness), 24, 2000), radius = tight * (1 + 2.2 * R(9) * R(9)); len = radius > 140 ? 180 : 110; ang = Math.min(len / radius, 160 * Math.PI / 180);
         let sg = R(10) < .5 + .45 * H / LIM ? -1 : 1; const room = (g) => LIM - g * H; if (room(sg) < Math.min(ang, .15)) sg = -sg; ang = Math.min(ang, room(sg)); if (ang < .03) ang = 0; ang *= sg;
         if (ang) { const c = ang / len, m = (TILE - len) / 2; t.curvature = c; t.sections = [[t.s0, m, 0], [t.s0 + m, len, c], [t.s0 + m + len, m, 0]]; t.kind = Math.round(1 / Math.abs(c)) + (c > 0 ? 'L' : 'R'); }
       }
-      t.heading1 = H + ang;
-      t.junction = k > 1 && !t.event && !ang && rd.median === 0 && v.road !== 'backroad' && !(p && p.junction) && R(11) < mix('junctions');
-      if ((v.road === 'street' || (v.settlement === 'suburb' && v.road === 'suburban-1+1')) && !t.junction && !t.event && R(12) < .4) t.bump = { s: t.s0 + 60 + 2 * Math.round(40 * R(13)), h: .09, len: 3.7, table: R(14) < .35 };   // speed bump: 9 cm high, 3.7 m long; some are flat-topped tables
+      t.heading1 = t.turn ? 0 : H + ang;   // after a turn the new road sets the direction. Bends stay two tiles clear of it, so the stretch in view never meets itself
+      t.junction = k > 1 && !quiet && !t.turn && !t.event && !ang && rd.median === 0 && v.road !== 'backroad' && !(p && p.junction) && R(11) < mix('junctions');
+      if ((v.road === 'street' || (v.settlement === 'suburb' && v.road === 'suburban-1+1')) && !t.junction && !t.event && !t.turn && !quiet && R(12) < .4) t.bump = { s: t.s0 + 60 + 2 * Math.round(40 * R(13)), h: .09, len: 3.7, table: R(14) < .35 };   // speed bump: 9 cm high, 3.7 m long; some are flat-topped tables
       // set pieces, on straight tiles with nothing else on them: zebra crossings in town, sign gantries over divided roads, roadworks on the edge of open ones
-      if (k > 1 && !ang && !t.event && !t.bump && !t.junction) { const q = R(15), big = rd.minR > 300, townish = v.settlement === 'city' || v.settlement === 'suburb'; if (townish && !big && q < (v.settlement === 'city' ? .5 : .25)) t.piece = 'crossing'; else if (big && q < .22) t.piece = 'gantry'; else if (!townish && v.road !== 'street' && q > .92) t.piece = 'works'; }
+      if (k > 1 && !ang && !t.event && !t.bump && !t.junction && !t.turn && !quiet) { const q = R(15), big = rd.minR > 300, townish = v.settlement === 'city' || v.settlement === 'suburb'; if (townish && !big && q < (v.settlement === 'city' ? .5 : .25)) t.piece = 'crossing'; else if (big && q < .22) t.piece = 'gantry'; else if (!townish && v.road !== 'street' && q > .92) t.piece = 'works';
+        // 12-26: laybys out of town, fuel stops anywhere but the city's middle and the mountains (TUNING). side: where it stands, never on the water's side; with a reserve only on ours
+        if (!t.piece && !(p && (p.piece === 'fuel' || p.piece === 'layby'))) { const sd = rd.median ? -1 : v.water !== 'none' ? -t.side : R(19) < .5 ? -1 : 1, dry = v.water === 'none' || t.side !== sd;
+          if (dry && ['two-lane', 'suburban-1+1', 'surface-2+2', 'remote-highway'].includes(v.road) && v.settlement !== 'wild' && high < 0 && Math.abs(t.grade) < .035 && R(20) < .09) { t.piece = 'fuel'; t.at = sd; }
+          else if (dry && !townish && ['two-lane', 'remote-highway'].includes(v.road) && high < 1 && R(21) < .14) { t.piece = 'layby'; t.at = sd; } } }
       t.zc = p ? p.zc + (p.grade + t.grade) / 2 * TILE : 0; return t;
     }
     const first = () => tiles[0];
@@ -125,13 +146,15 @@
     // past its first 80 m a tile's cross-section is constant: kept per tile (12-25). Readers never write into it.
     let flat = new WeakMap();
     function section(s, lane) {
-      const t0 = tile(Math.floor(s / TILE)), kept = (s - t0.s0) / 80 < 1 ? null : flat.get(t0); if (kept && kept.lane === lane) return kept.out;
-      const out = sectionAt(s, lane); if (!((s - t0.s0) / 80 < 1)) flat.set(t0, { lane, out }); return out;
+      const t0 = tile(Math.floor(s / TILE)), kept = (s - t0.s0) / 80 < 1 || t0.turn ? null : flat.get(t0); if (kept && kept.lane === lane) return kept.out;
+      const out = sectionAt(s, lane); if (!((s - t0.s0) / 80 < 1) && !t0.turn) flat.set(t0, { lane, out }); return out;
     }
     function sectionAt(s, lane) {
-      const t = tile(Math.floor(s / TILE)), b = ROAD[t.road], e = edges(b, lane), u = (s - t.s0) / 80; let out = { ...e, crown: b.crown, rough: b.rough, split: b.median ? 1 : 0, back: t.road === 'backroad' ? 1 : 0 };   // split: 1 = each direction has its own crown; back: 1 = a back road's extra unevenness
-      if (u < 1) { const q = ROAD[tile(t.k - 1).road]; if (q !== b) { const f = edges(q, lane), w = smooth(u); for (const key in f) out[key] = f[key] + (e[key] - f[key]) * w; out.crown = q.crown + (b.crown - q.crown) * w; out.rough = q.rough + (b.rough - q.rough) * w; out.split = (q.median ? 1 : 0) * (1 - w) + (b.median ? 1 : 0) * w; out.back = (q === ROAD.backroad ? 1 : 0) * (1 - w) + (b === ROAD.backroad ? 1 : 0) * w; } }
-      out.rough *= cfg.bumps; out.road = t.road; out.lines = b.lines; out.ours = b.ours; out.theirs = b.theirs; out.turn = b.turn; out.median = b.median; return out;
+      // from class q to class b, u = 0..1 of the way: over the first 80 m of a tile, or round the corner of a turn
+      const t = tile(Math.floor(s / TILE)), T = t.turn, corner = !!T && s > T.a, p = tile(t.k - 1), b = ROAD[corner ? T.road : t.road], q = ROAD[corner ? t.road : p.turn ? p.turn.road : p.road], u = corner ? (s - T.a) / TURN.len : (s - t.s0) / 80, e = edges(b, lane), look = corner && s < T.s ? q : b;
+      let out = { ...e, crown: b.crown, rough: b.rough, split: b.median ? 1 : 0, back: b === ROAD.backroad ? 1 : 0 };   // split: 1 = each direction has its own crown; back: 1 = a back road's extra unevenness
+      if (u < 1 && q !== b) { const f = edges(q, lane), w = smooth(u); for (const key in f) out[key] = f[key] + (e[key] - f[key]) * w; out.crown = q.crown + (b.crown - q.crown) * w; out.rough = q.rough + (b.rough - q.rough) * w; out.split = (q.median ? 1 : 0) * (1 - w) + (b.median ? 1 : 0) * w; out.back = (q === ROAD.backroad ? 1 : 0) * (1 - w) + (b === ROAD.backroad ? 1 : 0) * w; }
+      out.rough *= cfg.bumps; out.road = corner && look === b ? T.road : t.road; out.lines = look.lines; out.ours = look.ours; out.theirs = look.theirs; out.turn = look.turn; out.median = look.median; return out;
     }
     function reroll(next, fromK) {   // new settings from tile fromK on; everything before it (behind the car and in view) stays exactly as it is
       flat = new WeakMap(); cfg = parse(next); fromK = Math.max(0, fromK | 0); tile(Math.max(0, fromK - 1)); tiles.length = Math.min(tiles.length, fromK);
@@ -153,6 +176,6 @@
     const v = { wear, posts: r < chance ? 'all' : r < chance + .4 ? 'bends' : null, studs: u('stud') < stud * (eu ? .65 : 1) * (high ? .3 : 1), studLoss: .3 * wear };
     if (memo.size > 4000) memo.clear(); memo.set(key, { q, v }); return v;
   }
-  RF.RoadPlan = { upkeep, hash, LADDERS, AXES, ROAD, SETTLE, RELIEF, TILE, parse, make, rerollFrom, pair };
+  RF.RoadPlan = { TURN, upkeep, hash, LADDERS, AXES, ROAD, SETTLE, RELIEF, TILE, parse, make, rerollFrom, pair };
   if (typeof module === 'object' && module && module.exports) module.exports = RF.RoadPlan;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

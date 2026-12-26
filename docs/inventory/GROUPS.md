@@ -238,8 +238,8 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `haloNearSub` | halo near quality | profile | advanced halo | 1 | needs `gpu` [tooltip], `air` [hidden], `haloOn` [none] |
 | `haloConePass` | cone pass | profile | advanced halo | "2" | needs `gpu` [tooltip], `air` [hidden], `haloOn` [none] |
 | `haloConeAngle` | cone pass angle | profile | advanced halo | 30 | needs `gpu` [tooltip], `air` [hidden], `haloOn` [none] |
-| `trafficShadows` | traffic shadows | profile | advanced halo | "all" | needs `gpu` [tooltip], `air` [hidden], `haloOn` [none], `passHalo` [none] |
-| `shadowRes` | traffic shadow map size | profile | advanced halo | "512x512" | needs `gpu` [tooltip], `air` [hidden], `haloOn` [none], `passHalo` [none] |
+| `trafficShadows` | traffic shadows | profile | advanced halo | "all" | needs `gpu` [tooltip], `passHalo` [none] |
+| `shadowRes` | traffic shadow map size | profile | advanced halo | "512x512" | needs `gpu` [tooltip], `passHalo` [none] |
 | `trafficShadowRoad` | traffic shadows on the road | profile | advanced halo | "on" | needs `gpu` [tooltip], `passHalo` [none] |
 | `trafficShadowObjects` | objects cast traffic shadows | profile | advanced halo | "on" | needs `gpu` [tooltip], `passHalo` [none] |
 | `trafficShadowSoft` | traffic road shadow softening | profile | advanced halo | "off" | needs `gpu` [tooltip], `passHalo` [none] |

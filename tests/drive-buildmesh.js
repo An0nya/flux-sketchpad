@@ -7,10 +7,11 @@ const at = (settings, dist, p) => { T.usePlan(null); T.usePlan({ seed: 7, settin
 (async () => {
   const { buildingGeometry } = await import('file://' + require('path').join(__dirname, '..', 'js', 'drive-three-buildmesh.js'));
   const keys = new Set(), recs = []; let pairs = true, front = true;
-  for (const s of ['{"settlement":"city"}', '{"settlement":"suburb"}', '{"settlement":"rural"}']) for (let d = 300; d < 40000; d += 290) { const w = at(s, d, P({})), b = w.furn.filter((q) => q.building), o = w.K.O.filter((q) => q.cls === 'building'); pairs = pairs && b.length === o.length && o.every((q) => q.meshed);
-    b.forEach((q, i) => { keys.add(q.key); recs.push(q); const A = T.route(d, lane), here = Math.abs(A.frame(q.o[0], q.o[1]).off), fwd = Math.abs(A.frame(q.o[0] - 3 * q.y[0], q.o[1] - 3 * q.y[1]).off); if (!(fwd < here)) front = false; }); }
+  for (const s of ['{"settlement":"city"}', '{"settlement":"suburb"}', '{"settlement":"rural"}']) for (let d = 300; d < 40000; d += 290) { const w = at(s, d, P({})), all = w.furn.filter((q) => q.building), b = all.filter((q) => !q.key.startsWith('bld-f')) /* a fuel stop has several boxes to its one mesh */, o = w.K.O.filter((q) => q.cls === 'building'); pairs = pairs && b.length === o.length && o.every((q) => q.meshed);
+    for (const q of all) keys.add(q.key);
+    b.forEach((q, i) => { recs.push(q); const A = T.route(d, lane), here = Math.abs(A.frame(q.o[0], q.o[1]).off), fwd = Math.abs(A.frame(q.o[0] - 3 * q.y[0], q.o[1] - 3 * q.y[1]).off); if (!(fwd < here)) front = false; }); }
   ok('every building box has a mesh in its place', pairs && recs.length > 500, recs.length + ' buildings, ' + keys.size + ' designs'); ok('its front faces the road', front);
-  ok('city, suburb and countryside designs all turn up', ['c', 's', 'r'].every((z) => [...keys].filter((k) => k.startsWith('bld-' + z)).length > 15));
+  ok('city, suburb and countryside designs all turn up', keys.has([...keys].find((k) => k.startsWith('bld-f'))) && ['c', 's', 'r'].every((z) => [...keys].filter((k) => k.startsWith('bld-' + z)).length > 15));
   let fin = true, out = 0, most = 0, sum = 0, big = '', flat = 0, side = 0;
   for (const k of keys) { const { geometry: g, triangles } = buildingGeometry(k), p = g.attributes.position.array, n = g.attributes.normal.array, ix = g.index.array, [, , , a, b, c] = k.split('-').map((v) => v / 100); sum += triangles; if (triangles > most) { most = triangles; big = k; }
     for (const name in g.attributes) for (const v of g.attributes[name].array) if (!Number.isFinite(v)) fin = false;
