@@ -113,6 +113,8 @@ for (const o of profile) {
     if (o.control.includes('value __pass') && allSrc.includes("'__pass'")) found = true;
     if (o.control.includes('value __free') && allSrc.includes("'__free'")) found = true;   // the endless 3D road (12-23)
   }
+  // the endless road's own panel (12-26)
+  if (!found && o.control.startsWith('[data-road=') && fs.readFileSync(path.join(__dirname, '..', 'js', 'drive-road-ui.js'), 'utf8').includes("'data-road': '" + o.control.slice(12, -2) + "'")) found = true;
   // Skip descriptive controls (contain spaces, not selectors)
   if (!found && !o.control.startsWith('[')) {
     // Descriptive control like 'Spec > Road sidebar row' — can't check mechanically
