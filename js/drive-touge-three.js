@@ -175,6 +175,9 @@ float planDash(float s,float hl,float period,float on){return longitudinal(s,hl,
   return t;
 }
 export const CREST_OFF_MAX = 80, CREST_SIZE = 1024;
+// The detailed pass ground past its 191 rows at 2 m (12-26: the hill's cut end at 560 m, a car on the upper leg past the end of the ground): FAR_ROWS more at FAR_STEP m, on fixed stations, to ~700 m ahead.
+const NEAR_ROWS = 191, FAR_ROWS = 45, FAR_STEP = 8;
+export const farStation = (start, i) => i < NEAR_ROWS ? start + i * 2 : (Math.floor((start + (NEAR_ROWS - 1) * 2) / FAR_STEP) + 1 + i - NEAR_ROWS) * FAR_STEP;
 const TD_COLS = 29;   // PROTOTYPE terrainDetail: the ribbon's columns per row (RF.Touge.tdColumns: 2 x (5 knot pairs + edge pair) + far ends + 3 road columns)
 export function surface(u) {
   const geometry = new T.BufferGeometry(), scene = new T.Scene(), camera = new T.Camera();
@@ -246,6 +249,7 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
     return {p,n,t:[r.t[0]*F.c+r.t[1]*F.sn,-r.t[0]*F.sn+r.t[1]*F.c],off:r.off};};
   const rowErr=(a,b)=>{let e=0;for(let k=0;k<a.p.length;k++)e=Math.max(e,Math.abs(a.p[k]-b.p[k]),100*Math.abs(a.n[k]-b.n[k]));return e;};   // metres; a normal error of 1e-3 counts as 0.1 m
   function cachedRows(A,dist,start,rows,cols,offsets,pos,normals,uv,put,tag=''){
+    const stationOf=(i)=>farStation(start,i),want=rows>NEAR_ROWS?new Set(Array.from({length:rows},(_,i)=>stationOf(i))):null;
     RC.frames++;
     const key=A.lane+'|'+(typeof offsets==='function'?'terrainDetail':offsets.join(','))+'|'+!!A.touge+'|'+!!A.heightFn+tag;
     if(rc&&(rc.key!==key||Math.abs(dist-rc.dA)>150)){rc=null;RC.resets++;}
@@ -253,12 +257,12 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
     if(!rc)rc={key,dA:dist,rows:new Map(),turn:0};
     let F=frameOf();
     if(Math.abs(dist-rc.dA)>100){const m=new Map();for(const [st,r] of rc.rows)m.set(st,toCar(F,r));rc.rows=m;rc.dA=dist;F=frameOf();if(F.z)for(const [st,r] of m)m.set(st,toAnchor(F,r));RC.reanchors++;}   // re-anchor: rows into today's frame (F.z: the suspension's lift, which is not part of a stored row)
-    for(const st of rc.rows.keys())if(st<start||st>start+2*(rows-1))rc.rows.delete(st);
+    for(const st of rc.rows.keys())if(want?!want.has(st):st<start||st>start+2*(rows-1))rc.rows.delete(st);
     const check=(st)=>{const r=rc.rows.get(st);if(!r)return true;const e=rowErr(toCar(F,r),rowFresh(A,dist,st,cols,offsets));RC.maxErr=Math.max(RC.maxErr,e);return e<=.01;};
-    const near=start+2*Math.round((dist-start)/2),other=start+2*(rc.turn++%rows);
+    const near=start+2*Math.round((dist-start)/2),other=stationOf(rc.turn++%rows);
     if(!check(near)||!check(other)){rc={key,dA:dist,rows:new Map(),turn:0};RC.resets++;F=frameOf();}
     for(let i=0;i<rows;i++){
-      const st=start+i*2;let r=rc.rows.get(st),car;
+      const st=stationOf(i);let r=rc.rows.get(st),car;
       if(!r){car=rowFresh(A,dist,st,cols,offsets);rc.rows.set(st,toAnchor(F,car));RC.built++;}else car=toCar(F,r);
       const s=st-dist;
       for(let j=0;j<cols;j++){const k=i*cols+j;put(pos,k*3,car.p.subarray(j*3,j*3+3),3);put(normals,k*3,car.n.subarray(j*3,j*3+3),3);put(uv,k*4,[s,car.off[j],car.t[0],car.t[1]],4);}
@@ -267,7 +271,7 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
   // PROTOTYPE terrainDetail: the rows as the plain loop, but each row takes its columns from RF.Touge.tdColumns at its own station (a crease pair round every
   // knot of the hillside profiles, which drift along the road), with the same inside-of-curve clamp. Always through the row cache (cachedRows, with its canary): 29 columns built fresh every frame cost ~4 ms of JS on the Mac.
   function updateDetail(A,dist){
-    const lane=A.lane,start=Math.floor((dist-35)/2)*2,rows=191,cols=TD_COLS,count=rows*cols;
+    const lane=A.lane,start=Math.floor((dist-35)/2)*2,rows=NEAR_ROWS+FAR_ROWS,cols=TD_COLS,count=rows*cols;
     if(!geometry.attributes.position){
       geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage));
       geometry.setAttribute('normal',new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage));
@@ -334,7 +338,8 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
       if(crest.ver!==geomVer){
         const timing=!!globalThis.SL_HALO_TIMING; if(timing)renderer.getContext().finish(); const t0=timing?performance.now():0;
         const a=geometry.attributes.position.array; let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity,z0=Infinity,z1=-Infinity;
-        for(let i=0;i<a.length;i+=3){const x=a[i],y=a[i+1],z=a[i+2];if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(z<z0)z0=z;if(z>z1)z1=z;}
+        const near=a.length===(NEAR_ROWS+FAR_ROWS)*TD_COLS*3?NEAR_ROWS*TD_COLS*3:a.length;   // the far rows stay out of the box: they would halve the map's detail
+        for(let i=0;i<near;i+=3){const x=a[i],y=a[i+1],z=a[i+2];if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(z<z0)z0=z;if(z>z1)z1=z;}
         x0-=.5;y0-=.5;x1+=.5;y1+=.5;
         crest.box.set(x0,y0,1/(x1-x0),1/(y1-y0)); crest.z.set(z0,Math.max(z1-z0,1e-3));
         const tqx=globalThis.SL_HALO_TQ?renderer.getContext().getExtension('EXT_disjoint_timer_query_webgl2'):null,g=tqx?renderer.getContext():null; let tq=null;   // test hook: GPU timer query around the height-map render (tqPoll)
@@ -375,7 +380,7 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
     crestStats(){return {runs:crest.runs,skips:crest.skips,ms:crest.ms,box:crest.box.toArray(),z:crest.z.toArray(),size:CREST_SIZE};},
     update(A, dist, cache = false) {
       // PROTOTYPE terrainDetail (12-03): its own column count (TD_COLS), so the buffers are rebuilt whenever the count changes (the option toggled at run time)
-      const tdOn=!!A.terrainDetail&&!A.heightFn,want=191*(A.ground?A.ground.cols:tdOn?TD_COLS:11);
+      const tdOn=!!A.terrainDetail&&!A.heightFn,want=A.ground?191*A.ground.cols:tdOn?(NEAR_ROWS+FAR_ROWS)*TD_COLS:191*11;
       if(geometry.attributes.position&&geometry.attributes.position.count!==want){geometry.dispose();for(const key of Object.keys(geometry.attributes))geometry.deleteAttribute(key);geometry.setIndex(null);rc=null;geomVer++;}
       if(A.ground)return updateRoad(A,dist);
       if(tdOn)return updateDetail(A,dist);

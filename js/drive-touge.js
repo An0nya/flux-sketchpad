@@ -144,6 +144,7 @@
   // whose places and heights drift along the road (smooth seeded noise, periodic in the 1600 m lap, so the lap seam has no step). Linear between knots on
   // purpose: the ribbon (drive-touge-three.js) puts a column on each side of every knot, so the drawn ground is the function itself, and trees, posts and
   // poles that read A.height sit on what is drawn. All shape numbers are TUNING values (look), not survey data.
+  const TD_LOOK = 300;   // how far along the road (x 2 m) to look for another leg beside this one: the legs at 460 and 900 m are 440 m apart
   const TD_FAR = 75, TD_N = 5, TD_EDGE = 2.2;   // the ribbon's outer column (as the plain terrain); inner knots per side; flat strip past the lane edge (as terrain())
   // wide verges: [side (1 = uphill, left; -1 = downhill, right), start, end (lap metres), extra width]. Straight tiles only (0-600, 1000-1200): clear of the
   // inside-of-curve clamp and the bends' chevrons. Ramps in and out over TD_RAMP (the downhill rail flares out along the same curve).
@@ -180,7 +181,8 @@
   function tdProfile(S, lane) {
     for (let i = 0; i < 16; i++) { const q = tdMemo[i]; if (q && q.S === S && q.lane === lane) return q; }
     const eL = 1.5 * lane + TD_EDGE + tdWide(S, 1), eR = -lane / 2 - TD_EDGE - tdWide(S, -1);
-    const out = { S, lane, L: { edge: eL, ...tdSide(S, 1, TD_FAR - eL) }, R: { edge: eR, ...tdSide(S, -1, TD_FAR + eR) } };
+    const rL = tdReach(S, 1), rR = tdReach(S, -1), bk = bank(S);
+    const out = { S, lane, L: { edge: eL, ...tdMeet(tdTrim(tdSide(S, 1, rL - eL), rL - eL), S, 1, bk * rL) }, R: { edge: eR, ...tdMeet(tdTrim(tdSide(S, -1, rR + eR), rR + eR), S, -1, -bk * rR) } };
     tdMemo[tdNext] = out; tdNext = (tdNext + 1) % 16; return out;
   }
   function terrainDetail(s, off, lane) {
@@ -191,17 +193,44 @@
   // its vertices, as the plain ribbon's edge pair does), the edge pair, and the plain ribbon's road columns.
   // tdReach (12-23, the grey-green sheet in the sky at 440 m): how far a bank may reach from station S on one side before the ground belongs to another part of the
   // road. At a hairpin the legs are closer than TD_FAR, so the upper leg's bank hung over the lower one. Worked out once per 2 m of the lap from the plan view.
-  let tdReachMemo = null;
+  let tdReachMemo = null, tdSeamMemo = null;
+  // tdSeam (12-26, the striped curtain at 560 m: the two legs' banks met up to 36 m apart in height): the ground's height where the bank from S ends against another
+  // part of the road, over the road at S, as [height, weight, how much of the bank's own shape is kept]. It is worked out from the PLACE alone (the stretches of road
+  // nearest to it, weighted by nearness), so both legs get the same height there. Legs at one level keep their hill or hollow between them; far apart in height, the ground runs from one to the other.
+  const tdTrim = (P, room) => { const n = TD_N + 1; if (P.d[n] > room) { P.h[n] = tdAt(P.d, P.h, room); P.d[n] = room; } return P; };   // tdSide packs its knots under the end, its last one can still lie past it
+  function tdSeam(S, side) {
+    if (!tdSeamMemo) {
+      tdReach(S, side); const { X, Y, H } = tdReachMemo.plan, N = PERIOD / 2; tdSeamMemo = {};
+      const own = {}; for (const sd of [1, -1]) own[sd] = Float64Array.from({ length: N }, (_, q) => { const room = tdReach(q * 2, sd) - (sd > 0 ? 7.45 : 3.95) - tdWide(q * 2, sd); return tdTrim(tdSide(q * 2, sd, room), room).h[TD_N + 1]; });   // the bank's own end height, at a 3.5 m lane
+      for (const sd of [1, -1]) { const M = tdSeamMemo[sd] = new Array(N);
+        for (let q = 0; q < N; q++) { const o = tdReach(q * 2, sd);
+          const i = q + N, x = X[i] - Math.sin(H[i]) * o * sd, y = Y[i] + Math.cos(H[i]) * o * sd, z0 = profile(i * 2).z; let best = Infinity, other = Infinity;
+          for (let j = i - TD_LOOK; j <= i + TD_LOOK; j++) { const d = Math.hypot(X[j] - x, Y[j] - y); if (d < best) best = d; if (Math.abs(j - i) > 8 && d < other) other = d; }
+          let w = 0, z = 0, z2 = 0, b = 0;
+          for (let j = i - TD_LOOK; j <= i + TD_LOOK; j++) { const d = Math.hypot(X[j] - x, Y[j] - y) - best; if (d > 9) continue; const g = Math.exp(-(d / 3) * (d / 3)), h = profile(j * 2).z - z0; w += g; z += g * h; z2 += g * h * h; b += g * own[sd][j % N]; }
+          z /= w; b /= w; const gap = 2 * Math.sqrt(Math.max(0, z2 / w - z * z)), level = sd > 0 ? 1 - tdSmooth(gap / 15) : 1;
+          M[q] = [z + b * level, 1 - tdSmooth((other - o) / 25), .35 + .65 * level]; }
+        if (sd > 0) for (let r = 0; r < 2; r++) for (const dir of [1, -1]) for (let n = 0; n < N; n++) { const q = dir > 0 ? n : N - 1 - n, p = M[(q + N - dir) % N], m = M[q]; m[0] = Math.min(m[0], p[0] + 1.2); m[2] = Math.min(m[2], p[2] + .03); } }   // where the legs part the hill comes back at 31 degrees along the road, not as a cliff
+    }
+    const u = tdMod(S) / 2, a = Math.floor(u), M = tdSeamMemo[side], N = M.length, p = M[a % N], n = M[(a + 1) % N], f = u - a, w = p[1] + (n[1] - p[1]) * f;
+    if (!(w > 0)) return null; if (!p[1]) return [n[0], w, n[2]]; if (!n[1]) return [p[0], w, p[2]];
+    return [p[0] + (n[0] - p[0]) * f, w, p[2] + (n[2] - p[2]) * f];
+  }
+  // a side's knots turned to end at the seam's height: the straight line to it plus the profile's own shape about its own straight line (the knots stay where they are)
+  function tdMeet(P, S, side, tilt) {
+    const q = tdSeam(S, side); if (!q) return P;
+    const n = TD_N + 1, D = P.d[n], end = P.h[n]; return { d: P.d, h: P.h.map((h, i) => { const u = P.d[i] / D; return h + (((q[0] - tilt) * u + q[2] * (h - end * u)) - h) * q[1]; }) };
+  }
   function tdReach(S, side) {
     if (!tdReachMemo) {
       const N = PERIOD / 2, n = N * 3, X = new Float64Array(n), Y = new Float64Array(n), H = new Float64Array(n);
       for (let i = 1; i < n; i++) { const k = RF.Touge.curvature((i * 2 - 1) % PERIOD), h = H[i - 1] + k; X[i] = X[i - 1] + 2 * Math.cos(h); Y[i] = Y[i - 1] + 2 * Math.sin(h); H[i] = H[i - 1] + 2 * k; }
-      tdReachMemo = { 1: new Float64Array(N), '-1': new Float64Array(N) };
+      tdReachMemo = { 1: new Float64Array(N), '-1': new Float64Array(N), plan: { X, Y, H } };
       for (const sd of [1, -1]) for (let q = 0; q < N; q++) { const i = q + N; let lim = TD_FAR;
-        for (let o = 12; o < TD_FAR && lim === TD_FAR; o += 1) { const x = X[i] - Math.sin(H[i]) * o * sd, y = Y[i] + Math.cos(H[i]) * o * sd;
-          for (let j = i - 200; j <= i + 200; j++) if (Math.hypot(X[j] - x, Y[j] - y) < o - .5) { lim = o - 1; break; } }
+        const taken = (o) => { const x = X[i] - Math.sin(H[i]) * o * sd, y = Y[i] + Math.cos(H[i]) * o * sd; for (let j = i - TD_LOOK; j <= i + TD_LOOK; j++) if (Math.hypot(X[j] - x, Y[j] - y) < o - .1) return true; return false; };
+        for (let o = 12; o < TD_FAR; o += 1) if (taken(o)) { let a = o - 1, b = o; for (let n = 0; n < 5; n++) { const m = (a + b) / 2; if (taken(m)) b = m; else a = m; } lim = a; break; }   // to the exact middle: both legs' banks end at the same line
         tdReachMemo[sd][q] = lim; }
-      for (const sd of [1, -1]) { const M = tdReachMemo[sd]; for (let r = 0; r < 2; r++) { for (let q = 0; q < N; q++) M[q] = Math.min(M[q], M[(q + N - 1) % N] + 1.6); for (let q = N - 1; q >= 0; q--) M[q] = Math.min(M[q], M[(q + 1) % N] + 1.6); } }   // widen gradually: .8 m out per metre along
+      for (const sd of [1, -1]) { const M = tdReachMemo[sd]; for (let r = 0; r < 2; r++) { for (let q = 0; q < N; q++) M[q] = Math.min(M[q], M[(q + N - 1) % N] + 3); for (let q = N - 1; q >= 0; q--) M[q] = Math.min(M[q], M[(q + 1) % N] + 3); } }   // widen gradually: 1.5 m out per metre along
     }
     const u = tdMod(S) / 2, a = Math.floor(u), M = tdReachMemo[side], N = M.length; return M[a % N] + (M[(a + 1) % N] - M[a % N]) * (u - a);
   }
@@ -702,5 +731,5 @@
     }
     return { x, y, a };
   }
-  RF.Touge = { get glareWarm() { return WARM; }, resetGlareWarm() { WARM = null; }, useBody, bodyRoad, get body() { return BODY; }, usePlan, get plan() { return PLAN; }, get ground() { return GROUND; }, signPlan, delineatorPlan, TD_WIDE, terrainDetail, tdProfile, tdColumns, tdReach, tdFlats, tdWide, ribbonGlare, elevate, absPose, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
+  RF.Touge = { get glareWarm() { return WARM; }, resetGlareWarm() { WARM = null; }, useBody, bodyRoad, get body() { return BODY; }, usePlan, get plan() { return PLAN; }, get ground() { return GROUND; }, signPlan, delineatorPlan, TD_WIDE, terrainDetail, tdProfile, tdColumns, tdReach, tdSeam, tdFlats, tdWide, ribbonGlare, elevate, absPose, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
 })(typeof self !== 'undefined' ? self : globalThis);

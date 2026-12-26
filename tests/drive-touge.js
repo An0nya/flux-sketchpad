@@ -101,6 +101,11 @@ function run(RF, ok) {
     const ia=idOf(a),ib=idOf(b);let shared=0,same=true;for(const [k,ob] of ia)if(ib.has(k)){shared++;const o2=ib.get(k);same&&=near(ob.rx,o2.rx)&&near(ob.rz,o2.rz);}
     ok('TD shrubs: lobe pairs on the slopes, the same plants as the window slides 12 m',ia.size>10&&shared>ia.size/2&&same,{n:ia.size,shared});
     // 12-23 (the sheet in the sky at 440 m, and shrubs hanging in the air): banks stop halfway to the other leg, plants stop where the drawn ground does
+    {   // 12-26: where two legs' hillsides meet, both must have the same height there (they were up to 62 m apart: a striped curtain at 560 m)
+      const N=800,X=[0],Y=[0],H=[0];for(let i=1;i<N*3;i++){const k=P.curvature((i*2-1)%1600),h=H[i-1]+k;X[i]=X[i-1]+2*Math.cos(h);Y[i]=Y[i-1]+2*Math.sin(h);H[i]=H[i-1]+2*k;}
+      let sum=0,n=0,steep=0;for(const sd of [1,-1])for(let S=0;S<1600;S+=4){const r=P.tdReach(S,sd);steep=Math.max(steep,sd>0?Math.abs(P.terrainDetail(S+4,P.tdReach(S+4,sd),L)-P.terrainDetail(S,r,L)):0);if(r>=75)continue;const i=S/2+N,x=X[i]-Math.sin(H[i])*r*sd,y=Y[i]+Math.cos(H[i])*r*sd;let b=1e9,j2=0;for(let j=i-300;j<=i+300;j++){if(Math.abs(j-i)<20)continue;const d=Math.hypot(X[j]-x,Y[j]-y);if(d<b){b=d;j2=j;}}
+        if(b>r+1.5)continue;const S2=(j2-N)*2,s2=Math.sign((x-X[j2])*-Math.sin(H[j2])+(y-Y[j2])*Math.cos(H[j2]));sum+=Math.abs(P.terrainDetail(S,sd*r,L)-P.terrainDetail(S2,s2*Math.min(b,P.tdReach(S2,s2)),L));n++;}
+      ok('TD the two legs\' hillsides meet: '+(sum/n).toFixed(2)+' m apart on average over '+n+' places, and their edge has no cliff along the road ('+steep.toFixed(1)+' m per 4 m)',n>200&&sum/n<1.5&&steep<8);}
     {let over=0,cut=0;for(let S=0;S<1600;S+=10){const A2=P.route(S,L,true,true);for(const sd of [1,-1]){const o=P.tdReach(S,sd);if(o<75)cut++;const q=A2.at(0,sd*o).p;for(let s2=-150;s2<=340;s2+=2){const c=A2.at(s2,0).p;if(Math.hypot(c[0]-q[0],c[1]-q[1])<o-2.5)over++;}}}
       ok('TD a bank never reaches past the ground nearest another part of the road; the hairpins are cut',!over&&cut>20,{over,cut});
       let n=0,air=0;for(let d0=0;d0<1600;d0+=80){const A2=P.route(d0,L,true,true),pts=[];for(let s2=-60;s2<=600;s2+=2)pts.push([s2,...A2.at(s2,0).p]);
