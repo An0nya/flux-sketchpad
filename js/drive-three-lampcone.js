@@ -29,6 +29,7 @@ import { apsfTable, apsfWeight, apsfQ, APSF_NU, APSF_NV, APSF_TH_MAX } from './a
 // The street-lamp list, lumens and tints (moved here from the removed lamp-halo sprite, Brief U; the cone is their only reader).
 // sodium lamp flux 9000 lm: verified (Philips SON-T 100 W datasheet). LED lamp 55 W at 75 lm/W = 4125 lm (LA County equivalency row, verified).
 // tints: sodium 2000 K, LED 4000 K via RF.CCT.cctToRGB (chromaticity only, normalised to luminance 1).
+const RF_ = globalThis.RF;
 export const SODIUM_LM = 9000, LED_LM = 55 * 75;
 const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 function tintOf(K, fallback) {
@@ -88,6 +89,7 @@ export const PASS_HEAD_Z = 6.9;
 // Signals draw with their own shader variant (FRAG_SIG), so the street lamp shader text, and its frame, stay byte-identical.
 export const SIG_CEIL_UP = 10;   // metres; the beam's 15 deg half angle reaches 10 m up about 37 m out
 export const SIG_PEAK_CD = 600;   // ASSUMPTION: LED 300 mm signal heads are a few hundred cd on axis (ITE minimum ~400 cd red); one value for all colours   // drive-touge.js: the lamp-head ellipsoid's z before lift()
+export const sigCd = (L) => (L && L.src && L.src.sigCd) || SIG_PEAK_CD;   // ERAS (option signalLamps): a lens that states its own candela, else the fixed value
 const TAB_LEN = 480;   // 475 values (19 gamma x 25 phi) packed 4 per vec4: 120 uniform vectors, the same packing as the road table (drive-three-shaders.js:20)
 
 const VERT = 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -351,7 +353,7 @@ export function createLampCone(renderer) {
       const em = L && L.emit ? L.emit : [1, 1, 1];
       const mx = Math.max(em[0], em[1], em[2]) || 1;
       U2.cTint.value[i].set(em[0] / mx, em[1] / mx, em[2] / mx);
-      U2.cScale.value[i] = SIG_PEAK_CD / sigTabPeak();     // SIGFIX: was mx / 1000 (0.3 cd on axis with the table's 0.026 peak); emit gives the colour only (tint above)
+      U2.cScale.value[i] = sigCd(L) / sigTabPeak();     // SIGFIX: was mx / 1000 (0.3 cd on axis with the table's 0.026 peak); emit gives the colour only (tint above)
       U2.cFloor.value[i] = fr ? z - PASS_HEAD_Z : 0;        // SIGFIX: the road (was z: a zero-thick band on flat frames)
       sigScene.children[0].material.uniforms.cCeil.value[i] = z + SIG_CEIL_UP;
     });
@@ -422,7 +424,7 @@ export function createLampCone(renderer) {
       };
       const lampI0 = lcr.scale * 1000 / (4 * Math.PI);   // isotropic equivalent: lumens / 4 pi (lcr.scale = lumens / 1000)
       for (const { L } of lcr.list) add(L.x, L.y, L.z, lcr.tint, lampI0);
-      for (const sg of last.signals || []) { const Ls = sigLampByPos(world, sg.x, sg.y, sg.z), em = Ls && Ls.emit ? Ls.emit : [1, 1, 1], mx = Math.max(em[0], em[1], em[2]) || 1; add(sg.x, sg.y, sg.z, [em[0] / mx, em[1] / mx, em[2] / mx], SIG_I0); }
+      for (const sg of last.signals || []) { const Ls = sigLampByPos(world, sg.x, sg.y, sg.z), em = Ls && Ls.emit ? Ls.emit : [1, 1, 1], mx = Math.max(em[0], em[1], em[2]) || 1; add(sg.x, sg.y, sg.z, [em[0] / mx, em[1] / mx, em[2] / mx], SIG_I0 * sigCd(Ls) / SIG_PEAK_CD); }
       // APSF-CARS: a headlamp is aimed, and in forward-scattering air the light keeps its direction for ~1 / (1 - q) scattering lengths
       // (the similarity relation: reduced scattering sigma (1 - q)). So the source strength blends from the candela aimed at us (direction
       // remembered) to the isotropic equivalent (forgotten) with m = exp(-(1 - q) T). ASSUMPTION: a heuristic on top of the paper's isotropic model.
@@ -541,8 +543,8 @@ export function createLampCone(renderer) {
   // one. The eye-relative cull below is done in the car frame, the frame the screen is in. fr null = a flat frame: identity matrix, floor 0, the old path.
   function build(p, world, sigma, fr) {
     const eye = fr ? [fr.eye.x, fr.eye.y, fr.eye.z] : (p.eye || [-2, 0.37, 1.2]);
-    const cls = p.lampClass || 'III', kind = kindOfLamp(p.lampKind), lampLm = kind === 'led' ? LED_LM : SODIUM_LM;
-    const tint = kind === 'led' ? LED_TINT() : SODIUM_TINT();   // (tint and lumens unchanged by the cone-only profile)
+    const cls = p.lampClass || 'III', kind = kindOfLamp(p.lampKind), mercury = p.lampKind === 'mercury', lampLm = kind === 'led' ? LED_LM : mercury ? RF_.Era.MERCURY.lm : SODIUM_LM;
+    const tint = kind === 'led' ? LED_TINT() : mercury ? RF_.Era.MERCURY.rgb.map((v, i, c) => v / lum(c)) : SODIUM_TINT();   // (tint and lumens unchanged by the cone-only profile)
     const cand = [];
     for (const L of lampsOf(world.objects)) {
       if (L.kind !== 'street' || !L.street) continue;

@@ -339,13 +339,20 @@ float retroK(int i,vec3 q) { float f=reflRetro4[i/4][i%4]; if(f<=0.0) return 1.0
     vec3 m=vec3(lamp[j].xy,-lamp[j].z)-s; float ml=length(m); an=acos(clamp(dot(m/ml,b),-1.0,1.0))/retroCone; best=max(best,retroW*(0.02+0.98*pow(1.0-min(1.0,-m.z/ml),5.0))*exp(-an*an)); }
   return 1.0-f+f*best; }
 #endif
+#ifdef DRYSOFT
+uniform float drySoft;   // option drySoft: the dry lobe's roughness times this, its floor with it (drive.js dryFloor)
+#endif
 #ifdef DRYSTREAK
 float dryGGX(vec3 d,vec3 v,vec3 n) { float rr=length(d); vec3 l=d/rr, h=normalize(l+v); float NoV=dot(n,v), NoL=dot(n,l); if(NoV<=0.0 || NoL<=0.0 || n.z<=0.7) return 0.0;
   float aD=dryA, sD=dryS, kD=1.0;
 #ifdef ROADCHAR
   if(rcOn) { aD=rcP.x; sD=rcP.z; kD=rcP.y*dryP.w; }
 #endif
-  float a=max(0.1,aD*sqrt(0.5*(NoV+NoL))), a2=a*a, hn=dot(h,n), e=hn*hn*(a2-1.0)+1.0, D=a2/(PI*e*e);
+  float aMin=0.1;
+#ifdef DRYSOFT
+  aD*=drySoft; aMin=max(0.1,0.4*aD);
+#endif
+  float a=max(aMin,aD*sqrt(0.5*(NoV+NoL))), a2=a*a, hn=dot(h,n), e=hn*hn*(a2-1.0)+1.0, D=a2/(PI*e*e);
 #ifdef STREAKCUT
   if(D*kD*exp(-NoL*NoL/(sD*sD))<scC*NoV*rr*rr) return 0.0;
 #endif

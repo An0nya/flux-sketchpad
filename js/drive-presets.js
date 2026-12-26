@@ -80,7 +80,15 @@
     ['rain', 'Rain', wetLook({ weather: 'rain', visibility: null, wetness: 0.6, wet: true, rainFall: 'steady', windscreen: 'wipers' }), 'wet road, falling rain, wipers'],
     ['downpour', 'Downpour', wetLook({ weather: 'light-mist', visibility: null, wetness: 1, wet: true, rainFall: 'heavy', windscreen: 'wipers' }), 'standing water, heavy rain, fast wipers']],
     note: 'Falling drops and wipers show on the 3D road.' };
-  const ROWS = [SKYROW, ...GROUPS];
+  // ERAS (12-26, Anya): lamps, signs, street lights and signals of one time together. In no whole-look level
+  const eraStep = (id, sheet, street, sig) => (o) => ({ trafficShuffle: id, carLamps: id, signSheeting: sheet, signalLamps: sig, streetLamps: o.streetLamps === 'off' ? 'off' : street, carModels: o.carModels === 'lineup' ? 'lineup' : 'modern', detailedModels: true });
+  const ERAROW = { id: 'era', label: 'Era', skip: ['carModels', 'detailedModels'], steps: [
+    ['mixed', 'Mixed', (o) => ({ trafficShuffle: o.trafficShuffle === 'library' ? 'library' : 'off', carLamps: 'body', signSheeting: 'sheeting', signalLamps: 'fixed', streetLamps: ['off', 'led'].includes(o.streetLamps) ? o.streetLamps : 'sodium' }), 'no era: lamps as set elsewhere'],
+    ['sealed', 'Sealed beam (to early 80s)', eraStep('sealed', 'beads', 'mercury', 'bulb'), 'round and rectangular sealed beams, mercury street lamps, bulb signals, dim signs'],
+    ['halogen', 'Halogen and early HID (mid 80s to 2000s)', eraStep('halogen', 'sheeting', 'sodium', 'bulb'), 'moulded lamps and a few early HIDs, sodium street lamps, bulb signals'],
+    ['modern', 'Modern', eraStep('modern', 'prismatic', 'led', 'led'), 'LED headlamps, street lamps and signals, bright prismatic signs']],
+    note: 'Beams are stand-ins until a saved beam is named with #sealed, #halogen or #modern. Car faces need the 3D renderer.' };
+  const ROWS = [SKYROW, ERAROW, ...GROUPS];
   const groupOf = (id) => ROWS.find((g) => g.id === id);
   const defs = (() => { let d = null; return () => d || (d = RF.Options.defaults ? RF.Options.defaults() : {}); })();
   const val = (o, k) => (k === 'wetness' ? D().wetnessOf(o || {}) : k === 'wet' ? D().wetnessOf(o || {}) > 0 : o && o[k] !== undefined ? o[k] : k === 'glareModel' ? 'current' : defs()[k]);

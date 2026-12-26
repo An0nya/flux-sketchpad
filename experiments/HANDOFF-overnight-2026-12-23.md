@@ -294,3 +294,12 @@ Road surfaces: happy with the result. KEEP OPEN: she wants to dig into how they 
 - OBSERVED (Mac, stage probe, 2552 x 1436, two city spots, 19-21 sources): dry streaks 7 ms of the road stage -> 3 (faint) -> 2 (fewest); wet 8.5 -> 6.5 -> 4.5; last stage up to 5.8 -> 3. Largest picture change: faint 4 of 255; fewest 78 in 0.04 % of wet pixels. JS side: streaks 1-4 ms in the city, not the five-fold; the phone's GPU is INFERRED as the cause. Not timed on the phone.
 - A trap: replaying a pass to time it gives nonsense (early depth rejects everything). Use `gpuStages` + `V.gl.stageProbe`.
 - Wet road presets Simple and up use faint. Reuse reflections is no longer greyed out on a dry road with dry streaks (13.8 -> 11.2 ms JS in the city).
+
+## 12-26: eye, dry softness, mph, eras (all opt-in; the endless road is US by default now)
+- EYE (`eyeModel`): glare has its own exposure (`kGlare`): it holds (`glareHold`) while the scene dims and is only partly cancelled (`glareComp`). Scene adaptation is partial (`eyeShare`) with a fast and a slow recovery part. Display correction, not physiology; every timing is a GUESS. `driverAge` = CIE 146 age term at 5 deg, relative to 25; slower recovery with age is NOT modelled.
+- `drySoft`: dry streak lobe and its floor. At 3 the light spreads so thin that streaks nearly vanish; Streak gain brings them back.
+- `roadCountry` auto/us/eu: auto = US on the endless road, elsewhere the lamp design's rules as before. US limits by settlement and road type (round numbers), R2-1 signs where the limit changes, mph readouts.
+- ERAS (`js/era-kit.js`, Era row on the Look tab): `trafficShuffle` sealed/halogen/modern, `carLamps`, `signSheeting`, `streetLamps` + mercury, `signalLamps`. Stand-in beams come from formulas; a saved low beam with #sealed, #halogen or #modern in its name replaces that era's stand-ins.
+  - Sourced: ITE 2005 LED minimums 365 / 910 / 475 cd (red / yellow / green; Wisconsin DOT product lists); beads, then encapsulated beads in the 70s, prisms in the 80s (FHWA); mercury from the 50s, sodium from the 70s (LA street lighting history).
+  - Guessed: bulb signals at half the LED figures, fade 0.09 s, sheeting x0.28 / x3, mercury 7600 lm and its colour, all beam shapes and candela.
+- Raw shader pins TS-undergrowth / tree-style / shade-once moved: the dry-streak block gained `aMin`, which is the old constant 0.1 unless DRYSOFT is on.

@@ -87,6 +87,8 @@ const GLYPH = {
   7: [[[0, 2], [1, 2], [.32, 0]]],
   8: [[...arc(.5, 1.5, .44, -PI / 2, 1.5 * PI, 14)], [...arc(.5, .52, .5, PI / 2, 2.5 * PI, 14)]],
   9: [[[.15, .05], ...arc(-.05, 1.45, 1.05, -PI * .38, 0, 6).slice(1), ...arc(.5, 1.45, .5, 0, 2 * PI, 14).slice(1)]],
+  S: [[[.92, 1.75], ...arc(.5, 1.5, .5, PI * .3, PI * 1.35, 8), ...arc(.5, .5, .5, PI * .35, -PI * .8, 8)]], E: [[[1, 2], [0, 2], [0, 0], [1, 0]], [[0, 1], [.8, 1]]], D: [[[0, 0], [0, 2], [.4, 2], ...arc(.4, 1.4, .6, PI / 2, 0, 5), ...arc(.4, .6, .6, 0, -PI / 2, 5), [0, 0]]],
+  L: [[[0, 2], [0, 0], [.95, 0]]], I: [[[.5, 0], [.5, 2]]], T: [[[0, 2], [1, 2]], [[.5, 2], [.5, 0]]],
   M: [[[0, 0], [0, 2], [.5, .9], [1, 2], [1, 0]]], P: [[[0, 0], [0, 2], [.55, 2], ...arc(.55, 1.5, .5, PI / 2, -PI / 2, 8).slice(1), [0, 1]]], H: [[[0, 0], [0, 2]], [[1, 0], [1, 2]], [[0, 1], [1, 1]]],
 };
 function text(B, str, zc, h, m) {
@@ -102,8 +104,11 @@ function sign(key) {
     const s = .457, o = rect(s, s, US_PLATE), n = rect(s - .03, s - .03, US_PLATE);
     B.box(-0.045, XB, -0.05, 0.05, US_PLATE - .15, US_PLATE + .15, BACK); fanU(B, XB, o, BACK); fanU(B, XF, o, YEL); loop(B, XE, rect(s - .012, s - .012, US_PLATE), n, DARK);
     text(B, rest[0], US_PLATE + .055, .17, DARK); text(B, 'MPH', US_PLATE - .135, .075, DARK);
-  } else if (key.startsWith('de-274-')) {   // Zeichen 274, 600 mm: white, red ring, black number
-    const o = ngon(40, .3, DE_274), n = ngon(40, .245, DE_274);
+  } else if (key.startsWith('r-limit-')) {   // R2-1, 24 x 30 in: white, black border and letters
+    const w = .61, h = .762, zc = 1.73 + h / 2; post(B, zc + .3, zc - .3, zc + .3); fanU(B, XB, rect(w, h, zc), BACK); fanU(B, XF, rect(w, h, zc), WHITE); loop(B, XE, rect(w - .03, h - .03, zc), rect(w - .06, h - .06, zc), DARK);
+    text(B, 'SPEED', zc + .245, .1, DARK); text(B, 'LIMIT', zc + .105, .1, DARK); text(B, rest[1] || rest[0], zc - .15, .27, DARK);
+  } else if (key.startsWith('de-274-') || key.startsWith('de-limit-')) {   // Zeichen 274, 600 mm: white, red ring, black number
+    const o = ngon(40, .3, DE_274), n = ngon(40, .245, DE_274); if (key.startsWith('de-limit-')) post(B, DE_274 + .2, DE_274 - .2, DE_274 + .2);
     B.box(-0.045, XB, -0.05, 0.05, DE_274 - .15, DE_274 + .15, BACK); fanU(B, XB, o, BACK); fanU(B, XF, o, WHITE); loop(B, XE, o, n, RED);
     text(B, rest[0], DE_274, .2, DARK);
   } else if (kind === 'chev' || kind === '625') {   // W1-8 (18 x 24 in, black on yellow, no border) / Zeichen 625 (red on white; size: the US one, a default)

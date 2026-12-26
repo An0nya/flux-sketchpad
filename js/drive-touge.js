@@ -17,9 +17,9 @@
   }
   // The endless road (12-23, option freeRoad): with a plan set, the pass pipeline draws that road instead of the 1.6 km lap. null = the pass, unchanged.
   let PLAN = null, GROUND = null;
-  function usePlan(want) {   // want: null | { seed, settings, dist, lane }; called before each frame's route. New settings re-plan only what is past the view.
-    if (!want) { PLAN = GROUND = null; return null; } const key = String(want.settings || '');
-    if (!PLAN || PLAN.seed !== (want.seed | 0) || want.log && JSON.stringify(PLAN.log) !== JSON.stringify(want.log)) { const log = want.log && want.log.length ? want.log : [[key, 0]]; PLAN = RF.RoadPlan.make(want.seed, log[0][0]); for (const [q, from] of log.slice(1)) PLAN.reroll(q, from); PLAN.log = log.slice(); PLAN.key = log[log.length - 1][0]; GROUND = null; } if (PLAN.key !== key) { const from = RF.RoadPlan.rerollFrom(want.dist || 0); PLAN.reroll(key, from); PLAN.log.push([key, from]); PLAN.key = key; if (GROUND) GROUND.clear(); }
+  function usePlan(want) {   // want: null | { seed, settings, dist, lane, us }; called before each frame's route. New settings re-plan only what is past the view.
+    if (!want) { PLAN = GROUND = null; return null; } const key = String(want.settings || ''), us = !!want.us;
+    if (!PLAN || PLAN.seed !== (want.seed | 0) || PLAN.us !== us || want.log && JSON.stringify(PLAN.log) !== JSON.stringify(want.log)) { const log = want.log && want.log.length ? want.log : [[key, 0]]; PLAN = RF.RoadPlan.make(want.seed, log[0][0], us); for (const [q, from] of log.slice(1)) PLAN.reroll(q, from); PLAN.log = log.slice(); PLAN.key = log[log.length - 1][0]; GROUND = null; } if (PLAN.key !== key) { const from = RF.RoadPlan.rerollFrom(want.dist || 0); PLAN.reroll(key, from); PLAN.log.push([key, from]); PLAN.key = key; if (GROUND) GROUND.clear(); }
     if (!GROUND || GROUND.lane !== want.lane) GROUND = RF.RoadGround.make(PLAN, want.lane); return PLAN;
   }
   // Our car's body on its springs (option suspension, js/drive-suspension.js): null = the car is fixed to the road, as before. Only used at the exact station it was made for.
@@ -459,7 +459,7 @@
       const past = (c + 1) * 300 > dist + 340;   // the drawn ground ends ~345 m ahead: plants of this stretch beyond it hung in the sky (12-23)
       for (const ob of vf) { if (past && A.frame(ob.x, ob.y).s > 340) continue; ob.foliageId = ob.foliageId.replace(/^(-?1):/, '$1:c' + c + '_'); obs.push(ob); }   // the side stays first (undergrowth reads it)
     }
-    const deerOn = D.Models.deerEnabled(p), lampRGB = p.src.tiles.lamps === 'led' ? [1, .85, .66] : [1, .43, .10], lights = [];
+    const deerOn = D.Models.deerEnabled(p), lampRGB = RF.Era.lampRGB(p.src.tiles.lamps), lights = [];
     if (flags.animals !== false) for (const c of crestDeer(dist)) {
       // Behaviour on: the flat scenes' deer model, attention and bolt (tauOf is the activate clock; -1 = still grazing). Off: the original standing deer.
       const att = deerOn ? D.Models.deerAttention(seedOf(p) + ':' + c.id, tauOf ? tauOf('@' + c.id) : -1) : null, bolting = !!att && att.state === 'bolt', d = bolting ? Math.max(0, att.elapsed - att.bolt) * 3.8 : 0;
@@ -707,7 +707,7 @@
     }
     // WETREFL: the reflection path (lamp -> road point -> eye) against the world's objects, in the world frame (terrain is ribbon.mirror's job)
     const reflBlocked=ribbon?(Lc,Pc)=>{const Lw=apply(axes,Lc),Pw=apply(axes,Pc),Pu=[Pw[0],Pw[1],Pw[2]+.05];return D.occluded(Lw,Pw,obs,1.5)||D.occluded(Pu,eye,obs);}:undefined;
-    return D.glareSources(sources,[-2,.37,1.2],undefined,{lights,streakLimit:opts.streakLimit,lampClass:opts.lampClass,lampKind:opts.lampKind,wetVeil:opts.wetVeil,wetness:opts.wetness,wetSheen:opts.wetSheen,wetBouncePlane:opts.wetBouncePlane,dryStreaks:opts.dryStreaks,roadSurfaces:opts.roadSurfaces,roadSurface:opts.roadSurface,wetModel:opts.wetModel,wetGain:opts.wetGain,wetAlong:opts.wetAlong,wetAcross:opts.wetAcross,wetTail:opts.wetTail,wetRoughDry:opts.wetRoughDry,wetVeilStreak:opts.wetVeilStreak,streakOcclusion:opts.streakOcclusion,A,ribbon,reflBlocked,wetGlareFlat:opts.wetGlareFlat,wetGlareEllipse:opts.wetGlareEllipse});   // wetVeil (4-N) passes through, as in the flat scenes; so do the dry-streak floor and road surface (they were dropped on the pass)
+    return D.glareSources(sources,[-2,.37,1.2],undefined,{lights,streakLimit:opts.streakLimit,lampClass:opts.lampClass,lampKind:opts.lampKind,wetVeil:opts.wetVeil,wetness:opts.wetness,wetSheen:opts.wetSheen,wetBouncePlane:opts.wetBouncePlane,dryStreaks:opts.dryStreaks,drySoft:opts.drySoft,roadSurfaces:opts.roadSurfaces,roadSurface:opts.roadSurface,wetModel:opts.wetModel,wetGain:opts.wetGain,wetAlong:opts.wetAlong,wetAcross:opts.wetAcross,wetTail:opts.wetTail,wetRoughDry:opts.wetRoughDry,wetVeilStreak:opts.wetVeilStreak,streakOcclusion:opts.streakOcclusion,A,ribbon,reflBlocked,wetGlareFlat:opts.wetGlareFlat,wetGlareEllipse:opts.wetGlareEllipse});   // wetVeil (4-N) passes through, as in the flat scenes; so do the dry-streak floor and road surface (they were dropped on the pass)
   }
   function eyeLux(p, car) {
     const A=p.A, q=A.surface(car.rel,car.off,1.1), a=attitude(A.dist, A.touge, A), axis=[a.forward,a.left,a.up], dot=(v,w)=>v.reduce((s,x,i)=>s+x*w[i],0);

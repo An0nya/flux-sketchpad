@@ -26,6 +26,9 @@
     'street':         { ours: 1, theirs: 1, turn: false, median: 0, shoulder: .6, kmh: 40, minR: 60, crown: .025, rough: .012, lines: 'two' },
     'backroad':       { ours: 1, theirs: 1, turn: false, median: 0, shoulder: .4, kmh: 50, minR: 45, crown: .035, rough: .035, lines: 'none' },
   };
+  // US limits in mph (12-26, Anya: the road is built to US design): typical posted numbers, not one state's law. Motorways go by the country round them, other roads by the lower of road and settlement.
+  const MPH = 1.609344, US = { motorway: { city: 55, suburb: 65, rural: 70, wild: 70 }, settle: { city: 35, suburb: 45, rural: 55, wild: 55 }, road: { 'surface-2+2': 45, 'suburban-1+1': 35, 'two-lane': 55, street: 25, backroad: 35 } };
+  const usMph = (settlement, road) => (ROAD[road].lines === 'motorway' ? US.motorway[settlement] : Math.min(US.road[road], US.settle[settlement]));
   const SETTLE = {   // densities 0..1; lamps = street lamps wanted
     city: { kmh: 50, buildings: .95, junctions: .7, people: .9, traffic: .9, lamps: true }, suburb: { kmh: 60, buildings: .6, junctions: .45, people: .45, traffic: .6, lamps: true },
     rural: { kmh: 90, buildings: .12, junctions: .15, people: .05, traffic: .3, lamps: false }, wild: { kmh: 110, buildings: 0, junctions: .03, people: 0, traffic: .15, lamps: false },
@@ -65,7 +68,7 @@
     out.curviness = num(o.curviness, 1, .25, 4); out.bumps = num(o.bumps, 1, 0, 3); out.turns = num(o.turns, 0, 0, 1);
     out.ask = o.ask && typeof o.ask === 'object' && Number.isInteger(o.ask.from) && (o.ask.dir === 1 || o.ask.dir === -1) ? { dir: o.ask.dir, from: o.ask.from } : null; return out;
   }
-  function make(seed, settings) {
+  function make(seed, settings, us) {
     let cfg = parse(settings); const tiles = [], runs = Object.fromEntries(AXES.map((a) => [a, []])); seed |= 0;
     const last = (a) => runs[a][runs[a].length - 1], value = (a) => { const r = last(a); return r ? r.value : null; };
     const limit = () => Math.min(SETTLE[value('settlement') || 'rural'].kmh, ROAD[value('road') || 'two-lane'].kmh);
@@ -104,7 +107,7 @@
     function build(k) {
       step(k); const v = Object.fromEntries(AXES.map((a) => [a, value(a)])), p = tiles[k - 1], R = (i) => h32(seed, 101, k, i), rd = ROAD[v.road], re = RELIEF[v.relief], se = SETTLE[v.settlement];
       const mix = (key) => { const r = last('settlement'), u = r.from && r.style === 'gradual' ? clamp((k - r.start + 1) / 4, 0, 1) : 1; return u < 1 ? SETTLE[r.from][key] * (1 - u) + se[key] * u : se[key]; };   // densities blend over 4 tiles
-      const t = { k, s0: k * TILE, ...v, kmh: Math.min(se.kmh, rd.kmh), lamps: se.lamps || v.road === 'dense-highway', buildings: mix('buildings'), people: mix('people'), traffic: mix('traffic'), side: R(1) < .5 ? -1 : 1, phase: R(2) * 50, curvature: 0, kind: 'straight', event: null, bump: null, junction: false };
+      const t = { k, s0: k * TILE, ...v, kmh: us ? usMph(v.settlement, v.road) * MPH : Math.min(se.kmh, rd.kmh), lamps: se.lamps || v.road === 'dense-highway', buildings: mix('buildings'), people: mix('people'), traffic: mix('traffic'), side: R(1) < .5 ? -1 : 1, phase: R(2) * 50, curvature: 0, kind: 'straight', event: null, bump: null, junction: false };
       // grade: up and down with the relief; the further from the start height, the likelier the climb turns over. A change is spread over the 200 m between tile centres.
       const g0 = p ? p.grade : 0, dir0 = p ? p.dir : R(3) < .5 ? -1 : 1, z = p ? p.zc : 0, turn = re.flip + clamp(z * dir0 / 600, -.2, .5); t.dir = R(4) < turn ? -dir0 : dir0;
       const cap = v.road === 'dense-highway' ? .05 : v.road === 'remote-highway' ? .065 : .12; t.grade = clamp(t.dir * (re.g[0] + (re.g[1] - re.g[0]) * R(5)), g0 - .15, g0 + .15); t.grade = clamp(t.grade, -cap, cap);
@@ -161,7 +164,7 @@
       for (const a of AXES) { const keep = runs[a].filter((r) => r.start < fromK); runs[a].length = 0; runs[a].push(...keep); const r = last(a); if (r) r.end = Math.min(r.end, fromK); }
       plan.version++; plan.from = fromK; return plan;
     }
-    const plan = { seed, version: 0, from: 0, tile, z, grade, section, reroll, runs, settings: () => cfg }; return plan;
+    const plan = { seed, us: !!us, version: 0, from: 0, tile, z, grade, section, reroll, runs, settings: () => cfg }; return plan;
   }
   // the first tile a live change may touch: past the drawn ribbon (347 m ahead of the car) plus the 100 m its height needs
   const rerollFrom = (dist) => Math.ceil((dist + 347 + 100) / TILE);
@@ -176,6 +179,7 @@
     const v = { wear, posts: r < chance ? 'all' : r < chance + .4 ? 'bends' : null, studs: u('stud') < stud * (eu ? .65 : 1) * (high ? .3 : 1), studLoss: .3 * wear };
     if (memo.size > 4000) memo.clear(); memo.set(key, { q, v }); return v;
   }
-  RF.RoadPlan = { TURN, upkeep, hash, LADDERS, AXES, ROAD, SETTLE, RELIEF, TILE, parse, make, rerollFrom, pair };
+  const limitNumber = (plan, t) => (plan.us ? Math.round(t.kmh / MPH / 5) * 5 : t.kmh), limitText = (plan, t) => limitNumber(plan, t) + (plan.us ? ' mph' : ' km/h');   // what the sign says
+  RF.RoadPlan = { usMph, limitNumber, limitText, TURN, upkeep, hash, LADDERS, AXES, ROAD, SETTLE, RELIEF, TILE, parse, make, rerollFrom, pair };
   if (typeof module === 'object' && module && module.exports) module.exports = RF.RoadPlan;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

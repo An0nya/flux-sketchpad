@@ -84,15 +84,15 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | group | label | options | toolbar | More | advanced air | advanced halo | sidebar | no control |
 |---|---|---|---|---|---|---|---|---|
 | `view` | Camera and playback | 21 | 3 | 18 | 0 | 0 | 0 | 0 |
-| `road` | Road and route | 21 | 3 | 16 | 0 | 0 | 0 | 2 |
-| `surface` | Road surface | 33 | 0 | 30 | 0 | 0 | 1 | 2 |
+| `road` | Road and route | 22 | 3 | 17 | 0 | 0 | 0 | 2 |
+| `surface` | Road surface | 34 | 0 | 31 | 0 | 0 | 1 | 2 |
 | `air` | Fog and air beam | 24 | 0 | 12 | 10 | 1 | 0 | 1 |
 | `halo` | Traffic halo | 37 | 0 | 4 | 0 | 33 | 0 | 0 |
 | `street-lamps` | Street lamps | 9 | 0 | 9 | 0 | 0 | 0 | 0 |
 | `traffic` | Traffic | 19 | 0 | 16 | 0 | 0 | 1 | 2 |
-| `scenery` | Scenery and objects | 39 | 0 | 39 | 0 | 0 | 0 | 0 |
+| `scenery` | Scenery and objects | 42 | 0 | 42 | 0 | 0 | 0 | 0 |
 | `own-lamp` | Our lamp | 7 | 0 | 6 | 0 | 0 | 1 | 0 |
-| `exposure` | Exposure and eye | 34 | 1 | 33 | 0 | 0 | 0 | 0 |
+| `exposure` | Exposure and eye | 39 | 1 | 38 | 0 | 0 | 0 | 0 |
 | `performance` | Speed and quality | 12 | 0 | 10 | 0 | 0 | 0 | 2 |
 | `diagnostics` | Panels and layout | 9 | 0 | 9 | 0 | 0 | 0 | 0 |
 | `internal` | Internal (no control) | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
@@ -148,6 +148,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `freeRoad` | endless road on the 3D ribbon (prototype) | profile | toolbar | false | needs `gpuOn` [none] |
 | `freeRoadSettings` | endless road settings JSON (five axes, curviness, bumps) | profile | More | "" | needs `freeRoadOn` [hidden] |
 | `suspension` | suspension (our car on springs) | profile | More | "off" | needs `gpuOn` [none], `suspensionPass` [hidden] |
+| `roadCountry` | road country | profile | More | "auto" | - |
 
 #### Road surface (`surface`)
 
@@ -186,6 +187,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `glareReuse` | reuse last frame's reflections | profile | More | "off" | needs `wetOn` [disabled], `wetSheenOn` [disabled], `wetVeilOn` [disabled] |
 | `roadWear` | road surface by road type | profile | More | "off" | needs `gpuOn` [none], `suspensionPass` [hidden] |
 | `streakLimit` | limit on road streaks | profile | More | "off" | needs `gpuOn` [none] |
+| `drySoft` | dry streak softness | profile | More | 1 | needs `gpuOn` [none] |
 
 #### Fog and air beam (`air`)
 
@@ -339,6 +341,9 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `terrainDetail` | terrain detail (prototype) | profile | More | false | needs `gpuOn` [none] |
 | `meshActors` | mesh deer and people (prototype) | profile | More | false | needs `gpuOn` [none] |
 | `carModels` | car bodies | profile | More | "classic" | needs `gpuOn` [none] |
+| `carLamps` | headlamp shape | profile | More | "body" | needs `gpuOn` [none] |
+| `signSheeting` | sign sheeting | profile | More | "sheeting" | - |
+| `signalLamps` | traffic signal lamps | profile | More | "fixed" | - |
 
 #### Our lamp (`own-lamp`)
 
@@ -390,6 +395,11 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `hdrKnee` | HDR shoulder knee | extra | More | (unset) | needs `glareModelOn` [disabled] |
 | `hdrTransport` | HDR hand-off | extra | More | (unset) | needs `glareModelOn` [disabled] |
 | `ambient` | ambient light (lx) | profile | More | 0 | - |
+| `eyeModel` | partial eye adaptation | profile | More | "off" | needs `gpuOn` [none] |
+| `eyeShare` | share of the glare the eye makes up for | profile | More | 0.6 | needs `gpuOn` [none] |
+| `glareComp` | share of the dimming the haze follows | profile | More | 0.5 | needs `gpuOn` [none] |
+| `glareHold` | how long the haze holds its size | profile | More | 4 | needs `gpuOn` [none] |
+| `driverAge` | driver age | profile | More | 0 | needs `gpuOn` [none] |
 
 #### Speed and quality (`performance`)
 

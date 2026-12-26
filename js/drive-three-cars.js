@@ -16,13 +16,22 @@ void main(){vec4 p=instanceMatrix*vec4(position,1);L=position;Ln=normal;vPart=aP
 const OCC = 'if(ray.z<0.0 && t>=-eye.z/ray.z)discard;';
 const fragment = lighting + `
 varying vec3 worldPoint,worldNormal,L,Ln,vPaint,vHead;varying vec4 vLamp;varying float vPart;
-uniform int maskMode,kind;uniform float samples;uniform vec4 cWheel,cGlass,cDoors,cEnds;   /* cWheel: axles, radius, half-width  cGlass: belt, roof, windscreen foot, rear glass foot  cDoors: three gaps, underside  cEnds: front, rear, roof front, roof rear */
+uniform int maskMode,kind,face;uniform vec2 cHead;uniform float samples;uniform vec4 cWheel,cGlass,cDoors,cEnds;   /* cWheel: axles, radius, half-width  cGlass: belt, roof, windscreen foot, rear glass foot  cDoors: three gaps, underside  cEnds: front, rear, roof front, roof rear */
 float px;   /* metres a pixel covers here */
 float bx(vec2 q,vec2 c,vec2 h,float r){vec2 d=abs(q-c)-h+r;return 1.0-smoothstep(-.5*px,.5*px,length(max(d,0.0))+min(max(d.x,d.y),0.0)-r);}
 float ln(float v,float w){return (1.0-smoothstep(w,w+px,abs(v)))*min(1.0,2.5*w/px);}
 float ds(vec2 q,float r){return 1.0-smoothstep(r-.5*px,r+.5*px,length(q));}
 /* front lamps: x = lens, y = lit. q: (|y|, z) */
 vec2 frontLamp(vec2 q){
+ /* ERAS (option carLamps): face 1 = sealed beams, two rectangles or one 7-inch round; 2 = moulded halogen, a hazed lens on the hatchback, an early projector on the fastback; 3 = as modelled, with LEDs on the van too */
+ vec2 e=q-cHead;float er=length(e);
+ if(face==1){if(kind==1||kind==2){float c=ds(e,.089);return vec2(c,c*(.16+.12*cos(q.x*260.0)+.72*exp(-dot(e*vec2(.8,1.0),e*vec2(.8,1.0))/1.7e-3))*(1.0-.6*smoothstep(.080,.086,er)));}
+  vec2 g=vec2(abs(e.x)-.088,e.y);float c=bx(g,vec2(0),vec2(.080,.048),.012);return vec2(c,c*(.14+.10*cos(q.x*260.0)+.76*exp(-dot(g*vec2(.7,1.0),g*vec2(.7,1.0))/9e-4)));}
+ if(face==2){vec2 g=vec2(e.x,e.y-.10*e.x);float c=bx(g,vec2(0),vec2(.165,.060),.03);
+  if(kind==1)return vec2(c,c*(.34+.34*exp(-dot(e,e)/6e-3)));
+  if(kind==3){vec2 d=e+vec2(.045,0);return vec2(c,c*max(ds(d,.034),.05+.10*ds(e-vec2(.075,0),.036)));}
+  vec2 d=e+vec2(.05,0);return vec2(c,c*(.06+.12*step(.5,fract(q.x*22.0))*exp(-dot(e,e)/1.2e-2)+.85*exp(-dot(d,d)/9e-4)));}
+ if(face==3&&kind==4){float c=bx(e,vec2(0),vec2(.125,.125),.04);vec2 g=vec2((fract((e.x+.10)/.0667)-.5)*.0667,e.y);return vec2(c,c*max(bx(e,vec2(0.0,.095),vec2(.11,.008),.006),ds(g,.022)*step(abs(e.x),.10)));}
  if(kind==0){float c=bx(q,vec2(.63,.665),vec2(.185,.055),.02);return vec2(c,c*max(bx(q,vec2(.63,.708),vec2(.175,.006),.004),max(bx(q,vec2(.800,.670),vec2(.006,.040),.004),max(ds(q-vec2(.56,.655),.026),ds(q-vec2(.69,.655),.026)))));}
  if(kind==1){vec2 d=q-vec2(.60,.70);float r=length(d),c=ds(d,.092),a=atan(d.y,d.x);return vec2(c,c*max((1.0-smoothstep(.006,.006+px,abs(r-.076)))*step(.35,abs(a+1.57)),ds(d,.034)));}
  if(kind==2){float t=bx(q,vec2(.62,.945),vec2(.215,.014),.01),c=bx(q,vec2(.68,.74),vec2(.095,.085),.02);vec2 g=(fract((q-vec2(.585,.655))/vec2(.095,.085))-.5)*vec2(.095,.085);return vec2(max(t,c),max(t,c*(.10+.9*exp(-dot(g,g)/3.5e-4))));}
@@ -78,21 +87,22 @@ void main(){
 `;
 const LUM = { head: 900, tail: 60, stop: 420, signal: 420 };   // cd/m2 of the lit pattern
 export function modernCars(scene, uniforms) {
-  const groups = new Map(), lamps = new Map(), matrix = new T.Matrix4(), rot = new T.Quaternion(), one = new T.Vector3(1, 1, 1), at = new T.Vector3(), state = { cars: 0, triangles: 0 };
+  const groups = new Map(), lamps = new Map(), matrix = new T.Matrix4(), rot = new T.Quaternion(), one = new T.Vector3(1, 1, 1), at = new T.Vector3(), state = { cars: 0, triangles: 0 }; let face = 0;
   const group = (k, fine, n) => {
     const key = k + ':' + fine; let g = groups.get(key); if (g && g.mesh.instanceMatrix.count >= n) return g; if (g) { scene.remove(g.mesh); g.mesh.geometry.dispose(); g.mesh.dispose(); g.mesh.material.dispose(); }
     const S = RF.CarShapes.shape(k, fine), K = RF.CarShapes.KINDS[k], cap = Math.max(8, 2 * n), geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(S.pos, 3)); geo.setAttribute('normal', new T.BufferAttribute(S.nrm, 3)); geo.setAttribute('aPart', new T.BufferAttribute(S.part, 1)); for (const [a, w] of [['iPaint', 3], ['iHead', 3], ['iLamp', 4]]) geo.setAttribute(a, new T.InstancedBufferAttribute(new Float32Array(w * cap), w));
-    const H = Math.max(...K.gh.map((p) => p[1])), local = { ...uniforms, maskMode: { value: 0 }, samples: { value: 1 }, kind: { value: k }, cWheel: { value: new T.Vector4(...K.wx, K.R, K.W) }, cGlass: { value: new T.Vector4(K.belt, H, K.gh[0][0], K.gh[3][0]) }, cDoors: { value: new T.Vector4(...K.doors, K.lo) }, cEnds: { value: new T.Vector4(K.f, K.r, K.gh[1][0], K.gh[2][0]) } };
+    const H = Math.max(...K.gh.map((p) => p[1])), local = { ...uniforms, maskMode: { value: 0 }, samples: { value: 1 }, kind: { value: k }, face: { value: 0 }, cHead: { value: new T.Vector2(...K.head) }, cWheel: { value: new T.Vector4(...K.wx, K.R, K.W) }, cGlass: { value: new T.Vector4(K.belt, H, K.gh[0][0], K.gh[3][0]) }, cDoors: { value: new T.Vector4(...K.doors, K.lo) }, cEnds: { value: new T.Vector4(K.f, K.r, K.gh[1][0], K.gh[2][0]) } };
     const mesh = new T.InstancedMesh(geo, new T.ShaderMaterial({ uniforms: local, vertexShader: vertex, fragmentShader: fragment, depthTest: true, depthWrite: true, depthFunc: T.LessDepth, side: T.DoubleSide }), cap); mesh.frustumCulled = false; scene.add(mesh); g = { mesh, local, tris: S.triangles }; groups.set(key, g); return g;
   };
   return { state,
+    face(v) { face = Math.max(0, ['body', 'sealed', 'halogen', 'modern'].indexOf(v)); },
     begin() { lamps.clear(); },
     // one lamp disc of car `cid`: remembers what is lit; true = the pattern on the body shows it, so the round dot is not drawn
     lamp(cid, ob, type, dist) { let q = lamps.get(cid); if (!q) lamps.set(cid, q = { on: 0, stop: 0, left: 0, right: 0, tint: null }); if (type === 'head' && ob.emit) { q.on = 1; const m = Math.max(...ob.emit) || 1; q.tint = ob.beamTint || ob.emit.map((v) => v / m); } else if (type === 'chmsl') q.stop = 1; else if (type === 'tail') q.on = 1; else if (ob.ind) { if (ob.emit) q[ob.ind > 0 ? 'left' : 'right'] = 1; } else return false; return type !== 'head' && dist < NEAR; },
     update(cars, eye, ss) {
-      state.cars = cars.length; state.triangles = 0; const lists = new Map(); for (const g of groups.values()) { g.mesh.count = 0; g.local.samples.value = ss; }
+      state.cars = cars.length; state.triangles = 0; const lists = new Map(); for (const g of groups.values()) { g.mesh.count = 0; g.local.samples.value = ss; g.local.face.value = face; }
       for (const ob of cars) { const m = ob.detail, key = RF.CarShapes.kindOf(m.id) + ':' + (Math.hypot(m.x - eye[0], m.y - eye[1]) < FINE); (lists.get(key) || lists.set(key, []).get(key)).push(m); }
-      for (const [key, list] of lists) { const [k, f] = key.split(':'), g = group(+k, f === 'true', list.length), A = g.mesh.geometry.attributes; g.mesh.count = list.length;
+      for (const [key, list] of lists) { const [k, f] = key.split(':'), g = group(+k, f === 'true', list.length), A = g.mesh.geometry.attributes; g.mesh.count = list.length; g.local.face.value = face;
         list.forEach((m, i) => { at.set(m.x, m.y, m.z || 0); if (m.normal) { const B = D.Models.carBasis(m); rot.setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3(...B.X), new T.Vector3(...B.Y), new T.Vector3(...B.U))); } else rot.setFromAxisAngle(new T.Vector3(0, 0, 1), m.yaw + (m.face === -1 ? Math.PI : 0)); matrix.compose(at, rot, one); g.mesh.setMatrixAt(i, matrix);
           const q = lamps.get(m.id) || {}, c = q.tint || [1, 1, 1]; A.iPaint.setXYZ(i, ...RF.CarShapes.paintOf(m.id)); A.iHead.setXYZ(i, ...(q.on ? c.map((v) => v * LUM.head) : [0, 0, 0])); A.iLamp.setXYZW(i, q.on ? LUM.tail : 0, q.stop ? LUM.stop : 0, q.left ? LUM.signal : 0, q.right ? LUM.signal : 0); });
         g.mesh.instanceMatrix.needsUpdate = A.iPaint.needsUpdate = A.iHead.needsUpdate = A.iLamp.needsUpdate = true; state.triangles += g.tris * list.length; }

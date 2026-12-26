@@ -25,13 +25,14 @@
     const state = () => { const c = {}; for (const a of P().AXES) { const L = P().LADDERS[a], x = rows[a][0].value, y = rows[a][1].value; let i = x === '' ? 0 : L.indexOf(x), j = y === '' ? L.length - 1 : L.indexOf(y); if (i > j) [i, j] = [j, i]; if (i === j) c[a] = L[i]; else if (i > 0 || j < L.length - 1) c[a] = { min: L[i], max: L[j] }; } c.curviness = Math.round(100 * Math.pow(2, +curv.value)) / 100; c.bumps = +bumps.value; c.turns = +turns.value; return c; };
     const commit = () => set('freeRoadSettings', text(state()));
     row('Kind of road', sel); sel.addEventListener('change', () => { const v = sel.value; const tn = +turns.value; if (v[0] === 'p') set('freeRoadSettings', text({ ...PRESETS[+v.slice(1)][1], turns: tn })); else if (v[0] === 's') { let q = {}; try { q = JSON.parse(saved()[v.slice(1)] || '{}'); } catch (e) { /* a damaged saved road counts as automatic */ } set('freeRoadSettings', text({ ...q, turns: tn })); } });
+    const land = E('select', { 'data-road': 'country', 'aria-label': 'Country', title: 'Signs, markings, speed limits and the speed unit.' }, ...[['auto', 'automatic (US)'], ['us', 'US'], ['eu', 'Europe']].map(([v, n]) => E('option', { value: v }, n))); land.addEventListener('change', () => set('roadCountry', land.value)); row('Country', land);
     for (const a of P().AXES) { rows[a] = ['from', 'to'].map((end) => { const s = E('select', { 'data-road': a + '-' + end, 'aria-label': NAMES[a] + ' ' + end }, E('option', { value: '' }, end + ': any'), ...P().LADDERS[a].map((r) => E('option', { value: r }, RUNG[r] || r))); s.addEventListener('change', () => { if (end === 'from' && rows[a][1].value === '' && s.value !== '') rows[a][1].value = s.value; commit(); }); return s; }); row(NAMES[a], ...rows[a]); }
     const range = (name, min, max, step) => { const s = E('input', { type: 'range', min, max, step, 'data-road': name, 'aria-label': name }); s.addEventListener('change', commit); return s; };
     const curv = range('curviness', -2, 2, .25), bumps = range('bumps', 0, 3, .25); row('Curviness', curv); row('Bumps', bumps);
     // turning off (12-26): the next corner past the view goes that way. The request is part of the road's settings, so a saved drive keeps it
     const turns = E('select', { 'data-road': 'turns', 'aria-label': 'The road turns off by itself' }, ...[['0', 'never'], ['.4', 'sometimes'], ['1', 'often']].map(([v, n]) => E('option', { value: v }, n))), turnNote = E('small', { 'data-road': 'turn-note', role: 'status' });
     const ask = (dir) => { const plan = RF.Touge.plan, st = RF.DriveAnim._.S(RF.UI); if (!plan) return; let q = {}; try { q = JSON.parse(get().freeRoadSettings || '{}'); } catch (e) { /* unreadable settings count as automatic */ }
-      const from = P().rerollFrom(st.dist || 0); set('freeRoadSettings', text({ ...q, ask: { dir, from } })); const trial = P().make(plan.seed, plan.log[0][0]); for (const [s, k] of plan.log.slice(1)) trial.reroll(s, k); trial.reroll(text({ ...q, ask: { dir, from } }), from);
+      const from = P().rerollFrom(st.dist || 0); set('freeRoadSettings', text({ ...q, ask: { dir, from } })); const trial = P().make(plan.seed, plan.log[0][0], plan.us); for (const [s, k] of plan.log.slice(1)) trial.reroll(s, k); trial.reroll(text({ ...q, ask: { dir, from } }), from);
       let k = from; while (k < from + 12 && !trial.tile(k).turn) k++; const t = k < from + 12 ? trial.tile(k) : null; turnNote.textContent = t ? 'Turning ' + (dir > 0 ? 'left' : 'right') + ' in ' + ((t.turn.a - (st.dist || 0)) / 1000).toFixed(1) + ' km.' : 'No side roads on this kind of road. Pick one that can be a two-lane road, a street or a back road, without fixed water.'; };
     const tl = E('button', { type: 'button', class: 'toggle', 'data-road': 'turn-left' }, 'Left'), tr = E('button', { type: 'button', class: 'toggle', 'data-road': 'turn-right' }, 'Right'); tl.addEventListener('click', () => ask(1)); tr.addEventListener('click', () => ask(-1));
     row('Take the next turning', tl, tr); box.append(turnNote); turns.addEventListener('change', commit); row('Turns off by itself', turns);
@@ -43,13 +44,13 @@
     row('', fresh); row(name, save); box.append(E('small', {}, 'Changes start just past what you can see, so the road under you never jumps.'));
     function sync(o) {
       box.hidden = !(o.freeRoad && o.mountainPass); if (box.hidden) return; const s = o.freeRoadSettings || '', c = P().parse(s), v = which(s), opts = [...PRESETS.map(([n], i) => ['p' + i, n]), ...Object.keys(saved()).map((n) => ['s' + n, n]), ...(v === 'custom' ? [['custom', 'Custom']] : [])], sig = JSON.stringify(opts);
-      if (sel._sig !== sig) { sel._sig = sig; sel.replaceChildren(...opts.map(([a, b]) => E('option', { value: a }, b))); } sel.value = v;
+      if (sel._sig !== sig) { sel._sig = sig; sel.replaceChildren(...opts.map(([a, b]) => E('option', { value: a }, b))); } sel.value = v; land.value = o.roadCountry || 'auto';
       for (const a of P().AXES) { const L = P().LADDERS[a], [i, j] = c[a], any = i === 0 && j === L.length - 1; rows[a][0].value = any ? '' : L[i]; rows[a][1].value = any ? '' : L[j]; } curv.value = Math.log2(c.curviness); bumps.value = c.bumps; turns.value = c.turns > .7 ? '1' : c.turns > 0 ? '.4' : '0';
     }
     return { box, sync };
   }
   // one line for the tile readout: where we are
-  const label = (dist) => { const t = RF.Touge.plan.tile(Math.floor(dist / P().TILE)), n = (v) => RUNG[v] || v; return (dist / 1000).toFixed(1) + ' km · ' + t.settlement + ' · ' + n(t.road) + ' · ' + n(t.relief) + ' ' + (100 * RF.Touge.plan.grade(dist)).toFixed(0) + '% · ' + t.cover + (t.water !== 'none' ? ' · ' + (t.water === 'large' ? 'waterside' : t.water) : '') + (t.event ? ' · ' + t.event.type : '') + ' · ' + t.kmh + ' km/h'; };
+  const label = (dist) => { const t = RF.Touge.plan.tile(Math.floor(dist / P().TILE)), n = (v) => RUNG[v] || v; return (dist / 1000).toFixed(1) + ' km · ' + t.settlement + ' · ' + n(t.road) + ' · ' + n(t.relief) + ' ' + (100 * RF.Touge.plan.grade(dist)).toFixed(0) + '% · ' + t.cover + (t.water !== 'none' ? ' · ' + (t.water === 'large' ? 'waterside' : t.water) : '') + (t.event ? ' · ' + t.event.type : '') + ' · ' + P().limitText(RF.Touge.plan, t); };
   // the Details tab: what was asked for, and what the road is here
   function details(o, dist) {
     const plan = RF.Touge.plan, T = P().TILE, t = plan.tile(Math.floor(dist / T)), n = (v) => RUNG[v] || v, c = P().parse(o.freeRoadSettings || ''), v = which(o.freeRoadSettings || '');
@@ -57,7 +58,7 @@
     if (c.curviness !== 1) mix.push('Curviness ×' + c.curviness); if (c.bumps !== 1) mix.push('Bumps ×' + c.bumps);
     const lane = 3.5, e = plan.section(dist, lane), up = Object.entries(PLACES).map(([k, name]) => [next(k, dist - 150, plan), name]).filter(([s]) => s !== null && s + 130 - dist < 2000).map(([s, name]) => [s + 130 - dist, name]).sort((a, b) => a[0] - b[0]).slice(0, 3);
     return { kind: v[0] === 'p' ? PRESETS[+v.slice(1)][0] : v === 'custom' ? 'Custom' : v.slice(1), mix, here: [NAMES.settlement + ': ' + t.settlement, 'Road: ' + n(t.road), 'Hills: ' + n(t.relief), 'Greenery: ' + t.cover, 'Water: ' + n(t.water)].concat(t.event ? ['In: ' + t.event.type] : []),
-      lanes: Math.max(1, Math.round((e.oursL - e.right) / lane)) + ' / ' + Math.max(1, Math.round((e.left - e.theirsR) / lane)), limit: t.kmh + ' km/h', next: up.length ? up.map(([d, name]) => name + ' in ' + d.toFixed(0) + ' m') : 'nothing within 2 km' };
+      lanes: Math.max(1, Math.round((e.oursL - e.right) / lane)) + ' / ' + Math.max(1, Math.round((e.left - e.theirsR) / lane)), limit: P().limitText(plan, t), next: up.length ? up.map(([d, name]) => name + ' in ' + d.toFixed(0) + ' m') : 'nothing within 2 km' };
   }
   RF.RoadUI = { build, details, next, PLACES, label, PRESETS, text, which, saved };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
