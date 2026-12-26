@@ -116,8 +116,8 @@ const EXEMPT = [
   // solve-worker.js — GPU init fallback + preview drop
   { file: 'solve-worker.js', bodySig: 'return;', why: 'try { p = previewMsg(...) } catch (e) { return; } — "a malformed preview is dropped": the preview is display-only, never affects the solve result. (The gpuInit .catch(() => {}) on line 50 is a Promise method, not a catch block — the extractor does not find it; gpuReady falls back to CPU traceAsync.)' },
   // drive-road-ui.js (12-26): the endless road's saved JSON; unreadable text gives the documented default, automatic
-  { file: 'drive-road-ui.js', bodySig: 'a damaged saved road counts as automatic', why: 'JSON.parse of a road the user saved in this browser. Damaged text leaves q = {}, which is the automatic road; the picker shows it as such.' },
-  { file: 'drive-road-ui.js', bodySig: 'unreadable settings count as automatic', why: 'JSON.parse of freeRoadSettings (saved options or a loaded state file). Unreadable text is the default, the automatic road.' },
+  { file: 'drive-road-ui.js', bodySig: '/* a damaged saved road counts as automatic */', why: 'JSON.parse of a road the user saved in this browser. Damaged text leaves q = {}, which is the automatic road; the picker shows it as such.' },
+  { file: 'drive-road-ui.js', bodySig: '/* unreadable settings count as automatic */', why: 'JSON.parse of freeRoadSettings (saved options or a loaded state file). Unreadable text is the default, the automatic road.' },
   // drive-anim.js — parseCustomPreset: user JSON preset input, returns null (= off) on parse failure
   { file: 'drive-anim.js', bodySig: 'return null;', why: 'try { j = JSON.parse(txt); } catch (e) { return null; } — parseCustomPreset parses user-provided endless preset JSON. Invalid JSON returns null (= off), the validated default. The function is called from src.tiles.custom; a null result means no custom preset, same as "off". Not data-affecting — the endless road uses the seeded biome walk instead.' },
   // endless-axis-config.js — safeJson: the endlessAxes settings JSON from storage or the scene tab.
