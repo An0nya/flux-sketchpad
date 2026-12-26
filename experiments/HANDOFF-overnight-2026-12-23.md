@@ -314,3 +314,7 @@ Same foggy drive (samples/bench/phone-drive.json), DriveBench.sizes, one run eac
 Raw probes (heatProbe, best of a few): GPU shader loop 9 ms Quadro at full clock, 21 ms M4; one-thread JS sum 37 ms Xeon, 29 ms M4.
 Quadro sat at <=37% busy at small sizes, <=62% in the ladder. JS is ~3.4x slower there but the raw loop only ~1.3x: the rest is unexplained (Firefox is the suspect; UNTESTED).
 Not checked: a screenshot of the P520's picture (my capture failed twice). WebGL needs a logged-in desktop session; over ssh alone it is refused.
+Chromium on the P520 (Chrome for Testing 151.0.7922.34, same version as the Mac run; in ~/.cache/ms-playwright/chromium-1234), one run, ms frame / JS: 640x360 47 / 40-45 (Mac repeat 22 / 15); 1534x862 48-51 / 49-53 (Mac 62-64 / 15-18); supersampled 66 / 55 (Mac 115 / 24).
+So Firefox was part of it, but JS is still ~3x slower than on the Mac with the raw loop only ~1.45x slower: unexplained, not profiled. Picture checked by eye in Chromium: right.
+- BUG (OBSERVED): first load in Chromium on the P520 ended in "Drive graphics failed", black picture. Chrome log: "GPU process exited unexpectedly: exit_code=512". It works with --disable-gpu-watchdog; the renderer took over a minute to start on the first load. INFERRED: the watchdog kills the GPU process while the driver compiles our shaders. Launched with --use-angle=gl; Chrome's own defaults not tried.
+- Also seen there: "GL_INVALID_OPERATION: glDrawElementsInstanced: Two textures of different types use the same sampler location" (a few per load). Source not found yet.
