@@ -2713,6 +2713,16 @@
       tests: ['node:car-shapes'],
       note: 'MODERN CARS (12-25, Anya: some models to look at). modern: five bodies made in code, each with another kind of lamp. lineup: the same, plus one of each parked by the 3D road every 400 m. The lamp places follow the body, so glare and light move with them.',
     },
+    {
+      id: 'roadWear', kind: 'profile', type: 'enum', values: ['off', 'by-type'],
+      default: 'off', label: 'road surface by road type',
+      control: '[data-dv="roadWear"]', where: 'more', query: null,
+      group: 'surface', cost: 'recompile',
+      owner: ['js/drive-three-shaders.js', 'js/drive-touge-three.js', 'js/drive-road-ground.js', 'js/drive-three.js', 'js/spec-ui.js'],
+      requires: [need('gpuOn'), need('suspensionPass')],
+      tests: ['node:road-wear'],
+      note: 'ROADCHAR (12-26, Anya: dry streaks should be selective about surface and angle, wet ones too; ripples larger near the car; wheel tracks by surface). by-type: each road class has its own surface (fresh, worn or old asphalt, concrete, chip seal; RF.RoadGround.SURFACE), which sets the dry streak roughness and weight, how rough the wet film is, the brightness, and polish, rubber, oil and water in the wheel tracks of every lane. The wet streak also sharpens at shallow angles and broadens looking down. Wet ripples grow to 3.5 times their size within 8 to 32 m. The mountain pass is worn asphalt. The dry part needs dry streaks. The glare off the road worked out in JavaScript still uses plain asphalt.',
+    },
   ];
 
   // ---- functions (pure)

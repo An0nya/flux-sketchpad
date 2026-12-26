@@ -58,6 +58,11 @@ uniform vec4 wrP; float wrK=1.0, wrA=1.0; vec3 wwT=vec3(0.0);
 #define wwAmt wrP.z
 /* PACK: amount, size, wobble in one slot. RIPSIZE: wrS cell scale; WOBBLE: wwT = the film normal's tilt across the road */
 #endif
+#ifdef ROADCHAR
+// ROADCHAR (option roadWear, 12-26): the road's own character at this point, set by rcSet() before the road band is shaded (3D road only). rcP = dry roughness, dry streak weight,
+// how low the light must come, wet roughness scale; rcR = brightness of the surface, rcG = water held in the wheel tracks, rcNear = 1 beside the car, 0 from 32 m on (ripple size).
+vec4 rcP=vec4(0.5,0.12,0.06,1.0); float rcR=1.0, rcG=1.0, rcNear=0.0, rcM=0.0; bool rcOn=false;
+#endif
 #ifdef WETPATCH
 // WETPATCH (option wetPatches, 11-30): a patchy water film on the road band (drive.js wetPatchAt). surface() sets these only around the road band's shade() call:
 // wpOn = use the local material (dry -> wet asphalt rho / gloss at wpL), wpK = local / road water on the streaks, wpA = film roughness scale. Not defined = the shipped text.
@@ -331,9 +336,13 @@ float retroK(int i,vec3 q) { float f=reflRetro4[i/4][i%4]; if(f<=0.0) return 1.0
 #endif
 #ifdef DRYSTREAK
 float dryGGX(vec3 d,vec3 v,vec3 n) { float rr=length(d); vec3 l=d/rr, h=normalize(l+v); float NoV=dot(n,v), NoL=dot(n,l); if(NoV<=0.0 || NoL<=0.0 || n.z<=0.7) return 0.0;
-  float a=max(0.1,dryA*sqrt(0.5*(NoV+NoL))), a2=a*a, hn=dot(h,n), e=hn*hn*(a2-1.0)+1.0, D=a2/(PI*e*e);
+  float aD=dryA, sD=dryS, kD=1.0;
+#ifdef ROADCHAR
+  if(rcOn) { aD=rcP.x; sD=rcP.z; kD=rcP.y*dryP.w; }
+#endif
+  float a=max(0.1,aD*sqrt(0.5*(NoV+NoL))), a2=a*a, hn=dot(h,n), e=hn*hn*(a2-1.0)+1.0, D=a2/(PI*e*e);
   float Lv=(sqrt(1.0+a2*(1.0-NoV*NoV)/(NoV*NoV))-1.0)*0.5, Ll=(sqrt(1.0+a2*(1.0-NoL*NoL)/(NoL*NoL))-1.0)*0.5;
-  float G=1.0/(1.0+Lv+Ll), F=0.02+0.98*pow(1.0-max(0.0,dot(v,h)),5.0), q=NoL/dryS; return exp(-q*q)*D*F*G/(4.0*NoV*rr*rr); }
+  float G=1.0/(1.0+Lv+Ll), F=0.02+0.98*pow(1.0-max(0.0,dot(v,h)),5.0), q=NoL/sD; return kD*exp(-q*q)*D*F*G/(4.0*NoV*rr*rr); }
 #endif
 float wetGGX(vec3 d,vec3 v,vec3 n) {
   float rr=length(d); vec3 l=d/rr, h=normalize(l+v);
@@ -342,7 +351,7 @@ float wetGGX(vec3 d,vec3 v,vec3 n) {
   if(n.z<=0.7) return 0.0;   // GGXV (10-29): no water film on faces steeper than ~45 deg (box and kerb sides); the CPU sheen is road-plane only (drive.js nz === 1). Sloped pass road keeps it
 #ifdef WETTUNE
   float a=wetAB.x, b=wetAB.y;
-#elif defined(WETPATCH) || defined(WETRIPPLE)
+#elif defined(WETPATCH) || defined(WETRIPPLE) || defined(ROADCHAR)
   float a=0.25, b=0.05;
 #else
   const float a=0.25, b=0.05;
@@ -353,6 +362,9 @@ float wetGGX(vec3 d,vec3 v,vec3 n) {
 #ifdef WETRIPPLE
   a*=wrA; b*=wrA;
   if(wwAmt>0.0) { n=normalize(n+wwT); NoV=dot(n,v); NoL=dot(n,l); if(NoV<=0.0 || NoL<=0.0) return 0.0; }   /* WOBBLE */
+#endif
+#ifdef ROADCHAR
+  if(rcOn) { float q=rcP.w*clamp(pow(0.5*(NoV+NoL)/0.06,0.35),0.6,1.9); a*=q; b*=q; }   // the film follows the stones: at a shallow angle only its level tops show (sharp), looking down all of it does (broad). 0.06 = the middle distance, where nothing changes
 #endif
   vec3 pt=v-n*NoV; vec3 t=length(pt)>1e-6 ? normalize(pt) : vec3(1.0,0.0,0.0), bt=cross(n,t);
   float ht=dot(h,t), hb=dot(h,bt), hn=dot(h,n);
@@ -367,6 +379,9 @@ float wetGGX(vec3 d,vec3 v,vec3 n) {
   }
 #endif
   float G=1.0/(1.0+Lv+Ll), VoH=dot(v,h), F=0.02+0.98*pow(1.0-max(0.0,VoH),5.0);
+#ifdef ROADCHAR
+  if(rcOn) F*=rcG;
+#endif
   return D*F*G/(4.0*NoV*rr*rr);
 }
 #ifdef LAMPSM
@@ -389,6 +404,9 @@ vec3 shade(vec3 p,vec3 n,vec3 v,int id) {
   vec4 gloss=texelFetch(materials,ivec2(id,2),0);
 #ifdef WETPATCH
   if(wpOn) { rho=mix(wpRho0,wpRho1,wpL); gloss.x=exp(mix(log(wpG0.x),log(wpG1.x),wpL)); gloss.y=mix(wpG0.y,wpG1.y,wpL); }
+#endif
+#ifdef ROADCHAR
+  if(rcOn && id==0) rho*=rcR;
 #endif
   vec3 r=rho*ambient*(0.5+0.5*n.z)/PI;
   float NoV=dot(n,v);
@@ -493,20 +511,37 @@ float markCover(float s,float off,float hl) { float n=0.65*mfN(vec2(s/0.5,off/0.
 // WETRIPPLE: twin of rippleAt in drive.js (s = world arc length, hl = along-road footprint)
 void wrSet(float s,float off,float hl,vec2 nm) { float L0=4.0*wrS, L1=1.2*wrS, f0=1.0-smoothstep(0.3*L0,L0,hl), f1=1.0-smoothstep(0.3*L1,L1,hl);
   float c=clamp(3.3*(0.6*f0*(mfN(vec2(s/L0+13.0,off/(12.0*wrS)+13.0))-0.5)+0.4*f1*(mfN(vec2(s/L1+71.0,off/(5.0*wrS)+71.0))-0.5)),-1.0,1.0);
+#ifdef ROADCHAR
+  if(rcNear>0.0) { float n0=1.0-smoothstep(1.05*L0,3.5*L0,hl), n1=1.0-smoothstep(1.05*L1,3.5*L1,hl);   // the same bands 3.5 times as large, faded in near the car: each set keeps its place on the road, so nothing slides
+    c=mix(c,clamp(3.3*(0.6*n0*(mfN(vec2(s/(3.5*L0)+29.0,off/(42.0*wrS)+29.0))-0.5)+0.4*n1*(mfN(vec2(s/(3.5*L1)+53.0,off/(17.5*wrS)+53.0))-0.5)),-1.0,1.0),rcNear); }
+#endif
   wrK=1.0+wrAmt*c; wrA=exp(-0.7*wrAmt*c);
   if(wwAmt>0.0) { float W0=3.0*wrS, g=1.0-smoothstep(0.3*W0,W0,hl), th=wwAmt*0.03*clamp(3.3*g*(mfN(vec2(s/W0+37.0,off/40.0+37.0))-0.5),-1.0,1.0); wwT=vec3(nm*tan(th),0.0); } }
 #endif
 #ifdef WETPATCH
 // WETPATCH: twin of wetPatchAt in drive.js (s = world arc length). Sets wpL, wpA, wpK for the road band's shade() call.
 void wpSet(float s,float off) { float drain=min(1.0,abs(off-lane/2.0)/lane), d=min(min(abs(off+0.85),abs(off-0.85)),min(abs(off-lane+0.85),abs(off-lane-0.85))), rut=exp(-(d/0.3)*(d/0.3));
+#ifdef ROADCHAR
+  if(rcOn) rut=rcM;   // every lane has its tracks, not only the two middle ones
+#endif
   float q=0.7*mfN(vec2(s/3.0,off/1.6))+0.3*mfN(vec2(s+31.0,off/0.6+31.0))+0.12*rut+0.08*drain, P=smoothstep(0.675,0.735,q)*wpW, damp=min(1.0,wpW*(0.75+0.15*drain+0.15*rut));
   wpL=damp+(1.0-damp)*P; wpA=1.0-0.65*P; wpK=wpL/wpW; wpOn=true; }
+#endif
+#ifdef ROADCHAR
+// c = metres from the middle of the lane, in_ = 1 on a driven lane, A = dry roughness, dry streak weight, wet roughness scale, brightness; B = polish, brightness change in the
+// wheel tracks, along the lane's middle (oil drips), water held in the tracks. Tyres run 0.78 m either side of the middle and wander a little.
+void rcSet(float S,float c,float in_,float ho,vec4 A,vec4 B) { c+=0.1*sin(S*0.05)+0.05*sin(S*0.131);
+  float d=(abs(c)-0.78)/0.27, far=smoothstep(0.15,0.9,ho), m=mix(exp(-d*d),0.27,far)*in_, o=mix(exp(-c*c/0.09),0.15,far)*in_, q=B.x*m, k=A.y+0.25*q;
+  rcP=vec4(A.x*(1.0-0.45*q),k,0.04+0.22*k,A.z*(1.0-0.3*q)); rcR=A.w*(1.0+B.y*m+B.z*o); rcG=1.0+B.w*m*mix(-0.5,0.4,smoothstep(0.2,0.5,wetness)); rcM=m; rcOn=true; }   // a damp road dries first where tyres run; a wet one keeps water in the ruts
 #endif
 vec3 surface(vec3 p,vec3 v,float t,float sinB) {
   vec4 f=roadFrame(p.xy); float s=f.x, off=f.y; vec2 normal=vec2(-f.w,f.z);
   float hw=max(t*tanH/size.x,1e-4), hl=hw/max(sinB,0.003), hh=max(length(v.xy),1e-12);
   float ho=length(vec2(hw*dot(normal,vec2(-v.y,v.x))/hh,hl*dot(normal,v.xy)/hh));
   float rest=1.0; vec3 r=vec3(0), n=vec3(0,0,1);
+#ifdef ROADCHAR
+  rcNear=1.0-smoothstep(8.0,32.0,t); rcOn=false;
+#endif
 #ifdef WETRIPPLE
   wrSet(s+distance,off,hl,normal);
 #endif
