@@ -169,6 +169,7 @@ export function create(canvas, gl, onModelsReady) {
     if (tintD) material.fragmentShader = tintText(material.fragmentShader); material.userData.tint = tintD;   // LAMPTINT
     if (otherD) material.fragmentShader = trafficTintText(material.fragmentShader); material.userData.otint = otherD;
     if (material.userData.vertexZ) material.vertexShader = mountain && (globalThis.SL_PASS_TEST || {}).depthZ === 'on' ? material.userData.vertexZ : material.userData.vertexBase;   // PT depthZ (the ribbon only)
+    for (const k in u) if (!(k in material.uniforms)) material.uniforms[k] = u[k];   // some object materials copy the list when they are made and miss what is added later (moon shadow map, fog light): their samplers then sat on a slot another texture used and the driver refused the draw (12-26)
     material.userData.p2 = enabled; material.userData.at = atlas; material.userData.wb = wbNow; material.userData.pt = mountain ? passTestKey() : ''; material.needsUpdate = true;
   }
   // SD1 table pre-pass (look.scatterMode 'table'): three banks of four bins at the table's resolution, optional separable blur, then the lit passes read them.
