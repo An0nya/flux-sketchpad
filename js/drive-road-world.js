@@ -39,17 +39,30 @@
         if (flags.posts !== false) obs.push({ k: 'disc', x: q.x - .08 * Math.cos(q.yaw), y: q.y - .08 * Math.sin(q.yaw), z: .98, r: .05, nx: -Math.cos(q.yaw), ny: -Math.sin(q.yaw), nz: 0, mat: 'reflector-white', sub: true, cls: 'post' }); });
     }
     // ---- lane studs: in the gaps of the dashes on every lane line, every 24 m along the edges. None on a road without paint.
-    if (flags.rpm !== false) each(12, lo, hi, (S0, i) => { const S = S0 + 7.5, s = sec(S), rel = S - dist, half = s.lines === 'motorway' ? .2 : 0; if (s.lines === 'none' || tileAt(S).road === 'street') return;
-      if (s.lines === 'motorway') { if (i % 2) { K.rpm(rel, s.oursL - half, p.us); } } else { K.rpm(rel, s.oursL, p.us); if (s.lines === 'turn') K.rpm(rel, s.theirsR, p.us); }
-      for (let j = 1; j < 3; j++) { if (s.right + j * lane < s.oursL - 1.5) K.rpm(rel, s.right + j * lane); }
-      if (i % 2) K.rpm(rel, s.right + .2); });
+    if (flags.rpm !== false) each(12, lo, hi, (S0, i) => { const S = S0 + 7.5, s = sec(S), rel = S - dist, half = s.lines === 'motorway' ? .2 : 0, keep = RF.RoadPlan.upkeep(plan, S, eu); if (s.lines === 'none' || !keep.studs) return; let nth = 0;
+      const stud = (r, off, yellow) => { if (h(seed, i, nth++, 57) < keep.studLoss) return; K.rpm(r, off, yellow); K.O[K.O.length - 1].strip = [.065, .0148]; };   // short wide strips (half width, half height), the same area as the round ones; a few are missing on worn roads
+      if (s.lines === 'motorway') { if (i % 2) { stud(rel, s.oursL - half, p.us); } } else { stud(rel, s.oursL, p.us); if (s.lines === 'turn') stud(rel, s.theirsR, p.us); }
+      for (let j = 1; j < 3; j++) { if (s.right + j * lane < s.oursL - 1.5) stud(rel, s.right + j * lane); }
+      if (i % 2) stud(rel, s.right + .2); });
     // ---- roadside posts out of town, where no rail stands: every 50 m, every 20 m in bends, a reflector facing each way
     if (flags.posts !== false) { const mesh = !!p.meshDelineators, faces = eu ? [[-1, .87, .042], [1, .86, .048]] : [[-1, 1.32, .07], [1, 1.32, .07]];
-      each(10, lo, hi, (S, i) => { const q = tileAt(S); if (i % (q.curvature ? 2 : 5) || G.town(S) || inside(S, null, 16)) return;
+      each(10, lo, hi, (S, i) => { const q = tileAt(S); if (i % (q.curvature ? 2 : 5) || G.town(S) || inside(S, null, 16)) return; const kp = RF.RoadPlan.upkeep(plan, S, eu).posts; if (!kp || kp === 'bends' && !q.curvature) return;
         for (const sd of [-1, 1]) { if (arm(S, sd, 4) || needs(S, sd) || needs(S + 4, sd) || needs(S - 4, sd)) continue; const rel = S - dist, off = side(S, sd, Math.max(1, sec(S).shoulder + .6)), c = K.at(rel, off), g = A.height(rel, off), fx = Math.cos(c.yaw), fy = Math.sin(c.yaw), tk = eu ? .052 : .032; if (!clear(rel, off, -1.4)) continue;
           if (mesh) furn.push({ key: eu ? 'delin-de' : 'delin-us', o: [c.x, c.y, g], x: [fx, fy, 0], y: [-fy, fx, 0], z: [0, 0, 1] });
           obs.push({ k: 'cyl', x: c.x, y: c.y, r: .05, z0: 0, z1: eu ? 1 : 1.45, mat: 'sign-back', cls: 'post', ...(mesh ? { meshed: true } : {}) });
           for (const [f, z, r] of faces) obs.push({ k: 'disc', x: c.x + f * tk * fx, y: c.y + f * tk * fy, z, r, nx: f * fx, ny: f * fy, nz: 0, sub: true, mat: 'mreflector-white', cls: 'post' }); } }); }
+    // ---- power poles along one side, out of the city: three conductors on top and phone / data bundles lower down (12-26, Anya). Absolute places every 50 m; a line runs on for 2 km at a time
+    const poleAt = (S) => { const g = Math.floor(S / 2000), q = tileAt(S), odds = q.road === 'dense-highway' ? 0 : { city: 0, suburb: .85, rural: .75, wild: .35 }[q.settlement] * (q.road === 'remote-highway' ? .4 : 1); return S > 0 && h(seed, g, 1, 58) < odds ? (h(seed, g, 2, 58) < .5 ? -1 : 1) : 0; };
+    const poleOff = (S, sd) => side(S, sd, sec(S).shoulder + 3.6);
+    if (p.meshPowerlines && flags.powerlines === 'on') { let prev = null; const ATT = RF.Touge.POLE_ATT, TEL = RF.Touge.POLE_TEL;
+      each(50, lo - 60, hi + 60, (S) => { const sd = poleAt(S); if (!sd || inside(S, null, 12) || arm(S, sd, 7)) return; const off = poleOff(S, sd), rel = S - dist; if ((sd > 0 ? G.row(S).L : G.row(S).R).wet > .1 || !clear(rel, off, .5)) return;
+        const c = K.at(rel, off), g = A.height(rel, off), fx = Math.cos(c.yaw), fy = Math.sin(c.yaw), P = { S, sd, o: [c.x, c.y, g], y: [-fy, fx], n: { suburb: 3, rural: 1 + Math.floor(h(seed, Math.floor(S / 2000), 3, 58) * 2), wild: 1 }[tileAt(S).settlement] || 1 };
+        furn.push({ key: eu ? 'upole-eu-tel' : 'upole-us-tel', o: P.o, x: [fx * -sd, fy * -sd, 0], y: [P.y[0] * -sd, P.y[1] * -sd, 0], z: [0, 0, 1] });   // the frame's y points to the road
+        obs.push({ k: 'cyl', x: c.x, y: c.y, r: .13, z0: g, z1: g + 11, mat: 'pole', cls: 'powerline', tougePlaced: true, meshed: true });
+        const at = (Q, y, z) => [Q.o[0] - Q.sd * y * Q.y[0], Q.o[1] - Q.sd * y * Q.y[1], Q.o[2] + z];
+        if (prev && S - prev.S <= 100) { const L = (S - prev.S) / 50, flip = prev.sd === P.sd ? 1 : -1; for (const [y, z] of ATT) wires.push({ a: at(prev, y * flip, z), b: at(P, y, z), sag: .6 * L * L, r: .0075 });
+          for (const [y, z, r, sag] of TEL.slice(0, Math.max(prev.n, P.n))) wires.push({ a: at(prev, y, z), b: at(P, y, z), sag: sag * L * L, r }); }
+        prev = P; }); }
     // ---- structures: bridge and viaduct edges, tunnels. bore: with mesh furniture on, a tunnel's walls and ceiling are one mesh from portal to portal; the boxes stay for the CPU's sight tests
     const bore = !!(p.touge && (meshLamps || meshSigns || p.meshDelineators || p.meshPowerlines));
     const box = (S, off, hx, hy, z0, z1, mat, extra) => { const q = K.at(S - dist, off), g = A.height(S - dist, 0); obs.push({ k: 'box', x: q.x, y: q.y, hx, hy, z0: z0 + g, z1: z1 + g, yaw: q.yaw, mat, cls: 'structure', tougePlaced: true, ...extra }); };   // structures stand at the road's height, not on the hillside
@@ -103,7 +116,7 @@
       each(7, lo, hi, (S, i) => { const q = tileAt(S), odds = COVER[q.cover] * dens * (1 - .75 * q.buildings); if (inside(S, null, 6)) return;
         for (let c = 0; c < rate; c++) for (const sd of [-1, 1]) for (let b = 0; b < 4; b++) { const u = (j) => h(seed, i, sd * 7 + b, j + c * 20); if (u(1) > odds * Math.min(1, rate - c) * [.62, .75, .6, .45][b]) continue;   // c: extra passes for the tree density setting
           const d = [2.5, 8, 17, 29][b] + [5, 8, 11, 16][b] * u(2), S2 = S + 6 * u(3), off = side(S2, sd, 2.2 + d), rel = S2 - dist, r = G.row(S2), sd0 = sd > 0 ? r.L : r.R; if (sd0.wet > .1 && d > 3 || arm(S2, sd, 5)) continue;
-          const slope = Math.abs(A.height(rel, off + .4) - A.height(rel, off - .4)) / .8; if (slope > .75 || !clear(rel, off, 1.5)) continue;
+          const slope = Math.abs(A.height(rel, off + .4) - A.height(rel, off - .4)) / .8; if (slope > .75 || !clear(rel, off, 1.5)) continue; if (p.meshPowerlines && flags.powerlines === 'on' && poleAt(S2) === sd && Math.abs(off - poleOff(S2, sd)) < 2.4) continue;   // kept clear under the wires
           const high = ['mountain', 'pass', 'steep-pass'].includes(q.relief); K.tree(rel, off, { h: (q.cover === 'park' ? 8 : 7) + (high ? 7 : 6) * u(4), id: 'road-tree:' + i + ':' + sd + ':' + b + (c ? '+' + c : ''), conifer: high ? 75 : q.cover === 'forest' ? 45 : 10 }); } });
       const paved = (S, s) => G.town(S) ? s.shoulder + 3.4 : Math.max(1.6, s.shoulder + .9);   // no plants this close to the road's edge; the verge plants start just outside it
       if (p.meshTrees && p.undergrowth && D.vergeFoliage) for (let c = Math.floor(lo / 300); c * 300 < hi; c++) {

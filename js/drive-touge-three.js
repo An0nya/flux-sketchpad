@@ -53,6 +53,8 @@ export function passShader(source, vertex = false) {
  float ca=`, true);
   s = rep(s, 'if(abs(pose.x)<1e-8) hit=', 'if(false) hit=', true);
   s = rep(s, 'if(!(t>1e-4 && t<5000.0))discard;vec3 p=eye+t*ray;', 'n=basis*n; ray=originalRay; v=-ray; if(!(t>1e-4 && t<5000.0))discard;vec3 p=eye+t*ray;', true);
+  // a reflector with a strip shape (US studs, drive-road-world.js): once it is over a pixel in size it is drawn as that rectangle, edges averaged over the pixel
+  s = rep(s, 'else {if(dot(q,q)>shape.x*shape.x)discard;coord=length(q);}', 'else if(flags.x>0.0&&shape.y>shape.x*1.01){vec3 sx=normalize(vec3(-n.y,n.x,0.0)),sy=cross(n,sx);vec2 a=(shape.yz+.5*footprint-abs(vec2(dot(q,sx),dot(q,sy))))/footprint;a=clamp(a,vec2(0),min(vec2(1),2.0*shape.yz/footprint));scale=a.x*a.y;if(scale<=0.0)discard;} else {if(dot(q,q)>shape.x*shape.x)discard;coord=length(q);}', true);
   if (PT.depthZ === 'on') s = rep(s, 'gl_FragColor=vec4(c,1);\n gl_FragDepth=min(.99999,t/5000.0); }', 'gl_FragColor=vec4(c,1); }', true);   // PT: the ribbon's lit main only
   if (s.includes('vec3 geoN;')) s = rep(s, 'float den=dot(sr,n), expected=dot(d,n)/den;', 'float den=dot(sr,geoN), expected=dot(d,geoN)/den;');   // the endless road: the lamp-shadow test compares against the drawn surface, not the textured normal (which striped the beam)
   if (repHits.n < 4) throw new Error('touge pass: only ' + repHits.n + ' shader anchors matched — source family changed');
@@ -126,7 +128,7 @@ float planDash(float s,float hl,float period,float on){return longitudinal(s,hl,
 #ifdef ROADCHAR
   { bool ours=off<eO,on_=off>e0&&off<e1&&(ours||off>eT); if(off>e0-sh&&off<e1+sh) rcSet(mod(S0,3200.0),(fract((off-(ours?e0:eT))/lane)-.5)*lane,on_?1.0:0.0,ho,roadD,roadE); }
 #endif
-   if(paintMode<1.5) tone=planTex(mod(S0,1600.0),off,hl,roadC,tilt);
+   if(paintMode<1.5) tone=planTex(mod(S0,1600.0),off,hl,roadC.x,tilt);
   float white=0.0,yellow=0.0,W=.06;
   if(style>0) white+=coverage(off,ho,e0+.2-W,e0+.2+W)+coverage(off,ho,e1-.2-W,e1-.2+W);
   if(style==1||style==3) { if(eu) white+=coverage(off,ho,eO-W,eO+W)*(style==3?1.0:planDash(s,hl,12.0,4.0)); else yellow+=coverage(off,ho,eO-.16,eO-.05)+coverage(off,ho,eO+.05,eO+.16); }
@@ -144,10 +146,11 @@ float planDash(float s,float hl,float period,float on){return longitudinal(s,hl,
     if(sg&&off>e0+.1&&off<e1-.1) { white+=coverage(d,hl,-lane-4.7,-lane-4.3)*step(off,eO-.1)+coverage(d,hl,lane+4.3,lane+4.7)*step(eT+.1,off);
       float zb=coverage(abs(d),hl,lane+1.0,lane+3.4); if(zb>0.0) { float cz=0.0; for(int i=-1;i<2;i++) { float c=floor(off)+float(i)+.25; cz+=coverage(off,ho,c,c+.5); } white=mix(white,cz,zb); yellow*=1.0-zb; } } }
   white=clamp(white,0.0,1.0); yellow=clamp(yellow,0.0,1.0-white);
+  if(roadC.y>.02&&white+yellow>0.0) { float F=mod(S0,96.0),k=mix(-.08,.47,roadC.y),q=.65*tdVN(vec2(F/.5,off/.08))+.35*tdVN(vec2(F/.15+17.0,off/.03+17.0)),wc=mix(smoothstep(k-.07,k+.07,q),1.0-smoothstep(.2,.8,k),smoothstep(.15,.6,hl))*(1.0-.3*roadC.y); white*=wc; yellow*=wc; }   /* how worn this stretch's paint is (RF.RoadPlan.upkeep). F stays short: the noise's hash runs out of digits past a few hundred metres */
 #ifdef MARKFADE
   { float mc=markCover(S0,off,hl); white*=mc; yellow*=mc; }
 #endif
-  if(paintMode>1.5) { if(white+yellow<.004) discard; tone=planTex(mod(S0,1600.0),off,hl,roadC,tilt); } else if(paintMode>.5) { white=0.0; yellow=0.0; }   /* SHARP LINES: 1 = the picture without its paint, 2 = only the paint, as the difference from the asphalt under it */
+  if(paintMode>1.5) { if(white+yellow<.004) discard; tone=planTex(mod(S0,1600.0),off,hl,roadC.x,tilt); } else if(paintMode>.5) { white=0.0; yellow=0.0; }   /* SHARP LINES: 1 = the picture without its paint, 2 = only the paint, as the difference from the asphalt under it */
   vec3 nr=normalize(n-vec3(T*tilt.x+vec2(-T.y,T.x)*tilt.y,0.0));
   if(white>0.0)r+=white*shade(p,nr,v,5); if(yellow>0.0)r+=yellow*shade(p,nr,v,6); rest-=white+yellow;
   if(paintMode>1.5) {
@@ -210,9 +213,9 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
  gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),0,q.x);}`;
   const material = new T.ShaderMaterial({ uniforms: u, vertexShader: vertex, fragmentShader: fragment, side: T.DoubleSide, depthTest: true, depthWrite: true });
   material.userData.fragPlain = fragment; material.userData.fragDetail = prefix + 'varying vec3 worldPoint, roadNormal; varying vec4 roadUV;\n' + bodyTD + tail;   // drive-three.js swaps the base text on the route's terrainDetail flag
-  const PV = 'varying vec4 roadA, roadB; varying float roadC;\n#ifdef ROADCHAR\nvarying vec4 roadD, roadE;\n#endif\n';
+  const PV = 'varying vec4 roadA, roadB; varying vec2 roadC;\n#ifdef ROADCHAR\nvarying vec4 roadD, roadE;\n#endif\n';
   material.userData.fragRoad = () => 'vec3 geoN;\n' + prefix + 'varying vec3 worldPoint, roadNormal; varying vec4 roadUV;\n' + PV + planBody(rep(rep(ground.slice(ground.indexOf('uniform sampler2D marks;'), ground.indexOf('void main()')), 'vec4 f=roadFrame(p.xy);', 'vec4 f=roadUV;', true), 'n=vec3(0,0,1);', 'n=normalize(roadNormal);', true)) + rep(tail, ' if(sigma>0.0){float T=exp(-sigma*t); c=c*T', ' if(paintMode>1.5){gl_FragColor=vec4(c*exp(-sigma*t),1);gl_FragDepth=min(.99999,t/5000.0)-1e-5;return;}   // SHARP LINES: no air here, the picture already has it\n if(sigma>0.0){float T=exp(-sigma*t); c=c*T');   // the endless road, built only when it is first used
-  material.userData.vertexRoad = 'attribute vec4 secA, secB; attribute float secC;\n#ifdef ROADCHAR\nattribute vec4 secD, secE;\n#endif\n' + PV + rep(vertex, 'void main(){', 'void main(){roadA=secA;roadB=secB;roadC=secC;\n#ifdef ROADCHAR\nroadD=secD;roadE=secE;\n#endif\n');
+  material.userData.vertexRoad = 'attribute vec4 secA, secB; attribute vec2 secC;\n#ifdef ROADCHAR\nattribute vec4 secD, secE;\n#endif\n' + PV + rep(vertex, 'void main(){', 'void main(){roadA=secA;roadB=secB;roadC=secC;\n#ifdef ROADCHAR\nroadD=secD;roadE=secE;\n#endif\n');
   // PT depthZ: the lit material's vertex text with a real depth (t/5000 at each vertex, as gl_FragDepth wrote per pixel); drive-three.js shading() swaps it in
   material.userData.vertexBase = vertex; material.userData.vertexZ = rep(vertex, 'gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),0,q.x);', 'gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),(2.0*min(.99999,length(position-eye)/5000.0)-1.0)*q.x,q.x);');
   const shadowMaterial = new T.ShaderMaterial({uniforms:u,vertexShader:vertex,fragmentShader:'uniform vec3 eye;varying vec3 worldPoint;void main(){gl_FragDepth=min(.99999,length(worldPoint-eye)/5000.0);gl_FragColor=vec4(0);}',side:T.DoubleSide});
@@ -295,14 +298,14 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
   function updateRoad(A,dist){
     const G=A.ground,start=Math.floor((dist-35)/2)*2,rows=191,cols=G.cols,count=rows*cols;
     if(!geometry.attributes.position){
-      for(const [k,n] of [['position',3],['normal',3],['routeUV',4],['secA',4],['secB',4],['secC',1],['secD',4],['secE',4]])geometry.setAttribute(k,new T.BufferAttribute(new Float32Array(count*n),n).setUsage(T.DynamicDrawUsage));
+      for(const [k,n] of [['position',3],['normal',3],['routeUV',4],['secA',4],['secB',4],['secC',2],['secD',4],['secE',4]])geometry.setAttribute(k,new T.BufferAttribute(new Float32Array(count*n),n).setUsage(T.DynamicDrawUsage));
       const idx=[];for(let i=0;i<rows-1;i++)for(let j=0;j<cols-1;j++){const a=i*cols+j,b=a+cols;idx.push(a,b,a+1,a+1,b,b+1);}geometry.setIndex(idx);
     }
     const at=geometry.attributes,pos=at.position.array,normals=at.normal.array,uv=at.routeUV.array;let changed=false;
     const put=(arr,i,src,n)=>{for(let c=0;c<n;c++){const v=Math.fround(src[c]);if(arr[i+c]!==v){arr[i+c]=v;changed=true;}}};
     cachedRows(A,dist,start,rows,cols,G.columns,pos,normals,uv,put,'road'+G.plan.seed);
     const a=at.secA.array,b=at.secB.array,c=at.secC.array;
-    for(let i=0;i<rows;i++){const S=start+i*2,[x,y]=G.attrs(S),eu=(A.euLines?10:0)+(G.town(S)?20:0),q=[y[0]+eu,y[1],y[2],y[3]],ro=[G.row(S).sec.rough];for(let j=0;j<cols;j++){const k=i*cols+j;put(a,k*4,x,4);put(b,k*4,q,4);put(c,k,ro,1);}}
+    for(let i=0;i<rows;i++){const S=start+i*2,[x,y]=G.attrs(S),eu=(A.euLines?10:0)+(G.town(S)?20:0),q=[y[0]+eu,y[1],y[2],y[3]],ro=[G.row(S).sec.rough,globalThis.RF.RoadPlan.upkeep(G.plan,S,!!A.euLines).wear];for(let j=0;j<cols;j++){const k=i*cols+j;put(a,k*4,x,4);put(b,k*4,q,4);put(c,k*2,ro,2);}}
     if(charOn){const d=at.secD.array,e=at.secE.array;for(let i=0;i<rows;i++){const q=G.surfaceAt(start+i*2),A4=q.slice(0,4),B4=q.slice(4);for(let j=0;j<cols;j++){const k=i*cols+j;put(d,k*4,A4,4);put(e,k*4,B4,4);}}}   // ROADCHAR
     if(changed){geomVer++;for(const k in at)at[k].needsUpdate=true;}
   }

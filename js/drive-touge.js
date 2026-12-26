@@ -410,13 +410,13 @@
     const furn = [];   // furniture mesh records (meshLamps / meshSigns / meshDelineators / meshPowerlines)
     const meshPL = pass && !!p.touge && !!p.meshPowerlines && flags.powerlines === 'on', wires = [];
     if (meshPL) {
-      const OFF = -p.lane / 2 - 3.2, SAG = 0.8, R = 0.0075, POLE_ATT = [[-1.05, 10.54], [0, 11.18], [1.05, 10.54]];   // behind the rail at the top of the drop; conductor 15 mm; POLE_ATT = drive-three-furnmesh.js upole() insulator tops [y, z]
+      const OFF = -p.lane / 2 - 3.2, SAG = 0.8, R = 0.0075;   // behind the rail at the top of the drop; conductor 15 mm; POLE_ATT = drive-three-furnmesh.js upole() insulator tops [y, z]
       const pole = (S) => { const r = S - dist, o2 = OFF - wR(S), q = A.at(r, o2), g = A.height(r, o2), fx = q.t[0], fy = q.t[1]; return { r, o: [q.p[0], q.p[1], g], x: [fx, fy, 0], y: [-fy, fx, 0] }; };
       const att = (P, k) => [P.o[0] + POLE_ATT[k][0] * P.y[0], P.o[1] + POLE_ATT[k][0] * P.y[1], P.o[2] + POLE_ATT[k][1]];
       let prev = null;
       for (let S = Math.floor((dist - 80) / 60) * 60 + 20; S <= hi + 60; S += 60) {
         const P = pole(S);
-        furn.push({ key: styleEu ? 'upole-eu' : 'upole-us', o: P.o, x: P.x, y: P.y, z: [0, 0, 1] });
+        furn.push({ key: styleEu ? 'upole-eu-tel' : 'upole-us-tel', o: P.o, x: P.x, y: P.y, z: [0, 0, 1] });
         obs.push({ k: 'cyl', x: P.o[0], y: P.o[1], r: .13, z0: P.o[2], z1: P.o[2] + 11, mat: 'pole', cls: 'powerline', tougePlaced: true, meshed: true });
         if (prev) for (let k = 0; k < 3; k++) {
           const a = att(prev, k), b = att(P, k); wires.push({ a, b, sag: SAG, r: R });
@@ -426,6 +426,7 @@
             obs.push({ k: 'cyl', x: c[0], y: c[1], z0: c[2] - L / 2, z1: c[2] + L / 2, r: R, axis: d.map((v) => v / L), mat: 'wire', cls: 'powerline', tougePlaced: true, meshed: true });
           }
         }
+        if (prev) for (const [y, z, r, sag] of POLE_TEL.slice(0, 2)) wires.push({ a: [prev.o[0] + y * prev.y[0], prev.o[1] + y * prev.y[1], prev.o[2] + z], b: [P.o[0] + y * P.y[0], P.o[1] + y * P.y[1], P.o[2] + z], sag: sag * 1.44, r });   // phone and data bundles
         prev = P;
       }
     } else if (pass && flags.powerlines === 'on') {   // pass furniture only on the pass
@@ -731,5 +732,7 @@
     }
     return { x, y, a };
   }
-  RF.Touge = { get glareWarm() { return WARM; }, resetGlareWarm() { WARM = null; }, useBody, bodyRoad, get body() { return BODY; }, usePlan, get plan() { return PLAN; }, get ground() { return GROUND; }, signPlan, delineatorPlan, TD_WIDE, terrainDetail, tdProfile, tdColumns, tdReach, tdSeam, tdFlats, tdWide, ribbonGlare, elevate, absPose, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
+  // utility poles (drive-three-furnmesh.js upole()): the three conductors' insulator tops [y, z], and the phone / data bundles below them [y, z, radius, sag at 50 m]; y points to the road
+  const POLE_ATT = [[-1.05, 10.54], [0, 11.18], [1.05, 10.54]], POLE_TEL = [[.17, 5.9, .026, .9], [.17, 6.25, .018, .8], [.17, 6.65, .022, .75]];
+  RF.Touge = { POLE_ATT, POLE_TEL, get glareWarm() { return WARM; }, resetGlareWarm() { WARM = null; }, useBody, bodyRoad, get body() { return BODY; }, usePlan, get plan() { return PLAN; }, get ground() { return GROUND; }, signPlan, delineatorPlan, TD_WIDE, terrainDetail, tdProfile, tdColumns, tdReach, tdSeam, tdFlats, tdWide, ribbonGlare, elevate, absPose, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
 })(typeof self !== 'undefined' ? self : globalThis);

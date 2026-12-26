@@ -146,6 +146,8 @@
     }
     const a = Math.max(q.maxBrake === undefined ? -Infinity : -q.maxBrake, requested), h = a < 0 ? Math.min(dt, -car.v / a) : dt;
     let x = car.x + car.v * h + 0.5 * a * h * h, v = Math.max(0, car.v + a * dt);
+    // endless road (soft): a car that suddenly has another one too close ahead (lanes merging, a car turning in) falls back at up to 4 m/s instead of freezing on the spot
+    if (q.soft && x > bound && leader && bound === leader.x - q.length - q.s0 && bound < car.x) { v = Math.max(v, Math.min(car.v, leader.v - 4)); return Object.assign({}, car, { x: car.x + (car.v + v) * dt / 2, v, a: (v - car.v) / dt }); }
     if (x > bound) { x = Math.max(car.x, bound); v = Math.min(v, leader && bound === leader.x - q.length - q.s0 ? leader.v : 0); }
     return Object.assign({}, car, { x, v, a });
   }
@@ -438,7 +440,7 @@
           if (!route.enter && distance < 8 && turnClear(src, state.cars, route, c.id, eta, t)) route.enter = true;
           if (!route.enter) stop = Math.min(stop === undefined ? Infinity : stop, route.start + IDM.length / 2 + IDM.s0);
         }
-        const n = idmStep(Object.assign({}, c, { x: dir * c.x }), leader, IDM.dt, desired, stop, { maxBrake: TRAFFIC_BRAKE, maxAccel: approachAcceleration(src, c, route) });
+        const n = idmStep(Object.assign({}, c, { x: dir * c.x }), leader, IDM.dt, desired, stop, { maxBrake: TRAFFIC_BRAKE, maxAccel: approachAcceleration(src, c, route), soft: !!plan });
         n.x *= dir;
         if (src.tiles && src.tiles.mountain && dir < 0) n.x = laneAdvance(src,c.x,n.x-c.x,src.lane);
         if (turning && n.x >= route.start - 1e-7 && route.enter) {
@@ -488,13 +490,14 @@
     st.time = t; st.dist = dist;
     const cars = [];
     // TSUB: the traffic pose is stepped at 20 Hz; with the option on, the drawn pose is interpolated between the last two steps.
+    // At frac 0 exactly the pose is the previous one too (12-26): using the new one there threw every car one step ahead for one frame.
     // frac runs 0 (just after a tick: the pose is the previous tick's, the usual one-tick render lag) to 1 (the next tick's pose).
     // A car without a predecessor (newly seeded) and a turning car keep their tick pose.
     const frac = SUBTICK ? Math.max(0, Math.min(1, (t - (st.epoch + st.tick * IDM.dt)) / IDM.dt)) : 0;
     for (const c of st.cars) {
       if (!tr[c.kind]) continue;
       let cx = c.x;
-      if (SUBTICK && frac > 0 && !c.turn && st.prevX && st.prevX.has(c.id)) { const px = st.prevX.get(c.id); cx = px + (c.x - px) * frac; }
+      if (SUBTICK && !c.turn && st.prevX && st.prevX.has(c.id)) { const px = st.prevX.get(c.id); cx = px + (c.x - px) * frac; }
       const pose = c.turn ? turnPose(c, t) : { x: cx, off: 0, yaw: 0 }, rel = pose.x - dist;
       if (rel < (RF.Touge.plan && c.kind === 'preceding' ? -95 : -6) || rel > (tr.cull || CULL)) continue;   // endless road: a car coming up behind lights the road before it is level with us
       cars.push({ id: c.id, kind: c.kind, rel, off: (RF.Touge.plan ? roadLane(c, pose.x, src.lane) : c.kind === 'oncoming' ? src.lane : 0) + pose.off, yaw: pose.yaw, v: c.v, turning: !!c.turn, brake: !!c.brake, ...(c.jr && c.jr.path && Math.abs(c.jr.start - c.x) < 55 ? { ind: c.jr.path.turn, on: RF.Junction.blink(c.id, t) } : {}) });
@@ -2182,7 +2185,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     for (let i = sources.length - 1; i >= 0; i--) { const f = C.clear(sources[i], tanH, tanV); if (f === 0) sources.splice(i, 1); else if (f < 1) { sources[i] = sources[i].slice(); sources[i][3] *= f; } }
     let axes = null, we = eye; if (touge) { const a = RF.Touge.attitude(st.dist, placed.A.touge, placed.A); axes = [a.forward, a.left, a.up]; we = [0, 1, 2].map((j) => eye[0] * a.forward[j] + eye[1] * a.left[j] + eye[2] * a.up[j]); }
     const objs = touge || V.src.tiles ? placed.objects : placed, L = C.lights(placed.lights, objs, axes, eye, (q) => D.lampEyeCd(q, we, gOpts), (ob) => { const pk = V.p.trafficPool && D.trafficPickOf(V.p, ob.traffic); return pk ? pk.tint : V.p.trafficTint; }), front = objs.filter((ob) => ob.headlamp);
-    if (front.length) for (const q of touge ? RF.Touge.glareSources(front, st.dist, placed.A, Object.assign({}, gOpts, { lights: [], wetVeil: false })) : D.glareSources(front, eye, objs, Object.assign({}, gOpts, { lights: [], wetVeil: false }))) L.lamps.push(q);
+    if (front.length) for (const q of touge ? RF.Touge.glareSources(front, st.dist, placed.A, Object.assign({}, gOpts, { lights: [], wetVeil: false })) : D.glareSources(front, eye, objs, Object.assign({}, gOpts, { lights: [], wetVeil: false }))) { q[3] = q[3] * 6 / (6 + q[3]); L.lamps.push(q); }   // 12-26: levels off at 6 lux, so a glaring lamp passing close brightens the cabin instead of flooding it
     L.lamps.sort((a, b) => b[3] - a[3]);
     const v = st.game ? st.game.v : st.camera && typeof st.camera.v === 'number' ? st.camera.v : kmhOf() / 3.6, mph = !!o.imperialUnits, u = mph ? 2.236936 : 3.6, plan = touge ? RF.Touge.plan : null, lim = plan ? plan.tile(Math.max(0, Math.floor(st.dist / 200))).kmh : 0, curv = (s) => curvatureAt(V.src, s);
     return { steer: C.steerAngle(curv(st.dist)), lamps: L.lamps, behind: L.behind, ambient: +o.ambient || 0, dome: o.cabinLight ? 20 : 0, lit: Math.max(4, Math.min(1500, .15 * (+o.ambient || 0))),
@@ -2874,10 +2877,10 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     ambient.addEventListener('change', () => setDV(ui, 'ambient', +ambient.value)); bar.append(ambient);
     // trees-road (11-29): how far trees stay 3D before they cross-fade to cards (140 = as shipped)
     const treeDist = E('select', { 'data-anim': 'tree-dist', 'aria-label': '3D trees within', title: 'Trees nearer than this are 3D, further ones flat cards (an 8 m cross-fade). Nearer = cheaper. GPU renderer with detailed models or leafy foliage.' });
-    for (const v of [140, 90, 60, 45, 30, 20]) treeDist.append(E('option', { value: String(v) }, '3D trees: ' + v + ' m'));
+    for (const v of [140, 90, 60, 45, 30, 20, 1]) treeDist.append(E('option', { value: String(v) }, v === 1 ? '3D trees: none' : '3D trees: ' + v + ' m'));
     treeDist.addEventListener('change', () => setDV(ui, 'treeDist', +treeDist.value)); bar.append(treeDist);
     const underCards = E('select', { 'data-anim': 'under-cards', 'aria-label': 'Plant cards past', title: 'Natural undergrowth: plants behind the front row (spread) are always flat cards, front-row plants past this distance too (a 4 m cross-fade). Off = all 3D.' });
-    for (const v of [0, 90, 60, 45, 30, 20]) underCards.append(E('option', { value: String(v) }, v ? 'plant cards: past ' + v + ' m' : 'plant cards: off'));
+    for (const v of [0, 90, 60, 45, 30, 20, 1]) underCards.append(E('option', { value: String(v) }, v === 1 ? 'plant cards: all' : v ? 'plant cards: past ' + v + ' m' : 'plant cards: off'));
     underCards.addEventListener('change', () => setDV(ui, 'underCards', +underCards.value)); bar.append(underCards);
     V.tileLab = E('span', { class: 'anim-speed', 'data-anim': 'tile-status', 'aria-live': 'off' }); bar.append(V.tileLab);
     for (const [k, txt, title] of CLASSES) btn('c-' + k, title, () => setDV(ui, k, !info().o[k]), txt);

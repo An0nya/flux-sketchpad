@@ -143,6 +143,16 @@
   // the first tile a live change may touch: past the drawn ribbon (347 m ahead of the car) plus the 100 m its height needs
   const rerollFrom = (dist) => Math.ceil((dist + 347 + 100) / TILE);
   const hash = (id) => { let h = 2166136261; for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); return (h ^ (h >>> 15)) >>> 0; };
-  RF.RoadPlan = { hash, LADDERS, AXES, ROAD, SETTLE, RELIEF, TILE, parse, make, rerollFrom, pair };
+  // UPKEEP (12-26, Anya: rules for where posts, cateyes and fresh or faded paint appear). One answer per stretch of up to 800 m of one road class; TUNING, not measured.
+  // wear 0 = fresh paint .. 1 = mostly gone; posts = 'all', 'bends' or null; studs = true / false; studLoss = share of studs missing. pass country gets few studs (snow ploughs)
+  const KEEP = { 'dense-highway': [.15, 1, .95], 'remote-highway': [.35, 1, .7], 'surface-2+2': [.35, .35, .6], 'suburban-1+1': [.45, .1, .4], 'two-lane': [.5, .6, .45], street: [.6, 0, 0], backroad: [.8, .12, 0] };
+  function upkeep(plan, S, eu) {
+    const k = Math.max(0, Math.floor(S / TILE)), q = plan.tile(k), memo = plan.keepMemo || (plan.keepMemo = new Map()), key = k + (eu ? 'e' : 'u'), was = memo.get(key); if (was && was.q === q) return was.v;
+    const g = Math.floor(k / 4), u = (n) => hash([plan.seed, g, q.road, n].join(':')) % 1000 / 1000, [age, post, stud] = KEEP[q.road] || KEEP['two-lane'], high = ['mountain', 'pass', 'steep-pass'].includes(q.relief);
+    const wear = u('new') < .14 ? 0 : Math.max(0, Math.min(1, age + .7 * (u('wear') - .5))), chance = Math.min(1, post * (eu ? 1.7 : 1) + (high ? .3 : 0)), r = u('post');
+    const v = { wear, posts: r < chance ? 'all' : r < chance + .4 ? 'bends' : null, studs: u('stud') < stud * (eu ? .65 : 1) * (high ? .3 : 1), studLoss: .3 * wear };
+    if (memo.size > 4000) memo.clear(); memo.set(key, { q, v }); return v;
+  }
+  RF.RoadPlan = { upkeep, hash, LADDERS, AXES, ROAD, SETTLE, RELIEF, TILE, parse, make, rerollFrom, pair };
   if (typeof module === 'object' && module && module.exports) module.exports = RF.RoadPlan;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

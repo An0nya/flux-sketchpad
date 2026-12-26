@@ -203,7 +203,7 @@ void surfaceAt(vec3 n,vec3 ray,float t,inout vec3 sn){
   if(win!=2&&cur<.38)em=tint*level*.34*(.85+.15*sin(gl.x*size.x*38.0)*(1.0-smoothstep(.02,.08,fw.x)));            // drawn curtains glow
   else if(win!=2&&cur<.7){float e=abs(gl.x-.5);if(e>.30)em=tint*level*.30;}                                       // open curtains
   else if(win==2&&gl.y>1.0-.6*cur)em*=.45;}                                                                       // blinds part way down
- else if(win!=2&&s2>.8)em=vec3(.12,.18,.36)*(1.0+s1);                                                               // a television
+ else if(win!=2&&s2>.955)em=vec3(.15,.19,.27)*(.5+.8*s1)*(.45+.55*gl.y);                                            // a television lighting the ceiling: about one dark window in twenty
  vec3 rho=mix(glass,win==2?vec3(.06):vec3(.42),bars);em*=1.0-bars;
  if(side){rho=wall*.6;em=lit?tint*level*.05:vec3(0);}
  vec3 mean=vec3(1,.80,.55)*(win==2?4.2:5.0)*.42*vW.z*area;

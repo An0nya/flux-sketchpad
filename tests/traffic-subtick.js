@@ -201,7 +201,12 @@ setMode('off');
 const offAgain = snapshot();
 // a mid-tick instant: the tick ran at 0.074, the next at 0.124, so 0.10 is 52% between them
 ok('with the option on the drawn pose is interpolated between the ticks', on[0.10] !== off[0.10], { on: on[0.10], off: off[0.10] });
-ok('with the option on the pose at a tick boundary is still the tick pose', on[0.074] === off[0.074] && on[0.124] === off[0.124]);
+// 12-26: AT a boundary the drawn pose is the previous step's (the same as just before it): the new step's pose there threw every car a step ahead for one frame
+setMode('on');
+{ const T = 1 / 8, src2 = { ...src, traffic: { ...src.traffic, state: undefined, frame: undefined } }, at = (t) => A.trafficCars(src2, 0, t).filter((c) => !c.turning).map((c) => [c.id, c.rel, c.v]); at(0); let worst = 0, n2 = 0, prev = null;
+  for (let i = 1; i < 400; i++) { const t = i * T / 5, now = at(t); if (prev && i > 10) for (const [id, x, v] of now) { const o = prev.find((q) => q[0] === id); if (o) { n2++; worst = Math.max(worst, Math.abs(Math.abs(x - o[1]) - v * T / 5)); } } prev = now; }
+  ok('frames that fall exactly on a tick do not hop', n2 > 100 && worst < .15, { frames: n2, worst: +worst.toFixed(3) }); }
+setMode('off');
 ok('with the option off again the drawn pose is the tick pose again', offAgain[0.10] === off[0.10] && offAgain[0.026] === off[0.026]);
 
 // ---------------- 5. [KEEP: text] the parts no behaviour can separate ----------------
@@ -214,7 +219,7 @@ ok('with the option off again the drawn pose is the tick pose again', offAgain[0
 //     clamp) are single expressions inside one statement: with the option on, the drawn pose is
 //     the interpolated one, and each of those details cannot be singled out of it.
 ok('the interpolation is applied only when the option is on [KEEP: text — redundant with the snapshot guard; no behaviour separates them]',
-  /if \(SUBTICK && frac > 0 && !c\.turn && st\.prevX && st\.prevX\.has\(c\.id\)\)/.test(anim));
+  /if \(SUBTICK && !c\.turn && st\.prevX && st\.prevX\.has\(c\.id\)\)/.test(anim));
 ok('the drawn position starts from the tick position [KEEP: text — one expression inside the interpolation; not separable]',
   /let cx = c\.x;/.test(anim));
 ok('turning cars keep their turn pose [KEEP: text — a turning car only appears probabilistically in the test window]',

@@ -148,11 +148,15 @@ function delineator(key) {
 // The conductor attachment points (insulator tops) are duplicated in drive-touge.js world() as POLE_ATT: keep the two in step.
 const WOOD = MAT('wall'), PORC = MAT('wall-light'), CONC = MAT('concrete'), STEELP = MAT('pole');
 function upole(key) {
-  const B = shapeBuilder(), eu = key === 'upole-eu';
+  const B = shapeBuilder(), eu = key.startsWith('upole-eu');
   B.tube([[0, 0, -1.8], [0, 0, 11]], eu ? [0.16, 0.09] : [0.15, 0.10], eu ? 8 : 10, eu ? CONC : WOOD);
   B.box(-0.045, 0.045, -1.2, 1.2, 10.25, 10.36, eu ? STEELP : WOOD);   // crossarm across the road
   for (const y of [-1.05, 1.05]) B.tube([[0, y, 10.36], [0, y, 10.54]], [0.045, 0.035], 8, PORC);
   B.tube([[0, 0, 11], [0, 0, 11.18]], [0.045, 0.035], 8, PORC);
+  if (key.endsWith('-tel')) {   // 12-26: the phone and data bundles' clamps (RF.Touge.POLE_TEL: [y, z, radius, sag]) and a splice case hanging on the lowest one
+    const TEL = globalThis.RF.Touge.POLE_TEL; for (const [y, z] of TEL) B.box(-.05, .05, .08, y + .03, z - .03, z + .05, STEELP);
+    const [y, z] = TEL[0]; B.tube([[.7, y, z - .13], [1.3, y, z - .15]], [.075, .075], 8, DARK);
+  }
   return B.finish();
 }
 // ---------- flat scenes (12-23, drive-furnish.js): the scene kit's plain boards and the traffic signals, same sizes and sheeting as the traced ones.

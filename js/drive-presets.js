@@ -10,7 +10,7 @@
   const D = () => RF.Drive, onPass = (o) => !!(o && o.mountainPass);
   const omit = (o, ks) => { const r = Object.assign({}, o); for (const k of ks) delete r[k]; return r; };
 
-  const TREES0 = { leafyFoliage: false, treeStyle: 'classic', treeDist: 140, undergrowth: false, meshTrees: false, meshFar: 'traced', meshHoles: 'off', meshDetail: 'off', meshDetailNear: 20, meshUnder: false };
+  const TREES0 = { leafyFoliage: false, treeStyle: 'classic', treeDist: 140, undergrowth: false, underCards: 0, meshTrees: false, meshFar: 'traced', meshHoles: 'off', meshDetail: 'off', meshDetailNear: 20, meshUnder: false };
   // far trees as flat cards, leaf holes depth-first and lod detail were free on the 18 Pro Max (experiments/halo-perf/HANDOFF-mesh-trees.md, 12-02)
   const TREES = Object.assign({}, TREES0, { leafyFoliage: true, treeStyle: 'natural', meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod' });
   const ROADSIDE = ['detailedModels', 'meshRail', 'meshLamps', 'meshSigns', 'meshDelineators', 'meshPowerlines', 'meshActors'];
@@ -28,6 +28,7 @@
   const GROUPS = [
     { id: 'trees', label: 'Trees and plants', steps: [
       ['classic', 'Classic', TREES0, 'the original traced trees'],
+      ['cards', 'Flat cards', Object.assign({}, TREES, { treeDist: 1, undergrowth: true, meshUnder: true, underCards: 1 }), 'detailed flat pictures at every distance, nothing pops in; no tree shadows'],
       ['near', 'Mesh, near', Object.assign({}, TREES, { treeDist: 30, meshDetailNear: 10 }), '3D to 30 m, flat cards beyond, no undergrowth'],
       ['far', 'Mesh, far', Object.assign({}, TREES, { treeDist: 60, undergrowth: true, meshUnder: true }), '3D to 60 m, with undergrowth'],
       ['max', 'Mesh, max', Object.assign({}, TREES, { treeDist: 140, meshDetailNear: 40, undergrowth: true, meshUnder: true }), '3D to 140 m, with undergrowth']] },
@@ -66,7 +67,7 @@
   ];
   const LEVELS = [
     ['classic', 'Classic', { trees: 'classic', roadside: 'classic', terrain: 'smooth', wet: 'off', shadows: 'cars', fog: 'basic', glare: 'off', resolution: 'standard' }, 'the original look'],
-    ['balanced', 'Balanced', { trees: 'far', roadside: 'mesh', terrain: 'detailed', wet: 'simple', shadows: 'cars', fog: 'low', glare: 'perceptual', resolution: 'standard' }, 'mesh everything, light effects kept cheap'],
+    ['balanced', 'Balanced', { trees: 'cards', roadside: 'mesh', terrain: 'detailed', wet: 'simple', shadows: 'cars', fog: 'low', glare: 'perceptual', resolution: 'standard' }, 'mesh everything, light effects kept cheap'],
     ['full', 'Full', { trees: 'max', roadside: 'mesh', terrain: 'detailed', wet: 'full', shadows: 'lamps', fog: 'high', glare: 'perceptual', resolution: 'standard' }, 'everything on: heavy'],
   ];
   // WEATHER (12-25, Anya: a rainy preset). Its own row, in no whole-look level: air, wetness, falling drops and the windscreen together

@@ -779,9 +779,9 @@ body.mode-D .canvas-wrap.drive > .drive-tools.dl, .dp-stage > .drive-tools.dl { 
 .drive-notice.drive-proto.fading { opacity: 0; }
 .drive-bench-out { flex-basis: 100%; margin: 4px 0; white-space: pre-wrap; font: 11px/1.45 monospace; font-variant-numeric: tabular-nums; }
 .drive-bench-out[hidden] { display: none; }
-.drive-minimap { position: absolute; right: 8px; top: var(--drive-toolbar-bottom, 80px); z-index: 2; width: clamp(76px, 22%, 150px); aspect-ratio: 4 / 5; border-radius: 6px; pointer-events: none; }
-.dl-stage > .drive-minimap { top: 8px; }
-.drive-minimap[hidden], .canvas-wrap:not(.drive) > .drive-minimap { display: none; }
+canvas.drive-minimap.drive-minimap { position: absolute; inset: var(--drive-toolbar-bottom, 80px) 8px auto auto; z-index: 2; width: clamp(76px, 22%, 150px); height: auto; aspect-ratio: 4 / 5; border-radius: 6px; pointer-events: none; }
+.dl-stage > canvas.drive-minimap.drive-minimap { top: 8px; }
+canvas.drive-minimap.drive-minimap[hidden], .canvas-wrap:not(.drive) > canvas.drive-minimap.drive-minimap { display: none; }
 .drive-fps { position: absolute; right: 6px; top: var(--drive-toolbar-bottom, 80px); z-index: 2; padding: 2px 4px; color: #e5efff; background: #050a12b8; font: 10px/1.35 monospace; font-variant-numeric: tabular-nums; pointer-events: none; }
 .drive-perf { position: absolute; left: 6px; top: calc(var(--drive-toolbar-bottom, 80px) + 24px); z-index: 2; max-width: calc(100% - 12px); max-height: min(45%, calc(100% - var(--drive-toolbar-bottom, 80px) - 30px)); overflow: auto; box-sizing: border-box; padding: 4px 6px; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: auto; touch-action: pan-y; background: rgba(5,10,18,.85); color: #e5efff; font: 10px/1.35 monospace; font-variant-numeric: tabular-nums; }
 .drive-perf[hidden], .drive-fps[hidden], .canvas-wrap:not(.drive) > :is(.drive-perf, .drive-fps) { display: none; }

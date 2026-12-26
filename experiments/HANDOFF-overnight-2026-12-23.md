@@ -256,3 +256,28 @@ Still pictures, div 2.8 against 1.8: 0.6% of pixels differ by more than 3 levels
 - BUILT 12-26 (Anya: "Please"): option `roadWear` 'by-type' (Look > Weather and traffic > Road surface), off by default, 3D road only, GPU define ROADCHAR. Table `RF.RoadGround.SURFACE` (all TUNING values): motorway fresh asphalt, remote highway concrete, town street old asphalt, back road chip seal, the rest and the pass worn asphalt. Sets dry streak roughness and weight, wet film roughness, brightness, and polish / rubber / oil / water in the wheel tracks of every lane. Wet roughness x (mean cosine / 0.06)^0.35, clamped 0.6 to 1.9. Ripples 3.5 x as large within 8 m, faded out by 32 m (two fixed patterns cross-faded, so nothing slides).
   Mac, 480 px: no measurable cost. Not timed on a phone. The dry part needs dry streaks on, which have their own cost. The glare off the road worked out in JavaScript (veil, streak picking) still uses plain asphalt. Mirrors and streak widths not compared with photos: tune by eye.
   LESSON: the first pictures showed no change because the material key `rcd` was already RETROCONE's; tests/road-wear.js now checks those keys are unique.
+
+## 12-26 phone feedback on 6f27284 (Anya, verbatim intent; state file flux-state-straight-31398m.json, 9 fps hot at 880x494)
+Road surfaces: happy with the result. KEEP OPEN: she wants to dig into how they work later.
+- [ ] BUG cars passing us on 2+ lane roads/highways jerk forwards and back several times as they pass
+- [ ] BUG (minor) cars that turn onto our road from an intersection vanish after completing the turn
+- [ ] BUG minimap fills the whole canvas until the drive view is maximized
+- [ ] BUG car bodies modern + line-up on a road with elevation: cars clip out at an invisible plane
+- [ ] BUG cabin 3d: a passing car's 60-90 deg off-axis light floods the whole interior in one go
+- [ ] LOOK cateyes: real ones are often short wide strips, not one orb
+- [ ] LOOK why is part of the windows lit blue?
+- [ ] DEFAULT foliage: flat card trees + undergrowth by default (pop-in distracts more than flatness; 3D matters mainly under moon/street lamps)
+- [ ] FEATURE bundles of phone lines on the power poles (check whether discussed before)
+- [ ] FEATURE procedural logic for where reflector posts, cateyes, faded vs new markings appear
+- [ ] QUESTION does the GPU "objects" counter cover more than triangles; is anything still not drawn as triangles?
+
+### 12-26 evening: what was done about that list
+- Jerk: OBSERVED cause = `logicCars` used the new step's pose when a frame fell exactly on a 20 Hz step (`frac > 0` test), so every car hopped one step ahead for a frame. Whole-millisecond clocks (Safari) hit that about once a second: 397 backward hops in 45 simulated minutes, 0 after. Also `idmStep` `soft` (endless road): a car that finds another too close ahead after a merge falls back instead of freezing. Test: `tests/traffic-subtick.js` (it had pinned the bug).
+- Not touched: a passing car can still drop back when it brakes first for a limit or bend (16 reversals in 37 passing cars, simulation).
+- Clipping: `js/drive-three-cars.js` spelled the flat-ground test without spaces, so the 3D road never swapped it for the depth test. Pictures at 5288 / 2890 / 6090 m. Cars vanishing after turning in: INFERRED to be the same bug, not reproduced as such.
+- Minimap: css specificity. Cateyes: `ob.strip` (13 x 3 cm, same area). Windows: the blue ones were televisions, 1 in 5 dark windows; now 1 in 20 and greyer.
+- Cabin: car lamps level off at 6 lux, bounced share cut to 0.4 % beside us. Her exact flash was not reproduced; the size of the cut is worked out from the shader, not seen.
+- Upkeep rules: `RF.RoadPlan.upkeep` (table `KEEP`, TUNING): paint wear, posts, cateyes per stretch of up to 800 m of one road class.
+- Poles with phone bundles: `drive-road-world.js` + `RF.Touge.POLE_TEL`, also on the pass. No earlier note about phone lines was found.
+- Trees: new step "Flat cards", used by Balanced and when the endless road is first picked. `treeDist` / `underCards` value 1 = cards only.
+- Noise trap: `tdVN` returns near-constant values for coordinates past ~100k (paint vanished at 1000 m into each 1600 m); keep its input short.

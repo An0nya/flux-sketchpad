@@ -12,6 +12,8 @@ attribute float aPart;attribute vec3 iPaint,iHead;attribute vec4 iLamp;varying v
 void main(){vec4 p=instanceMatrix*vec4(position,1);L=position;Ln=normal;vPart=aPart;vPaint=iPaint;vHead=iHead;vLamp=iLamp;worldPoint=p.xyz;worldNormal=mat3(instanceMatrix)*normal;
  vec3 q=carFromWorld*(p.xyz-eye);gl_Position=vec4(-q.y/tanH,q.z/(tanH*size.y/size.x),0,q.x);}
 `;
+// the flat-ground cut-off, letter for letter as in drive-three-kitmesh.js: on the 3D road drive-touge-three.js finds this text and swaps in the real ground (12-26: spelled differently here, so cars below the level of our own spot were cut away)
+const OCC = 'if(ray.z<0.0 && t>=-eye.z/ray.z)discard;';
 const fragment = lighting + `
 varying vec3 worldPoint,worldNormal,L,Ln,vPaint,vHead;varying vec4 vLamp;varying float vPart;
 uniform int maskMode,kind;uniform float samples;uniform vec4 cWheel,cGlass,cDoors,cEnds;   /* cWheel: axles, radius, half-width  cGlass: belt, roof, windscreen foot, rear glass foot  cDoors: three gaps, underside  cEnds: front, rear, roof front, roof rear */
@@ -34,7 +36,7 @@ vec4 rearLamp(vec2 q){
  if(kind==3){float c=bx(q,vec2(0.0,.80),vec2(.84,.040),.012);vec2 g=abs((fract(vec2(q.x/.052,(q.y-.774)/.052+.5))-.5)*.052);float s=1.0-smoothstep(.0195-.5*px,.0195+.5*px,max(g.x,g.y));s=mix(.5,s,smoothstep(.05,.012,px));return vec4(c,c*s,c*s*step(.45,q.x),c*s*step(.70,q.x)*step(q.y,.80));}
  float c=bx(q,vec2(.80,.95),vec2(.070,.225),.02);vec2 a=q-vec2(.80,1.07),b=q-vec2(.80,.93);return vec4(c,c*step(1.0,q.y)*(.15+.85*exp(-dot(a,a)/1.6e-3)),c*step(1.0,q.y)*(.3+.7*exp(-dot(a,a)/4e-3)),c*step(q.y,1.0)*step(.86,q.y)*(.2+.8*exp(-dot(b,b)/2.5e-3)));}
 void main(){
- vec3 p=worldPoint,n=normalize(worldNormal),ray=normalize(p-eye);float t=length(p-eye);if(t<.0001||t>5000.0)discard;if(ray.z<0.0&&t>=-eye.z/ray.z)discard;
+ vec3 p=worldPoint,n=normalize(worldNormal),ray=normalize(p-eye);float t=length(p-eye);if(t<.0001||t>5000.0)discard;${OCC}
  int part=int(vPart+.5);vec2 w0=vec2(L.x-(L.x>0.0?cWheel.x:cWheel.y),L.z-cWheel.z);float rw=length(w0);if((part==0||(part==5&&abs(Ln.z)>.9&&L.z<cDoors.w+.06))&&abs(L.y)>.60*cWheel.w&&rw<cWheel.z+.050)discard;
  if(dot(n,ray)>0.0)n=-n;gl_FragDepth=min(.99999,t/5000.0);
  if(maskMode==2){gl_FragColor=vec4(30.0,0,p.z,0);return;}if(maskMode>0){gl_FragColor=vec4(0,0,0,1);return;}

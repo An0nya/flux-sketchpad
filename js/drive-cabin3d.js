@@ -99,7 +99,7 @@ void main() {
   else if (m == ${M.vent}) { float s = abs(fract(u.y * 5.0) - .5), e = max(abs(u.x - .5) - .485, abs(u.y - .5) - .46); alb = e > 0.0 ? vec3(.12) : vec3(.09) * smoothstep(.12, .42, s); gloss = e > 0.0 ? .8 : .15; }
   else if (m == ${M.cluster} || m == ${M.screen}) { alb = vec3(.006); gloss = .35; pw = 220.0; vec2 q = vec2(u.x, m == ${M.cluster} ? u.y * .361 : .361 + u.y * .562); vec3 t = texture(uScr, q).rgb; c += uLit * pow(t, vec3(2.2)); }
   else if (m == ${M.strip}) c += uLit * vec3(.10, .32, .55);
-  float up = .55 + .45 * N.z, fill = uAmb * .22; for (int i = 0; i < ${MAXL}; i++) { if (i >= uNL) break; vec3 d = uL[i].xyz; float E = uL[i].w, w = window(p, d), nl = max(dot(N, d), 0.0), sp = pow(max(dot(N, normalize(d + V)), 0.0), pw) * (pw + 2.0) / 8.0; c += uLc[i] * E * (w * (nl * alb + gloss * .25 * nl * sp) + .035 * alb) / 3.14159; }
+  float up = .55 + .45 * N.z, fill = uAmb * .22; for (int i = 0; i < ${MAXL}; i++) { if (i >= uNL) break; vec3 d = uL[i].xyz; float E = uL[i].w, w = window(p, d), nl = max(dot(N, d), 0.0), sp = pow(max(dot(N, normalize(d + V)), 0.0), pw) * (pw + 2.0) / 8.0; c += uLc[i] * E * (w * (nl * alb + gloss * .25 * nl * sp) + (d.z > .05 ? .035 : mix(.004, .014, smoothstep(.25, .85, d.x))) * alb) / 3.14159; }   /* the last term is light bounced round the cabin: a car's lamp beside us sits below the window sill, so little of it gets in */
   for (int i = 0; i < ${MAXB}; i++) { if (i >= uNB) break; float w = window(p, uB[i].xyz); c += uBc[i] * uB[i].w * w * max(dot(N, uB[i].xyz), 0.0) * alb / 3.14159; }
   c += alb / 3.14159 * (fill * vec3(.85, .93, 1.1) * up + uDome * vec3(1.0, .9, .72) * up);
   /* the screens light what is near them */
