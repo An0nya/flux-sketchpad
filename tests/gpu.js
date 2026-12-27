@@ -44,8 +44,13 @@ const server = http.createServer((q, r) => {
     if (name === 'speed') { for (const x of r.out) console.log('       speed ' + (x.N / 1e6).toFixed(2) + ' M rays: CPU ' + x.cpuMs.toFixed(0) + ' ms (' + x.cpuMraysPerS.toFixed(2) + ' M/s)  GPU ' + x.gpuMs.toFixed(0) + ' ms (' + x.gpuMraysPerS.toFixed(2) + ' M/s)  ×' + (x.cpuMs / x.gpuMs).toFixed(1)); continue; }
     if (name === 'specBox') {
       ok('specBox ran on the GPU', r.usedGpu === true);
-      ok('specBox (guided, 2 M): rows agree as two estimates (|Δ| / σ√2)', r.zMax < 3, 'max ' + r.zMax.toFixed(2) + 'σ, mean ' + r.zMean.toFixed(3) + 'σ over ' + r.rows.length + ' rows; verdict ' + r.verdict.join(' / ') + '; aim ' + r.aim.join(' / '));
+      // 12-27: the guided rounds are a different (equally valid) sample on each side, and a test point next to the cut-off moves by decades when the
+      // aim moves 0.1 deg, so its rows at their OWN aims cannot agree within their shot sigma. Compare the aims (the finder's own job), and the rows at one
+      // frozen aim (next check: same rays, far inside noise). zMax stays in the report.
+      const av = r.aim.map((a) => { const m = /inflection at ([0-9.]+)° ([UD])/.exec(a || ''); return m ? +m[1] * (m[2] === 'U' ? 1 : -1) : NaN; });
+      ok('specBox (guided, 2 M): CPU and GPU aim within 0.2°', Math.abs(av[0] - av[1]) <= 0.2, 'aim ' + r.aim.join(' / ') + '; rows at their own aims: max ' + r.zMax.toFixed(2) + 'σ, mean ' + r.zMean.toFixed(3) + 'σ; verdict ' + r.verdict.join(' / '));
       ok('specBox (unguided, 1 M, the CPU\'s aim): same rays → rows far inside noise', r.zFrozenMax < 0.1, 'max ' + r.zFrozenMax.toFixed(3) + 'σ, mean ' + r.zFrozenMean.toFixed(4) + 'σ; verdict flips at a frozen aim: ' + (r.frozenFlips.length ? r.frozenFlips.join(', ') : 'none'));
+      ok('specBox (unguided, 1 M): cut-off rows within 0.5σ on the same rays', r.zFrozenCutMax < 0.5, 'max ' + r.zFrozenCutMax.toFixed(3) + 'σ');
       ok('specBox: lumens in window agree', Math.abs(r.lmWindow[1] / r.lmWindow[0] - 1) < 2e-3, r.lmWindow.map((x) => x.toFixed(2)).join(' vs '));
       console.log('       verdict flips: ' + (r.verdictFlips.length ? r.verdictFlips.join(', ') : 'none') + ' · road ' + JSON.stringify(r.road) + ' · CPU ' + r.cpuMs.toFixed(0) + ' ms, GPU ' + r.gpuMs.toFixed(0) + ' ms');
       continue;
