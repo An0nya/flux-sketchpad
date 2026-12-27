@@ -191,12 +191,19 @@ function detailGeometry(part){
   g.setIndex(new T.BufferAttribute(part.idx32?unb64(part.idx,Uint32Array):unb64(part.idx,Uint16Array),1));
   return g;
 }
+// OFF SCREEN (12-27): a full-detail tree is about 30,000 triangles with its leaves drawn twice, and up to all of the nearest ones stood beside or behind the eye.
+// view = { eye, m (carFromWorld elements), th, tv (half-angle tangents) }; bs = [height of the ball's middle, radius] for a tree of scale 1, any turn about its trunk.
+export function treeOnScreen(view,x,y,z,k,bs){
+  const e=view.eye,m=view.m,a=x-e[0],b=y-e[1],c=z+bs[0]*k-e[2],R=bs[1]*k*1.02+.1,X=m[0]*a+m[3]*b+m[6]*c,Y=m[1]*a+m[4]*b+m[7]*c,Z=m[2]*a+m[5]*b+m[8]*c;
+  return X>-R&&Math.abs(Y)-X*view.th<R*Math.hypot(1,view.th)&&Math.abs(Z)-X*view.tv<R*Math.hypot(1,view.tv);
+}
 // One species at one level: bark mesh + leaf mesh (+ leaf depth twin), sharing one instance-matrix buffer.
 function detailPool(scene,uniforms,tree,pictures){
   const barkG=detailGeometry(tree.bark),leafG=detailGeometry(tree.leaves),perTree=tree.bark.triangles+tree.leaves.triangles;
   const tex=(name,repeat)=>{const p=pictures[name],t=new T.TextureLoader().load(p.uri);t.wrapS=t.wrapT=repeat?T.RepeatWrapping:T.ClampToEdgeWrapping;t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;return {t,avg:new T.Vector3(...p.avg)};};
   const bt=tex(tree.bark.picture,true),lt=tex(tree.leaves.picture,false);
-  let bark=null,leaf=null,depth=null,cap=0,locals=[];
+  let bark=null,leaf=null,depth=null,cap=0,locals=[],total=0;
+  const ball=[barkG,leafG].map(g=>{g.computeBoundingSphere();return g.boundingSphere;}),mid=ball.reduce((s,b)=>s+b.center.z,0)/2,bs=[mid,Math.max(...ball.map(b=>Math.hypot(b.center.x,b.center.y,b.center.z-mid)+b.radius))];
   function drop(){for(const m of [bark,leaf,depth])if(m){scene.remove(m);m.material.dispose();}bark=leaf=depth=null;}
   function ensure(n){
     if(bark&&cap>=n)return;cap=Math.max(32,n*2);drop();
@@ -209,15 +216,18 @@ function detailPool(scene,uniforms,tree,pictures){
   }
   const matrix=new T.Matrix4(),rotation=new T.Quaternion(),scale=new T.Vector3(),position=new T.Vector3(),zAxis=new T.Vector3(0,0,1);
   return {perTree,
-    update(trees){
+    // the trees on screen come first and are drawn; the rest follow in the same buffer for the shadow maps (part)
+    update(trees,view){
+      total=trees.length;let shown=total;
+      if(view&&total&&!globalThis.SL_NO_TREECULL){const on=[],off=[];for(const tr of trees)(treeOnScreen(view,tr.x,tr.y,tr.z||0,(tr.h||9)/9,bs)?on:off).push(tr);shown=on.length;trees=off.length?on.concat(off):trees;}
       if(!trees.length){for(const m of [bark,leaf,depth])if(m)m.count=0;return;}
       ensure(trees.length);
       // each tree turned by a fixed amount from its id, so neighbours aren't clones (12-02 fix: seeding from x, y spun every tree every frame, because the world moves under the eye)
       trees.forEach((tr,i)=>{const k=(tr.h||9)/9,spin=DSPIN(tr.seed);position.set(tr.x,tr.y,tr.z||0);rotation.setFromAxisAngle(zAxis,(tr.yaw||0)+spin);scale.set(k,k,k);matrix.compose(position,rotation,scale);bark.setMatrixAt(i,matrix);});
-      for(const m of [bark,leaf,depth])m.count=trees.length;bark.instanceMatrix.needsUpdate=true;
+      for(const m of [bark,leaf,depth])m.count=shown;bark.instanceMatrix.needsUpdate=true;return shown;
     },
     mask(on){for(const l of locals)l.maskMode.value=on;},
-    part(){return {barkG,leafG,pic:lt.t,barkPic:bt.t,barkAvg:bt.avg,leafAvg:lt.avg,matrix:bark?bark.instanceMatrix:null,count:bark?bark.count:0};},   // lampShadows casters
+    part(){return {barkG,leafG,pic:lt.t,barkPic:bt.t,barkAvg:bt.avg,leafAvg:lt.avg,matrix:bark?bark.instanceMatrix:null,count:bark?total:0};},   // lampShadows casters
     dispose(){drop();barkG.dispose();leafG.dispose();bt.t.dispose();lt.t.dispose();},
   };
 }
@@ -258,14 +268,14 @@ export function treeMeshes(scene,uniforms,renderer){
     state,
     samples(ss){samplesU.value=ss;},
     // trees: [{x, y, h, yaw}] near; far: {mode, trees: [{x, y, h, yaw, zc, rx, rz, nx, ny, row, tint}], texture}; holes: meshHoles
-    update(trees,on,far,holes='off',detailMode='off',detailNear=DETAIL_NEAR){
+    update(trees,on,far,holes='off',detailMode='off',detailNear=DETAIL_NEAR,view=null){
       if(!on){trees=[];far=null;}
       // meshDetail: near trees go to the baked ez-tree pools (broadleaf -> oak, conifer -> pine); until the data has loaded they draw as before
       let tris=null;
       if(detailMode!=='off'&&trees.length)loadDetail();
       if(detail){const b={};for(const k in detail)b[k]=[];
         if(detailMode!=='off')for(const tr of trees){const sp=tr.species==='conifer'?'conifer':'broadleaf',lv=detailMode==='full'||tr.dist<detailNear?'full':'mid';b[sp+'-'+lv].push(tr);}
-        tris=0;let full=0;for(const k in detail){detail[k].update(b[k]);tris+=b[k].length*detail[k].perTree;if(k.endsWith('-full'))full+=b[k].length;}state.detailFull=full;
+        tris=0;let full=0;state.shown=0;for(const k in detail){state.shown+=detail[k].update(b[k],view)||0;tris+=b[k].length*detail[k].perTree;if(k.endsWith('-full'))full+=b[k].length;}state.detailFull=full;
         if(detailMode!=='off'){state.trees=trees.length;state.triangles=tris;trees=[];}}
       if(trees.length&&!near){geoNear=buildGeometry(2);state.perTree=geoNear.triangles;near=treePool(scene,U(),geoNear.geometry);}
       if(near)near.update(trees,holes);state.holes=holes;
