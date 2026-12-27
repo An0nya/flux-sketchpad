@@ -21,7 +21,7 @@
   const SHADOW_KEYS = ['trafficShadows', 'shadowRes', 'trafficShadowSoft'];   // the Shadows group owns these; the halo bundles also carry them
   const RANGE_KEYS = ['haloRange', 'trafficRange', 'trafficLightRange'];       // written with a fog step, not compared (like haloLevelOf)
   // 12-24 (Anya): our own beam is the baseline level at every step: coarse, half size and strongly blurred looks more like real mist than the finer levels
-  const fog = (level, res) => Object.assign({ trafficHalo: 16, lampConeRes: res }, D().airLevelBundle('baseline'), omit(D().haloLevelBundle(level), SHADOW_KEYS), { haloDiv: 4, haloBlur: 'off' });   // 12-24: a quarter of the picture width costs half the frame of 1/1.4 in foggy traffic; coarser gains nothing. 12-25 (Anya: 1/4 puts fog above the lamps): the table blur spreads in table cells, so at 1/4 it smeared the cutoff; off, 1/4 is as close to the fine table as 1/1.8 with medium blur
+  const fog = (level, res) => Object.assign({ trafficHalo: 16, lampConeRes: res }, D().airLevelBundle('baseline'), omit(D().haloLevelBundle(level), SHADOW_KEYS), { haloDiv: 4, haloBlur: 'off', carBeamLimit: 'quick' });   // carBeamLimit 12-27: her phone, foggy traffic, 1.9 ms (cool) to 8 ms (warm) a frame, no visible change. 12-24: a quarter of the picture width costs half the frame of 1/1.4 in foggy traffic; coarser gains nothing. 12-25 (Anya: 1/4 puts fog above the lamps): the table blur spreads in table cells, so at 1/4 it smeared the cutoff; off, 1/4 is as close to the fine table as 1/1.8 with medium blur
   const GLARE = (o) => (o && o.glare && o.glare !== 'off' ? {} : { glare: 'dry' });   // a glare strength already chosen in the top strip stays
 
   // step: [id, label, bundle | (options) => bundle, what it does]
@@ -49,8 +49,8 @@
       ['off', 'Off', { trafficShadows: 'off', lampShadows: 'off' }, 'no shadows from oncoming cars or street lamps'],
       ['cars', 'Oncoming cars', { trafficShadows: 'all', shadowRes: '512x512', trafficShadowSoft: 'off', lampShadows: 'off' }, 'shadows from oncoming headlamps'],
       ['lamps', 'Cars and lamps', { trafficShadows: 'all', shadowRes: '512x512', trafficShadowSoft: '2x2', lampShadows: '4' }, 'softer, plus four street lamps (needs mesh trees)']] },
-    { id: 'fog', label: 'Fog and beams', skip: RANGE_KEYS, steps: [
-      ['basic', 'Basic', { scatter: 0, trafficHalo: 0, lampConeRes: 'legacy' }, 'no headlamp beams in the air'],
+    { id: 'fog', label: 'Fog and beams', skip: [...RANGE_KEYS, 'carBeamLimit'], steps: [
+      ['basic', 'Basic', { scatter: 0, trafficHalo: 0, lampConeRes: 'legacy', carBeamLimit: 'off' }, 'no headlamp beams in the air'],
       ['low', 'Low', () => fog('low', 'quarter'), 'your beam, and the two nearest cars'],
       ['medium', 'Medium', () => fog('medium', 'quarter'), 'your beam, and four cars'],
       ['high', 'High', () => fog('high', 'half'), 'your beam, and finer beams from eight cars']],

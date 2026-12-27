@@ -105,7 +105,7 @@
   // rects and the glare veil. Zero world coupling: no K.car model, no trafficCars() kind, no IDM. Gated on traffic
   // (oncoming || preceding): no followers when traffic is off. The bearing is degrees off the rear centre (0 = directly
   // behind, + = to our left, - = our right); the candela is a plausible low-beam headlamp intensity scaled by distance.
-  const STAGE_EVERY = 8, STAGE_KEEP = 10;   // GST (option gpuStages): a probe frame every 8th frame; the readout is the mean of the last 10 probes
+  const STAGE_EVERY = 8, STAGE_KEEP = 10, STAGE_GAP = 3000;   // GST (option gpuStages): a probe frame every 8th frame; the readout is the mean of the last 10 probes. While the drive plays, at most one per STAGE_GAP ms (12-27: each one waits for the GPU, a 25-33 ms hitch that came round 5 times a second)
   const TIME_N = 80, TIME_WARM = 16, TIME_REAL = 64, TIME_REAL_WARM = 16, TIME_REAL_MAX_MS = 20000;   // GST2 "Time this frame": 16 + 64 real played frames (20 s cap), then 80 synced renders of the pose (16 warm-up)
   const MIRROR_CULL = 100, MIRROR_KCD = 30;   // cull range (m) and headlamp candela (low beam, symmetric)
   function mirrorCars(src, dist, t) {
@@ -2399,7 +2399,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     const tlB = TL.cur ? tlBefore() : null;
     // GST (option gpuStages, GPU renderer only): every STAGE_EVERY-th frame is a probe frame; off, no probe exists and nothing here touches GL.
     if (V.forceProbe && V.three && V.three.setProbe) { draw.probe = V.gl.stageProbe(); V.three.setProbe(draw.probe); }   // GST2: every render of a timeFrame() run is a probe
-    else if (!V.noProbe && !PREP.pending && o.gpuStages && o.debugTimings && V.three && V.three.setProbe) { V.stageN = (V.stageN || 0) + 1; draw.probe = V.stageN % STAGE_EVERY === 0 ? V.gl.stageProbe() : null; V.three.setProbe(draw.probe); }
+    else if (!V.noProbe && !PREP.pending && o.gpuStages && o.debugTimings && V.three && V.three.setProbe) { V.stageN = (V.stageN || 0) + 1; const now = performance.now(), due = V.stageN % STAGE_EVERY === 0 && !(S(V.ui).playing && now - (V.stageAt || -1e9) < STAGE_GAP); if (due) V.stageAt = now; draw.probe = due ? V.gl.stageProbe() : null; V.three.setProbe(draw.probe); }
     gated = gated && bgOn() ? gated : false; if (gated) V.three.gate.begin();
     try { V.gl.draw(draw); } catch (e) { if (V.three && V.three.setProbe) V.three.setProbe(null); if (e === PREPARING) return PREPARING; if (!V.three) throw e; gpuFallback(e.message || e); prepare(layout()); frame(); return; } finally { if (gated && V.three) V.three.gate.end(); }
     if (draw.probe) { V.three.setProbe(null); const rec = { ms: draw.probe.ms, order: draw.probe.order, total: draw.probe.total() };
@@ -2836,7 +2836,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     btn('imperial-units', 'Imperial units (opt-in): speed readouts show mph instead of km/h. Display-only; stored speeds stay km/h. Rarely changed, so it lives here in Performance, not the top bar.', () => setDV(ui, 'imperialUnits', !info().o.imperialUnits), 'mph');
     btn('endless-details', 'Endless-road live numbers: settlement, road class, tile position, traffic params, beam, relief, cover, water, renderer. Refreshes about 4 times a second; off costs nothing.', () => setDV(ui, 'endlessDetails', !info().o.endlessDetails), 'Endless details');
     btn('debug-timings', 'Full CPU timing breakdown with sampled trace profiling. GPU execution requires the tester bench.', () => setDV(ui, 'debugTimings', !info().o.debugTimings), 'Debug timings');
-    btn('gpu-stages', 'GPU stage timings (with Debug timings on, GPU renderer): every 8th frame waits for the GPU after each render stage (air table, crest map, halo, scene, cones, objects, compose, glare, final) and the readout shows each stage\'s median ms. Probe frames run slower; off costs nothing.', () => setDV(ui, 'gpuStages', !info().o.gpuStages), 'GPU stages');
+    btn('gpu-stages', 'GPU stage timings (with Debug timings on, GPU renderer): one frame every 3 seconds while driving waits for the GPU after each render stage (air table, crest map, halo, scene, cones, objects, compose, glare, final) and the readout shows each stage\'s median ms. Probe frames run slower; off costs nothing.', () => setDV(ui, 'gpuStages', !info().o.gpuStages), 'GPU stages');
     btn('time-frame', 'Time this frame (with GPU stages on, GPU renderer): pauses, renders this exact frame 80 times with every stage timed (first 16 dropped as warm-up) and shows each stage as mean [min-max]; first it plays 80 real frames from this pose (traffic moving, no probes) for the real per-frame cost. Stage syncs slow the stages down, so read them as shares of the real frame. The pose and traffic are put back exactly. Load the same state on two devices to compare them.', () => { timeFrame(); }, 'Time this frame');
     // BEN: the benchmark (js/drive-bench.js): three saved scenes, settings changes one at a time, real frames + stage breakdown, then a results file.
     btn('phone-bench', 'Phone benchmark (about 3 minutes, GPU renderer): two fixed spots on the endless road with fog, a wet surface, traffic and moonlight. Times the full picture, then switches one thing off at a time to show what each costs, and checks whether the phone itself has slowed down from heat. Run it cool and again hot. Your own settings come back afterwards.', () => { if (RF.DriveBench) RF.DriveBench.phone().then((r) => { if (r.error) stateMsg.textContent = r.error; }); }, 'Phone benchmark');
@@ -4325,7 +4325,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     if (!V.three) return 'GPU stages: GPU renderer only';
     const ring = V.stageRing || [];
     if (!ring.length) return 'GPU stages: waiting for a probe frame (every ' + STAGE_EVERY + ')';
-    return 'GPU stages (1/' + STAGE_EVERY + ' frames, synced, mean of ' + ring.length + '): ' + ringText(ring, false);
+    return 'GPU stages (' + (S(V.ui).playing ? 'one frame every ' + STAGE_GAP / 1000 + ' s' : '1/' + STAGE_EVERY + ' frames') + ', synced, mean of ' + ring.length + '): ' + ringText(ring, false);
   }
   // GST2: the last "Time this frame" run: same stages, mean with [min-max] over the kept renders of one paused pose.
   function timeText() {

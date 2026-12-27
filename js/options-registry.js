@@ -1484,7 +1484,7 @@
       owner: ['js/drive-anim.js', 'js/drive-three.js', 'js/drive-three-halo.js'],
       requires: [need('debugOn'), need('gpuOn')],
       tests: ['GST-gpu-stages'],
-      note: 'GST (2026-11-27, halo-perf): every 8th frame waits for the GPU after each render stage (a 1-pixel read of a private 1x1 RGBA8 target) and the Debug timings readout shows each stage\'s median wall ms over the last 10 probes: air table, crest map, halo (prep, shadow maps, screen, uniforms), scene, cones, objects, compose, glare, final. Safari has no GPU timer queries, so wall time to a forced finish is the measure on the phone. Probe frames run slower (stages cannot overlap). Probing inserts reads only, so frames are byte-identical on and off (tests/regress/GST-gpu-stages.js). CPU renderer: ignored, the line says GPU renderer only.',
+      note: 'GST (2026-11-27, halo-perf): every 8th frame (12-27: while the drive plays, one frame every 3 s) waits for the GPU after each render stage (a 1-pixel read of a private 1x1 RGBA8 target) and the Debug timings readout shows each stage\'s median wall ms over the last 10 probes: air table, crest map, halo (prep, shadow maps, screen, uniforms), scene, cones, objects, compose, glare, final. Safari has no GPU timer queries, so wall time to a forced finish is the measure on the phone. Probe frames run slower (stages cannot overlap). Probing inserts reads only, so frames are byte-identical on and off (tests/regress/GST-gpu-stages.js). CPU renderer: ignored, the line says GPU renderer only.',
     },
     {
       id: 'dynamicResolution', kind: 'profile', type: 'bool', values: null,
