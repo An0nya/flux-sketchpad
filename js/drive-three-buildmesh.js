@@ -11,6 +11,9 @@ import { kitMeshes, kitShaders, MAT } from './drive-three-kitmesh.js';
 // surface kinds (aB.x)
 const WALL = 0, TRIM = 1, ROOF = 2, METAL = 3, SHOP = 4, AWNING = 5, DOOR = 6, PLAIN = 7, GARAGE = 8, LAMP = 9, SIGN = 10;
 // wall finish (aB.y): 0 brick, 1 smooth render, 2 boards, 3 concrete panels, 4 metal and glass
+// pieces whose back can be seen (trim, roofs, metalwork, awnings) carry both windings, everything else is drawn from outside only: with both sides on, half the lit wall
+// pixels were back walls hidden behind the front (12-27: 4.1 -> 2.2 ms for the buildings of a city view on the Mac, same picture). tests/regress/BM-building-backs.js holds it
+const BOTH = new Set([TRIM, ROOF, METAL, AWNING]);
 const FOOT = -3;
 const hash = (...v) => { let q = 0x811c9dc5; for (const x of v) { q = Math.imul(q ^ (x | 0), 0x01000193); q ^= q >>> 15; q = Math.imul(q, 0x85ebca6b); q ^= q >>> 13; } return (q >>> 0) / 4294967296; };
 
@@ -21,7 +24,7 @@ function builder(seed) {
     const [a, b, c] = pts, e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], L = Math.hypot(...n) || 1, m = n.map((v) => v / L), base = pos.length / 3;
     const tl = Math.hypot(m[0], m[1]) || 1, tan = [-m[1] / tl, m[0] / tl];   // u runs along cross(up, normal), as the shader rebuilds it
     pts.forEach((q, i) => { pos.push(...q); nor.push(...m); aB.push(s.k, s.fin || 0, s.pal || 0, seed); const t = uv ? uv[i] : [q[0] * tan[0] + q[1] * tan[1], q[2]]; aF.push(t[0], t[1], s.bay || 0, s.st || 0); aW.push(s.z0 || 0, s.win || 0, s.lit === undefined ? .3 : s.lit, s.top === undefined ? 99 : s.top); });
-    for (let i = 1; i + 1 < pts.length; i++) { const p = pts[i], q = pts[i + 1], g = [p[0] - a[0], p[1] - a[1], p[2] - a[2]], k = [q[0] - a[0], q[1] - a[1], q[2] - a[2]]; if (Math.hypot(g[1] * k[2] - g[2] * k[1], g[2] * k[0] - g[0] * k[2], g[0] * k[1] - g[1] * k[0]) > 1e-6) idx.push(base, base + i, base + i + 1); }
+    for (let i = 1; i + 1 < pts.length; i++) { const p = pts[i], q = pts[i + 1], g = [p[0] - a[0], p[1] - a[1], p[2] - a[2]], k = [q[0] - a[0], q[1] - a[1], q[2] - a[2]]; if (Math.hypot(g[1] * k[2] - g[2] * k[1], g[2] * k[0] - g[0] * k[2], g[0] * k[1] - g[1] * k[0]) > 1e-6) { idx.push(base, base + i, base + i + 1); if (s.two || BOTH.has(s.k)) idx.push(base, base + i + 1, base + i); } }
   };
   const box = (x0, x1, y0, y1, z0, z1, s, skip = '') => {
     const P = (x, y, z) => [x, y, z];
@@ -40,7 +43,7 @@ const trim = (pal = 0) => ({ k: TRIM, pal }), roofS = (pal = 0) => ({ k: ROOF, p
 // ---------- city ----------
 function city(n, hx, hy, H) {
   const B = builder(n), u = (j) => hash(4242, n, j, 31), kind = n % 5;
-  B.box(-hx - .4, hx + .4, -hy - 2.6, -hy + 1, FOOT, .03, { k: PLAIN, fin: 3, pal: 5 }, 'bu');   // paving out to the pavement
+  B.box(-hx - .4, hx + .4, -hy - 2.6, -hy + 1, FOOT, .03, { k: PLAIN, fin: 3, pal: 5, two: 1 }, 'bu');   // paving out to the pavement
   // the ground floor: shop windows between piers on the front, plain wall elsewhere
   const shops = (zt, pal, fin, lit) => {
     const bays = Math.max(2, Math.round(2 * hx / 5)), w = 2 * hx / bays, wall = { k: PLAIN, fin, pal };
@@ -239,4 +242,4 @@ frag = swap(frag, 'vec3 color=shade(p,n,-ray,id);', 'surfaceAt(n,ray,t,n);vec3 c
 { // the surface code reads nothing of the lighting, but the lighting reads its results: it goes in front of the first function
   const at = frag.indexOf('vec3 shade(vec3 p,vec3 n,vec3 v,int id) {'); if (at < 0) throw Error('building shader: no shade()'); frag = frag.slice(0, at) + facade + frag.slice(at).replace('/*BUILDING*/', ''); }
 export const buildingShaders = { vertex, fragment: frag };
-export function buildMeshes(scene, uniforms) { return kitMeshes(scene, uniforms, buildingGeometry, [], 'bld-', () => true, buildingShaders); }
+export function buildMeshes(scene, uniforms) { return kitMeshes(scene, uniforms, buildingGeometry, [], 'bld-', () => true, buildingShaders, T.FrontSide); }

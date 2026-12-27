@@ -325,6 +325,7 @@ export function ownCarGeometry() {
 export function objects(renderer, uniforms, onModelsReady) {
   const scene = new T.Scene(), camera = new T.Camera(), groups = new Map(), maps = new Map();
   const mapScene = new T.Scene(), omU = { omEye: { value: new T.Vector3() }, omEyeW: { value: new T.Vector3() }, omF: { value: new T.Vector3() }, omL: { value: new T.Vector3() }, omU: { value: new T.Vector3() }, omTan: { value: new T.Vector2(1, 1) }, omRes: { value: new T.Vector2(1, 1) }, omRow: { value: 0 } }; let ver = 0, lastHash = -1;   // SM1b
+  let bPre=null,bCopy=null;   // BUILDING DEPTH
   const models=modelMeshes(scene,uniforms,onModelsReady),tmesh=treeMeshes(scene,uniforms,renderer),umesh=underMeshes(scene,uniforms),rmesh=railMeshes(scene,uniforms),fmesh=furnMeshes(scene,uniforms),bmesh=buildMeshes(scene,uniforms),wmesh=wireMeshes(scene,uniforms),nmesh=rainMeshes(scene,uniforms),amesh=actorMeshes(scene,uniforms);
   let own = null; const ownM = new T.Matrix4();
   function ownCar(cfw) {   // the body sits rigidly round the eye, so it rides on the suspension too
@@ -496,6 +497,20 @@ export function objects(renderer, uniforms, onModelsReady) {
       for(const g of groups.values()){g.uniforms.maskMode.value=0;g.uniforms.preDepth.value=pre.texture;}
       for(const ob of keep)ob.visible=true;
     },
-    dispose(){for(const m of meshMap.values()){mapScene.remove(m);m.material.dispose();}meshMap.clear();models.dispose();tmesh.dispose();umesh.dispose();rmesh.dispose();fmesh.dispose();bmesh.dispose();wmesh.dispose();nmesh.dispose();amesh.dispose();if(nodeTexture)nodeTexture.dispose();if(card)card.dispose();if(underCardTex)underCardTex.dispose();for(const c of naturalCards.values())c.dispose();naturalCards.clear();for(const g of groups.values())drop(g);for(const m of maps.values())m.tex.dispose();zero.dispose();groups.clear();maps.clear();},
+    // BUILDING DEPTH (12-27): the buildings write an exact depth per pixel, so no graphics chip can skip a wall hidden behind another before lighting it (about 2.7
+    // walls were lit per visible pixel). First their depth alone (maskMode 1 stops before the lighting) on a copy of the terrain's, then the lit draw reads that
+    // instead of the terrain's: the same test, the same shader, and only the nearest wall passes. Returns the depth texture, or null with fewer than two building meshes.
+    buildingDepth(renderer,terrain,W,H){
+      const own=bmesh.meshes();if(own.length<2||globalThis.SL_NO_BDEPTH)return null;
+      if(!bPre||bPre.width!==W||bPre.height!==H){if(bPre){bPre.depthTexture.dispose();bPre.dispose();}bPre=new T.WebGLRenderTarget(W,H,{depthTexture:new T.DepthTexture(W,H,T.FloatType),depthBuffer:true,minFilter:T.NearestFilter,magFilter:T.NearestFilter});}
+      if(!bCopy){const m=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:{d:{value:null},s:{value:new T.Vector2()}},vertexShader:'void main(){gl_Position=vec4(position.xy,0,1);}',fragmentShader:'uniform sampler2D d;uniform vec2 s;void main(){gl_FragDepth=texture2D(d,gl_FragCoord.xy/s).r;gl_FragColor=vec4(0);}',depthTest:true,depthWrite:true,depthFunc:T.AlwaysDepth}));m.frustumCulled=false;bCopy=new T.Scene();bCopy.add(m);bCopy.userData.u=m.material.uniforms;}
+      bCopy.userData.u.d.value=terrain;bCopy.userData.u.s.value.set(W,H);
+      const mine=new Set(own),keep=[];for(const ob of scene.children)if(ob.visible&&!mine.has(ob)){keep.push(ob);ob.visible=false;}
+      renderer.setRenderTarget(bPre);renderer.setClearColor(0,0);renderer.clear();renderer.render(bCopy,this.camera);
+      const auto=renderer.autoClear;renderer.autoClear=false;bmesh.mask(1);renderer.render(scene,this.camera);bmesh.mask(0);renderer.autoClear=auto;
+      for(const ob of keep)ob.visible=true;
+      return bPre.depthTexture;
+    },
+    dispose(){if(bPre){bPre.depthTexture.dispose();bPre.dispose();bPre=null;}if(bCopy){bCopy.children[0].geometry.dispose();bCopy.children[0].material.dispose();bCopy=null;}for(const m of meshMap.values()){mapScene.remove(m);m.material.dispose();}meshMap.clear();models.dispose();tmesh.dispose();umesh.dispose();rmesh.dispose();fmesh.dispose();bmesh.dispose();wmesh.dispose();nmesh.dispose();amesh.dispose();if(nodeTexture)nodeTexture.dispose();if(card)card.dispose();if(underCardTex)underCardTex.dispose();for(const c of naturalCards.values())c.dispose();naturalCards.clear();for(const g of groups.values())drop(g);for(const m of maps.values())m.tex.dispose();zero.dispose();groups.clear();maps.clear();},
   };
 }

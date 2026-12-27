@@ -77,13 +77,13 @@ void main(){
 
 export const kitShaders = { vertex, fragment };   // the skinned actors draw with the same pair (drive-three-actormesh.js)
 // build(key) -> { geometry, triangles }; sets: [[key, ...], ...]; prefix: caster key prefix (caster key = prefix + key)
-export function kitMeshes(scene, uniforms, build, sets, prefix, casts = () => true, shaders = kitShaders) {   // casts(key): does this piece go into the shadow maps
+export function kitMeshes(scene, uniforms, build, sets, prefix, casts = () => true, shaders = kitShaders, side = T.DoubleSide) {   // casts(key): does this piece go into the shadow maps
   const samplesU = { value: 1 }, pools = new Map(), order = [];
   const state = { pieces: 0, triangles: 0 };
   function pool(built) {
     const local = { ...uniforms, samples: samplesU, maskMode: { value: 0 } }; let mesh = null, cap = 0;
     const ensure = (n) => { if (mesh && cap >= n) return; cap = Math.max(64, n * 2); if (mesh) { scene.remove(mesh); mesh.material.dispose(); }
-      mesh = new T.InstancedMesh(built.geometry, new T.ShaderMaterial({ uniforms: local, vertexShader: shaders.vertex, fragmentShader: shaders.fragment, depthTest: true, depthWrite: true, side: T.DoubleSide }), cap); mesh.frustumCulled = false; scene.add(mesh); };
+      mesh = new T.InstancedMesh(built.geometry, new T.ShaderMaterial({ uniforms: local, vertexShader: shaders.vertex, fragmentShader: shaders.fragment, depthTest: true, depthWrite: true, side }), cap); mesh.frustumCulled = false; scene.add(mesh); };
     const m4 = new T.Matrix4();
     return {
       triangles: built.triangles,
@@ -91,6 +91,7 @@ export function kitMeshes(scene, uniforms, build, sets, prefix, casts = () => tr
         list.forEach((q, i) => { m4.set(q.x[0], q.y[0], q.z[0], q.o[0], q.x[1], q.y[1], q.z[1], q.o[1], q.x[2], q.y[2], q.z[2], q.o[2], 0, 0, 0, 1); mesh.setMatrixAt(i, m4); });
         mesh.count = list.length; mesh.instanceMatrix.needsUpdate = true; },
       mask(on) { local.maskMode.value = on; },
+      mesh() { return mesh && mesh.count ? mesh : null; },
       part() { return mesh && mesh.count ? { geometry: built.geometry, matrix: mesh.instanceMatrix, count: mesh.count } : null; },
       dispose() { if (mesh) { scene.remove(mesh); mesh.material.dispose(); } built.geometry.dispose(); mesh = null; },
     };
@@ -108,6 +109,7 @@ export function kitMeshes(scene, uniforms, build, sets, prefix, casts = () => tr
       state.pieces = records.length; state.triangles = tris;
     },
     mask(on) { for (const pl of pools.values()) pl.mask(on); },
+    meshes() { return order.map((k) => pools.get(k).mesh()).filter(Boolean); },   // what is drawn now
     // casters for the car shadow maps and the street-lamp maps (solid: nothing cut out)
     casters() { const out = []; for (const k of order) { const q = casts(k) && pools.get(k).part(); if (q) out.push({ key: prefix + k, geometry: q.geometry, matrix: q.matrix, count: q.count, pic: null, cut: 0 }); } return out; },
     dispose() { for (const pl of pools.values()) pl.dispose(); pools.clear(); order.length = 0; },
