@@ -227,7 +227,7 @@ ok('haloState returns tab (which variant was used)', driveThreeSrc2.includes('ta
 const driveAnimSrc = fs.readFileSync(path.join(ROOT, 'js', 'drive-anim.js'), 'utf8');
 ok('drive-anim contains haloCrossingRefine in look literal', driveAnimSrc.includes('haloCrossingRefine: o.haloCrossingRefine'));
 ok('drive-anim contains haloRefineNeighbour in look literal', driveAnimSrc.includes('haloRefineNeighbour: o.haloRefineNeighbour'));
-ok('drive-anim contains haloMoment in look literal', driveAnimSrc.includes('haloMoment: o.haloMoment'));
+ok('drive-anim contains haloMoment in look literal', driveAnimSrc.includes('haloMoment: momentOf(o)') && driveAnimSrc.includes(': o.haloMoment);'));
 ok('drive-anim contains haloConePass in look literal', driveAnimSrc.includes('haloConePass: o.haloConePass'));
 ok('drive-anim contains haloWidthStep in look literal', driveAnimSrc.includes('haloWidthStep: o.haloWidthStep'));
 
