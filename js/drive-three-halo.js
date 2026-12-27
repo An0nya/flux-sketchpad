@@ -952,7 +952,7 @@ export function haloPass(renderer, u) {
           });
           if (blurR || blurD) blurBins(rt2, tab[0], blurR, blurD);
           prefix(rt2.texture, cumRt2, tab[0]);
-          { const px = new Uint16Array(4 * 8); renderer.readRenderTargetPixels(cumRt2, 0, 0, 8, 1, px); halo.m2dbg = Array.from(px.slice(0, 16)).map((v) => +v.toFixed(1)); const px2 = new Uint16Array(4); renderer.readRenderTargetPixels(cumRt, 0, 0, 1, 1, px2); halo.m1dbg = Array.from(px2).map((v) => +v.toFixed(1)); }   // glm5.3flash review instrumentation: first cells of the M2 cumulative + M1 cumulative
+          if (globalThis.SL_HALO_M2DBG) { const px = new Uint16Array(4 * 8); renderer.readRenderTargetPixels(cumRt2, 0, 0, 8, 1, px); halo.m2dbg = Array.from(px.slice(0, 16)).map((v) => +v.toFixed(1)); const px2 = new Uint16Array(4); renderer.readRenderTargetPixels(cumRt, 0, 0, 1, 1, px2); halo.m1dbg = Array.from(px2).map((v) => +v.toFixed(1)); }   // test only (12-27: it ran on every frame and made JavaScript wait 4-9 ms for the GPU). glm5.3flash review instrumentation: first cells of the M2 cumulative + M1 cumulative
         }
         if (halo.gst) halo.gst.lap('halo screen');   // GST: the screen table (march, blur, prefix; second moment too)
       } finally { renderer.autoClear = ac; renderer.setClearColor(cc, ca); renderer.setRenderTarget(null); if (tq) { const g = renderer.getContext(); g.endQuery(tqx.TIME_ELAPSED_EXT); halo.tqPending.push(tq); } }

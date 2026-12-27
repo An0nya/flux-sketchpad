@@ -1440,3 +1440,12 @@ TD timedemo (bench v11, Timedemo button, RF.DriveBench.run({ timedemo: true })):
 - ELLSIDE: reflection glare (ellipse mode) fades with smoothstep over cos 0.5 -> 0 of its direction's forward component: before, it held ~10x its 40 m value until level with us, then vanished in one frame. Flat two-lamp pass-by sweep: smooth, 0 beside us.
 - Not covered: point mode (ellipses off) still has the hard cut; mirror points appearing / vanishing on the pass between frames.
 - Bigger glare blob near the oncoming car with ellipses on (her 11553 m scene). Anya's theory (THEORY, unverified): the wet road sends us high-intensity light from the beam that isn't aimed at us (ELLCD counts the beam toward each road patch), so the reflection near the car really is brighter.
+
+## 2026-12-27: oncoming fog settings compared (look + cost)
+Harness: `experiments/halo-perf/look/lab.js` (reference = per-pixel cone pass, 512 steps, no bins). Bench: Timings > Oncoming fog benchmark. Error in stops x100.
+**Look (OBSERVED):** too few bins = slabs (6 bins 7.0/14.2/4.3 vs 16 bins 3.4/5.6/1.6 in shadow/multi/bend). Jitter makes the dot pattern; refinement off + cone equi switches it off. Depth blur makes Anya's setup less accurate (2.2/4.6/4.3, off 1.9/3.1/4.3). Best at the same table: refinement off + cone equi + depth blur off (1.6/3.0/4.3). Leak above the cutoff grows with coarser tables and is worst with table blur. TAA hides bands but lags on moving cars (peak error 7.2 vs 2.4). CDF accurate but speckled.
+No visible effect found: far stagger, far fine (small gain with several cars), jitter amount, cull fast vs exact, near sub 4, refine neighbour, lamp window.
+**Cost, frame ms added vs Anya's setup (phone 480 px / Mac 480 / Mac 682):** table 1/2.8 +2.7/+1.2/+3.2; 1/1.8 +6.2/+4.9/+13.6; refinement 256 +7.2/+5.2/+11.1; CDF +4.9/+7.6/+5.0 (before the fix below); no oncoming fog -2.8/-0.6/-2.9. Everything else within noise (phone 3.7, Mac 1.0-1.2). Phone TAA off read -6.8 in one repeat only: unconfirmed, its GPU time barely moved.
+**CDF readback:** `halo.m2dbg` read the GPU back on every frame (JS +3.7 phone, +9 Mac). Now test-only (`SL_HALO_M2DBG`). One noisy Mac repeat: JS -0.5.
+**P520: no numbers.** Chromium 161 (1260, replaced 1234) crashes with --use-gl=angle --use-angle=gl; default flags start but shader builds ran >10 min. Firefox stalled at start-up with the desktop session locked (LockedHint=yes; cause INFERRED). Scripts: scratchpad fogff.js / fogff.sh.
+**Not done:** P520 runs, full test run on this work, Anya's decision on which settings to cut.
