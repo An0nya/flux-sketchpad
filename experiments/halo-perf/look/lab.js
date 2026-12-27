@@ -38,6 +38,8 @@ const FIX = { playing: false, expMode: 'fixed', fogLight: 'off', bounceLight: 'o
     const el = V.canvas.parentElement; for (const e of [el, el.closest('.canvas-wrap, .dp-stage')].filter(Boolean)) { e.style.width = '640px'; e.style.height = '360px'; e.style.flex = 'none'; } dispatchEvent(new Event('resize')); await s(500);
     const POSES = { // oncoming [metres ahead], cars ahead of us in our lane; step = metres the oncoming cars close per frame
       valley: { dist: 350, on: [190], ahead: [], step: .8 }, shadow: { dist: 350, on: [62], ahead: [34], step: .4 }, side: { dist: 1290, on: [70], ahead: [], step: .4 },
+      // silhouettes: a car between us and the lamp, close to the lamp / halfway / close to us (the doubled outlines Anya calls the infinity mirror)
+      silA: { dist: 350, on: [46], ahead: [34], step: .4 }, silB: { dist: 350, on: [44], ahead: [22], step: .4 }, silC: { dist: 350, on: [40], ahead: [12], step: .4 },
       multi: { dist: 350, on: [40, 85, 135, 200], ahead: [], step: .8 }, bend: { dist: 850, on: [95], ahead: [], step: .5 },
       // long approaches: the car passes through several depth bins (averaging over frames is not judged here, the steps are far too big for it)
       approach: { dist: 350, on: [110], ahead: [], step: 5 }, sag: { dist: 350, on: [240], ahead: [], step: 8 }, crest: { dist: 640, on: [200], ahead: [], step: 7 } };

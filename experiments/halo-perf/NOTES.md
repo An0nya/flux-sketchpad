@@ -1449,3 +1449,12 @@ No visible effect found: far stagger, far fine (small gain with several cars), j
 **CDF readback:** `halo.m2dbg` read the GPU back on every frame (JS +3.7 phone, +9 Mac). Now test-only (`SL_HALO_M2DBG`). One noisy Mac repeat: JS -0.5.
 **P520: no numbers.** Chromium 161 (1260, replaced 1234) crashes with --use-gl=angle --use-angle=gl; default flags start but shader builds ran >10 min. Firefox stalled at start-up with the desktop session locked (LockedHint=yes; cause INFERRED). Scripts: scratchpad fogff.js / fogff.sh.
 **Not done:** P520 runs, full test run on this work, Anya's decision on which settings to cut.
+
+### 12-27, later: Anya's corrections checked (corrects the block above)
+- **Refinement and refine neighbour are needed.** The earlier "no effect" for the neighbour was wrong: the cone pass, jitter and averaging in the base hid it. New poses silA/silB/silC (a car between us and the lamp) with those off, 1/1.8 table: refinement off = repeated ghost fans beside the lamps; 32 without the neighbour still has them; 32 + neighbour is clean, 128 no better. OBSERVED in pictures; the whole-picture numbers barely move (3.07 vs 3.02), so do not judge this one by err.
+- Cone equi and spacing 0.25 also remove the ghosts. Cone equi with the cone pass off sometimes draws a thin wavy line in the sky; cause not found, so not recommended.
+- **Culling is not a crest thing:** it bounds every lamp's lit air. exact = same table as off; fast also drops air fainter than the threshold.
+- **TAA costs nothing measurable on the Mac** (4 readings, frame -0.5..-0.1 ms with it off). The phone's -6.8 is a single reading; the bench now measures it twice.
+- **Keep refinement 32 + neighbour, jitter off, depth blur off:** err silB 2.96 -> 2.14, multi 5.26 -> 3.53, no dot pattern. Adding spacing 0.25: slabs 5.3 -> 4.0, +2.5 ms (Mac 480) / +5.5 (682).
+- **CDF after the readback fix:** Mac JS -0.3, frame -0.3/-1.2 (was +8.7..9 JS, +5..7.6 frame).
+- Cut candidates now: far stagger, lamp window (Anya agrees neither is great), jitter amount.
