@@ -367,6 +367,20 @@
     L.push('', '    fps  frame     JS    GPU'); for (const r of sizeRows(o)) L.push(f(r.ms ? 1000 / r.ms : null) + f(r.ms) + f(r.js) + f(r.gpu) + '  ' + (r.variant || SIZES[0].baseName) + ' (' + o.rows.find((q) => q.spot === s && q.variant === (r.variant || 'everything on')).sim.join(' x ') + ')');
     L.push('', 'Milliseconds, except fps. Differences under ' + f(phoneNoise(o.rows, s, 'ms'), 0) + ' (frame), ' + f(phoneNoise(o.rows, s, o.rows[0].alone ? 'alone' : 'js'), 0) + ' (JS) and ' + f(phoneNoise(o.rows, s, 'gpu'), 0) + ' (GPU) are noise.', 'JS is measured with the GPU idle. If it is close to the whole frame, a smaller picture cannot help much.'); return L.join('\n');
   }
+  // ONCOMING FOG BENCHMARK (12-27): what each setting of other cars' beams in the fog costs. The same foggy drive with one fog setup as the base (FOG_BASE: the settings she drives with; fog light off, or CDF could not run), one
+  // setting changed at a time. How each setting LOOKS is measured apart: experiments/halo-perf/look/. + = the change makes a frame longer.
+  const FOG_BASE = { simCeiling: 'low', sharpReflectors: 'on', dynamicResolution: false, qualityGovernor: 'off', distanceLod: 'off', fogLight: 'off', bounceLight: 'tunnels', trafficHalo: 16, haloCars: 4, haloRange: 250, haloBins: 12, haloDiv: 4, haloJitter: 'jittered', haloJitterAmount: 0.25, haloBlur: 'off', haloDepthBlur: 'light', haloLampWin: 'off',
+    haloCrossingRefine: 32, haloRefineNeighbour: 'on', haloMoment: 'on', haloNearSub: 1, haloConePass: '2', haloConeAngle: 30, scatterCull: 'fast', scatterCullEps: 0.001, haloWidthStep: 'off', haloConeEqui: 'off', haloFarStagger: 'off', haloTaa: '4', haloTaaJitter: 'both', haloFarFine: '2', shadowRes: '2048x1024', carBeamLimit: 'quick' };
+  const FOG = [{ name: 'foggy drive', file: 'phone-drive.json', baseName: 'usual fog setup', base: FOG_BASE, variants: [['no oncoming fog at all', { trafficHalo: 0, haloConePass: 'off' }], ['table 1/2.8', { haloDiv: 2.8 }], ['table 1/1.8', { haloDiv: 1.8 }], ['24 bins', { haloBins: 24 }], ['6 bins', { haloBins: 6 }],
+    ['crossing refinement off', { haloCrossingRefine: 0 }], ['crossing refinement 256', { haloCrossingRefine: 256 }], ['moment off', { haloMoment: 'off' }], ['moment: CDF', { haloMoment: 'moment2' }], ['frame averaging (TAA) off', { haloTaa: 'off' }], ['far bins fine off', { haloFarFine: 'off' }],
+    ['depth blur off', { haloDepthBlur: 'off' }], ['cone equi instead of refinement, no depth blur', { haloCrossingRefine: 0, haloConeEqui: 'on', haloDepthBlur: 'off' }], ['cone pass off', { haloConePass: 'off' }], ['frame averaging 2', { haloTaa: '2' }], ['light and fog limit off (not quick)', { carBeamLimit: 'off' }]] }];
+  function fogText(o) {
+    if (o.error) return 'Oncoming fog benchmark failed: ' + o.error; const L = heatText(o), f = (v) => (v === null || v === undefined ? '-' : (v > 0 ? '+' : '') + v.toFixed(1)).padStart(7), neg = (v) => (v === null || v === undefined ? null : -v), s = o.rows[0].spot, A = o.rows.filter((r) => r.variant === 'everything on'), h = A[0].fog || {};
+    const m = (k) => { const v = A.map((r) => r[k]).filter((x) => x !== null && x !== undefined); return v.length ? mean(v).toFixed(1) : '-'; };
+    L.push('', FOG[0].baseName.toUpperCase() + ': ' + m('ms') + ' ms per frame (JS alone ' + m('alone') + ', GPU ' + m('gpu') + '), ' + A[0].sim.join(' x ') + ', ' + h.lamps + ' lamps in the fog table, table ' + (h.tab || []).join(' x '), '', '  frame     JS    GPU  ms added by changing one thing');
+    for (const c of o.costs.slice().sort((a, b) => a.gpu - b.gpu)) L.push(f(neg(c.frame)) + f(neg(c.alone)) + f(neg(c.gpu)) + '  ' + c.variant);
+    const n = (k) => { const v = phoneNoise(o.rows, s, k); return v === null ? '-' : v.toFixed(1); }; L.push('', 'Minus = faster. Differences under ' + n('ms') + ' (frame), ' + n('alone') + ' (JS) and ' + n('gpu') + ' (GPU) are noise.', 'GPU is the column to trust: a frame cannot be shorter than one screen refresh.'); return L.join('\n');
+  }
   const HEAT_KEY = 'flux/heatBest';
   function heatProbe() {
     const cv = document.createElement('canvas'); cv.width = cv.height = 512; const gl = cv.getContext('webgl2', { antialias: false, depth: false }); let prog = null;
@@ -397,6 +411,8 @@
     L.push('', 'A frame cannot be shorter than one screen refresh, so near 8, 13 or 17 ms look at the JS and GPU columns instead.');
     return L.join('\n');
   }
+  // what the fog table really did in this row (settings override each other): cars in it, its size, bins
+  function fogState(V) { const q = V.three.haloState ? V.three.haloState() : null; return q ? { lamps: Array.isArray(q.lamps) ? q.lamps.length : q.lamps, tab: q.tab, bins: q.bins, cross: q.cross, taa: q.taa ? q.taa.n : 0, moment: q.moment } : null; }
   async function phone(cfg = {}) {
     const A = RF.DriveAnim && RF.DriveAnim._, V = A && A.V, ui = V && V.ui; if (!V || !V.three || !V.three.setProbe) return { error: 'The phone benchmark needs the GPU renderer running.' }; if (V.benchRun && V.benchRun.running) return { error: 'A benchmark is already running.' };
     const c = Object.assign({ spots: PHONE, real: 45, realWarm: 15, stages: 17, stageWarm: 3, every: 3, alone: 24, fixedDt: TIMEDEMO.fixedDt }, cfg), set = (k, v) => { if (k.startsWith('SL_')) globalThis[k] = v; else V.setOwn(k, v); }, show = (t) => { if (V.phoneOut) { V.phoneOut.textContent = t; V.phoneOut.hidden = !t; } };
@@ -414,7 +430,7 @@
         const row = async (variant, ch) => {
           B.step++; show('Step ' + B.step + ' of ' + total + ': ' + spot.name + ', ' + (ch && !spot.base ? 'without ' : '') + (ch || !spot.base ? variant : spot.baseName) + '\nLeave the page open; your own settings come back at the end.');
           const h = heat.run(), ring = await A.timeFrame(c.stages + c.stageWarm, c.stageWarm, { real: c.real, realWarm: c.realWarm, fixedDt: c.fixedDt, alone: c.alone }), T = V.timeRun || {}, R = T.real || {}, st = stageMeans(ring);
-          out.rows.push({ spot: spot.name, variant, sim: [V.p.w, V.p.h], ms: r2(R.ms === undefined ? null : R.ms), p95: r2(R.p95), js: r2(R.work === undefined ? null : R.work), alone: r2(R.alone === undefined ? null : R.alone), gpu: ring && ring.length ? r2(median(ring.map((q) => q.total))) : null, stages: st, tris: V.three.triangles ? V.three.triangles() : null, heat: h, track: T.track ? T.track.hash : null, at: r2((performance.now() - B.t0) / 1000) });
+          out.rows.push({ spot: spot.name, variant, sim: [V.p.w, V.p.h], ms: r2(R.ms === undefined ? null : R.ms), p95: r2(R.p95), js: r2(R.work === undefined ? null : R.work), alone: r2(R.alone === undefined ? null : R.alone), gpu: ring && ring.length ? r2(median(ring.map((q) => q.total))) : null, stages: st, tris: V.three.triangles ? V.three.triangles() : null, fog: fogState(V), heat: h, track: T.track ? T.track.hash : null, at: r2((performance.now() - B.t0) / 1000) });
           if (V.glFailed) throw new Error('the GPU renderer stopped at ' + spot.name + ', ' + variant + ' (reload the page)');
         };
         await row('everything on', null);
@@ -436,6 +452,7 @@
   }
   const sizes = (cfg = {}) => phone(Object.assign({ spots: SIZES, every: 1, test: 'sizes', report: sizeText }, cfg));
   const objects = (cfg = {}) => phone(Object.assign({ spots: OBJECTS, every: 2, test: 'objects', report: objectText }, cfg));
+  const fog = (cfg = {}) => phone(Object.assign({ spots: FOG, every: 1, test: 'fog', report: fogText }, cfg));
   const plainOpts = (ui) => JSON.parse(JSON.stringify(ui.dvOpts));
   // what the browser will say about the device: the name the user typed (Safari hides the model), screen, cores, GPU string
   function deviceInfo(V) {
@@ -443,7 +460,7 @@
     let gpu = null; try { const gl = V.canvas.getContext('webgl2'), x = gl && gl.getExtension('WEBGL_debug_renderer_info'); gpu = x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl && gl.getParameter(gl.RENDERER); } catch (e) { /* not exposed */ }
     return { name, screen: typeof screen === 'object' ? [screen.width, screen.height] : null, dpr: window.devicePixelRatio || null, cores: navigator.hardwareConcurrency || null, memoryGB: navigator.deviceMemory || null, gpu };
   }
-  function fileName(o) { const n = o.device && o.device.name ? '-' + o.device.name.replace(/[^\w-]+/g, '_').slice(0, 24) : ''; return (o.test === 'sizes' ? 'flux-sizes' : o.test === 'objects' ? 'flux-objects' : o.kind === 'flux-phone' ? 'flux-phone' : o.kind === 'flux-soak' ? 'flux-soak' : o.kind === 'flux-mesh-ab' ? 'flux-mesh-ab' : 'flux-bench') + n + '-' + String(o.started || '').replace(/[:.]/g, '-').slice(0, 19) + '.json'; }
+  function fileName(o) { const n = o.device && o.device.name ? '-' + o.device.name.replace(/[^\w-]+/g, '_').slice(0, 24) : ''; return (o.test === 'sizes' ? 'flux-sizes' : o.test === 'objects' ? 'flux-objects' : o.test === 'fog' ? 'flux-fog' : o.kind === 'flux-phone' ? 'flux-phone' : o.kind === 'flux-soak' ? 'flux-soak' : o.kind === 'flux-mesh-ab' ? 'flux-mesh-ab' : 'flux-bench') + n + '-' + String(o.started || '').replace(/[:.]/g, '-').slice(0, 19) + '.json'; }
   // share sheet where the browser can share files (iOS: AirDrop to the Mac), else a download. Needs a fresh tap.
   async function save(o = RF.DriveBench.last) {
     if (!o) return 'No benchmark yet.';
@@ -459,5 +476,5 @@
     const B = RF.DriveAnim && RF.DriveAnim._.V.benchRun; if (!B) return '';
     return 'Benchmark: ' + (B.running ? 'step ' + B.step + '/' + B.total + ' · ' + B.phase + ' (' + Math.round((performance.now() - B.t0) / 1000) + ' s)' : B.phase);
   }
-  RF.DriveBench = { clean: () => CLEAN, optHash: (o) => optHash(o), BENCH_VERSION, PROFILE, TIMEDEMO, SCENES, WET, SOAK_OFF, MESH_AB, MESH_AB_FIX, MESH_ARMS, FAR_AB, HOLES_AB, DETAIL_AB, UNDER_AB, LAMP_AB, COMBINED_AB, PASS_AB, RECV_AB, FURN_AB, RAIL_AB, KIT_AB, deviceInfo, FULL, run, soak, meshAB, phone, sizes, objects, OBJECTS, objectText, SIZES, sizeRows, sizeText, PHONE, phoneCosts, phoneNoise, heatOf, phoneText, heatProbe, save, text, fileName, last: null };
+  RF.DriveBench = { clean: () => CLEAN, optHash: (o) => optHash(o), BENCH_VERSION, PROFILE, TIMEDEMO, SCENES, WET, SOAK_OFF, MESH_AB, MESH_AB_FIX, MESH_ARMS, FAR_AB, HOLES_AB, DETAIL_AB, UNDER_AB, LAMP_AB, COMBINED_AB, PASS_AB, RECV_AB, FURN_AB, RAIL_AB, KIT_AB, deviceInfo, FULL, run, soak, meshAB, phone, sizes, objects, fog, FOG, fogText, OBJECTS, objectText, SIZES, sizeRows, sizeText, PHONE, phoneCosts, phoneNoise, heatOf, phoneText, heatProbe, save, text, fileName, last: null };
 })();
