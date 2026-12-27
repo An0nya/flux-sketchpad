@@ -41,7 +41,8 @@ const F = loadHalo(ROOT);   // the workspace tree (this test runs against the tr
   ok('table: OFF (moment=0) carries no moment (no accM, no float w) — byte-identical to the shipped text is covered by the frozen-text tests', !/accM|float w =/.test(off), { off: off.length });
   ok('table: ON declares the first-moment accumulator', /float accM = 0\.0;/.test(on));
   ok('table: ON writes the moment into alpha', /gl_FragColor = vec4\(acc, accM\);/.test(on));
-  ok('table: ON splits the march (float w) and accumulates the moment (accM += s * w)', /float w = sigma/.test(on) && /accM \+= s \* w;/.test(on));
+  ok('table: ON splits the march (float w) and accumulates the moment (accM += s * w)', /float w = sigma/.test(on) && /accM \+= s \* w \* dot\(tint, vec3\(\.2126, \.7152, \.0722\)\);/.test(on));
+  ok('table: every depth sum carries the tint luminance the lookup divides by (12-27: warm lamps banded)', (() => { const T = fs.readFileSync(path.join(ROOT, 'js', 'drive-three-halo.js'), 'utf8').split('\n').filter((x) => /accM2? \+= .*(\* w|\* wm|sigma)/.test(x)); return T.length >= 6 && T.every((x) => /accM2? \+= [^;]*dot\(tint, vec3\(\.2126, \.7152, \.0722\)\)/.test(x)); })());
   ok('table: the blend sums source alpha on the moment variant (OneFactor when moment), not discards it (ZeroFactor when off)', /blendSrcAlpha:\s*moment \? T\.OneFactor : T\.ZeroFactor/.test(fs.readFileSync(path.join(ROOT, 'js', 'drive-three-halo.js'), 'utf8')));
   // glm5.3flash review canary: momentText/moment2Text throw if the march accumulation line moves (prevents a silent no-op that would produce a table declaring accM/accM2 but never accumulating it)
   const haloSrc = fs.readFileSync(path.join(ROOT, 'js', 'drive-three-halo.js'), 'utf8');

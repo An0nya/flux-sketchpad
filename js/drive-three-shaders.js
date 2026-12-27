@@ -170,14 +170,14 @@ vec3 haloPchipSlope(vec3 a, vec3 b, float hL, float hR) {
   if (ab.z > 1e-30) { float w1 = 2.0*hR + hL, w2 = hR + 2.0*hL; slope.z = (w1+w2)/(w1/a.z + w2/b.z); }
   return slope;
 }
-// The first-moment lookup (12-27). Each bin keeps its exact running totals at its two edges and the mean depth only shapes the rise between them: t^p in log depth,
-// p = m/(1-m), has its mean at m. The earlier curve ran from mean to mean, so light wholly behind a hill was spread to in front of it, and its per-colour slopes
+// The first-moment lookup (12-27). Each bin keeps its exact running totals at its two edges and the mean depth m only shapes the rise between them: in log depth the light
+// fills an even stretch from one edge whose middle is m, which is what a beam cut off by the road or a hill does (t^p banded: Anya's phone, 12-27). The earlier curve ran from mean to mean, so light wholly behind a hill was spread to in front of it, and its per-colour slopes
 // turned 16-bit rounding into red and green cells. One share for all three colours cannot tint. A bin adding under ~1 % of the total is mostly rounding: it is placed mid-bin.
 vec3 haloCurveP3H(int s, vec4 K0, vec4 K1, vec4 K2, vec4 K3, float dd) {
   if(dd<=haloE[0]) return K1.rgb*log(dd/0.5)/log(haloE[0]/0.5);
   float lo = haloE[s], hi = haloE[min(s+1,haloNu-1)], w = haloLum(K2.rgb-K1.rgb), lh = log(hi/lo), q = smoothstep(.004, .016, w/max(haloLum(K2.rgb), 1e-30));
-  float m = w > 0.0 ? clamp(log(max((K2.a-K1.a)/w, lo)/lo)/lh, .1, .9) : .5; m = mix(.5, m, q);
-  float t = clamp(log(dd/lo)/lh, 0.0, 1.0), a = pow(t, m/(1.0-m));
+  float m = w > 0.0 ? clamp(log(max((K2.a-K1.a)/w, lo)/lo)/lh, .02, .98) : .5; m = mix(.5, m, q);
+  float t = clamp(log(dd/lo)/lh, 0.0, 1.0), a = m < .5 ? min(1.0, t/(2.0*m)) : max(0.0, (t-2.0*m+1.0)/(2.0-2.0*m));
   return mix(K1.rgb, K2.rgb, a);
 }
 // P3-L2d/glm5.2: the sin² blend variant. Same as haloCurveP3H but each mean is blended toward its bin's upper edge by

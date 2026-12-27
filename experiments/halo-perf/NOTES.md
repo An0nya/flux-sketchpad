@@ -1478,3 +1478,13 @@ Anya's saved state (mountain pass 9378 m, 40R, one car 190 m ahead behind the hi
 
 ## Phone fog bench, build 54e5cb9 (2026-12-27), ms per frame against Anya's setup
 TAA off +0.7 / -0.2 (free), 24 bins +0.5, CDF +0.2, depth blur off 0, neighbour ~1, table 1/2.8 +1.7, not quick +2.4, spacing 0.25 +2.9, cleaner mix +3.2, refinement 256 +4.8, table 1/1.8 +5.7. The phone slowed from ~13 to ~18 ms at ~40 s; 'moment off' landed on it and is unreliable.
+
+## Bands across the road with moment 'on': the mean depth ignored the lamp colour (2026-12-27, later)
+Anya's phone on 276c4d6: broad bands on the pass, 20 m. State file: 16 bins, table 1/4, blur off, warm lamps.
+- Two causes, both OBSERVED by swapping one at a time against the 512-step reference at her spot:
+  1. OLD bug (moment on and CDF): the table summed depth x light without the tint, the lookup divided by the tinted luminance. A warm lamp's mean depth was off by the tint's luminance and ended on a bin edge.
+  2. My t^p curve of this morning (276c4d6) followed that wrong mean; the old mean-to-mean curve hid it on open road (but leaked at the hill and could tint).
+- Error in the road band, 16 bins: 276c4d6 33.8 %, before it 7.6 %, now 4.6 %. Bands: 8.7 -> 2.7 % (before this morning 4.4 %).
+- Curve now: exact totals at the bin edges, an even stretch of light between them whose middle is the mean. Compared with t^p, half-cosine, neighbour cubic and the old curve, all with the fixed mean.
+- The hill at 9378 m stays clean. Open-road spots with near-neutral lamps: 21.9 / 11.8 % (old curve 20.1 / 11.9).
+- Lesson: my earlier check used near-neutral lamps, so it could not see this. Check fog changes with a warm lamp and Anya's own states.

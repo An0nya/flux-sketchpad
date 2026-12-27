@@ -315,24 +315,24 @@ const smText = (t, occ) => { const hook = occ ? '      if (smM >= 0 ? !smLit(smM
 const MOMENT_MARCH = 'acc += sigma * p * I / max(r2, haloRMin * haloRMin) * exp(-sigma * r) * exp(-sigma * s) * ds * tint;';   // glm5.3flash review canary: the primary march accumulation line (always present, the non-crossing bins); if a future march-body edit moves it, momentText/moment2Text would silently no-op and produce a table that declares accM/accM2 but never accumulates it
 const MIRROR_MARCH_RE = /acc \+= sigma \* p \* I \* w \/ max\(r2, haloRMin \* haloRMin\) \* exp\(-sigma \* r\) \* exp\(-sigma \* (r?s)\) \* (r?ds) \* tint;/g;   // the wetBounce mirror's accumulation (withWetBounceHalo); $1/$2 = s/ds, or rs/rds in the crossing-refined copy
 const momentText = (body) => { if (!body.includes(MOMENT_MARCH)) throw new Error('momentText: march accumulation line not found; the regex anchor moved'); let t = body;   // frenchie (pool 4): each anchor guarded via hrep
-  t = hrep(t, /acc \+= sigma \* p \* I \/ max\(r2, haloRMin \* haloRMin\) \* exp\(-sigma \* r\) \* exp\(-sigma \* s\) \* ds \* tint;/g, 'float w = sigma * p * I / max(r2, haloRMin * haloRMin) * exp(-sigma * r) * exp(-sigma * s) * ds; acc += w * tint; accM += s * w;', true);   // every copy of the march (the ladder and the LW window)
-  t = hrep(t, /acc \+= sigma \* p \* I \/ max\(r2, haloRMin \* haloRMin\) \* exp\(-sigma \* r\) \* exp\(-sigma \* rs\) \* rds \* tint;/g, 'float w = sigma * p * I / max(r2, haloRMin * haloRMin) * exp(-sigma * r) * exp(-sigma * rs) * rds; acc += w * tint; accM += rs * w;', true);   // P3+RN: the crossing-refined ladder (crossText renames s→rs, ds→rds)
+  t = hrep(t, /acc \+= sigma \* p \* I \/ max\(r2, haloRMin \* haloRMin\) \* exp\(-sigma \* r\) \* exp\(-sigma \* s\) \* ds \* tint;/g, 'float w = sigma * p * I / max(r2, haloRMin * haloRMin) * exp(-sigma * r) * exp(-sigma * s) * ds; acc += w * tint; accM += s * w * dot(tint, vec3(.2126, .7152, .0722));', true);   // every copy of the march (the ladder and the LW window)
+  t = hrep(t, /acc \+= sigma \* p \* I \/ max\(r2, haloRMin \* haloRMin\) \* exp\(-sigma \* r\) \* exp\(-sigma \* rs\) \* rds \* tint;/g, 'float w = sigma * p * I / max(r2, haloRMin * haloRMin) * exp(-sigma * r) * exp(-sigma * rs) * rds; acc += w * tint; accM += rs * w * dot(tint, vec3(.2126, .7152, .0722));', true);   // P3+RN: the crossing-refined ladder (crossText renames s→rs, ds→rds)
   t = hrep(t, /vec3 acc = vec3\(0\.0\);/g, 'vec3 acc = vec3(0.0); float accM = 0.0;');
   t = hrep(t, /vec4\(acc, 1\.0\)/g, 'vec4(acc, accM)');
   t = hrep(t, 'vec4(0.0, 0.0, 0.0, 1.0)', 'vec4(0.0, 0.0, 0.0, 0.0)', true)   // split-only early-out: absent in the plain body;   // the split early-out: no march here, so no moment
-  t = hrep(t, MIRROR_MARCH_RE, '{ float wm = sigma * p * I * w / max(r2, haloRMin * haloRMin) * exp(-sigma * r) * exp(-sigma * $1) * $2; acc += wm * tint; accM += $1 * wm; }', true);   // the wetBounce mirror march (present only with wb)
+  t = hrep(t, MIRROR_MARCH_RE, '{ float wm = sigma * p * I * w / max(r2, haloRMin * haloRMin) * exp(-sigma * r) * exp(-sigma * $1) * $2; acc += wm * tint; accM += $1 * wm * dot(tint, vec3(.2126, .7152, .0722)); }', true);   // the wetBounce mirror march (present only with wb)
   t = hrep(t, /acc \*= swt;/g, 'acc *= swt; accM *= swt;', true); return t; };   // split-only share   // the share scales the moment too
 // P3-M2 (option haloMoment 'moment2'): the second-moment table pass. Same march body, but accumulates Σw·s² (the second moment of depth)
 // instead of the RGB tint and the first moment. Writes vec4(accM2,0,0,0) so the lookup can compute Var[s] = E[s²] − E[s]² and place the bin's
 // mass via a log-normal CDF. The main table (haloTex) still carries accM (the first moment, for the mean), so this is a SECOND march pass over
 // the same lamps — doubles the march cost, but only when moment2 is on (default off).
 const moment2Text = (body) => { if (!body.includes(MOMENT_MARCH)) throw new Error('moment2Text: march accumulation line not found; the regex anchor moved'); let t = body;   // frenchie (pool 4): each anchor guarded via hrep
-  t = hrep(t, /acc \+= sigma \* p \* I \/ max\(r2, haloRMin \* haloRMin\) \* exp\(-sigma \* r\) \* exp\(-sigma \* s\) \* ds \* tint;/g, 'float w = sigma * p * I / max(r2, haloRMin * haloRMin) * exp(-sigma * r) * exp(-sigma * s) * ds; accM2 += s * s * w;', true)   // every copy of the march (the ladder and the LW window): split the scalar weight, accumulate s²·w
-  t = hrep(t, /acc \+= sigma \* p \* I \/ max\(r2, haloRMin \* haloRMin\) \* exp\(-sigma \* r\) \* exp\(-sigma \* rs\) \* rds \* tint;/g, 'float w = sigma * p * I / max(r2, haloRMin * haloRMin) * exp(-sigma * r) * exp(-sigma * rs) * rds; accM2 += rs * rs * w;', true)   // P3-M2+RN: the crossing-refined ladder
+  t = hrep(t, /acc \+= sigma \* p \* I \/ max\(r2, haloRMin \* haloRMin\) \* exp\(-sigma \* r\) \* exp\(-sigma \* s\) \* ds \* tint;/g, 'float w = sigma * p * I / max(r2, haloRMin * haloRMin) * exp(-sigma * r) * exp(-sigma * s) * ds; accM2 += s * s * w * dot(tint, vec3(.2126, .7152, .0722));', true)   // every copy of the march (the ladder and the LW window): split the scalar weight, accumulate s²·w
+  t = hrep(t, /acc \+= sigma \* p \* I \/ max\(r2, haloRMin \* haloRMin\) \* exp\(-sigma \* r\) \* exp\(-sigma \* rs\) \* rds \* tint;/g, 'float w = sigma * p * I / max(r2, haloRMin * haloRMin) * exp(-sigma * r) * exp(-sigma * rs) * rds; accM2 += rs * rs * w * dot(tint, vec3(.2126, .7152, .0722));', true)   // P3-M2+RN: the crossing-refined ladder
   t = hrep(t, /vec3 acc = vec3\(0\.0\);/g, 'float accM2 = 0.0;')
   t = hrep(t, /vec4\(acc, 1\.0\)/g, 'vec4(accM2, 0.0, 0.0, 0.0)')
   t = hrep(t, 'vec4(0.0, 0.0, 0.0, 1.0)', 'vec4(0.0, 0.0, 0.0, 0.0)', true)   // split-only early-out: absent in the plain body   // the split early-out: no march here, so no moment
-  t = hrep(t, MIRROR_MARCH_RE, 'accM2 += $1 * $1 * sigma * p * I * w / max(r2, haloRMin * haloRMin) * exp(-sigma * r) * exp(-sigma * $1) * $2;', true);   // the wetBounce mirror march: same lamp set as the first-moment table
+  t = hrep(t, MIRROR_MARCH_RE, 'accM2 += dot(tint, vec3(.2126, .7152, .0722)) * $1 * $1 * sigma * p * I * w / max(r2, haloRMin * haloRMin) * exp(-sigma * r) * exp(-sigma * $1) * $2;', true);   // the wetBounce mirror march: same lamp set as the first-moment table
   t = hrep(t, /acc \*= swt;/g, 'accM2 *= swt;', true); return t; };   // split-only share   // the share scales the second moment too
 // WIDTH (option haloWidthStep): a per-bin sample count from the bin's WIDTH, so the samples spread evenly in DEPTH (the shipped six are log-spaced, which
 // leaves the far bins sampled metres apart). The count is ceil(width / step), so the whole table costs about range/step samples instead of 6 per bin.
@@ -380,6 +380,8 @@ export function withWetBounceHalo(main) {
   return hrep(hrep(main, MAIN, 'uniform float wetU, kSurf;\n' + MAIN), TAIL, MIRROR + TAIL);   // frenchie 11-03 fix: MIRROR is a balanced if-block and TAIL is appended verbatim (net -3 closes, like the shipped tail), so the wb table shader cannot go unbalanced (qwen M4 detector: wb=true had one unclosed brace, driver COMPILE ERROR 0:132; brace sweep now 0/36,864)
 }
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };   // TAA: the radical inverse of i in base b (0..1)
+// 12-27: the depth sum is weighted by the light's LUMINANCE (tint included), because the lookup divides it by the luminance. Without the tint a warm or blue lamp's mean depth was off by
+// its tint's luminance and ended on a bin edge: bands across the road, red and green cells, light in front of a hill.
 export function haloTableSource(atlas, polar = false, occ = false, variant = '', jit = false, sm = false, lw = 0, refine = 0, nb = false, moment = 0, widthStep = 0, wb = false, ce = 0, taa = false, fine = false) {
   if (polar || variant) throw Error('halo polar tables were removed (12-23)');   // the two argument places stay, so the many positional calls in the tests keep their meaning
   let main = occ && !sm ? TMAIN_OCC : TMAIN;
@@ -432,11 +434,11 @@ export function haloLookup(bins, d, edges = HALO_EDGES.slice(1), moment, m2) {
     const u = Math.min(1, Math.max(0, (cD - cLo) / Math.max(cHi - cLo, 1e-30)));   // the renormalized log-normal CDF within the bin; monotone by construction
     return [Cc[k0][0] + u * (Cc[k1][0] - Cc[k0][0]), Cc[k0][1] + u * (Cc[k1][1] - Cc[k0][1]), Cc[k0][2] + u * (Cc[k1][2] - Cc[k0][2])];
   }
-  if (moment && moment !== 'blend') {   // the CPU twin of the GPU haloCurveP3H: exact totals at the bin's edges, t^p between them with its mean at the light's mean depth
+  if (moment && moment !== 'blend') {   // the CPU twin of the GPU haloCurveP3H: exact totals at the bin's edges; between them the light fills an even stretch whose middle is its mean depth
     let k = 0; while (k < n - 1 && dd > edges[k]) k++;
     const lo = edges[k - 1], lh = Math.log(edges[k] / lo), A = Cc[k - 1], B = Cc[k], lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], w = lum(B) - lum(A);
     let q = Math.min(1, Math.max(0, (w / Math.max(lum(B), 1e-30) - .004) / .012)); q = q * q * (3 - 2 * q);
-    const m = .5 + q * ((w > 0 ? Math.min(.9, Math.max(.1, Math.log(Math.max((bins[k][3] || 0) / w, lo) / lo) / lh)) : .5) - .5), u = Math.pow(Math.min(1, Math.max(0, Math.log(dd / lo) / lh)), m / (1 - m));
+    const m = .5 + q * ((w > 0 ? Math.min(.98, Math.max(.02, Math.log(Math.max((bins[k][3] || 0) / w, lo) / lo) / lh)) : .5) - .5), t = Math.min(1, Math.max(0, Math.log(dd / lo) / lh)), u = m < .5 ? Math.min(1, t / (2 * m)) : Math.max(0, (t - 2 * m + 1) / (2 - 2 * m));
     return [0, 1, 2].map((c) => A[c] + u * (B[c] - A[c]));
   }
   if (moment) {   // P3/glm5.2: monotone Hermite (Fritsch-Carlson PCHIP) through the means, the CPU twin of the GPU haloCurveP3H
