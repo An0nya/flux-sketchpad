@@ -118,9 +118,9 @@ ok('both picture-cache recipes (stillFrame + ground) carry wetBounce (asked of t
     const on = H.haloTableSource(false, false, false, '', false, false, 0, 0, false, 0, 0, true);
     ok('halo wb variant splices the mirror march', on.includes('uniform float wetU, kSurf;') && on.includes('lampM') && on.includes('-lamp.z'));
     const m2 = H.haloTableSource(false, false, false, '', false, false, 0, 0, false, 3, 0, true);
-    ok('moment2 + wb marches the mirror into accM2 (same lamp set as the first-moment table)', m2.includes('lampM') && /accM2 \+= s \* s \* sigma \* p \* I \* w/.test(m2) && !/\bacc \+=/.test(m2));
+    ok('moment2 + wb marches the mirror into accM2 (same lamp set as the first-moment table)', m2.includes('lampM') && /accM2 \+= dot\(tint, vec3\(\.2126, \.7152, \.0722\)\) \* s \* s \* sigma \* p \* I \* w/.test(m2) && !/\bacc \+=/.test(m2));
     const m2r = H.haloTableSource(false, false, false, '', false, false, 8, 16, true, 3, 1, true);
-    ok('moment2 + wb + crossing refine: no acc left in the second-moment text (it would not compile)', !/\bacc\b/.test(m2r) && /accM2 \+= rs \* rs \* sigma \* p \* I \* w/.test(m2r));
+    ok('moment2 + wb + crossing refine: no acc left in the second-moment text (it would not compile)', !/\bacc\b/.test(m2r) && /accM2 \+= dot\(tint, vec3\(\.2126, \.7152, \.0722\)\) \* rs \* rs \* sigma \* p \* I \* w/.test(m2r));
     const m1 = H.haloTableSource(false, false, false, '', false, false, 0, 0, false, 1, 0, true);
     ok('moment + wb folds the mirror into accM', m1.includes('lampM') && /accM \+= s \* wm/.test(m1));
     let threw = false; try { H.withWetBounceHalo('void main() { gl_FragColor = vec4(0.0); }'); } catch (e) { threw = /markers/.test(e.message); }

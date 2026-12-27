@@ -30,7 +30,7 @@ const ok = (n, c, d) => { if (c) { pass++; console.log('[PASS] ' + n); } else { 
     moment2Wb: sha(H.haloTableSource(false, false, false, '', false, false, 0, 0, false, 3, 0, true)),
     wbPlain: sha(H.haloTableSource(false, false, false, '', false, false, 0, 0, false, 0, 0, true)),
   };
-  const want = {"plain": "7afb4a2cdffab71d", "atlas": "d2cdac78ba1f87c2", "occ": "b764bb56fa58de4c", "jitLw": "45fdc230875f8c23", "refineWs": "96dfe0e0a38dc892", "moment2Wb": "648e005463cf8d54"   /* re-pin: moment2+wb now marches the mirror into accM2 (was ccd399f180bdb109, mirror skipped) */, "wbPlain": "fea6dbe804a6a29b"   /* road-surfaces */   /* B3 c(W)=W^2 */   /* all re-pinned 12-23: the unused haloPolar uniform line left the text, nothing else */};;
+  const want = {"plain": "7afb4a2cdffab71d", "atlas": "d2cdac78ba1f87c2", "occ": "b764bb56fa58de4c", "jitLw": "45fdc230875f8c23", "refineWs": "96dfe0e0a38dc892", "moment2Wb": "f8a77ac18de29444"   /* re-pin 12-27: depth sums weighted by the tint luminance */   /* re-pin: moment2+wb now marches the mirror into accM2 (was ccd399f180bdb109, mirror skipped) */, "wbPlain": "fea6dbe804a6a29b"   /* road-surfaces */   /* B3 c(W)=W^2 */   /* all re-pinned 12-23: the unused haloPolar uniform line left the text, nothing else */};;
   for (const [k, v] of Object.entries(want)) ok('pin ' + k, pins[k] === v, pins[k] + ' != ' + v);
   // (appended 11-02) qwen T10-F1 completion: consumption-site clamps for ranged options whose display clamp lives elsewhere.
   {
