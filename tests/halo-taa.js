@@ -6,7 +6,7 @@ const { load, ROOT } = require('./load.js');
 let fails = 0, n = 0;
 const ok = (name, cond, detail) => { n++; console.log((cond ? '[PASS] ' : '[FAIL] ') + name + (detail === undefined ? '' : '  — ' + JSON.stringify(detail))); if (!cond) fails++; };
 const rd = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-const strip = (s) => s.replace(/^#ifdef HALO_TAA\n[\s\S]*?^#endif\n/gm, '');
+const strip = (s) => s.replace(/^#ifdef HALO_QUICK\n[\s\S]*?^#endif\n/gm, '').replace(/^#ifdef HALO_TAA\n[\s\S]*?^#endif\n/gm, '');   // HALO_QUICK (option carBeamLimit) sits inside the first TAA block
 
 // 1. The lookup: the TAA blocks are well formed and stripping them leaves the shipped haloScatterScr (sha256 of the function text as it was before TAA, 4a89ef0..a821cd0).
 const sh = rd('js/drive-three-shaders.js'), off = strip(sh);

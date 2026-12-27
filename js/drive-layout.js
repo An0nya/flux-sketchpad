@@ -15,7 +15,7 @@
     ['look', null, 'Cars and cabin', [an('suspension'), an('cabinView'), an('cabinStyle'), dv('carModels'), dv('carLamps'), dv('signSheeting'), dv('signalLamps')]],   // 12-23: 3D road only
     ['look', null, 'Weather and traffic', [dv('weather'), dv('wetness'), dv('rainFall'), dv('windscreen'), dv('roadWear'), dv('nightSky'), dv('moonShadows'), dv('bounceLight'), dv('fogLight'), an('street-lamps'), an('traffic-density')]],   // DRIVE PRESETS (12-23): the everyday controls sit under the presets (js/drive-presets.js)
     ['lighting', 'oncoming', 'Oncoming headlamp scatter', [dv('trafficHalo'), dv('haloCars'), dv('haloQuality'), dv('haloRangeRow'), '.drive-halo-adv']],
-    ['lighting', 'oncoming', 'Oncoming lamps', [dv('onMode'), '[data-dv-aim]', an('traffic-shuffle'), an('traffic-beam-list'), an('traffic-light-range'), an('traffic-nearest')]],
+    ['lighting', 'oncoming', 'Oncoming lamps', [dv('onMode'), '[data-dv-aim]', an('traffic-shuffle'), an('traffic-beam-list'), an('traffic-light-range'), an('traffic-nearest'), dv('carBeamLimit')]],
     ['lighting', 'ours', 'Air beam', [dv('airLevel'), '.drive-air-adv']],
     ['lighting', 'ours', 'Our beams', [an('own-low'), an('own-high'), '[data-dl=beam-label]', an('beam-name'), an('save-grid'), an('save-design'), an('import-beam'), an('export-beams'), an('beam-file'), an('beam-status'), an('beam-manager')]],
     ['lighting', 'lamps', 'Street lamps', [dv('lampClass'), dv('lampRoad'), dv('lampCone'), dv('lampConeGain'), dv('lampConeRes'), dv('apsfGlow'), dv('trafficLighting')]],

@@ -89,7 +89,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `air` | Fog and air beam | 24 | 0 | 12 | 10 | 1 | 0 | 1 |
 | `halo` | Traffic halo | 37 | 0 | 4 | 0 | 33 | 0 | 0 |
 | `street-lamps` | Street lamps | 9 | 0 | 9 | 0 | 0 | 0 | 0 |
-| `traffic` | Traffic | 19 | 0 | 16 | 0 | 0 | 1 | 2 |
+| `traffic` | Traffic | 20 | 0 | 17 | 0 | 0 | 1 | 2 |
 | `scenery` | Scenery and objects | 42 | 0 | 42 | 0 | 0 | 0 | 0 |
 | `own-lamp` | Our lamp | 7 | 0 | 6 | 0 | 0 | 1 | 0 |
 | `exposure` | Exposure and eye | 39 | 1 | 38 | 0 | 0 | 0 | 0 |
@@ -297,6 +297,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `signalConesOn` | signal cones | profile | More | false | - |
 | `crossSignals` | cross signals | profile | More | false | - |
 | `signalLight` | signal light | profile | More | false | - |
+| `carBeamLimit` | quick light and fog from other cars | profile | More | "off" | needs `gpuOn` [none], `trafficBeamsLight` [none] |
 
 #### Scenery and objects (`scenery`)
 

@@ -2830,6 +2830,16 @@
       tests: ['node:era-kit'],
       note: 'ERAS (12-26, Anya: bulb signals look less intense). fixed = the earlier look, 600 cd for every colour. led = the ITE 2005 minimums for 12-inch modules (365 red, 910 yellow, 475 green cd). bulb = half of that, a guess for a tinted dirty lens, warmer, and it fades on and off on the endless road.',
     },
+    {
+      id: 'carBeamLimit', kind: 'profile', type: 'enum', values: ['off', 'quick'],
+      default: 'off', label: 'quick light and fog from other cars',
+      control: '[data-dv="carBeamLimit"]', where: 'more', query: null,
+      group: 'traffic', cost: 'recompile',
+      owner: ['js/drive.js', 'js/drive-three-shaders.js', 'js/drive-three.js', 'js/spec-ui.js'],
+      requires: [need('gpuOn'), need('trafficBeamsLight')],
+      tests: ['node:car-beam-limit'],
+      note: 'CARBEAMLIMIT (12-26, Anya: light the buildings on a coarser scale or with levels of detail). quick: (1) every pixel skips a car lamp that can give it less than 1/10000 of display white, before the beam and shadow lookups; (2) past 45 m a car lights its surroundings with one lamp in the middle at the light of both, the pair sliding together from 35 m so nothing jumps; (3) with haloTaa 2 to 4 the fog table is read once per bin and past table instead of four times (HALO_QUICK): the past tables sit at different sub-cell offsets, so their average already hides the cells. Measured 12-26: most of what buildings cost was (3), not the light on them.',
+    },
   ];
 
   // ---- functions (pure)

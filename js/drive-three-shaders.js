@@ -266,6 +266,9 @@ uniform int haloTaaN, haloNF; uniform float haloTaaRows; uniform float haloTaaR[
 vec4 haloTileT(int k, vec2 uvs, vec2 off, vec2 tab, float sl) {
   int nc = haloNu - haloNF; bool fine = k >= nc; vec2 tb = fine ? haloTabF : tab; float xb = fine ? float(nc)*tab.x + float(k-nc)*haloTabF.x : float(k)*tab.x;
   float texW = float(nc)*tab.x + float(haloNF)*haloTabF.x, texH = haloNF > 0 ? max(tab.y, haloTabF.y) : tab.y;
+#ifdef HALO_QUICK
+  vec2 pq = clamp(uvs*tb - off, vec2(0.5), tb-0.5); return texture(haloTex, vec2((xb+pq.x)/texW, (sl*texH+pq.y)/(texH*haloTaaRows)));   // one read instead of four: the averaged tables sit at different sub-cell offsets, which already smooths the cell grid
+#endif
   vec2 p = uvs*tb - 0.5 - off, pc = floor(p), f = p - pc;
   vec2 f2=f*f, f3=f2*f, w0=(1.0-f)*(1.0-f)*(1.0-f)/6.0, w1=(3.0*f3-6.0*f2+4.0)/6.0, w2=(-3.0*f3+3.0*f2+3.0*f+1.0)/6.0, w3=f3/6.0;
   vec2 g0=w0+w1, g1=w2+w3, h0=pc-1.0+w1/g0, h1=pc+1.0+w3/g1;
@@ -655,6 +658,17 @@ const LOOP_LEGACY = `  for(int i=0;i<64;i++) { if(i>=nTraffic) break; vec3 d=p-t
     r+=rho*vec3(1,1,0.93)*otherIntensity(local)*NoL/(PI*r2)*trafficLamp[i].w*fogT(sqrt(r2));
   }
 `;
+// CARBEAMLIMIT (option carBeamLimit): a car lamp too faint to show at this point is dropped before its beam is looked up (peak x facing / distance^2 is the most it can give), and the
+// car's shadow map (up to 9 reads) is read only where the beam does reach. Text edits after withLighting and the shadow text, so the option off leaves every shader as it was.
+export function carBeamText(s) {
+  const HEAD = 'float NoL=max(0.0,-dot(d,n)/sqrt(r2)); if(NoL<=0.0) continue;', SM = ' float smVis=1.0-smRoadF(i,p,n); if(smVis<=0.0) continue;', ACC = /r\+=rho\*(otint|vec3\(1,1,0\.93\)[^;]*?)\*otherIntensity\(local\)/;
+  if (!s.includes('trafficLamp[i].xyz')) return s;
+  if (s.split(HEAD).length !== 2 || !ACC.test(s)) throw Error('carBeamLimit: traffic loop text changed');
+  const sm = s.includes(SM); if (sm) s = s.replace(SM, '');
+  return s.replace('uniform vec4 trafficLamp[64];', 'uniform vec4 trafficLamp[64]; uniform vec4 carPeak[16]; uniform float carCut;')
+    .replace(HEAD, HEAD + ' float cbK=NoL*fogT(sqrt(r2))*max(rho.r,max(rho.g,rho.b)), cbR=carCut*PI*r2; if(carPeak[i>>2][i&3]*cbK<cbR) continue;')
+    .replace(ACC, (m, tint) => 'float cbI=otherIntensity(local); if(cbI*trafficLamp[i].w*cbK<cbR || cbI<=0.0) continue;' + (sm ? SM : '') + '\n    r+=rho*' + tint + '*cbI');
+}
 const LOOP_ATLAS = `  for(int i=0;i<64;i++) { if(i>=nTraffic) break; vec3 d=p-trafficLamp[i].xyz; float r2=dot(d,d), forward=dot(d.xy,trafficDir[i]);
     if(forward<=0.0 || r2<0.01) continue; float NoL=max(0.0,-dot(d,n)/sqrt(r2)); if(NoL<=0.0) continue;
     vec3 local=vec3(forward,dot(d.xy,vec2(-trafficDir[i].y,trafficDir[i].x)),d.z);
