@@ -109,8 +109,8 @@ vec3 tdOuter(vec3 p,vec3 n,vec3 v,float s,float off,float e0,float hl){
 // left edge, their side's right edge, left edge]; roadB = [line style (+10 = European lines), paved shoulder, water beside or under, metres past the nearest speed bump];
 // roadC = how uneven this class is (metres). Lines, reserve, shoulders, water, cracks, patches and ripples are all drawn here from those. TUNING values throughout.
 function planBody(body) {
-  const b = tdBody(body, true), i = b.indexOf('float e0=-lane/2.0, e1=1.5*lane;'), j = b.indexOf('if(grain>0.0');
-  if (i < 0 || j < i) throw new Error('endless road: surface() text moved');
+  const b = tdBody(body, true), i = b.indexOf('float e0=-lane/2.0, e1=1.5*lane;'), j = b.indexOf('if(grain>0.0'), m = b.indexOf('for(int i=0;i<128;i++) { if(i>=nMark)');
+  if (m < 0 || i < m || j < i) throw new Error('endless road: surface() text moved');
   const st = globalThis.RF.RoadGround.SITE, F = (v) => v.toFixed(2);
   const head = `uniform float paintMode;
 uniform vec4 turnA,turnB,turnEA,turnEB,turnSh; uniform float turnK;   /* a street corner (12-26): its two roads as straight strips. point + direction, edges, [shoulder, line style] of each; turnK 0 none, 1 the old road carries straight on, 2 it ends here, 3 both carry on */
@@ -185,32 +185,37 @@ float planDash(float s,float hl,float period,float on){return longitudinal(s,hl,
 #endif
   if(paintMode>1.5) { if(white+yellow<.004) discard; tone=planTex(mod(S0,1600.0),off,hl,roadC.x,tilt); } else if(paintMode>.5) { white=0.0; yellow=0.0; }   /* SHARP LINES: 1 = the picture without its paint, 2 = only the paint, as the difference from the asphalt under it */
   vec3 nr=normalize(n-vec3(T*tilt.x+vec2(-T.y,T.x)*tilt.y,0.0));
-  if(white>0.0)r+=white*shade(p,nr,v,5); if(yellow>0.0)r+=yellow*shade(p,nr,v,6); rest-=white+yellow;
-  if(paintMode>1.5) {
-#ifdef WETPATCH
-    wpSet(S0,off);
-#endif
-    return r-(white+yellow)*tone*shade(p,nr,v,roadId); }
-  if(rest>0.0) {
+  /* LAYERS (12-26): each surface under this pixel is noted here (weight, normal, material) and all are lit by the one shade() call at the end. shade() is copied in at every place it is written: at 11 places an Nvidia driver took 22 s to build this shader, at one place 8 s. */
+  vec3 LW[6],LN[6]; int LI[6]; for(int i=0;i<6;i++) { LW[i]=vec3(0.0); LN[i]=nr; LI[i]=-1; }
+  if(white>0.0) { LW[0]=vec3(white); LI[0]=5; } if(yellow>0.0) { LW[1]=vec3(yellow); LI[1]=6; } rest-=white+yellow;
+  if(paintMode>1.5) { LW[2]=vec3(-(white+yellow)*tone); LI[2]=roadId; }
+  else if(rest>0.0) {
     bool res=style==4; float paved=res?coverage(off,ho,e0-sh,eO+.4)+coverage(off,ho,eT-.4,e1+sh):coverage(off,ho,e0-sh,e1+sh); paved=max(paved,arm);
-    if(paved>0.0) {
-#ifdef WETPATCH
-      wpSet(S0,off); r+=rest*paved*tone*shade(p,nr,v,roadId); wpOn=false; wpK=1.0; wpA=1.0;
-#else
-      r+=rest*paved*tone*shade(p,nr,v,roadId);
-#endif
-    }
-    if(res) { float m=coverage(off,ho,eO+.4,eT-.4); if(m>0.0)r+=rest*m*shade(p,n,v,int(verge.y))*(.7+.6*tdVN(vec2(mod(S0,8000.0)*2.1,off*2.1))); }
-    float vR=town?sh+2.6:max(sh+.3,vergeWidth),ga=coverage(off,ho,e0-vR,e0-sh)+coverage(off,ho,e1+sh,e1+vR); ga*=1.0-arm; if(ga>0.0)r+=rest*ga*shade(p,n,v,town?4:int(verge.x))*(town?1.0-.35*max(coverage(off,ho,e0-sh-.14,e0-sh-.10)+coverage(off,ho,e1+sh+.10,e1+sh+.14),planDash(s,hl,1.5,.03)):.8+.4*tdVN(vec2(mod(S0,8000.0)*5.0,off*5.0)));   /* in town a paved walk with a kerb line and slab joints */
+    if(paved>0.0) { LW[2]=vec3(rest*paved*tone); LI[2]=roadId; }
+    if(res) { float m=coverage(off,ho,eO+.4,eT-.4); if(m>0.0) { LW[3]=vec3(rest*m*(.7+.6*tdVN(vec2(mod(S0,8000.0)*2.1,off*2.1)))); LN[3]=n; LI[3]=int(verge.y); } }
+    float vR=town?sh+2.6:max(sh+.3,vergeWidth),ga=coverage(off,ho,e0-vR,e0-sh)+coverage(off,ho,e1+sh,e1+vR); ga*=1.0-arm; if(ga>0.0) { LN[4]=n; LI[4]=town?4:int(verge.x); LW[4]=vec3(rest*ga*(town?1.0-.35*max(coverage(off,ho,e0-sh-.14,e0-sh-.10)+coverage(off,ho,e1+sh+.10,e1+sh+.14),planDash(s,hl,1.5,.03)):.8+.4*tdVN(vec2(mod(S0,8000.0)*5.0,off*5.0)))); }   /* in town a paved walk with a kerb line and slab joints */
     float ou=coverage(off,ho,-1e9,e0-vR)+coverage(off,ho,e1+vR,1e9); ou*=1.0-arm;
     if(ou>0.0) { float d=max(e0-off,off-e1)-2.2,k=abs(roadB.z),sd=sign(roadB.z)*sign(off-lane*.5),from=k<1.5?5.5:10.5,to=k<1.5?11.0:1e3;
       bool water=k>3.5?d>2.6:(k>.5&&sd>0.0&&d>from+.8*sin(S0*.21)&&d<to+.8*sin(S0*.17));
       if(water) { float wa; vec2 wv=waterSlope(vec2(S0,off),length(p-eye),max(v.z,.02),wa); vec3 wn=normalize(vec3(-wv.x*T.x+wv.y*T.y,-wv.x*T.y-wv.y*T.x,1.0)); float up=max(dot(wn,v),0.0),fr=.02+.98*pow(1.0-up,5.0);   /* still water: a dim body colour, and the sky mirrored by the Fresnel law (12-23; before, flat bright blue) */
-        vec3 body=shade(p,wn,v,WATER_ID); float bl=dot(body,vec3(.2126,.7152,.0722)); r+=rest*ou*(mix(vec3(bl),body,.45)*.6*(1.0-fr)+fr*vec3(ambient*0.012*(1.0+0.8*max(0.0,1.0-up*8.0)))*vec3(.94,.98,1.05)); }
-      else r+=rest*ou*tdOuter(p,n,v,s,off,-1e6,hl); }
+        LW[5]=vec3(rest*ou*.6*(1.0-fr)); LN[5]=wn; LI[5]=WATER_ID; r+=rest*ou*(fr*vec3(ambient*0.012*(1.0+0.8*max(0.0,1.0-up*8.0)))*vec3(.94,.98,1.05)); }
+      else { LW[5]=rest*ou*tdOuter(p,n,v,s,off,-1e6,hl,LN[5]); LI[5]=20; } }
   }
+  for(int i=0;i<6;i++) { if(LI[i]<0) continue;
+#ifdef WETPATCH
+    if(i==2) wpSet(S0,off);
+#endif
+    vec3 q=shade(p,LN[i],v,LI[i]); if(LI[i]==WATER_ID) q=mix(vec3(dot(q,vec3(.2126,.7152,.0722))),q,.45); r+=LW[i]*q;
+#ifdef WETPATCH
+    if(i==2) { wpOn=false; wpK=1.0; wpA=1.0; }
+#endif
+  }
+  if(paintMode>1.5) return r;
   `.split('LB_DEEP').join(F(st.layby.deep)).split('LB_HALF').join(F(st.layby.half)).split('LB_TAPER').join(F(st.layby.taper)).split('FU_DOOR').join(F(st.fuel.door)).split('FU_W').join(F(st.fuel.width)).split('FU_NEAR').join(F(st.fuel.near)).split('FU_DEEP').join(F(st.fuel.deep)).split('FU_HALF').join(F(st.fuel.half)).split('TURN_R').join(F(globalThis.RF.RoadPlan.TURN.R)).split('WATER_ID').join(String(globalThis.RF.Drive.MAT_KEYS.indexOf('water'))).split('iWater').join('0.0');
-  let t = b.slice(0, i) + road + rep(b.slice(j), 'if(grain>0.0 && off>', 'if(false && off>')   /* the shared grain (three sine waves) reads as knitting; this road has its own */;
+  let t = b.slice(0, m) + road + rep(b.slice(j), 'if(grain>0.0 && off>', 'if(false && off>')   /* the shared grain (three sine waves) reads as knitting; this road has its own */;
+  // LAYERS: here tdOuter gives the ground's tint and the normal to light it with; surface() lights it. This road has no overlook pull-offs (e0 = -1e6) and no marks table (drive-touge.js sends none).
+  t = rep(t, 'vec3 tdOuter(vec3 p,vec3 n,vec3 v,float s,float off,float e0,float hl){', 'vec3 tdOuter(vec3 p,vec3 n,vec3 v,float s,float off,float e0,float hl,out vec3 nb){');
+  t = rep(t, 'return shade(p,n,v,int(verge.x))*(.88+.24*c2);', '{ nb=n; return vec3(0.0); }'); t = rep(t, 'vec3 nb=normalize(n+', 'nb=normalize(n+'); t = rep(t, 'vec3 lit=shade(p,nb,v,20);', 'vec3 lit=vec3(1.0);');
   t = rep(t, 'vec3 surface(vec3 p,vec3 v,float t,float sinB) {', head + 'vec3 surface(vec3 p,vec3 v,float t,float sinB) {');
   return t;
 }
