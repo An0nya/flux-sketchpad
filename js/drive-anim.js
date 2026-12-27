@@ -2535,6 +2535,32 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     else { st.pitch = null; st.acceleration = 0; }
     if (suspOn(info().o)) { const road = RF.Touge.bodyRoad(V.p.lane), prev = st.body && st.body.plan === RF.Touge.plan ? st.body : null; st.body = RF.Suspension.step(prev, road, info().o.suspension, st.dist, newV, dt); st.body.plan = RF.Touge.plan; } else st.body = null;   // our car on its springs
     V.cameraMs = (V.cameraMs || 0) + performance.now() - start;
+    if (st.playing && dt > 0) trailNote(st);
+  }
+  /* THE TRAIL (option driveScrub; 12-27, Anya: "make the time scrubber work correctly"): while driving, a copy of the moment every TRAIL.gap seconds for the last TRAIL.keep:
+     where we are, how fast, our car on its springs, every other car, the animals set off, and how far the eye has adapted. Going back to time v restores the last copy at or
+     before v and drives the rest of the way with the normal steps, so the picture is the one that was there, not a new traffic draw at today's spot. A jump along the road, another
+     scene or a loaded state starts the trail afresh; driving on from a point in the past drops what came after it. */
+  const TRAIL = { gap: 0.25, keep: 60 };
+  function trailNote(st) {
+    const o = info().o; if (!o.driveScrub || st.game || V.trailHold || V.noProbe || V.forceProbe || V.fixedDt > 0) { if (!o.driveScrub) V.trail = null; return; }
+    let T = V.trail; const key = V.akey;
+    if (T && T.key === key) while (T.list.length && T.list[T.list.length - 1].t > st.t + 1e-9) T.list.pop();
+    let last = T && T.list[T.list.length - 1];
+    if (!T || T.key !== key || (last && (Math.abs(st.dist - last.dist) > 5 + 60 * (st.t - last.t) || st.t - last.t > 2))) { T = V.trail = { key, list: [] }; last = null; }
+    if (last && st.t - last.t < TRAIL.gap) { T.end = st.t; return; }
+    const tr = V.src.traffic; T.list.push({ t: st.t, dist: st.dist, total: st.total, camera: st.camera && { ...st.camera }, lighting: st.lighting && { ...st.lighting }, pitch: st.pitch && { ...st.pitch }, acceleration: st.acceleration, body: st.body && { ...st.body }, cars: copyTraffic(tr.state), act: new Map(V.act), adapt: V.adapt });
+    while (T.list.length > 1 && T.list[1].t <= st.t - TRAIL.keep) T.list.shift();
+    T.end = st.t; if (V.trailShow) V.trailShow();
+  }
+  // our moment becomes the one at time v (clamped to the trail); false when there is no trail
+  function trailTo(st, v) {
+    const T = V.trail; if (!T || !T.list.length) return false;
+    v = Math.min(T.end, Math.max(T.list[0].t, v)); let q = T.list[0]; for (const p of T.list) if (p.t <= v + 1e-9) q = p;
+    Object.assign(st, { t: q.t, dist: q.dist, total: q.total, camera: q.camera && { ...q.camera }, lighting: q.lighting && { ...q.lighting }, pitch: q.pitch && { ...q.pitch }, acceleration: q.acceleration, body: q.body && { ...q.body } });
+    V.src.traffic.state = copyTraffic(q.cars); V.src.traffic.frame = null; V.act.clear(); for (const [k, x] of q.act) V.act.set(k, x); V.adapt = q.adapt; V.flash = flashState(); V.driftT = undefined;
+    V.trailHold = true; try { while (v - st.t > 1e-6) advanceCamera(st, Math.min(1 / 30, v - st.t)); } finally { V.trailHold = false; }
+    return true;
   }
   function advanceCameraInner(st, dt) {
     if (st.game) {
@@ -2799,22 +2825,21 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     if (V.bar) return V.bar;
     const st = S(ui), bar = E('div', { class: 'drive-anim-tools', 'data-anim': 'bar' }), primary = ui.driveExtras, btn = (k, title, fn, txt) => { const b = E('button', { type: 'button', class: 'toggle', 'data-anim': k, title }, txt || ''); b.addEventListener('click', fn); bar.append(b); return b; };
     btn('play', 'Drive / pause: Pause freezes distance and time', () => { const current = S(ui); current.playing = !current.playing; if (current.playing && V.gpuFailure && V.gpuNote) say(V.gpuNote); setDV(ui, 'playing', current.playing); });   // drops the "Paused:" half of the GPU notice once driving again
-    // le-chonk (backlog 6-L, option driveScrub): trailing-60 s time slider, hidden while the option is off. Dragging pauses and re-poses t only
-    // (dist unchanged); the traffic stream re-seeds deterministically from (dist, t), so the same place + time replays the same cars.
-    const scrub = E('input', { type: 'range', 'data-anim': 'scrub', min: '0', max: '100', step: '0.05', value: '0', hidden: '', 'aria-label': 'Scrub time', title: 'Scrub time back over the last 60 s. Pauses and re-poses; traffic replays deterministically for the same place and time.' });
+    // le-chonk (backlog 6-L, option driveScrub): trailing-60 s time slider, hidden while the option is off. Dragging pauses and goes back along the recorded trail (trailTo above).
+    const scrub = E('input', { type: 'range', 'data-anim': 'scrub', min: '0', max: '100', step: '0.05', value: '0', hidden: '', 'aria-label': 'Scrub time', title: 'Go back over the last 60 s of this drive: pauses, and shows where you were, how fast, and the cars that were there. Press Drive to carry on from that point.' });
     const scrubLab = E('output', { class: 'anim-speed', 'data-anim': 'scrub-lab', 'aria-live': 'off' });   // 6-L: the value the thumb sits at, since the slider itself carries no numbers
     const scrubLabel = () => { const off = +scrub.max - +scrub.value; scrubLab.textContent = off > 0.05 ? '-' + off.toFixed(1) + ' s' : 'now'; };   // behind the newest frame in the window
-    const scrubWindow = (st) => { scrub.max = String(Math.max(1, st.t)); scrub.min = String(Math.max(0, st.t - 60)); scrub.value = String(st.t); };   // 6-L: the trailing-60 s window, from the drive clock now. Labels() only runs on an option change, so without a refresh at drag start the window went stale after the first second of driving (measured 10-30: still [0,1] at t=30) and a scrub could only reach 1 s back
-    scrub.addEventListener('pointerdown', () => { scrub._drag = true; scrubWindow(S(ui)); scrubLab.textContent = 'now'; });
+    // the slider spans the recorded trail; before anything is recorded it cannot move
+    const scrubWindow = (st) => { const T = V.trail, l = T && T.list; scrub.min = String(l && l.length ? l[0].t : st.t); scrub.max = String(l && l.length ? T.end : st.t); scrub.value = String(st.t); scrub.disabled = !(l && l.length > 1); scrubLabel(); };
+    V.trailShow = () => { if (!scrub._drag && !scrub.hidden) scrubWindow(S(ui)); };
+    scrub.addEventListener('pointerdown', () => { scrubWindow(S(ui)); scrub._drag = true; });
     const scrubEnd = () => { scrub._drag = false; };
     scrub.addEventListener('pointerup', scrubEnd); scrub.addEventListener('pointercancel', scrubEnd);
     scrub.addEventListener('input', () => {
       if (!info().o.driveScrub) return;
-      const st = S(ui), v = +scrub.value;   // frenchie: read the thumb before setDV — the redraw re-syncs scrub.value to st.t when no drag is active (labels, below), which made keyboard/programmatic input a silent no-op
-      if (st.playing) { st.playing = false; setDV(ui, 'playing', false); }   // frenchie: pause the live animation too; setDV alone only stores the option (S() reads it once), so the drive kept playing after a scrub
-      st.t = v; st.camera = null; scrubLabel();
-      if (V.src && V.src.traffic) V.src.traffic.state = null;   // a fresh seeded stream at the scrubbed spot, like a state load
-      if (ui.redrawSpec) ui.redrawSpec();
+      const st = S(ui); scrub._to = +scrub.value; scrubLabel();
+      if (st.playing) { const to = scrub._to, was = scrub._drag; scrub._drag = true; st.playing = false; setDV(ui, 'playing', false); scrub._drag = was; scrub._to = to; }   // pause first: the redraw would put the thumb back at the present
+      if (!scrub._raf) scrub._raf = requestAnimationFrame(() => { scrub._raf = 0; const st = S(ui); if (st.playing || st.game || !trailTo(st, scrub._to)) return; if (ui.redrawSpec) ui.redrawSpec(); if (!scrub._drag) scrubWindow(st); });   // one move per frame, however many the finger sends
     });
     bar.append(scrub, scrubLab);
     // High beam (H key or this button): session state on V, not saved prefs, so it is off on every reload
@@ -3451,7 +3476,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     ui.driveBar.toggleAttribute('data-noanim', !(sup && (st.view === 'anim' || st.popout)));   // UI step C: hides the .dl-anim controls (they left V.bar for the tabs)
     const run = st.playing && (st.view === 'anim' || st.popout), pb = ui.driveBar.querySelector('[data-anim="play"]'); pb.textContent = run ? '⏸ Pause' : '▶ Drive'; pb.setAttribute('aria-pressed', String(run));
     { const sc = ui.driveBar.querySelector('[data-anim="scrub"]'), sl = ui.driveBar.querySelector('[data-anim="scrub-lab"]'); if (sc) { sc.hidden = !o.driveScrub; if (sl) sl.hidden = !o.driveScrub;   // 6-L scrubber: trailing 60 s window
-        if (o.driveScrub && !sc._drag) { sc.max = String(Math.max(1, st.t)); sc.min = String(Math.max(0, st.t - 60)); sc.value = String(st.t); if (sl) sl.textContent = 'now'; } } }   // 6-L: labels() refreshes it too (same window), so a fresh Drive starts at 'now'
+        if (o.driveScrub && V.trailShow) V.trailShow(); else if (!o.driveScrub) V.trail = null; } }   // 6-L: labels() refreshes it too (same window), so a fresh Drive starts at 'now'
     ui.driveBar.querySelector('[data-anim="speed"]').value = o.speed; speedLabel(ui);
     for (const [k] of CLASSES) { const b = V.ui.driveBar.querySelector('[data-anim="c-' + k + '"]'); b.setAttribute('aria-pressed', String(!!o[k])); }
     { const sel = V.ui.driveBar.querySelector('[data-anim="powerlines"]'); if (sel) sel.value = o.powerlines === 'on' ? 'on' : 'off'; }

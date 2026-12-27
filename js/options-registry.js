@@ -286,8 +286,8 @@
       control: '[data-dv="driveScrub"]', where: 'toolbar', query: null,
       group: 'view', cost: 'free',
       owner: ['js/drive-anim.js'],
-      tests: ['node:le-chonk-scrub-veil'],
-      note: 'le-chonk (backlog 6-L): a trailing-60 s time slider in the drive bar. Dragging pauses and re-poses t (dist unchanged); traffic re-seeds deterministically from (dist, t), so the same place + time replays the same cars (measured 10-30). Off = no slider shown, byte for byte as before.',
+      tests: ['node:le-chonk-scrub-veil', 'SCR-scrub'],
+      note: 'le-chonk (backlog 6-L): a trailing-60 s time slider in the drive bar. Since 12-27 it replays the drive itself: a copy of the moment (place, speed, springs, traffic, animals, eye adaptation) every 0.25 s, and the steps in between driven again. Driving on from a past point drops what came after. Off = no slider, nothing recorded.',
     },
     {
       id: 'wetVeil', kind: 'profile', type: 'bool', values: null,

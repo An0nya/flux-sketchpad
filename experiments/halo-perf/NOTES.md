@@ -1497,3 +1497,6 @@ Far stagger (and its distance), scatter spacing, lamp window, jitter amount and 
 - Rule: 12 drawn frames alike (own pose, exposure, every object to 1 mm, passed oncoming cars left out), then 5 draws a second. Any car coming nearer inside the traffic range ends it.
 - OBSERVED, same spot with traffic: resting 21 of 50 s (40 -> 5 draws a second), full speed otherwise. Busy scenes will hardly rest.
 - First version never settled for seconds after stopping: the suspension's last wobble (down to 1e-12 m) reaches every object's height. Hence the millimetre.
+
+## Time scrubber replays the drive (option driveScrub, 2026-12-27)
+Was: dragging changed only the clock and drew new traffic at today's spot. Now a copy of the moment (place, speed, springs, traffic, animals, eye adaptation) every 0.25 s for 60 s; going back restores the last copy and drives the rest with the normal steps. OBSERVED (tests/regress/SCR-scrub.js, pass and city, 8 moments): cars at the same place to the digit, us within 1e-4 m, picture 0.2-4.6 % off the one drawn then (the pass; our own air beam table and the held streaks carry a memory that is not recorded). A jump, another scene or a loaded state starts it afresh.
