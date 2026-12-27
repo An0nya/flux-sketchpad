@@ -154,7 +154,7 @@
   const always = () => null;
   const onlyWhen = (ok, why) => (s) => (ok(s) ? null : why);
 
-  register({ id: 'speed', group: 'own', label: 'Speed', unit: 'km/h', read: (s) => s.speedKmh });
+  register({ id: 'speed', group: 'own', label: 'Speed', unit: (s) => (s.mph ? 'mph' : 'km/h'), read: (s) => (s.mph ? s.speedKmh * .621371 : s.speedKmh) });   // the unit the top bar shows
   register({ id: 'highBeam', group: 'own', label: 'High beam', read: (s) => s.highMode });
   register({ id: 'ahbReason', group: 'own', label: 'Auto high-beam reason', applies: onlyWhen((s) => s.highMode === 'auto', 'auto high beam is off'), read: (s) => s.autoReason });
   register({ id: 'afsYaw', group: 'own', label: 'AFS yaw', unit: '°', applies: onlyWhen((s) => s.afs, 'AFS is off'), read: (s) => s.afsYawDeg });

@@ -77,6 +77,7 @@
     const A = RF.DriveAnim._, V = A.V, c0 = compiles(); let last = performance.now(), gap = 0, on = true;
     const tick = (t) => { if (!on) return; gap = Math.max(gap, t - last); last = t; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
     const t0 = performance.now(); fn(); const call = performance.now() - t0;
+    await A.prepared();   // shaders built in the background (drive-anim.js PREPARING): until then the old settings are on screen
     let frames = 0, quiet = 0, prev = compiles().programs, capped = false;
     for (;;) {
       await new Promise((r) => requestAnimationFrame(r));
@@ -199,9 +200,9 @@
       // drive, as the Drive button does: the anim state, then the option (the option alone is only stored, so the car stayed parked; 11-29)
       const st0 = A.S(ui); wasPlaying = !!st0.playing; st0.playing = true; set('playing', true); await sleep(1000); ft = [];
       await span('as set', c.secs);
-      for (const [k, v] of Object.entries(SOAK_OFF)) set(k, v); await sleep(1500); ft = [];
+      for (const [k, v] of Object.entries(SOAK_OFF)) set(k, v); await A.prepared(); await sleep(1500); ft = [];
       await span('trees-road off', c.offSecs);
-      for (const [k, v] of Object.entries(on)) set(k, v); await sleep(1500); ft = [];
+      for (const [k, v] of Object.entries(on)) set(k, v); await A.prepared(); await sleep(1500); ft = [];
       await span('back on', c.offSecs);
       const first = out.rows.slice(0, 3), asSet = out.rows.filter((r) => r.phase === 'as set'), lastAs = asSet.slice(-3), off = out.rows.filter((r) => r.phase === 'trees-road off');
       const fps = (rows) => r2(mean(rows.map((r) => r.fps).filter((v) => v)));

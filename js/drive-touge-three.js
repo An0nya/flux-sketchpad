@@ -365,7 +365,8 @@ void main() { vec3 v=normalize(eye-worldPoint); float t=length(eye-worldPoint);
     Object.assign(material,{transparent:true,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor});u.paintMode.value=2;
     try{renderer.render(paint.lines,camera);}finally{Object.assign(material,k);u.paintMode.value=0;renderer.autoClear=ac;}
   };
-  return { scene, camera, material, skyMaterial, skyLast, geometry, paintDraw, get geomVer(){return geomVer;}, set roadChar(on){charOn=!!on;}, shadowStats(){return {...stat};},   // SM: the ribbon and its version (drive-three-shadowmaps.js renders it per car)
+  return { forget(){shKey=null;crest.ver=-1;},   // GATE (drive-three.js): draw the shadow maps and the height map again
+    scene, camera, material, skyMaterial, skyLast, geometry, paintDraw, get geomVer(){return geomVer;}, set roadChar(on){charOn=!!on;}, shadowStats(){return {...stat};},   // SM: the ribbon and its version (drive-three-shadowmaps.js renders it per car)
     shadows(renderer){
       // BRIEF J: the depth maps read only the lamp eyes (u.lamp, nLamp), carFromWorld and the ribbon position (eye, tanH, size are set here).
       // Same inputs as the last render = the maps already hold that depth, so the two renders are skipped. The texture assignments stay unconditional.

@@ -1680,7 +1680,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
       hdrEnc: () => P.hdrEnc || (P.hdrEnc = prog(FS_HDR_ENC)),
       readDisp() { if (!T.disp) return null; const a = new Float32Array(4 * T.disp.w * T.disp.h); gl.bindFramebuffer(gl.FRAMEBUFFER, T.disp.f); gl.readPixels(0, 0, T.disp.w, T.disp.h, gl.RGBA, gl.FLOAT, a); return { w: T.disp.w, h: T.disp.h, a }; },   // tests: the linear display frame, rows bottom-up
       // HDR readback (hdrTransport readback): one pixel-pack buffer and a fence; a frame is fetched when its fence has signalled, never waited on
-      pollHdr(sink) { const rb = R.rb; if (!rb || !rb.fence) return true; const st = gl.clientWaitSync(rb.fence, 0, 0); if (st !== gl.ALREADY_SIGNALED && st !== gl.CONDITION_SATISFIED) return false;
+      pollHdr(sink) { const rb = R.rb; if (!rb || !rb.fence) return true; if (!gl.isSync(rb.fence)) { R.rb = null; return true; } /* made before the context was lost */ const st = gl.clientWaitSync(rb.fence, 0, 0); if (st !== gl.ALREADY_SIGNALED && st !== gl.CONDITION_SATISFIED) return false;
         gl.deleteSync(rb.fence); rb.fence = null; gl.bindBuffer(gl.PIXEL_PACK_BUFFER, rb.pbo); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, rb.px); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); sink.upload(rb.px); sink.present(1, rb.peak); return true; },   // compiled on first use: a frame without a glare model never builds it
       // allocate for a sim size and a canvas size
       resize(W, H, cw, ch) {
@@ -1981,6 +1981,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     c.addEventListener('webglcontextrestored', contextRestored);
     if (!TL.cur) tlOpen('load');   // GL built outside a click (Drive on load): the load event times it
     try { V.gl = makeGL(c); } catch (e) { V.why = String(e.message || e); }
+    if (!V.gl && recovery()) { const g = c.getContext('webgl2'); if (g && g.isContextLost()) { V.canvas = c; contextLost({ preventDefault() {} }); return false; } }   // the browser dropped the context while the first shaders were built: wait for it to come back, as in mid-drive (12-26; it used to give up for good)
     if (!V.gl) { say('WebGL2 with float render targets is unavailable; showing the CPU recovery picture.'); return false; }
     V.canvas = c; tlMark('GL context and shaders created'); return true;
   }
@@ -2034,7 +2035,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
   function contextLost(e) {
     if (!recovery()) return;
     e.preventDefault(); if (V.lost || V.glFailed) return;
-    tableStripClear(); if (V.three) { V.three.dispose(); V.three = null; V.gkey = ''; V.gpuTries = 0; }       // the GPU renderer is rebuilt on restore (gpuRenderer)
+    prepClear(); tableStripClear(); if (V.three) { V.three.dispose(); V.three = null; V.gkey = ''; V.gpuTries = 0; }       // the GPU renderer is rebuilt on restore (gpuRenderer)
     V.lost = true; V.resume = S(V.ui).playing; S(V.ui).playing = false; stop(); killWorkers();
     const game = S(V.ui).game; if (game && !game.done) { game.pauseAt = performance.now(); if (game.inputs) game.inputs.clear(); RF.DriveGame.press(game, false, performance.now()); }
     if (V.canvas) V.canvas.hidden = true;
@@ -2050,7 +2051,11 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
       V.lost = false; V.gkey = ''; V.rdRef = null; V.band = [0, 0];
       const g = S(V.ui).game;   // UX1-DP-test: a running minigame stays paused after a restore until the player resumes (same as the hidden-tab path)
       S(V.ui).playing = !!V.resume && !(g && !g.done); say(''); V.ui.redrawSpec();
-    } catch (e) { contextFallback('Drive graphics rebuild failed: ' + (e.message || e)); }
+      PREP.tries = 0;
+    } catch (e) {
+      const g = V.canvas && V.canvas.getContext('webgl2');
+      if (g && g.isContextLost() && ++PREP.tries < 3) { V.lost = true; V.restoreTimer = setTimeout(() => contextFallback('Drive graphics did not restore within 8 seconds'), V.restoreMs || 8000); return; }   // lost again while rebuilding
+      contextFallback('Drive graphics rebuild failed: ' + (e.message || e)); }
   }
   function contextReady() {
     if (V.lost || V.glFailed || !V.gl) return false;
@@ -2325,7 +2330,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     RF.Touge.useBody(RF.Suspension.pose(b, road));
   }
   // one frame at S.dist
-  function frame() {
+  function frame(gated = false) {   // gated: may give up and return PREPARING while a shader is being built (see drawChanged)
     if (!contextReady()) return;
     airTick();
     tableStrip();
@@ -2390,12 +2395,13 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     // SHARP REFLECTORS: only when the canvas is finer than the picture, and not with the bloom (it reads the picture, which no longer holds the discs)
     V.p.canvas = V.three && o.sharpReflectors === 'on' && V.gl.cw > V.p.w * ss && !(draw.glare > 0 && (!draw.gm || draw.gm.bloom)) ? [V.gl.cw, V.gl.ch] : null; if (V.p.canvas) draw.sharp = () => V.three.sharpTexture();
     { const v = st.game ? st.game.v : st.camera && typeof st.camera.v === 'number' ? st.camera.v : kmhOf() / 3.6, rain = V.three && RF.Rain ? RF.Rain.state(o, st.dist, st.t, v) : null; V.p.rain = rain; draw.rain = rain && rain.screen !== 'off' && rain.glass > 0 ? rain : null; }   // RAIN
-    V.p.time = st.t; if (V.three) { const world = V.src.tiles ? placed : { A: (V.p.touge ? RF.Touge.elevate(Object.assign({}, V.p.A), st.dist, V.p.lane, false) : V.p.A), objects: placed, ...(V.src.cross ? fixedIntersection(V.src, st.dist) : {}) }; draw.groundGPU = (target, objTarget) => V.three.render(V.p, world, st.dist, target, objTarget, ss); if (V.src.tiles || (o.wet && o.wetSheen)) draw.tex = 0; }   // elevatedView: flat scenes enter the GPU world through elevate() (height 0)
+    V.p.time = st.t; if (V.three) { const world = V.src.tiles ? placed : { A: (V.p.touge ? RF.Touge.elevate(Object.assign({}, V.p.A), st.dist, V.p.lane, false) : V.p.A), objects: placed, ...(V.src.cross ? fixedIntersection(V.src, st.dist) : {}) }; draw.groundGPU = (target, objTarget) => { V.three.render(V.p, world, st.dist, target, objTarget, ss); if (gated && (gated === 'drive' ? V.three.gate.held() : V.three.gate.skipped())) throw PREPARING; }; if (V.src.tiles || (o.wet && o.wetSheen)) draw.tex = 0; }   // elevatedView: flat scenes enter the GPU world through elevate() (height 0)
     const tlB = TL.cur ? tlBefore() : null;
     // GST (option gpuStages, GPU renderer only): every STAGE_EVERY-th frame is a probe frame; off, no probe exists and nothing here touches GL.
     if (V.forceProbe && V.three && V.three.setProbe) { draw.probe = V.gl.stageProbe(); V.three.setProbe(draw.probe); }   // GST2: every render of a timeFrame() run is a probe
-    else if (!V.noProbe && o.gpuStages && o.debugTimings && V.three && V.three.setProbe) { V.stageN = (V.stageN || 0) + 1; draw.probe = V.stageN % STAGE_EVERY === 0 ? V.gl.stageProbe() : null; V.three.setProbe(draw.probe); }
-    try { V.gl.draw(draw); } catch (e) { if (V.three && V.three.setProbe) V.three.setProbe(null); if (!V.three) throw e; gpuFallback(e.message || e); prepare(layout()); frame(); return; }
+    else if (!V.noProbe && !PREP.pending && o.gpuStages && o.debugTimings && V.three && V.three.setProbe) { V.stageN = (V.stageN || 0) + 1; draw.probe = V.stageN % STAGE_EVERY === 0 ? V.gl.stageProbe() : null; V.three.setProbe(draw.probe); }
+    gated = gated && bgOn() ? gated : false; if (gated) V.three.gate.begin();
+    try { V.gl.draw(draw); } catch (e) { if (V.three && V.three.setProbe) V.three.setProbe(null); if (e === PREPARING) return PREPARING; if (!V.three) throw e; gpuFallback(e.message || e); prepare(layout()); frame(); return; } finally { if (gated && V.three) V.three.gate.end(); }
     if (draw.probe) { V.three.setProbe(null); const rec = { ms: draw.probe.ms, order: draw.probe.order, total: draw.probe.total() };
       if (V.forceProbe) V.lastProbe = rec; else { (V.stageRing || (V.stageRing = [])).push(rec); if (V.stageRing.length > STAGE_KEEP) V.stageRing.shift(); } }
     if (!V.firstFrames) V.firstFrames = { any: null, gpu: null };   // v9 bench startup record: page time (ms since the page started loading) of the first drive frame and the first GPU-renderer frame, with the GPU programs built by then (drive-three.js SL_COMPILE)
@@ -2576,9 +2582,11 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     }
     photosafeNotice();
     if (mt()) { workerCfg(); V.raf = requestAnimationFrame(tick); pump(t, 0); return; }
+    if (PREP.hold) { if (V.three && !V.lost && (PREP.pending || V.three.gate.waiting())) { V.last = 0; V.raf = requestAnimationFrame(tick); return; } PREP.hold = false; if (V.three) V.three.gate.flush(); prepNote(''); }
     const dt = V.last ? (st.game ? Math.max(0, (t - V.last) / 1000) : V.fixedDt > 0 ? fixedStep() : Math.min(0.1, (t - V.last) / 1000)) : 0; V.last = t;   // TD (timedemo): a fixed step per frame when set (never in the game)
     advanceCamera(st, dt);
-    frame(); if (st.playing) V.raf = requestAnimationFrame(tick);
+    if (frame('drive') !== PREPARING) PREP.missed = 0; else if (!PREP.pending || ++PREP.missed > 3) { PREP.hold = true; PREP.missed = 0; prepNote(PREP_MSG); }   // right after going back to the old settings a frame or two may still want an in-between shader
+    if (st.playing) V.raf = requestAnimationFrame(tick);
   }
   function stop() { if (V.raf) { cancelAnimationFrame(V.raf); V.raf = 0; } V.last = 0; V.completedAt = 0; if (RF.Eurobeat) RF.Eurobeat.stop(); }
   function go() { if (!V.lost && !V.glFailed && !V.raf && V.gl && visible() && S(V.ui).playing) { V.last = 0; V.raf = requestAnimationFrame(tick); } }
@@ -3763,7 +3771,35 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
 
   // ---------------------------------------------------------------- hook from drawDrive
   /* I: { rd, o (dvOpts), A (arc|null), mirrored, us, conv, lut () → the beam lookup, tm (the still picture's tone map), groundKey, setDV, toolbar } */
+  // PREPARING (12-26, Anya: changing a setting froze the drive while its shaders were built). A setting that needs new shaders is tried on one frame that is never shown (drive-three.js GATE): that starts the builds.
+  // Until they are ready the drive goes on with the settings of the last complete picture, or, when the scene itself changed or nothing was drawn yet, holds still; then the newest settings are drawn.
+  // A shader first needed in mid-drive (a new define) holds the picture the same way. The page never waits for the driver. Direct frame() calls (benchmarks, tests) still wait, and so does everything under a test
+  // driver (navigator.webdriver) unless globalThis.SL_BG_SHADERS is true: a test that sets an option and reads the picture must read that option.
+  const PREP = { pending: false, hold: false, timer: 0, args: null, shown: null, told: false, tries: 0, missed: 0 }, PREPARING = new Error('shaders are being prepared');
+  const PREP_MSG = 'Applying: preparing the graphics…', PREP_FIRST = 'Preparing the graphics. The first time can take a minute…';
+  const bgAsked = () => root.SL_BG_SHADERS === undefined ? !(root.navigator && root.navigator.webdriver) : !!root.SL_BG_SHADERS;
+  const bgOn = () => !!(V.three && V.three.gate && bgAsked() && V.three.gate.can());
+  const prepNote = (m) => { if (m ? V.why !== m : V.why === PREP_MSG || V.why === PREP_FIRST) say(m); };
+  function prepClear() { clearTimeout(PREP.timer); PREP.pending = PREP.hold = false; PREP.shown = null; }
+  function prepPoll() {
+    clearTimeout(PREP.timer); PREP.timer = setTimeout(() => {
+      if (!PREP.pending) return; if (!V.three || V.lost || V.glFailed) { prepClear(); return; }
+      if (V.three.gate.waiting()) { prepPoll(); return; }
+      PREP.pending = PREP.hold = false; V.three.gate.flush(); sync(...PREP.args);
+    }, 100);
+  }
+  const prepared = async () => { while (PREP.pending || PREP.hold) await new Promise((r) => setTimeout(r, 50)); };
+  // the frame after a settings change; before = the scene source as it was, to tell a new scene from a new look
+  function drawChanged(I, before) {
+    if (!bgOn()) { frame(); prepNote(''); return; }
+    if (frame(true) !== PREPARING) { clearTimeout(PREP.timer); PREP.pending = PREP.hold = false; PREP.shown = Object.assign({}, I, { o: Object.assign({}, I.o) }); prepNote(''); return; }
+    PREP.pending = true; const old = PREP.shown; prepNote(old ? PREP_MSG : PREP_FIRST);
+    if (old && V.src === before && !S(V.ui).game) { V.info = old; prepare(layout()); V.three.gate.flush(); PREP.hold = false; if (!S(V.ui).playing && frame(true) === PREPARING) PREP.hold = true; }
+    else PREP.hold = true;
+    prepPoll();
+  }
   function sync(ui, cv, I) {
+    PREP.args = [ui, cv, I];
     V.ui = ui; V.cv = cv; V.info = I; const st = S(ui);
     if (st.game) Object.assign(I.o, st.gameOptions);
     if (st.popout && !popValid(ui)) closePop(ui);
@@ -3786,14 +3822,15 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
       // The import's redrawSpec (or the retry timer) runs sync() again when it is ready; a pressed Drive resumes then (st.playing is kept).
       if (I.o.gpuRenderer && !V.three && !V.gpuFailure) { stop(); if (V.why !== GW_MSG) say(GW_MSG); return; }
       if (V.why === GW_MSG) say('');
-      const sz = layout();
+      if (V.three && bgAsked() && !V.three.gate.can() && !PREP.told) { PREP.told = true; stop(); say(PREP_FIRST); setTimeout(() => sync(...PREP.args), 60); return; }   // no background building here (Firefox): say so before the page stands still
+      const sz = layout(), srcWas = V.src;
       if (I.o.expMode === 'auto' && I.tm) { const ak = I.groundKey + '|' + I.o.ev; if (!V.kAuto || V.autoKey !== ak) { V.kAuto = I.tm.k; V.autoKey = ak; } } else V.kAuto = null;      // auto exposure would flicker as the scene moves: frozen at the still picture's
       prepare(sz);
       if (I.o.mountainPass && !V.three && !V.gpuFailure) say('Mountain pass: CPU fallback stays flat; enable GPU drive renderer for elevation.');
       else if (I.o.mountainPass && V.three && !V.gpuFailure) { if (V.why && V.why.startsWith('Mountain pass')) say(''); protoNote(true); }   // clears a stale CPU-fallback line from before the GPU came up
       else { protoNote(false); if (V.why && V.why.startsWith('Mountain pass')) say(''); }
       if (st.playing && mt()) workerCfg();      // playing on the workers: the loop draws the next frame
-      else frame();
+      else drawChanged(I, srcWas);
       if (st.playing) go(); else stop();
     } catch (e) {
       if (!recovery()) throw e;
@@ -3840,7 +3877,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     // beam reach: the far edge of the lit stretch on our own lane centre (lateral offset 0: the lamps sit at +-0.7 m, the oncoming lane at lane), where our road illuminance falls below 1 lx (walk to 300 m)
     const reach = p && p.lamps ? M.litEdge((d) => { const q = p.A ? p.A.at(d, 0).p : [d, 0]; return M.roadLux(p.lamps, beamAt, q[0], q[1]) >= 1; }, 1, 300, 1) : null;
     return {
-      speedKmh: autoSpeedKmh(st, o.speed),
+      speedKmh: autoSpeedKmh(st, o.speed), mph: mphOn(),
       highMode: V.highMode || 'off', autoReason: V.autoSt ? V.autoSt.reason : 'clear',
       afs: !!o.afs, afsYawDeg: st.lighting ? st.lighting.yaw / DEG : 0,
       radius: kHere ? 1 / Math.abs(kHere) : Infinity, radius100: tight ? 1 / tight : Infinity,
@@ -3946,7 +3983,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
   }
   function detailsSnapshot() {
     const s = detailState(), M = RF.SceneDetails;
-    return { t: performance.now(), rows: M.METRICS.map((m) => { const na = m.applies(s), value = na ? null : m.read(s); return { id: m.id, group: m.group, label: m.label, unit: m.unit, na, value, shown: M.display(m, value, na) }; }) };
+    return { t: performance.now(), rows: M.METRICS.map((m) => { const na = m.applies(s), value = na ? null : m.read(s); return { id: m.id, group: m.group, label: m.label, unit: typeof m.unit === 'function' ? m.unit(s) : m.unit, na, value, shown: M.display(m, value, na) }; }) };
   }
   function detailsRender(snap) {
     const M = RF.SceneDetails;
@@ -4180,7 +4217,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     V.airStatus = n === AIR_HOLD_FRAMES ? 'compiling air-beam shaders…' : 'preparing air beam…';
     if (TL.cur && n <= AIR_HOLD_FRAMES + 1) tlMark(n <= AIR_HOLD_FRAMES ? 'air deferred frame ' + n : 'air beam on');
     // paused: no tick draws the next frame, so the hold continues on its own frame request (one per hold frame, a paint in between)
-    if (V.airHold && !S(V.ui).playing) requestAnimationFrame(() => { if (V.three) frame(); });
+    if (V.airHold && !S(V.ui).playing) requestAnimationFrame(() => { if (!V.three) return; if (bgOn() && PREP.args) { if (!PREP.pending) sync(...PREP.args); } else frame(); });
   }
   function tableStrip() {
     const ui = V.ui, st = globalThis.SD_SCATTER;
@@ -4355,5 +4392,5 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
   }
   RF.DriveAnim = { parseCustomPreset, endlessBiome, timeline: () => TL.events, timelineFirst: () => TL.first, firstFrames: () => V.firstFrames || null, stateDump, readState, relaxDrift, loadState, STATE_KIND, frameMsSummary, simCeiling, simSize, hfovFor, fpsSettings, nearestMinFps, SIM_CEILINGS, MIN_FPS, laneDistance, laneAdvance, AFS_MAX, AFS_RATE, AFS_RETURN, steeringSignal, afsTarget, lightingStep, lightingSubsteps, curveSections, curveSpeed, curvatureAt, curveEnvelope, autoUrban, autoUrbanInput, autoSpeedKmh, renderedGlare: () => V.info && V.info.o ? D.glareLevel(D.capGlare(V.info.o.glare)) : null, actorPose, crossingPose, pedCrossing, pedCrossingPose, pedestrianStop, stopFor, PED, pitchStep,layoutControls, resolutionState, resolutionStep, shedState, shedStep, shedPatch, lodPatch, LOD_LEVELS, breakdown, TRAFFIC_BRAKE, TURN_SPEED, TURN_PROBABILITY, TURN_GAP, approachSpeed, approachAcceleration, signalStop, junctionPlan, turnPose, turnClear, cameraStep, IDM, idmAcceleration, idmStep, speedLimit, trafficSignal, advanceTraffic, TILE_LEN, TILE_KINDS, roadTile, tileRoute, endlessTile, endlessBiome, endlessElev, endlessSurface, endlessGrade, endlessVerge, whereAt, mlLanes, signalState, tileWorld, tileFrame, TRAFFIC_SPEED, trafficCars, mirrorCars, trafficObjects, eyeLux, flashState, countFlashes, placedObjects, PERIOD, EYE, ANIM_SCENES, CLASSES, source, place, dimFoliage, actorPose, ground, objects, composeCPU, makeGL, tracer, activate, sync, stats, resetStats, details: detailsStats, bench, benchMT, closePop, openPop,
     // test hooks
-    _: { beamReady: () => { const k = V.info && V.info.o.ownLow; return !k || k === 'design' || !!libFind(k, 'low'); }, perfLabel, stageText, timeFrame, V, S, poolOfBeams, trafficCars, trafficObjects, eyeOf, source, fixedIntersection, Wk, postJob, killWorkers, contextLost, contextRestored, toggleGame, gameFrame, gameBackground, gameObjects, advanceCamera, frame, frameMT, mt, size, prepare, exposure, frameSources, readHdr: () => V.gl.gl && V.gl.readHdr(), readCanvas: () => V.gl.readCanvas(), setDist: (d) => { S(V.ui).dist = d; frame(); } } };
+    _: { prepared, PREP, beamReady: () => { const k = V.info && V.info.o.ownLow; return !k || k === 'design' || !!libFind(k, 'low'); }, perfLabel, stageText, timeFrame, V, S, poolOfBeams, trafficCars, trafficObjects, eyeOf, source, fixedIntersection, Wk, postJob, killWorkers, contextLost, contextRestored, toggleGame, gameFrame, gameBackground, gameObjects, advanceCamera, frame, frameMT, mt, size, prepare, exposure, frameSources, readHdr: () => V.gl.gl && V.gl.readHdr(), readCanvas: () => V.gl.readCanvas(), setDist: (d) => { S(V.ui).dist = d; frame(); } } };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -54,6 +54,24 @@ export function skipRepeats(gl) {
     };
   }
 }
+// GATE (12-26): building one of the big lit shaders can take a graphics driver seconds (22 s for one on a Quadro under Linux: experiments/HANDOFF-overnight-2026-12-23.md), and three waits for it at the first
+// draw, which freezes the page and can make Chrome kill its graphics process. While the gate is on, a draw whose shader is still being built is skipped and noted instead; the caller must not show such a frame
+// (drive-anim.js PREPARING). Small shaders wait too: one asked for while the big ones are built stands in line behind them (8.6 s for the lamp glow). A pass that keeps its picture for later frames registers
+// an undo, run when draws were skipped, so it draws again; one that throws its shader away after use switches the gate off around itself (bakeDetailCards).
+// Needs KHR_parallel_shader_compile (Chrome, Edge, Safari); without it (Firefox) the gate never holds anything.
+const HEAVY = 20000;   // characters: a shader this big that has not been drawn yet is a new kind of object (fresh); smaller ones are screen passes and shadow maps, without which the picture is wrong (held)
+function installGate(renderer) {
+  const gate = renderer.__gate = { on: false, held: 0, fresh: 0, base: new Set(), wait: new Set(), undo: new Set() }, seen = new WeakSet(), used = new WeakSet(), draw = renderer.renderBufferDirect;
+  renderer.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
+    if (!gate.on || material.fragmentShader === undefined) return draw.call(this, camera, scene, geometry, material, object, group);
+    const props = renderer.properties.get(material);
+    if (!props.currentProgram || props.__version !== material.version) renderer.compile(object, camera, scene && scene.isScene ? scene : object);   // starts the build and returns at once
+    const program = props.currentProgram;
+    if (program && (!program.isReady() || (gate.wait.size && !used.has(program)))) {   // a finished shader asks the driver a few questions at its first draw, and the answers stand in line behind the builds (11 s): that waits too
+      gate.wait.add(program); if (seen.has(material) || gate.base.has(material) || material.fragmentShader.length < HEAVY) gate.held++; else gate.fresh++; return; }
+    seen.add(material); if (program) used.add(program); return draw.call(this, camera, scene, geometry, material, object, group);
+  };
+}
 const renderers = new WeakMap();
 function shared(canvas, gl) {
   let renderer = renderers.get(gl);
@@ -61,7 +79,7 @@ function shared(canvas, gl) {
   if (renderer) return renderer;
   countCompiles(gl);   // SC: compile counter (globalThis.SL_COMPILE)
   skipRepeats(gl);   // REPEATS
-  renderer = new T.WebGLRenderer({ canvas, context: gl, antialias: false }); renderers.set(gl, renderer);
+  renderer = new T.WebGLRenderer({ canvas, context: gl, antialias: false }); renderers.set(gl, renderer); installGate(renderer);
   canvas.addEventListener('webglcontextlost', () => { if (renderers.get(gl) === renderer) renderers.delete(gl); renderer.dispose(); });   // the old GL objects died with the context; the restored one gets a fresh renderer
   return renderer;
 }
@@ -156,6 +174,7 @@ export function create(canvas, gl, onModelsReady) {
     if (!!material.userData.tund !== tunLampD) { material.defines = material.defines || {}; if (tunLampD) material.defines.TUNLAMP = 1; else delete material.defines.TUNLAMP; material.userData.tund = tunLampD; material.needsUpdate = true; }   // TUNLAMP
     if (!!material.userData.lsmd !== lampSmD) { material.defines = material.defines || {}; if (lampSmD) material.defines.LAMPSM = 1; else delete material.defines.LAMPSM; material.userData.lsmd = lampSmD; material.needsUpdate = true; }   // PROTOTYPE lampShadows
     if (!!material.userData.m2d !== haloM2) { material.defines = material.defines || {}; if (haloM2) material.defines.HALO_M2 = 1; else delete material.defines.HALO_M2; material.userData.m2d = haloM2; material.needsUpdate = true; }   // glm5.3flash review fix: the M2 lookup is #ifdef'd into every scatter-embedding program
+    if (material.defines && material.userData.defV !== material.version) { const d = material.defines, k = Object.keys(d), q = k.slice().sort(); if (k.some((x, i) => x !== q[i])) material.defines = Object.fromEntries(q.map((x) => [x, d[x]])); material.userData.defV = material.version; }   // three keeps every shader a material has used, but takes the same switches in another order for a new one: switching an option off and on built it all again (12-26)
     const wbNow = !!(lastLook && lastLook.wetBounce && D.wetnessOf(lastLook) > 0);   // frenchie (wetBounce): ext B also paints objects, so every world material carries the mirror loop
     if (material.userData.p2 === enabled && material.userData.tg === mountain && material.userData.tbl === table && material.userData.at === atlas && material.userData.bl === bl && !!material.userData.smr === sr && !!material.userData.wb === wbNow && (material.userData.sky || 0) === (skyD && mountain ? 1 + moonD : 0) && !!material.userData.tint === tintD && !!material.userData.otint === otherD && (material.userData.bnc || 0) === (mountain ? bounceD : 0) && !!material.userData.fog === (mountain && fogD) && (material.userData.pt || '') === (mountain ? passTestKey() : '')) return;   // PT: pass test switches recompile the pass materials
     let source = enabled ? withLighting(material.userData.baseFragment, atlas) : material.userData.baseFragment;
@@ -314,12 +333,12 @@ export function create(canvas, gl, onModelsReady) {
     set('tableH', th); set('tableSteps', tblSteps); set('tableBias', tblPer ? 1 : 0); set('tableBinN', tblBinN); tabStats.binN = tblBinN.slice(); tabStats.bias = tblPer ? 1 : 0; tabStats.override = !!D.parseBinCounts(look.scatterBinCounts); tabStats.quality = look.scatterQuality || 'steps'; tabStats.size = [tw, th];
     { const fr = fadeRangeOf(look); set('tableFade', fr ? 1 : 0); set('tableFadeS0', fr ? fr[0] : 1); set('tableFadeS1', fr ? fr[1] : 10); }
     const budget = Number.isFinite(globalThis.SD_TABLE_BUDGET_MS) ? globalThis.SD_TABLE_BUDGET_MS : TABLE_BUDGET_MS; tabStats.budgetMs = budget;
-    let t0 = performance.now(), probe = false;
+    let t0 = performance.now(), probe = false; const building = renderer.__gate.on && renderer.__gate.wait.size > 0;   // GATE: no timing while shaders are built, the wait would last until they are done
     let bank = null, rows = 0, finished = false;
     if (!cache) {
       // Cache off: the single version is rendered whole every frame, as before SE2.
       tabKey = key; if (!slots[0]) slots[0] = newBank();
-      bank = slots[0]; probe = compiling || drawn++ % PROBE_EVERY === 0 || !(tabStats.msPerRow > 0); if (probe) { syncGpu(lastDrawn); t0 = performance.now(); }
+      bank = slots[0]; probe = !building && (compiling || drawn++ % PROBE_EVERY === 0 || !(tabStats.msPerRow > 0)); if (probe) { syncGpu(lastDrawn); t0 = performance.now(); }
       drawRows(bank, 0, 0, th, tw, true); blurBank(bank, tw, th, sig);
       slotValid[0] = true; slotGen[0] = gen; fillIdx = 1; rows = th; tabStats.recomputes++;
     } else {
@@ -335,7 +354,7 @@ export function create(canvas, gl, onModelsReady) {
         bank = spare;
         rows = bandRows(budget, tabStats.msPerRow, th - fill.row);
         finished = fill.row + rows >= th;
-        probe = drawn++ % PROBE_EVERY === 0 || compiling || finished || !(tabStats.msPerRow > 0);
+        probe = !building && (drawn++ % PROBE_EVERY === 0 || compiling || finished || !(tabStats.msPerRow > 0));
         if (probe) { syncGpu(lastDrawn); t0 = performance.now(); }
         if (fill.key !== key) withU(fill.snap, () => drawRows(bank, fill.seed, fill.row, rows, tw, false)); else drawRows(bank, fill.seed, fill.row, rows, tw, false);
         fill.row += rows;
@@ -489,8 +508,15 @@ export function create(canvas, gl, onModelsReady) {
     u.lampRoadOn.value = p.lampRoad === 'table' ? 1 : 0;
     if (u.lampRoadOn.value) { const f = new Float32Array(480); f.set(LAMP_DIST.classes[p.lampClass || 'III'][kindOfLamp(p.lampKind)]); u.lampDistTab4.value = f; }
   }
+  const G = renderer.__gate; for (const m of [mat, pass.material, pass.skyMaterial, tabMesh.material]) G.base.add(m); G.undo.clear(); G.undo.add(() => { trafficMaps.forget(); pass.forget(); });
   return {
     version: T.REVISION,
+    // GATE: can() = this browser builds shaders in the background; begin()/end() around a frame; end() = draws skipped: held (something that was in the picture, or the ground) and fresh (a new kind of object);
+    // waiting() = shaders still being built; flush() = forget the fog tables, which a frame with skipped draws may have filled with nothing
+    gate: {
+      can: () => !!(globalThis.SL_COMPILE && globalThis.SL_COMPILE.parallel), begin() { G.on = true; G.held = G.fresh = 0; }, end() { G.on = false; if (G.held + G.fresh) for (const f of G.undo) f(); return { held: G.held, fresh: G.fresh }; }, skipped: () => (G.on ? G.held : 0) + (G.on ? G.fresh : 0), held: () => G.held,
+      waiting() { for (const q of G.wait) if (!q.program || gl.isContextLost() || q.isReady()) G.wait.delete(q); return G.wait.size; }, flush() { dropAll(); tabSize = ''; },
+    },
     lampConeState() { return lampCone.state(); },
     signalLightCount() { return sigStat; },   // SIGLIGHT test hook: signals lighting surfaces this frame
     lampConeLowStat() { return lampCone.lowStat(); },

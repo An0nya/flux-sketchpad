@@ -72,7 +72,7 @@ export function createTrafficMaps(renderer, U) {
   const scene = new T.Scene(), camera = new T.Camera(); let mesh = null;
   const stat = { runs: 0, skips: 0, maps: 0, ms: 0 };
   return {
-    stat,
+    stat, forget() { keys = []; },   // GATE (drive-three.js): draw every map again
     render(geometry, cfw, ver, list, res, objs = null) {
       const [W, H] = res, K = Math.max(1, list.length), d = W + 'x' + H + 'x' + K;
       if (!rt || dim !== d) { if (rt) rt.dispose(); rt = new T.WebGLRenderTarget(W, H * K, { type: T.FloatType, format: T.RedFormat, depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); dim = d; keys = []; }
