@@ -5,7 +5,6 @@
 //   PLAYWRIGHT=/Users/anya/Projects/agent-qa/node_modules/playwright node tests/regress/SS-samples.js 8994
 // Exits 1 on any failure.
 const pw = require(process.env.PLAYWRIGHT || '/Users/anya/Projects/agent-qa/node_modules/playwright');
-const crypto = require('crypto');
 const port = +(process.argv[2] || 8994);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const checks = [], ok = (name, pass, detail) => { checks.push(!!pass); console.log((pass ? '[PASS] ' : '[FAIL] ') + name + (detail !== undefined ? ' — ' + JSON.stringify(detail) : '')); };
@@ -46,12 +45,11 @@ const checks = [], ok = (name, pass, detail) => { checks.push(!!pass); console.l
       stored: (() => { try { return JSON.parse(localStorage.getItem('flux/driveView') || '{}').samples; } catch (e) { return 'err'; } })(),
       ss: RF.DriveAnim.stats().ss,
     }));
-    // drive canvas frame: paused view, element screenshot (composited, so no preserveDrawingBuffer problem), sha256
+    // drive frame: paused view, the picture's own values, sha256 (12-27: a screenshot also caught the buttons over the picture, whose edges changed by 4 pixels after the first draw)
     const frameHash = async (samples, pin) => {
       await page.evaluate(([s, p]) => { RF.UI.dvOpts.samples = s; RF.DriveAnim._.V.pinSS = p; if (s === 'auto' && !p) { RF.DriveAnim._.V.ss = 2; RF.DriveAnim._.V.avg = 0; RF.DriveAnim._.V.calm = 0; } RF.UI.dvAnim.playing = false; RF.UI.redrawSpec(); }, [samples, pin]);
       await sleep(1200);
-      const buf = await page.locator('[data-ss-test]').screenshot();
-      return crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16);
+      return page.evaluate(async () => { const h = RF.DriveAnim._.readHdr(), d = new Uint8Array(await crypto.subtle.digest('SHA-256', h)); return [...d.slice(0, 8)].map((x) => x.toString(16).padStart(2, '0')).join(''); });
     };
 
     console.log('[INFO] renderer ' + await page.evaluate(() => { const g = document.createElement('canvas').getContext('webgl'); const d = g && g.getExtension('WEBGL_debug_renderer_info'); return d ? g.getParameter(d.UNMASKED_RENDERER_WEBGL) : 'unknown'; }));

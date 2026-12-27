@@ -31,7 +31,7 @@ const LEVELS = { low: 640, medium: 960, high: 1600, ultra: 2560, native: 3840 };
 
     // 1. the selector and the min-fps choice exist, with the default High and 30 fps
     const sel = await page.evaluate(() => { const r = document.querySelector('[data-anim=resolution]'), m = document.querySelector('[data-anim=min-fps]'); return { res: r && [...r.options].map((o) => o.value), resVal: r && r.value, fps: m && [...m.options].map((o) => o.value), fpsVal: m && m.value }; });
-    ok('RS selector has Low/Medium/High/Ultra/Native, default High', JSON.stringify(sel.res) === '["low","medium","high","ultra","native"]' && sel.resVal === 'high', sel);
+    ok('RS selector has Tiny/Small/Low/Medium/High/Ultra/Native, default High', JSON.stringify(sel.res) === '["tiny","small","low","medium","high","ultra","native"]' && sel.resVal === 'high', sel);
     ok('RS min fps has 20/30/45/60, default 30', JSON.stringify(sel.fps) === '["20","30","45","60"]' && sel.fpsVal === '30', sel);
 
     // 2. each level sets the sim width to min(ceiling, canvas backing width), with no resize, on the road scene
