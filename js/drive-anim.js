@@ -3983,7 +3983,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
   }
   function detailsSnapshot() {
     const s = detailState(), M = RF.SceneDetails;
-    return { t: performance.now(), rows: M.METRICS.map((m) => { const na = m.applies(s), value = na ? null : m.read(s); return { id: m.id, group: m.group, label: m.label, unit: typeof m.unit === 'function' ? m.unit(s) : m.unit, na, value, shown: M.display(m, value, na) }; }) };
+    return { t: performance.now(), rows: M.METRICS.map((m0) => { const m = typeof m0.unit === 'function' ? Object.assign({}, m0, { unit: m0.unit(s) }) : m0, na = m.applies(s), value = na ? null : m.read(s); return { id: m.id, group: m.group, label: m.label, unit: m.unit, na, value, shown: M.display(m, value, na) }; }) };
   }
   function detailsRender(snap) {
     const M = RF.SceneDetails;

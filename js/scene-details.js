@@ -101,8 +101,8 @@
   function display(m, value, na) {
     if (na) return 'n/a (' + na + ')';
     if (m.text) return m.text(value);
-    const f = format(value, m.unit);
-    return typeof value === 'number' && isFinite(value) && m.unit ? f + ' ' + m.unit : f;
+    const unit = typeof m.unit === 'function' ? m.unit({}) : m.unit, f = format(value, unit);   // a unit that depends on the drive: the page has filled it in already
+    return typeof value === 'number' && isFinite(value) && unit ? f + ' ' + unit : f;
   }
 
   // Hazards: pedestrians and deer within this distance ahead count as near. Lit means at least HAZARD_LUX on the face toward the car.
