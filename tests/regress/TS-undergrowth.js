@@ -22,7 +22,7 @@ const port = +(process.argv[2] || 8806);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const checks = [], ok = (name, pass, detail) => { checks.push(!!pass); console.log((pass ? '[PASS] ' : '[FAIL] ') + name + (detail !== undefined ? ' ' + JSON.stringify(detail).slice(0, 600) : '')); };
 const errors = [];
-const BASE = { obj: 235343763, leafy: 772229482 };   // re-pinned 12-27 (traffic pitch four to a slot, street sides two to a slot; pictures with the lamp pattern off identical); 12-24: the shared lighting code changed on purpose (lamp shadows, tunnel lamps, headlamp tint, traffic tint, halo polar removal); 12-26: + #ifdef ROADCHAR blocks (roadWear) and STREAKCUT (streakLimit), + HALO_QUICK (carBeamLimit), offProgram text identical before and after
+const BASE = { obj: 3979485818, leafy: 3847265253 };   // re-pinned 12-27 (halo moment 'on' keeps each bin's exact totals; moment off draws the same); before that (traffic pitch four to a slot, street sides two to a slot; pictures with the lamp pattern off identical); 12-24: the shared lighting code changed on purpose (lamp shadows, tunnel lamps, headlamp tint, traffic tint, halo polar removal); 12-26: + #ifdef ROADCHAR blocks (roadWear) and STREAKCUT (streakLimit), + HALO_QUICK (carBeamLimit), offProgram text identical before and after
 setTimeout(() => { console.log('[FAIL] watchdog: no result after 6 min (checks so far: ' + checks.length + ')'); process.exit(1); }, 6 * 60 * 1000).unref();
 (async () => {
   const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--enable-unsafe-swiftshader'] });

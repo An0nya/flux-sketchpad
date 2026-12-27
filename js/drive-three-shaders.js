@@ -170,27 +170,15 @@ vec3 haloPchipSlope(vec3 a, vec3 b, float hL, float hR) {
   if (ab.z > 1e-30) { float w1 = 2.0*hR + hL, w2 = hR + 2.0*hL; slope.z = (w1+w2)/(w1/a.z + w2/b.z); }
   return slope;
 }
-// P3/glm5.2: the smooth first-moment variant. A monotone cubic Hermite (Fritsch-Carlson PCHIP) through the glow-weighted means
-// instead of the bin edges, so each bin's mass is placed at its mean without the hard step. K0..K3 = Cc[s-1..s+2] (RGBA);
-// the means come from the alpha channel (the first moment). dd is in bin s+1: m0 < edge[s] < dd, dd <= edge[s+1] < m2.
+// The first-moment lookup (12-27). Each bin keeps its exact running totals at its two edges and the mean depth only shapes the rise between them: t^p in log depth,
+// p = m/(1-m), has its mean at m. The earlier curve ran from mean to mean, so light wholly behind a hill was spread to in front of it, and its per-colour slopes
+// turned 16-bit rounding into red and green cells. One share for all three colours cannot tint. A bin adding under ~1 % of the total is mostly rounding: it is placed mid-bin.
 vec3 haloCurveP3H(int s, vec4 K0, vec4 K1, vec4 K2, vec4 K3, float dd) {
   if(dd<=haloE[0]) return K1.rgb*log(dd/0.5)/log(haloE[0]/0.5);
-  float lum1 = haloLum(K1.rgb-K0.rgb), lum2 = haloLum(K2.rgb-K1.rgb), lum3 = haloLum(K3.rgb-K2.rgb);
-  float m0 = clamp(lum1 > 1e-30 ? (K1.a-K0.a)/lum1 : haloE[max(s-1,0)], haloE[max(s-1,0)], haloE[s]);   // mean of bin s, clamped into its own bin
-  float m1 = clamp(lum2 > 1e-30 ? (K2.a-K1.a)/lum2 : haloE[s], haloE[s], haloE[min(s+1,haloNu-1)]);       // mean of bin s+1 (the bin holding dd)
-  float m2 = clamp(lum3 > 1e-30 ? (K3.a-K2.a)/lum3 : haloE[min(s+1,haloNu-1)], haloE[min(s+1,haloNu-1)], haloE[min(s+2,haloNu-1)]);  // mean of bin s+2
-  float lx0 = log(m0), lx1 = log(m1), lx2 = log(m2);
-  vec3 d01 = (K2.rgb - K1.rgb) / max(lx1 - lx0, 1e-30);   // secant of [m0, m1]
-  vec3 d12 = (K3.rgb - K2.rgb) / max(lx2 - lx1, 1e-30);   // secant of [m1, m2]
-  bool lower = dd < m1;   // dd is in [m0, m1] or [m1, m2]
-  float x0 = lower ? lx0 : lx1, x1 = lower ? lx1 : lx2, h = max(x1 - x0, 1e-9);   // step5-preview: clamped means can still coincide; a zero-width segment would NaN the Hermite basis
-  vec3 Y0 = lower ? K1.rgb : K2.rgb, Y1 = lower ? K2.rgb : K3.rgb;
-  vec3 dS = lower ? d01 : d12;   // this segment's secant
-  vec3 pchip = haloPchipSlope(d01, d12, lx1-lx0, lx2-lx1);   // the interior knot slope (at m1)
-  vec3 mA = lower ? dS : pchip;   // left knot: one-sided at the outer boundary, PCHIP at the interior
-  vec3 mB = lower ? pchip : dS;   // right knot: PCHIP at the interior, one-sided at the outer boundary
-  float t = (log(dd) - x0) / h, t2 = t*t, t3 = t2*t;
-  return (2.0*t3-3.0*t2+1.0)*Y0 + (t3-2.0*t2+t)*h*mA + (-2.0*t3+3.0*t2)*Y1 + (t3-t2)*h*mB;
+  float lo = haloE[s], hi = haloE[min(s+1,haloNu-1)], w = haloLum(K2.rgb-K1.rgb), lh = log(hi/lo), q = smoothstep(.004, .016, w/max(haloLum(K2.rgb), 1e-30));
+  float m = w > 0.0 ? clamp(log(max((K2.a-K1.a)/w, lo)/lo)/lh, .1, .9) : .5; m = mix(.5, m, q);
+  float t = clamp(log(dd/lo)/lh, 0.0, 1.0), a = pow(t, m/(1.0-m));
+  return mix(K1.rgb, K2.rgb, a);
 }
 // P3-L2d/glm5.2: the sin² blend variant. Same as haloCurveP3H but each mean is blended toward its bin's upper edge by
 // w = sin²(πu), u = dd's normalized within-bin depth (bin s+1 holds dd). w=0 at both bin edges (knots = means, as P3H),

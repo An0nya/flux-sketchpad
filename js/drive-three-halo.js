@@ -432,6 +432,13 @@ export function haloLookup(bins, d, edges = HALO_EDGES.slice(1), moment, m2) {
     const u = Math.min(1, Math.max(0, (cD - cLo) / Math.max(cHi - cLo, 1e-30)));   // the renormalized log-normal CDF within the bin; monotone by construction
     return [Cc[k0][0] + u * (Cc[k1][0] - Cc[k0][0]), Cc[k0][1] + u * (Cc[k1][1] - Cc[k0][1]), Cc[k0][2] + u * (Cc[k1][2] - Cc[k0][2])];
   }
+  if (moment && moment !== 'blend') {   // the CPU twin of the GPU haloCurveP3H: exact totals at the bin's edges, t^p between them with its mean at the light's mean depth
+    let k = 0; while (k < n - 1 && dd > edges[k]) k++;
+    const lo = edges[k - 1], lh = Math.log(edges[k] / lo), A = Cc[k - 1], B = Cc[k], lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], w = lum(B) - lum(A);
+    let q = Math.min(1, Math.max(0, (w / Math.max(lum(B), 1e-30) - .004) / .012)); q = q * q * (3 - 2 * q);
+    const m = .5 + q * ((w > 0 ? Math.min(.9, Math.max(.1, Math.log(Math.max((bins[k][3] || 0) / w, lo) / lo) / lh)) : .5) - .5), u = Math.pow(Math.min(1, Math.max(0, Math.log(dd / lo) / lh)), m / (1 - m));
+    return [0, 1, 2].map((c) => A[c] + u * (B[c] - A[c]));
+  }
   if (moment) {   // P3/glm5.2: monotone Hermite (Fritsch-Carlson PCHIP) through the means, the CPU twin of the GPU haloCurveP3H
     const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
     // step5-preview (with qwen3.8max's clamp fix for the GPU P3H): a bin's mean clamped into its own bin, and the fallback

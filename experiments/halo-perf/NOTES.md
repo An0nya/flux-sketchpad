@@ -1458,3 +1458,23 @@ No visible effect found: far stagger, far fine (small gain with several cars), j
 - **Keep refinement 32 + neighbour, jitter off, depth blur off:** err silB 2.96 -> 2.14, multi 5.26 -> 3.53, no dot pattern. Adding spacing 0.25: slabs 5.3 -> 4.0, +2.5 ms (Mac 480) / +5.5 (682).
 - **CDF after the readback fix:** Mac JS -0.3, frame -0.3/-1.2 (was +8.7..9 JS, +5..7.6 frame).
 - Cut candidates now: far stagger, lamp window (Anya agrees neither is great), jitter amount.
+
+## Fog light: hills and the light behind a car (2026-12-27)
+Anya: fog glows through the hill inside a bend; the fog glow lights things behind the car.
+- OBSERVED, fog light: a beam's sources were laid along a straight line with no test against the ground. Now a beam's line ends at the hill, and each source is dimmed at boxes the ground hides (ribbon height map, 5 points). Measured effect is SMALL: at most 0.4 % of the picture over 296 spots on the pass and a steep endless road (visibility 1000 m, car 40 or 70 m ahead), median 0.
+- OBSERVED, light on surfaces: a surface read one value for its whole layer of the grid (14-19 m thick at 60 m). Against the exact sum 3 m behind a car: 4.8x (visibility 100 m), 3.1x (1000 m). Now interpolated in log between layer middles: 1.5x and 1.4x. In front of a car it still reads up to 2x too dark.
+- OBSERVED, beam fog: not the leak. Car shadow maps against the real ground: 0 of 190 hidden air samples lit (2 bends). Depth bins: at most 2 % of the beam fog lands where the per-pixel reference has almost none (142 spots, moment on, 16 bins).
+- Cost on the Mac: no difference (3.8 vs 3.9 ms, 2.5 vs 2.5 ms per frame).
+- With fog light on, haloMoment CDF runs as 'on' (texture limit), so the two look the same there.
+
+## The hill leak and the red/green cells: halo moment 'on' (2026-12-27)
+Anya's saved state (mountain pass 9378 m, 40R, one car 190 m ahead behind the hill).
+- OBSERVED: the glow on the hill goes with trafficHalo 0, with moment off and with 32 bins; not with fog light, cone pass, or a finer table. So it was the depth lookup, not missing terrain blocking.
+- Cause: moment 'on' drew its curve from one bin's mean depth to the next, so light wholly in the bin BEHIND the hill was already partly counted in front of it (46 % of a bin's light at its near edge, tests/halo-moment.js).
+- Fix: exact running totals at both edges of a bin; the mean only shapes the rise inside it (t^p, p = m/(1-m)). Leak gone at that spot.
+- Red/green cells (her screenshot, phone): NOT reproduced on the Mac (0 % of pixels off-colour at 6 spots). INFERRED cause: per-colour slopes from 16-bit totals. The new curve uses one share for all colours, so it cannot tint (test: < 0.3 % at every depth). Needs her phone to confirm.
+- Price: error against the per-pixel reference on open road 1-2 points higher (20.1 -> 22.2 %, 11.9 -> 13.0 %); 24 bins wins it back (21.1, 12.3). Tried and dropped: a half blend with the edge curve, and a cubic using the neighbour bins (both no better).
+- 'blend' still has the old mean-to-mean curve and its leak.
+
+## Phone fog bench, build 54e5cb9 (2026-12-27), ms per frame against Anya's setup
+TAA off +0.7 / -0.2 (free), 24 bins +0.5, CDF +0.2, depth blur off 0, neighbour ~1, table 1/2.8 +1.7, not quick +2.4, spacing 0.25 +2.9, cleaner mix +3.2, refinement 256 +4.8, table 1/1.8 +5.7. The phone slowed from ~13 to ~18 ms at ~40 s; 'moment off' landed on it and is unreliable.

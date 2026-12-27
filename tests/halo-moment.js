@@ -25,7 +25,7 @@ const F = loadHalo(ROOT);   // the workspace tree (this test runs against the tr
 {
   const sh = fs.readFileSync(path.join(ROOT, 'js', 'drive-three-shaders.js'), 'utf8');
   ok('lookup: the haloMoment uniform is declared', /uniform int haloMoment;/.test(sh));
-  ok('lookup: haloCurveP3H (the monotone Hermite through the means) is present', /vec3 haloCurveP3H\(/.test(sh));
+  ok('lookup: haloCurveP3H (exact edge totals, shaped by the mean) is present', /vec3 haloCurveP3H\(/.test(sh));
   ok('lookup: haloPchipSlope (the Fritsch-Carlson knot slope) is present', /vec3 haloPchipSlope\(/.test(sh));
   ok('lookup: the runtime branch picks haloCurveP3H when haloMoment == 1', /if\s*\(haloMoment\s*==\s*1\)\s*return haloCurveP3H/.test(sh));
   ok('lookup: haloCurveP3L2d (the sin² blend variant) is present', /vec3 haloCurveP3L2d\(/.test(sh));
@@ -80,8 +80,8 @@ const F = loadHalo(ROOT);   // the workspace tree (this test runs against the tr
   let onMono = true, prevOn = -1; for (const dd of [...ddSweep].sort((a, b) => a - b)) { const v = F.haloLookup(bins, dd, edges, 1); if (v[0] < prevOn - 1e-9) onMono = false; prevOn = v[0]; }
   ok('cpu twin: OFF is the shipped path — undefined and 0 take it byte-for-byte (additive moment param)', offAdditive, { offAdditive });
   ok('cpu twin: ON (moment) differs from OFF somewhere in the bin', offVsOn);
-  ok('cpu twin: ON is smooth at the mean (the Hermite ramps, no hard step)', onSmooth, { before: before[0], after: after[0], meanK });
-  ok('cpu twin: ON is monotone (PCHIP never overshoots across the sweep)', onMono);
+  ok('cpu twin: ON is smooth at the mean (no hard step)', onSmooth, { before: before[0], after: after[0], meanK });
+  ok('cpu twin: ON is monotone across the sweep', onMono);
   // OFF does NOT step at the mean (the Hermite ramps across the bin)
   const offBefore = F.haloLookup(bins.map((b) => b.slice(0, 3)), meanK - 0.001, edges), offAfter = F.haloLookup(bins.map((b) => b.slice(0, 3)), meanK + 0.001, edges);
   ok('cpu twin: OFF does not step at the mean (the Hermite is smooth there)', Math.abs(offAfter[0] - offBefore[0]) < 0.5, { offBefore: offBefore[0], offAfter: offAfter[0] });
@@ -123,11 +123,13 @@ const F = loadHalo(ROOT);   // the workspace tree (this test runs against the tr
   const bMid = blend(mid), oMid = off(mid), onMid = on(mid);
   ok('l2d: at mid-bin (w=1) blend equals shipped (edge knots)', Math.abs(bMid[0] - oMid[0]) < 1e-9 && Math.abs(bMid[1] - oMid[1]) < 1e-9, { bMid: bMid[0], oMid: oMid[0] });
   ok('l2d: at mid-bin blend differs from on (means)', Math.abs(bMid[0] - onMid[0]) > 1e-9 || Math.abs(bMid[1] - onMid[1]) > 1e-9, { bMid: bMid[0], onMid: onMid[0] });
-  // (b) near both bin edges (u→0 or u→1, w→0): knots ≈ means, so blend ≈ on (P3). w is small but nonzero off the exact edge,
-  //     so the match is within ~1e-4 (w ≈ (π·0.001/binwidth)² ≈ 1e-5, propagated through the PCHIP)
-  const bLo = blend(lo), onLo = on(lo), bHi = blend(hi), onHi = on(hi);
-  ok('l2d: near the lower edge (w≈0) blend ≈ on (means)', Math.abs(bLo[0] - onLo[0]) < 1e-4 && Math.abs(bLo[1] - onLo[1]) < 1e-4, { bLo: bLo[0], onLo: onLo[0], diff: Math.abs(bLo[0] - onLo[0]) });
-  ok('l2d: near the upper edge (w≈0) blend ≈ on (means)', Math.abs(bHi[0] - onHi[0]) < 1e-4 && Math.abs(bHi[1] - onHi[1]) < 1e-4, { bHi: bHi[0], onHi: onHi[0], diff: Math.abs(bHi[0] - onHi[0]) });
+  // (b) 12-27: 'on' keeps the exact running total at both edges of a bin, so light wholly behind a hill stays behind it (the mean-to-mean curve showed 46 % of it there)
+  ok('on: no light in front of the bin that holds it, all of it behind', on(lo)[0] < 1e-3 && on(edges[kBin - 1] - 1)[0] === 0 && on(hi)[0] > .999 && on(edges[kBin] + 1)[0] === 1, [on(lo)[0], on(hi)[0]]);
+  // 16-bit running totals of a warm lamp: the share of colour error stays at the rounding itself, at every depth
+  const half = (x) => { if (!(x > 0)) return 0; const e = 2 ** (Math.floor(Math.log2(x)) - 10); return Math.round(x / e) * e; }, tint = [1, .82, .55]; let worst = 0;
+  for (let r = 0; r < 40; r++) { const T = [0, 0, 0, 0], H = [], out = []; for (let k = 0; k < 24; k++) { const w = k < 6 ? 1 : 1e-3 * ((k * 7 + r * 3) % 11) / 11, d = Math.sqrt(edges[Math.max(0, k - 1)] * edges[k]); tint.forEach((c, i) => { T[i] += w * c * (1 + r / 97); }); T[3] += w * d * (1 + r / 97) * (.2126 * tint[0] + .7152 * tint[1] + .0722 * tint[2]); H.push(T.map(half)); }
+    H.forEach((v, k) => out.push(v.map((x, i) => x - (k ? H[k - 1][i] : 0)))); for (let i = 0; i <= 200; i++) { const v = F.haloLookup(out, 3 * 30 ** (i / 200), edges, 1); if (v[1] > 0) worst = Math.max(worst, Math.abs(v[0] / v[1] * .82 - 1), Math.abs(v[2] / v[1] * .82 / .55 - 1)); } }
+  ok('on: 16-bit rounding cannot tint the fog', worst < .003, worst);
   // (c) monotone: the PCHIP through the blended knots never overshoots
   const ddSweepL2d = [edges[kBin - 1] + 0.01, meanK - 2, meanK - 0.001, meanK + 0.001, meanK + 2, edges[kBin] - 0.01];
   let blendMono = true, prev = -1; for (const dd of [...ddSweepL2d].sort((a, b) => a - b)) { const v = blend(dd); if (v[0] < prev - 1e-9) blendMono = false; prev = v[0]; }
