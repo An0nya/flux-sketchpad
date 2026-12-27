@@ -236,7 +236,7 @@ function bakeDetailCards(renderer,detail){
   // GATE (drive-three.js): the pictures are made once, so no draw may be skipped; start the shader, and come back when it is built (the frame is given up meanwhile)
   const gate=renderer.__gate,gated=!!gate&&gate.on;let keep=cardKeep.get(renderer);
   if(gated){if(!keep){const q=parts[0];keep=new T.Mesh(q.barkG,mat(q.barkPic,q.barkAvg,0,0));cardKeep.set(renderer,keep);}
-    const props=renderer.properties.get(keep.material);if(!props.currentProgram)renderer.compile(keep,cam,keep);const pr=props.currentProgram;if(pr&&!pr.isReady()){gate.wait.add(pr);gate.held++;rt.dispose();return'building';}gate.on=false;}
+    const props=renderer.properties.get(keep.material);if(!props.currentProgram)renderer.compile(keep,cam,keep);const pr=props.currentProgram;if(pr&&!gate.late.has(pr)&&!pr.isReady()){if(!gate.wait.has(pr))gate.wait.set(pr,performance.now());gate.held++;rt.dispose();return'building';}gate.on=false;}
   const mk=(g,pic,avg,id,leaf)=>{const m=new T.Mesh(g,mat(pic,avg,id,leaf));m.frustumCulled=false;return m;};
   renderer.info.autoReset=false;renderer.autoClear=false;renderer.setClearColor(0,0);renderer.setRenderTarget(rt);renderer.clear(true,true,false);rt.scissorTest=true;
   parts.forEach((q,k)=>{const ms=[mk(q.barkG,q.barkPic,q.barkAvg,D.MAT_KEYS.indexOf('bark'),0),mk(q.leafG,q.pic,q.leafAvg,LEAF,1)];scene.add(...ms);

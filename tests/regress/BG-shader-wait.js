@@ -26,7 +26,7 @@ let fails = 0; const ok = (n, c, d) => { console.log((c ? '[PASS] ' : '[FAIL] ')
       const d = await (await fetch('samples/bench/phone-drive.json')).json(); RF.DriveAnim.loadState(u, d, (q, k, v) => V.setOwn(k, v)); await s(500); await _.prepared(); await s(1500); await _.prepared();
       const settled = () => ({ pending: _.PREP.pending, hold: _.PREP.hold, note: V.why });
       out.loaded = Object.assign(settled(), { asked: T.asked.length, links: T.links });
-      const px = () => V.gl.readCanvas(), copy = (q) => (q.data || q).slice(), diff = (a, c) => { let n = 0, m = 0; for (let i = 0; i < a.length; i++) { const e = Math.abs(a[i] - c[i]); if (e) n++; if (e > m) m = e; } return { n, m, of: a.length }; };
+      const px = () => Uint8Array.from(V.gl.readHdr(), (x) => Math.min(255, Math.max(0, x) * 45)) /* the light itself: with the HDR output on, the ordinary canvas stays as it was */, copy = (q) => (q.data || q).slice(), diff = (a, c) => { let n = 0, m = 0, t = 0; for (let i = 0; i < a.length; i++) { const e = Math.abs(a[i] - c[i]); if (e) n++; if (e > m) m = e; t += e; } return { n, m, mean: +(t / a.length).toFixed(4), of: a.length }; };
       // 1. a change while driving: the old settings go on, the page stays live
       V.setOwn('playing', true); _.S(u).playing = true; u.redrawSpec(); await s(800);
       const change = async (list) => {
@@ -40,6 +40,12 @@ let fails = 0; const ok = (n, c, d) => { console.log((c ? '[PASS] ' : '[FAIL] ')
       // 2. paused: the settled picture is what a blocking frame draws
       V.setOwn('playing', false); _.S(u).playing = false; u.redrawSpec(); await s(300); V.setOwn('nightSky', 'moonlit'); out.pausedPending = _.PREP.pending; await _.prepared(); await s(200);
       const a = copy(px()); V.three.gate.flush(); _.frame(); const c = copy(px()); _.frame(); out.same = diff(a, c); out.noise = diff(c, copy(px()));
+      // 2b. a shader first needed in mid-drive holds the picture; the drive is paused before it is ready, as the benchmark does between steps. Nothing may wait for ever (phone, 12-26).
+      const settle = async (ms) => { const t = performance.now(); let done = false; _.prepared().then(() => { done = true; }); while (!done && performance.now() - t < ms) await s(50); return { done, ms: Math.round(performance.now() - t), hold: _.PREP.hold, pending: _.PREP.pending, note: V.why }; };
+      const heldThenPaused = async (own) => { V.setOwn('playing', true); _.S(u).playing = true; u.redrawSpec(); await s(500); V.p.look = Object.assign({}, V.p.look, own); for (let i = 0; i < 60 && !_.PREP.hold; i++) await s(16); const held = _.PREP.hold && !_.PREP.pending; _.S(u).playing = false; cancelAnimationFrame(V.raf); V.raf = 0; return held; };
+      out.midHeld = await heldThenPaused({ dryStreaks: !u.dvOpts.dryStreaks, roadWear: 'by-type', signalLight: true, drySoft: 2 }); out.mid = await settle(9000);
+      // 2c. a driver that never reports a shader as ready: after the time limit it is built the old way
+      window.SL_BG_LIMIT = 4000; T.slow = 1e9; V.setOwn('drySoft', 1.7); out.neverPending = _.PREP.pending; out.never = await settle(15000); out.neverSet = V.info.o.drySoft; T.slow = 0; window.SL_BG_LIMIT = undefined; T.asked.length = 0; await s(300); T.slow = 2500;
       // 3. the context is lost while shaders are pending
       V.setOwn('fogLight', 'off'); out.lostPending = _.PREP.pending; const ext = V.gl.gl.getExtension('WEBGL_lose_context'); ext.loseContext(); await s(300); ext.restoreContext(); for (let i = 0; i < 200 && (V.lost || !V.three || _.PREP.pending || _.PREP.hold); i++) await s(100);
       out.restored = Object.assign(settled(), { lost: V.lost, failed: !!V.glFailed, three: !!V.three }); out.asked = T.asked.slice(0, 5); return out;
@@ -53,7 +59,9 @@ let fails = 0; const ok = (n, c, d) => { console.log((c ? '[PASS] ' : '[FAIL] ')
     ok('BG switching back builds nothing', r.back.links === 0, r.back);
     ok('BG three quick changes settle together', r.many.waited < 3 * SLOW + 3000 && r.many.links > 5, r.many); ok('BG the drive goes on through several changes', r.many.frames > 40, r.many.frames);
     ok('BG a paused change waits too', r.pausedPending === true);
-    ok('BG the settled picture is the blocking one', r.same.n <= r.noise.n + 50 && r.same.m <= r.noise.m + 2, { same: r.same, noise: r.noise });
+    ok('BG the settled picture is the blocking one', r.same.mean <= r.noise.mean * 1.3 + .05 /* the fog tables are offset anew every frame, so two frames of one setting differ too */, { same: r.same, noise: r.noise });
+    ok('BG a hold in mid-drive ends although the drive was paused', r.midHeld && r.mid.done && !r.mid.hold && !r.mid.note, [r.midHeld, r.mid]);
+    ok('BG a shader that never reports ready does not hold for ever', r.neverPending && r.never.done && r.neverSet === 1.7 && !r.never.note, [r.neverPending, r.never, r.neverSet]);
     ok('BG no question was put to a shader still being built', r.asked.length === 0, r.asked);
     ok('BG a context lost while waiting comes back', r.lostPending && r.restored.three && !r.restored.lost && !r.restored.failed && !r.restored.pending, r.restored);
     ok('BG no refused draws or page errors', !gl.length && !errs.length, [gl[0], errs[0]]);

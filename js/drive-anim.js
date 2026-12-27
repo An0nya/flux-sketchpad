@@ -2585,7 +2585,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     if (PREP.hold) { if (V.three && !V.lost && (PREP.pending || V.three.gate.waiting())) { V.last = 0; V.raf = requestAnimationFrame(tick); return; } PREP.hold = false; if (V.three) V.three.gate.flush(); prepNote(''); }
     const dt = V.last ? (st.game ? Math.max(0, (t - V.last) / 1000) : V.fixedDt > 0 ? fixedStep() : Math.min(0.1, (t - V.last) / 1000)) : 0; V.last = t;   // TD (timedemo): a fixed step per frame when set (never in the game)
     advanceCamera(st, dt);
-    if (frame('drive') !== PREPARING) PREP.missed = 0; else if (!PREP.pending || ++PREP.missed > 3) { PREP.hold = true; PREP.missed = 0; prepNote(PREP_MSG); }   // right after going back to the old settings a frame or two may still want an in-between shader
+    if (frame('drive') !== PREPARING) PREP.missed = 0; else if (!PREP.pending || ++PREP.missed > 3) { PREP.hold = true; PREP.missed = 0; prepNote(PREP_MSG); holdPoll(); }   // right after going back to the old settings a frame or two may still want an in-between shader
     if (st.playing) V.raf = requestAnimationFrame(tick);
   }
   function stop() { if (V.raf) { cancelAnimationFrame(V.raf); V.raf = 0; } V.last = 0; V.completedAt = 0; if (RF.Eurobeat) RF.Eurobeat.stop(); }
@@ -3786,6 +3786,14 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
       if (!PREP.pending) return; if (!V.three || V.lost || V.glFailed) { prepClear(); return; }
       if (V.three.gate.waiting()) { prepPoll(); return; }
       PREP.pending = PREP.hold = false; V.three.gate.flush(); sync(...PREP.args);
+    }, 100);
+  }
+  // a hold set by the drive loop is let go by the loop; if the drive is paused or hidden before that, this does it and draws the still picture (12-26: the benchmark pauses between steps and waited for ever)
+  function holdPoll() {
+    clearTimeout(PREP.holdTimer); PREP.holdTimer = setTimeout(() => {
+      if (!PREP.hold || PREP.pending) return; if (V.three && !V.lost && !V.glFailed && V.three.gate.waiting()) { holdPoll(); return; }
+      if (V.raf && S(V.ui).playing) { holdPoll(); return; }   // the loop is running: its next frame lets go
+      PREP.hold = false; prepNote(''); if (V.three && !V.lost && !V.glFailed) { V.three.gate.flush(); sync(...PREP.args); }
     }, 100);
   }
   const prepared = async () => { while (PREP.pending || PREP.hold) await new Promise((r) => setTimeout(r, 50)); };
