@@ -17,12 +17,13 @@ uniform vec4 part[64], partShape[64], light[64], reflection[64];   // route-part
 uniform vec3 lightRGB[64], reflectionRGB[64];
 // LAMP-DIST: road lamp light = point light x the shared distribution (js/lamp-dist.js, 19 x 25 grid, row-major gi*25+pj, cd per klm), relative to 1000/(2 pi).
 // v = lamp -> point; gamma from straight down; phi from the lamp's street side lightStreet[i]. Off (lampRoadOn 0): the factor is 1.0, the same arithmetic as before.
-uniform int lampRoadOn; uniform vec4 lampDistTab4[120]; uniform vec2 lightStreet[64];
+uniform int lampRoadOn; uniform vec4 lampDistTab4[120]; uniform vec4 lightStreet[32];
 #ifdef STREAKPAT
 // STREAKPAT (option streakLampPattern, 11-30): a street lamp's wet streak follows its light distribution (lampRoadF, the table the road light uses).
 // reflStreet[i] = that lamp's street side, (0,0) for every other reflection source (cars, signs). Not defined = factor 1.0, the shipped arithmetic.
-uniform vec2 reflStreet[64];
-#define SPAT(i,q) (dot(reflStreet[i],reflStreet[i])>0.0 ? lampRoadF(q,reflStreet[i]) : 1.0)
+uniform vec4 reflStreet[32];   // two lamps to a slot, as lightStreet: a phone has 1024 slots for all of a shader's lists (tests/regress/UB-uniform-budget.js)
+#define RSTREET(i) (((i)&1)==0?reflStreet[(i)>>1].xy:reflStreet[(i)>>1].zw)
+#define SPAT(i,q) (dot(RSTREET(i),RSTREET(i))>0.0 ? lampRoadF(q,RSTREET(i)) : 1.0)
 #else
 #define SPAT(i,q) 1.0
 #endif
@@ -32,7 +33,7 @@ uniform vec4 reflRetro4[16], retroP;   /* PACK (12-01, iPhone hit MAX_FRAGMENT_U
 #define retroCone retroP.x
 #define retroW retroP.y
 #ifdef STREAKPAT
-#define SPATB(i,q) (dot(reflStreet[i],reflStreet[i])>0.0 ? lampRoadF(q,reflStreet[i]) : 1.0)
+#define SPATB(i,q) (dot(RSTREET(i),RSTREET(i))>0.0 ? lampRoadF(q,RSTREET(i)) : 1.0)
 #else
 #define SPATB(i,q) 1.0
 #endif
@@ -434,7 +435,7 @@ vec3 shade(vec3 p,vec3 n,vec3 v,int id) {
 #endif
   vec3 r=rho*ambient*(0.5+0.5*n.z)/PI;
   float NoV=dot(n,v);
-  for(int i=0;i<64;i++) { if(i>=nLight) break; vec3 d=light[i].xyz-p; float r2=dot(d,d); float fl=lampRoadOn==1 ? lampRoadF(-d,lightStreet[i]) : 1.0;
+  for(int i=0;i<64;i++) { if(i>=nLight) break; vec3 d=light[i].xyz-p; float r2=dot(d,d); vec2 ls=(i&1)==0?lightStreet[i>>1].xy:lightStreet[i>>1].zw; float fl=lampRoadOn==1 && dot(ls,ls)>0.0 ? lampRoadF(-d,ls) : 1.0;
 #ifdef LAMPSM
   fl*=lsmLit(i,p,n);
 #endif

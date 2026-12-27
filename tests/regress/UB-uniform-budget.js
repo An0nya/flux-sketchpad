@@ -1,4 +1,4 @@
-/* UB: every shader fits the 1024 fragment slots and 16 textures a phone (and WebGL on the Mac) has, with everything switched on (12-27, Anya's phone: mountain pass, "FRAGMENT shader uniforms count exceeds
+/* UB: every shader fits the 1024 fragment slots and 16 textures a phone (and WebGL on the Mac) has, with everything switched on, on both 3D roads, also when each car has its own beam (12-27, Anya's phone: mountain pass, "FRAGMENT shader uniforms count exceeds
    MAX_FRAGMENT_UNIFORM_VECTORS(1024)", and the drive fell back to the CPU picture). STATE is her saved drive (settings and spot). Control: with the traffic pitch one number to a slot again, it must fail.
    node tests/regress/UB-uniform-budget.js <port> */
 const pw = require(process.env.PLAYWRIGHT || '/Users/anya/Projects/agent-qa/node_modules/playwright'), port = +(process.argv[2] || 8746);
@@ -9,18 +9,24 @@ let fails = 0; const ok = (n, c, d) => { console.log((c ? '[PASS] ' : '[FAIL] ')
     const b = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist'] });
     try {
       const p = await (await b.newContext({ viewport: { width: 1100, height: 700 } })).newPage(), errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 200)));
+      await p.addInitScript(() => { const G = WebGL2RenderingContext.prototype, L = G.linkProgram; window.__links = []; G.linkProgram = function (q) { L.call(this, q); window.__links.push([this, q]); }; });
       if (spread) await p.route('**/js/drive-touge-three.js*', async (r) => { const q = await r.fetch(); let x = await q.text(); const n = x.length; x = x.replace('uniform vec4 trafficPitch[16];', 'uniform float trafficPitch[64];').replace('trafficPitch[i>>2][i&3]', 'trafficPitch[i]'); if (x.length === n) throw Error('anchor'); await r.fulfill({ response: q, body: x }); });
       await p.goto('http://127.0.0.1:' + port + '/index.html'); await p.waitForFunction(() => window.RF?.UI?.store && RF.DriveAnim, null, { timeout: 60000 });
       const r = await p.evaluate(async (d) => {
         const s = (ms) => new Promise((q) => setTimeout(q, ms)), u = RF.UI, _ = RF.DriveAnim._, V = _.V;
         for (let i = 0; i < 300 && (RF.SolverHost.loading() || u.solving); i++) await s(100);
         u.setMode('D'); for (let i = 0; i < 600 && !(u.spec && u.spec.ev && u.spec.full && !u.solving && u.run && u.run.ctx.done); i++) await s(100); u.setDisplay('drive'); for (let i = 0; i < 300 && !V.three; i++) await s(100);
-        const out = {}; for (const [name, more] of [['mountain pass', {}], ['endless 3D road', { freeRoad: true }], ['other cars with library beams', { freeRoad: true, trafficShuffle: 'library' }], ['roadside trees', { freeRoad: true, treeDist: 60, treeVerge: 5, underCards: 0 }]]) { RF.DriveAnim.loadState(u, Object.assign({}, d, { options: Object.assign({}, d.options, more) }), (q, k, v) => V.setOwn(k, v)); for (let i = 0; i < 50; i++) { await s(150); if (/unavailable/.test(V.why || '')) break; } out[name] = { gpu: !!V.three, why: String(V.why || '').slice(0, 160) }; if (!V.three) break; }
+        const out = {}; const sel = document.querySelector('[data-anim="own-low"]'); for (const e of ['focus', 'mousedown']) sel.dispatchEvent(new Event(e)); for (let i = 0; i < 200 && ![...sel.options].some((q) => q.value.startsWith('builtin:')); i++) await s(100);   // the bundled beams: without them other cars share one beam and the many-beam shader is never built
+        for (const [name, more] of [['mountain pass', {}], ['endless 3D road', { freeRoad: true }], ['pass, cars with their own beams', { trafficShuffle: 'library' }], ['pass, era beams, roadside trees', { trafficShuffle: 'halogen', treeDist: 60, treeVerge: 5 }], ['endless, cars with their own beams', { freeRoad: true, trafficShuffle: 'library' }]]) {
+          RF.DriveAnim.loadState(u, Object.assign({}, d, { options: Object.assign({}, d.options, { playing: false }, more) }), (q, k, v) => V.setOwn(k, v)); for (let i = 0; i < 25; i++) { await s(150); if (/unavailable/.test(V.why || '')) break; }
+          const st = _.S(u), t0 = st.t; let own = false; if (more.trafficShuffle) for (let i = 0; i < 150 && V.three && !own; i++) { st.t = t0 + i * 1.3; _.frame(); await s(20); own = !!V.three && V.three.atlasState().on; } for (let i = 0; i < 15 && V.three; i++) { _.frame(); await s(80); }
+          let most = 0; for (const [g, q] of window.__links) { if (!g.isProgram(q) || !g.getProgramParameter(q, g.LINK_STATUS)) continue; let n = 0; for (let i = 0; i < g.getProgramParameter(q, g.ACTIVE_UNIFORMS); i++) { const a = g.getActiveUniform(q, i); n += (a.type === g.FLOAT_MAT4 ? 4 : a.type === g.FLOAT_MAT3 ? 3 : 1) * a.size; } most = Math.max(most, n); }
+          out[name] = { gpu: !!V.three, why: String(V.why || '').slice(0, 160), own, most }; if (!V.three) break; }
         return out; }, STATE);
       return { r, errs };
     } finally { await b.close(); }
   };
   const [now, was] = await Promise.all([run(false), run(true)]);
-  ok('everything on: the graphics renderer keeps going in every case', Object.keys(now.r).length === 4 && Object.values(now.r).every((q) => q.gpu && !/exceeds|unavailable/.test(q.why)), now.r); ok('control: unpacked, it is over the limit', Object.values(was.r).some((q) => /exceeds MAX_FRAGMENT_UNIFORM/.test(q.why)), was.r); ok('no page errors', !now.errs.length, now.errs);
+  ok('everything on: the graphics renderer keeps going in every case', Object.keys(now.r).length === 5 && Object.values(now.r).every((q) => q.gpu && !/exceeds|unavailable/.test(q.why)), now.r); ok('cars really had their own beams', Object.entries(now.r).filter(([k]) => /beams/.test(k)).length === 3 && Object.entries(now.r).every(([k, q]) => q.own === /beams/.test(k))); ok('control: unpacked, it is over the limit', Object.values(was.r).some((q) => /exceeds MAX_FRAGMENT_UNIFORM/.test(q.why)), was.r); ok('no page errors', !now.errs.length, now.errs);
   console.log(fails ? fails + ' FAILED' : 'UB: all checks passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('[FAIL] ' + e.message.slice(0, 300)); process.exit(1); });
