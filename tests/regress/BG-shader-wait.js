@@ -6,7 +6,7 @@ let fails = 0; const ok = (n, c, d) => { console.log((c ? '[PASS] ' : '[FAIL] ')
 (async () => {
   const b = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist'] }), errs = [], gl = [];
   try {
-    const p = await (await b.newContext({ viewport: { width: 1100, height: 700 } })).newPage();
+    const p = await (await b.newContext({ viewport: { width: 1100, height: 700 }, deviceScaleFactor: 2 /* finer than the picture, so the sharp layer works */ })).newPage();
     p.on('pageerror', (e) => errs.push(String(e).slice(0, 200))); p.on('console', (m) => { if (/GL_INVALID|INVALID_OPERATION/.test(m.text())) gl.push(m.text().slice(0, 160)); });
     await p.addInitScript((SLOW) => {
       window.SL_BG_SHADERS = true; const G = WebGL2RenderingContext.prototype, src = new WeakMap(), big = new WeakSet(), at = new WeakMap(), T = window.__bg = { asked: [], links: 0, slow: SLOW };
@@ -26,6 +26,12 @@ let fails = 0; const ok = (n, c, d) => { console.log((c ? '[PASS] ' : '[FAIL] ')
       const d = await (await fetch('samples/bench/phone-drive.json')).json(); RF.DriveAnim.loadState(u, d, (q, k, v) => V.setOwn(k, v)); await s(500); await _.prepared(); await s(1500); await _.prepared();
       const settled = () => ({ pending: _.PREP.pending, hold: _.PREP.hold, note: V.why });
       out.loaded = Object.assign(settled(), { asked: T.asked.length, links: T.links });
+      const settle = async (ms) => { const t = performance.now(); let done = false; _.prepared().then(() => { done = true; }); while (!done && performance.now() - t < ms) await s(50); return { done, ms: Math.round(performance.now() - t), hold: _.PREP.hold, pending: _.PREP.pending, note: V.why }; };
+      // 0. a setting that swaps objects to another material: the new look and the old one must not delete each other's shaders (phone, 12-26: never ended). Sharp reflectors, with a canvas finer than the picture.
+      { const o = u.dvOpts, was = { simCeiling: o.simCeiling, sharpReflectors: o.sharpReflectors, glare: o.glare }; T.slow = 1000;
+        const swap = async (v) => { const all = SL_COMPILE.programs; V.setOwn('sharpReflectors', v); const q = await settle(12000); return Object.assign(q, { links: SL_COMPILE.programs - all, sharp: !!V.three.sharpTexture() }); };
+        V.setOwn('glare', 0); V.setOwn('simCeiling', 'small'); await swap('on'); out.swapOff = await swap('off'); out.swapBack = await swap('on'); out.kept = V.three.gate.kept ? V.three.gate.kept() : null;
+        for (const k in was) V.setOwn(k, was[k]); await settle(12000); T.slow = 2500; }
       const px = () => Uint8Array.from(V.gl.readHdr(), (x) => Math.min(255, Math.max(0, x) * 45)) /* the light itself: with the HDR output on, the ordinary canvas stays as it was */, copy = (q) => (q.data || q).slice(), diff = (a, c) => { let n = 0, m = 0, t = 0; for (let i = 0; i < a.length; i++) { const e = Math.abs(a[i] - c[i]); if (e) n++; if (e > m) m = e; t += e; } return { n, m, mean: +(t / a.length).toFixed(4), of: a.length }; };
       // 1. a change while driving: the old settings go on, the page stays live
       V.setOwn('playing', true); _.S(u).playing = true; u.redrawSpec(); await s(800);
@@ -41,7 +47,6 @@ let fails = 0; const ok = (n, c, d) => { console.log((c ? '[PASS] ' : '[FAIL] ')
       V.setOwn('playing', false); _.S(u).playing = false; u.redrawSpec(); await s(300); V.setOwn('nightSky', 'moonlit'); out.pausedPending = _.PREP.pending; await _.prepared(); await s(200);
       const a = copy(px()); V.three.gate.flush(); _.frame(); const c = copy(px()); _.frame(); out.same = diff(a, c); out.noise = diff(c, copy(px()));
       // 2b. a shader first needed in mid-drive holds the picture; the drive is paused before it is ready, as the benchmark does between steps. Nothing may wait for ever (phone, 12-26).
-      const settle = async (ms) => { const t = performance.now(); let done = false; _.prepared().then(() => { done = true; }); while (!done && performance.now() - t < ms) await s(50); return { done, ms: Math.round(performance.now() - t), hold: _.PREP.hold, pending: _.PREP.pending, note: V.why }; };
       const heldThenPaused = async (own) => { V.setOwn('playing', true); _.S(u).playing = true; u.redrawSpec(); await s(500); V.p.look = Object.assign({}, V.p.look, own); for (let i = 0; i < 60 && !_.PREP.hold; i++) await s(16); const held = _.PREP.hold && !_.PREP.pending; _.S(u).playing = false; cancelAnimationFrame(V.raf); V.raf = 0; return held; };
       out.midHeld = await heldThenPaused({ dryStreaks: !u.dvOpts.dryStreaks, roadWear: 'by-type', signalLight: true, drySoft: 2 }); out.mid = await settle(9000);
       // 2c. a driver that never reports a shader as ready: after the time limit it is built the old way
@@ -61,6 +66,8 @@ let fails = 0; const ok = (n, c, d) => { console.log((c ? '[PASS] ' : '[FAIL] ')
     ok('BG a paused change waits too', r.pausedPending === true);
     ok('BG the settled picture is the blocking one', r.same.mean <= r.noise.mean * 1.3 + .05 /* the fog tables are offset anew every frame, so two frames of one setting differ too */, { same: r.same, noise: r.noise });
     ok('BG a hold in mid-drive ends although the drive was paused', r.midHeld && r.mid.done && !r.mid.hold && !r.mid.note, [r.midHeld, r.mid]);
+    ok('BG a change that swaps materials settles', r.swapOff.done && !r.swapOff.sharp && r.swapOff.links < 12, r.swapOff);
+    ok('BG swapping back builds nothing', r.swapBack.done && r.swapBack.sharp && r.swapBack.links === 0, [r.swapBack, r.kept]);
     ok('BG a shader that never reports ready does not hold for ever', r.neverPending && r.never.done && r.neverSet === 1.7 && !r.never.note, [r.neverPending, r.never, r.neverSet]);
     ok('BG no question was put to a shader still being built', r.asked.length === 0, r.asked);
     ok('BG a context lost while waiting comes back', r.lostPending && r.restored.three && !r.restored.lost && !r.restored.failed && !r.restored.pending, r.restored);

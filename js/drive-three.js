@@ -59,18 +59,30 @@ export function skipRepeats(gl) {
 // (drive-anim.js PREPARING). Small shaders wait too: one asked for while the big ones are built stands in line behind them (8.6 s for the lamp glow). A pass that keeps its picture for later frames registers
 // an undo, run when draws were skipped, so it draws again; one that throws its shader away after use switches the gate off around itself (bakeDetailCards).
 // Needs KHR_parallel_shader_compile (Chrome, Edge, Safari); without it (Firefox) the gate never holds anything.
+// KEPT (12-26): three deletes a shader, and forgets its text, with the last material that uses it. Some settings swap objects to a new material (sharp reflectors), and while shaders are built the new look and the
+// old one are drawn by turns: each deleted what the other had just built, for ever (the phone's objects benchmark, step 17). So a material the gate has drawn or held is not thrown away at once: one per shader is
+// set aside, and trim() throws away the oldest between complete pictures.
+const KEPT = 32;
 const HEAVY = 20000;   // characters: a shader this big that has not been drawn yet is a new kind of object (fresh); smaller ones are screen passes and shadow maps, without which the picture is wrong (held)
 function installGate(renderer) {
-  const gate = renderer.__gate = { on: false, held: 0, fresh: 0, base: new Set(), wait: new Map() /* program -> since when */, late: new WeakSet(), undo: new Set() }, seen = new WeakSet(), used = new WeakSet(), draw = renderer.renderBufferDirect;
+  const gate = renderer.__gate = { on: false, held: 0, fresh: 0, base: new Set(), wait: new Map() /* program -> since when */, late: new WeakSet(), undo: new Set(), kept: new Map() /* material set aside -> its shader */ }, own = new WeakSet(), seen = new WeakSet(), used = new WeakSet(), draw = renderer.renderBufferDirect;
   renderer.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
     if (!gate.on || material.fragmentShader === undefined) return draw.call(this, camera, scene, geometry, material, object, group);
     const props = renderer.properties.get(material);
     if (!props.currentProgram || props.__version !== material.version) renderer.compile(object, camera, scene && scene.isScene ? scene : object);   // starts the build and returns at once
-    const program = props.currentProgram;
+    const program = props.currentProgram; gate.keep(material);
     if (program && !gate.late.has(program) && (!program.isReady() || (gate.wait.size && !used.has(program)))) {   // a finished shader asks the driver a few questions at its first draw, and the answers stand in line behind the builds (11 s): that waits too
       if (!gate.wait.has(program)) gate.wait.set(program, performance.now()); if (seen.has(material) || gate.base.has(material) || material.fragmentShader.length < HEAVY) gate.held++; else gate.fresh++; return; }
     seen.add(material); if (program) used.add(program); return draw.call(this, camera, scene, geometry, material, object, group);
   };
+  gate.keep = (material) => {
+    if (own.has(material)) return; const real = material.dispose; own.add(material);
+    material.dispose = function () {
+      const program = renderer.properties.get(material).currentProgram; material.dispose = real; own.delete(material);
+      if (!program || !program.program || [...gate.kept.values()].includes(program)) real.call(material); else gate.kept.set(material, program);
+    };
+  };
+  gate.trim = () => { for (const material of gate.kept.keys()) { if (gate.kept.size <= KEPT) break; gate.kept.delete(material); material.dispose(); } };   // a Map keeps its order: oldest first
 }
 const renderers = new WeakMap();
 function shared(canvas, gl) {
@@ -521,7 +533,7 @@ export function create(canvas, gl, onModelsReady) {
     // waiting() = shaders still being built; flush() = forget the fog tables, which a frame with skipped draws may have filled with nothing
     gate: {
       can: () => !!(globalThis.SL_COMPILE && globalThis.SL_COMPILE.parallel), begin() { G.on = true; G.held = G.fresh = 0; }, end() { G.on = false; if (G.held + G.fresh) for (const f of G.undo) f(); return { held: G.held, fresh: G.fresh }; }, skipped: () => (G.on ? G.held : 0) + (G.on ? G.fresh : 0), held: () => G.held,
-      waiting() { const now = performance.now(), limit = globalThis.SL_BG_LIMIT || 120000; for (const [q, at] of G.wait) if (!q.program || gl.isContextLost() || q.isReady()) G.wait.delete(q); else if (now - at > limit) { G.wait.delete(q); G.late.add(q); } return G.wait.size; } /* late: never reported ready; drawn anyway, and the driver is waited for as before the gate */, flush() { dropAll(); tabSize = ''; },
+      waiting() { const now = performance.now(), limit = globalThis.SL_BG_LIMIT || 120000; for (const [q, at] of G.wait) if (!q.program || gl.isContextLost() || q.isReady()) G.wait.delete(q); else if (now - at > limit) { G.wait.delete(q); G.late.add(q); } return G.wait.size; } /* late: never reported ready; drawn anyway, and the driver is waited for as before the gate */, flush() { dropAll(); tabSize = ''; }, trim: () => G.trim(), kept: () => G.kept.size,
     },
     lampConeState() { return lampCone.state(); },
     signalLightCount() { return sigStat; },   // SIGLIGHT test hook: signals lighting surfaces this frame

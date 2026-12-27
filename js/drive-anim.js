@@ -3775,7 +3775,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
   // Until they are ready the drive goes on with the settings of the last complete picture, or, when the scene itself changed or nothing was drawn yet, holds still; then the newest settings are drawn.
   // A shader first needed in mid-drive (a new define) holds the picture the same way. The page never waits for the driver. Direct frame() calls (benchmarks, tests) still wait, and so does everything under a test
   // driver (navigator.webdriver) unless globalThis.SL_BG_SHADERS is true: a test that sets an option and reads the picture must read that option.
-  const PREP = { pending: false, hold: false, timer: 0, args: null, shown: null, told: false, tries: 0, missed: 0 }, PREPARING = new Error('shaders are being prepared');
+  const PREP = { pending: false, hold: false, timer: 0, args: null, shown: null, told: false, tries: 0, missed: 0, rounds: 0 }, PREPARING = new Error('shaders are being prepared');
   const PREP_MSG = 'Applying: preparing the graphics…', PREP_FIRST = 'Preparing the graphics. The first time can take a minute…';
   const bgAsked = () => root.SL_BG_SHADERS === undefined ? !(root.navigator && root.navigator.webdriver) : !!root.SL_BG_SHADERS;
   const bgOn = () => !!(V.three && V.three.gate && bgAsked() && V.three.gate.can());
@@ -3785,7 +3785,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     clearTimeout(PREP.timer); PREP.timer = setTimeout(() => {
       if (!PREP.pending) return; if (!V.three || V.lost || V.glFailed) { prepClear(); return; }
       if (V.three.gate.waiting()) { prepPoll(); return; }
-      PREP.pending = PREP.hold = false; V.three.gate.flush(); sync(...PREP.args);
+      PREP.pending = PREP.hold = false; PREP.rounds++; V.three.gate.flush(); sync(...PREP.args);
     }, 100);
   }
   // a hold set by the drive loop is let go by the loop; if the drive is paused or hidden before that, this does it and draws the still picture (12-26: the benchmark pauses between steps and waited for ever)
@@ -3800,7 +3800,8 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
   // the frame after a settings change; before = the scene source as it was, to tell a new scene from a new look
   function drawChanged(I, before) {
     if (!bgOn()) { frame(); prepNote(''); return; }
-    if (frame(true) !== PREPARING) { clearTimeout(PREP.timer); PREP.pending = PREP.hold = false; PREP.shown = Object.assign({}, I, { o: Object.assign({}, I.o) }); prepNote(''); return; }
+    if (PREP.rounds > 8) { clearTimeout(PREP.timer); PREP.pending = PREP.hold = false; PREP.rounds = 0; V.three.gate.flush(); frame(); prepNote(''); return; }   // everything asked for was built, eight times over, and something is still missing: draw the old way, waiting for the driver
+    if (frame(true) !== PREPARING) { PREP.rounds = 0; V.three.gate.trim(); clearTimeout(PREP.timer); PREP.pending = PREP.hold = false; PREP.shown = Object.assign({}, I, { o: Object.assign({}, I.o) }); prepNote(''); return; }
     PREP.pending = true; const old = PREP.shown; prepNote(old ? PREP_MSG : PREP_FIRST);
     if (old && V.src === before && !S(V.ui).game) { V.info = old; prepare(layout()); V.three.gate.flush(); PREP.hold = false; if (!S(V.ui).playing && frame(true) === PREPARING) PREP.hold = true; }
     else PREP.hold = true;
