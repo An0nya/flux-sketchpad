@@ -3007,7 +3007,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     // IL: the noise of halo sampling 'jittered' (0 = plain interleaved offsets, 1 = the whole quarter-step); shown only in jittered mode.
     const ja = labelled(E('input', { type: 'range', min: 0, max: 1, step: 0.05, 'data-anim': 'halo-jitter-amount', 'aria-label': 'Scatter jitter amount', title: 'How much random offset jittered scatter sampling adds inside each sample slot: 0 is the plain interleaved pattern, 1 the whole slot. More breaks up beads into finer grain.' }), 'jitter amount', (v) => (+v).toFixed(2));
     ja.addEventListener('change', () => setDV(ui, 'haloJitterAmount', +ja.value));
-    (ui.haloAdvBody || bar).append(ja._box); V.jitAmtEl = ja;
+    (ui.haloOldBody || bar).append(ja._box); V.jitAmtEl = ja;
     // CP: the angle above which an oncoming lamp moves from the halo table to the cone pass (deg between its beam axis and the line to our eye; 0 = always). Shown with the cone pass on.
     const ca = labelled(E('input', { type: 'range', min: 0, max: 90, step: 1, 'data-anim': 'halo-cone-angle', 'aria-label': 'Cone pass angle (deg)', title: 'An oncoming lamp whose beam we see at more than this angle off its axis is drawn by the cone pass instead of the scatter table (faded in over 15 degrees). 0: the nearest lamps always use the cone pass.' }), 'cone pass angle', (v) => v + '°');
     ca.addEventListener('change', () => setDV(ui, 'haloConeAngle', +ca.value));
@@ -3015,7 +3015,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     // FS: the distance past which far lamp stagger takes a car (m). Shown with the stagger on.
     const ff = labelled(E('input', { type: 'range', min: 20, max: 150, step: 5, 'data-anim': 'halo-far-from', 'aria-label': 'Far lamp stagger from (m)', title: 'Oncoming cars farther than this are drawn in staggered groups (one group a frame); nearer cars are drawn every frame. Lower = more cars staggered, cheaper, more lag visible.' }), 'far stagger from', (v) => v + ' m');
     ff.addEventListener('change', () => setDV(ui, 'haloFarFrom', +ff.value));
-    (ui.haloAdvBody || bar).append(ff._box); V.farFromEl = ff;
+    (ui.haloOldBody || bar).append(ff._box); V.farFromEl = ff;
     // GLARE MODEL (hdr-spike port, 11-27): one select (current / perceptual / cie146 / custom) and every knob of RF.Options.GLARE_PARAMS,
     // built from that table, in one box (.drive-gm) that the layout puts in Lighting > Glare. A preset writes its bundle; moving a knob makes the model custom.
     {

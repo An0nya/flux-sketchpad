@@ -1488,3 +1488,6 @@ Anya's phone on 276c4d6: broad bands on the pass, 20 m. State file: 16 bins, tab
 - Curve now: exact totals at the bin edges, an even stretch of light between them whose middle is the mean. Compared with t^p, half-cosine, neighbour cubic and the old curve, all with the fixed mean.
 - The hill at 9378 m stays clean. Open-road spots with near-neutral lamps: 21.9 / 11.8 % (old curve 20.1 / 11.9).
 - Lesson: my earlier check used near-neutral lamps, so it could not see this. Check fog changes with a warm lamp and Anya's own states.
+
+## Deprecated oncoming-scatter settings (Anya, 2026-12-27)
+Far stagger (and its distance), scatter spacing, lamp window, jitter amount and near quality sit in a closed 'deprecated' section at the end of the advanced oncoming scatter group; its title counts the ones a saved state still has on (jitter amount not counted). Hidden, not removed: off, each is compiled out or a skipped branch, so removal would free no texture slot and no frame time, only code.

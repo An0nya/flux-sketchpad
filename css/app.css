@@ -767,6 +767,8 @@ body.mode-D .canvas-wrap.drive > .drive-tools.dl, .dp-stage > .drive-tools.dl { 
 .drive-slider { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; max-width: 100%; min-width: 0; font-size: 11px; font-variant-numeric: tabular-nums; }
 .drive-slider input[type=range] { width: 110px; flex: 0 1 110px; min-width: 50px; pointer-events: auto; }
 .drive-slider output { min-width: 3.5em; }
+.drive-halo-old { flex: 1 0 100%; margin-top: 6px; }
+.drive-halo-old > summary { cursor: pointer; opacity: .75; }
 .drive-halo-adv-body .drive-slider { display: flex; }
 .drive-halo-adv-body .drive-slider input[type=range] { flex: 1 1 auto; width: auto; }
 .drive-extras[hidden], .drive-below[hidden] { display: none; }

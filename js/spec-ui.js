@@ -1105,7 +1105,11 @@
       const haloAdv = el('details', { class: 'drive-halo-adv', 'data-dv-group': 'halo-advanced' }, el('summary', { 'aria-controls': 'drive-halo-adv-body' }, 'advanced oncoming scatter'));
       const haloBody = el('div', { class: 'drive-halo-adv-body', id: 'drive-halo-adv-body' });
       haloAdv.append(haloBody); ui.haloAdvBody = haloBody;
-      for (const k of ['haloRange', 'haloBins', 'haloDiv', 'haloAutoRange', 'haloNearSub', 'haloFarStagger', 'haloTaa', 'haloTaaJitter', 'haloFarFine', 'haloLampWin', 'haloConeEqui', 'haloCrossingRefine', 'haloRefineNeighbour', 'haloMoment', 'crestOcclusion', 'haloJitter', 'haloBlur', 'haloDepthBlur', 'haloConePass', 'trafficShadows', 'shadowRes', 'trafficShadowRoad', 'trafficShadowObjects', 'trafficShadowSoft', 'trafficSubTick', 'scatterCull', 'haloGain', 'haloWidthStep']) { const c = bar.querySelector('[data-dv="' + k + '"]'); if (c) haloBody.append(c); }
+      for (const k of ['haloRange', 'haloBins', 'haloDiv', 'haloAutoRange', 'haloTaa', 'haloTaaJitter', 'haloFarFine', 'haloConeEqui', 'haloCrossingRefine', 'haloRefineNeighbour', 'haloMoment', 'crestOcclusion', 'haloJitter', 'haloBlur', 'haloDepthBlur', 'haloConePass', 'trafficShadows', 'shadowRes', 'trafficShadowRoad', 'trafficShadowObjects', 'trafficShadowSoft', 'trafficSubTick', 'scatterCull', 'haloGain']) { const c = bar.querySelector('[data-dv="' + k + '"]'); if (c) haloBody.append(c); }
+      // Deprecated (Anya, 12-27): the five that did not earn their place. Always starts closed; drive-anim adds the jitter amount and stagger distance. Off, none costs a texture or shader text.
+      const oldBody = el('div', { class: 'drive-halo-adv-body' }); ui.haloOldBody = oldBody; ui.haloOldSum = el('summary', {}, 'deprecated');
+      haloBody.append(el('details', { class: 'drive-halo-old', 'data-dv-group': 'halo-deprecated' }, ui.haloOldSum, oldBody));
+      for (const k of ['haloFarStagger', 'haloWidthStep', 'haloLampWin', 'haloNearSub']) { const c = bar.querySelector('[data-dv="' + k + '"]'); if (c) oldBody.append(c); }
       try { haloAdv.open = localStorage.getItem('flux/driveHaloAdv') === 'true'; } catch (e) { /* ignore */ }
       haloAdv.addEventListener('toggle', () => { try { localStorage.setItem('flux/driveHaloAdv', String(haloAdv.open)); } catch (e) { /* ignore */ } });
       bar.append(haloAdv);
@@ -1191,7 +1195,7 @@
       else if (k === 'haloBlur') { b.value = ['off', 'light', 'medium', 'heavy'].includes(o.haloBlur) ? o.haloBlur : 'auto'; b.hidden = clearAir(o); }
       else if (k === 'haloDepthBlur') { b.value = ['light', 'heavy'].includes(o.haloDepthBlur) ? o.haloDepthBlur : 'off'; b.hidden = clearAir(o); }
       else if (k === 'haloAutoRange') { b.value = ['2-4', '2-8', '1.4-2'].includes(o.haloAutoRange) ? o.haloAutoRange : '4-8'; b.hidden = clearAir(o) || +o.haloDiv > 0; }
-      else if (k === 'haloNearSub') { b.value = ['1', '2'].includes(String(o.haloNearSub)) ? String(o.haloNearSub) : '4'; b.hidden = clearAir(o); }
+      else if (k === 'haloNearSub') { if (ui.haloOldSum) { const n = [['haloFarStagger', 'off'], ['haloWidthStep', 'off'], ['haloLampWin', 'off'], ['haloNearSub', '1']].filter(([q, d]) => String(o[q]) !== d).length; ui.haloOldSum.textContent = 'deprecated' + (n ? ' (' + n + ' in use)' : ''); ui.haloOldSum.parentElement.hidden = clearAir(o); } b.value = ['1', '2'].includes(String(o.haloNearSub)) ? String(o.haloNearSub) : '4'; b.hidden = clearAir(o); }
       else if (k === 'haloLampWin') { b.value = ['off', '8', '12', '16', '24', '32'].includes(String(o.haloLampWin)) ? String(o.haloLampWin) : 'off'; b.hidden = clearAir(o); b.disabled = !!o.haloCrossingRefine; }
       else if (k === 'haloFarStagger') { b.value = ['2', '3', '4', '6', '8', 't50', 't100', 't200'].includes(String(o.haloFarStagger)) ? String(o.haloFarStagger) : 'off'; b.hidden = clearAir(o); }
       else if (k === 'haloTaa') { b.value = ['2', '3', '4'].includes(String(o.haloTaa)) ? String(o.haloTaa) : 'off'; b.hidden = clearAir(o); }
