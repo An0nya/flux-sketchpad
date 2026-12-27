@@ -105,7 +105,7 @@
   // rects and the glare veil. Zero world coupling: no K.car model, no trafficCars() kind, no IDM. Gated on traffic
   // (oncoming || preceding): no followers when traffic is off. The bearing is degrees off the rear centre (0 = directly
   // behind, + = to our left, - = our right); the candela is a plausible low-beam headlamp intensity scaled by distance.
-  const STAGE_EVERY = 8, STAGE_KEEP = 10, STAGE_GAP = 3000;   // GST (option gpuStages): a probe frame every 8th frame; the readout is the mean of the last 10 probes. While the drive plays, at most one per STAGE_GAP ms (12-27: each one waits for the GPU, a 25-33 ms hitch that came round 5 times a second)
+  const STAGE_EVERY = 8, STAGE_KEEP = 10, STAGE_KEEP_LIVE = 3, STAGE_GAP = 3000;   // GST (option gpuStages): a probe frame every 8th frame; the readout is the mean of the last 10 probes. While the drive plays, at most one per STAGE_GAP ms (12-27: each one waits for the GPU, a 25-33 ms hitch that came round 5 times a second)
   const TIME_N = 80, TIME_WARM = 16, TIME_REAL = 64, TIME_REAL_WARM = 16, TIME_REAL_MAX_MS = 20000;   // GST2 "Time this frame": 16 + 64 real played frames (20 s cap), then 80 synced renders of the pose (16 warm-up)
   const MIRROR_CULL = 100, MIRROR_KCD = 30;   // cull range (m) and headlamp candela (low beam, symmetric)
   function mirrorCars(src, dist, t) {
@@ -2403,7 +2403,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     gated = gated && bgOn() ? gated : false; if (gated) V.three.gate.begin();
     try { V.gl.draw(draw); } catch (e) { if (V.three && V.three.setProbe) V.three.setProbe(null); if (e === PREPARING) return PREPARING; if (!V.three) throw e; gpuFallback(e.message || e); prepare(layout()); frame(); return; } finally { if (gated && V.three) V.three.gate.end(); }
     if (draw.probe) { V.three.setProbe(null); const rec = { ms: draw.probe.ms, order: draw.probe.order, total: draw.probe.total() };
-      if (V.forceProbe) V.lastProbe = rec; else { (V.stageRing || (V.stageRing = [])).push(rec); if (V.stageRing.length > STAGE_KEEP) V.stageRing.shift(); } }
+      if (V.forceProbe) V.lastProbe = rec; else { const live = !!S(V.ui).playing; if (V.stageLive !== live) { V.stageLive = live; V.stageRing = []; } (V.stageRing || (V.stageRing = [])).push(rec); while (V.stageRing.length > (live ? STAGE_KEEP_LIVE : STAGE_KEEP)) V.stageRing.shift(); } }
     if (!V.firstFrames) V.firstFrames = { any: null, gpu: null };   // v9 bench startup record: page time (ms since the page started loading) of the first drive frame and the first GPU-renderer frame, with the GPU programs built by then (drive-three.js SL_COMPILE)
     if (!V.firstFrames.any || (V.three && !V.firstFrames.gpu)) { const now = performance.now(), C = globalThis.SL_COMPILE, f = { at: Math.round(now), frameMs: Math.round((now - t0) * 10) / 10, programs: C ? C.programs : null, compileMs: C ? Math.round(C.ms) : null }; if (!V.firstFrames.any) V.firstFrames.any = Object.assign({ mode: V.three ? 'three' : 'cpu' }, f); if (V.three && !V.firstFrames.gpu) V.firstFrames.gpu = f; }
     if (tlB) tlAfter(tlB);

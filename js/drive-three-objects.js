@@ -501,9 +501,10 @@ export function objects(renderer, uniforms, onModelsReady) {
     // walls were lit per visible pixel). First their depth alone (maskMode 1 stops before the lighting) on a copy of the terrain's, then the lit draw reads that
     // instead of the terrain's: the same test, the same shader, and only the nearest wall passes. Returns the depth texture, or null with fewer than two building meshes.
     buildingDepth(renderer,terrain,W,H){
-      const own=bmesh.meshes();if(own.length<2||globalThis.SL_NO_BDEPTH)return null;
+      if(globalThis.SL_NO_BDEPTH)return null;const own=bmesh.meshes();
+      if(!bCopy){const m=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:{d:{value:null},s:{value:new T.Vector2()}},vertexShader:'void main(){gl_Position=vec4(position.xy,0,1);}',fragmentShader:'uniform sampler2D d;uniform vec2 s;void main(){gl_FragDepth=texture2D(d,gl_FragCoord.xy/s).r;gl_FragColor=vec4(0);}',depthTest:true,depthWrite:true,depthFunc:T.AlwaysDepth}));m.frustumCulled=false;bCopy=new T.Scene();bCopy.add(m);bCopy.userData.u=m.material.uniforms;renderer.compile(bCopy,this.camera);}   // built with the first picture of the road: first needed on the way into a town, it would hold the picture there
+      if(own.length<2)return null;
       if(!bPre||bPre.width!==W||bPre.height!==H){if(bPre){bPre.depthTexture.dispose();bPre.dispose();}bPre=new T.WebGLRenderTarget(W,H,{depthTexture:new T.DepthTexture(W,H,T.FloatType),depthBuffer:true,minFilter:T.NearestFilter,magFilter:T.NearestFilter});}
-      if(!bCopy){const m=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:{d:{value:null},s:{value:new T.Vector2()}},vertexShader:'void main(){gl_Position=vec4(position.xy,0,1);}',fragmentShader:'uniform sampler2D d;uniform vec2 s;void main(){gl_FragDepth=texture2D(d,gl_FragCoord.xy/s).r;gl_FragColor=vec4(0);}',depthTest:true,depthWrite:true,depthFunc:T.AlwaysDepth}));m.frustumCulled=false;bCopy=new T.Scene();bCopy.add(m);bCopy.userData.u=m.material.uniforms;}
       bCopy.userData.u.d.value=terrain;bCopy.userData.u.s.value.set(W,H);
       const mine=new Set(own),keep=[];for(const ob of scene.children)if(ob.visible&&!mine.has(ob)){keep.push(ob);ob.visible=false;}
       renderer.setRenderTarget(bPre);renderer.setClearColor(0,0);renderer.clear();renderer.render(bCopy,this.camera);
