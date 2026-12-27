@@ -2075,6 +2075,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     return SURF_MAT[o.roadSurface] || 'asphalt';
   }
   function prepare(sz) {
+    V.rest = null;   // RESTING: a new picture
     const I = info(), o = I.o, pool = trafficPoolOf(o), W = sz.W, H = sz.H, ownNow = ownBeams(o);
     // 3-P (qualityGovernor): shed overlay on the live options for this picture. Restore the remembered base first, so
     // nothing persists between prepares; only the shed keys are managed. With the option off (default) the level is 0
@@ -2574,6 +2575,34 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
   }
   // the large view belongs to the Spec Result → Drive view: leave the mode or the display and it goes
   const popValid = (ui) => ui.store && ui.store.scene.mode === 'D' && ui.display === 'drive';
+  /* RESTING (option restWhenStill, 12-27, Anya: parked at a hairpin the same picture was redrawn 60 times a second). Parked, with nothing moving, the
+     drive draws REST.ms apart instead of every frame. It compares each drawn frame with the one before: our own pose, the eye's exposure, and where every
+     object stands. An oncoming car that has passed us does not count, anything else that moves does. A resting draw is a full one, so a change is seen
+     at most REST.ms late, and full speed is back on the next frame; a setting change draws at once (prepare() drops the memory). */
+  const REST = { ms: 200, after: 12, kRate: 0.02 };
+  const restMix = (h, v) => Math.imul(h ^ Math.round(v * 1000), 16777619);   // to the millimetre: the springs' last wobble reaches every object's height
+  const passedBy = (ob, mirrors) => !mirrors && typeof ob.modelId === 'string' && ob.modelId.startsWith('oncoming') && ob.x < -5;
+  function restSign(objs, st, p, mirrors) {
+    let h = 7;
+    for (const v of [st.dist, (p.yaw || 0) * 10, (p.pitch || 0) * 10, ...(st.body ? [st.body.x[0], st.body.x[1] * 10, st.body.x[2] * 10] : [])]) h = restMix(h, v);   // angles to a tenth of a milliradian
+    for (const ob of objs) { if (passedBy(ob, mirrors)) continue;
+      h = restMix(h, ob.x); h = restMix(h, ob.y); if (ob.z !== undefined) h = restMix(h, ob.z); if (ob.z0 !== undefined) h = restMix(h, ob.z0); if (ob.yaw !== undefined) h = restMix(h, ob.yaw); if (ob.gait !== undefined && typeof ob.gait === 'number') h = restMix(h, ob.gait); }
+    return h;
+  }
+  // called for every drawn frame while the option is on; counts the drawn frames in a row that showed nothing moving
+  function restNote(st, o, now) {
+    const w = V.framePlaced, sd = globalThis.SD_SCATTER, v = st.camera && typeof st.camera.v === 'number' ? st.camera.v : kmhOf() / 3.6, plan = V.p.touge && RF.Touge.plan, k0 = Math.floor(st.dist / TILE_LEN), water = !!(plan && plan.tile) && [k0, k0 + 1].some((k) => (plan.tile(k).water || 'none') !== 'none');   // rippling water in view
+    const busy = !(Math.abs(v) < 0.01) || !w || V.airHold || (tableOn() && sd && sd.pending > 0) || !!V.p.rain || !!(V.p.lineupAt && V.p.lineupAt.length) || water;
+    if (busy) { V.rest = null; return; }
+    const r = V.rest, s = restSign(w.objects || w, st, V.p, !!o.cabinView), k = V.adapt ? V.adapt.k : 0, g = V.kGlare || 0, dt = r ? Math.max(1e-3, st.t - r.t) : 1, same = (a, b) => Math.abs(a - b) <= REST.kRate * dt * Math.abs(b);
+    V.rest = { sign: s, k, g, t: st.t, at: now, n: r && r.sign === s && same(k, r.k) && same(g, r.g) ? r.n + 1 : 0 };
+  }
+  const restOn = (st) => !!(V.info && V.info.o.restWhenStill === 'on' && V.three && !st.game && !V.noProbe && !V.forceProbe && !(V.fixedDt > 0));
+  // true: leave the last picture up for this animation frame
+  function resting(st, now) {
+    const r = V.rest; if (!r || r.n < REST.after || PREP.pending || now - r.at >= REST.ms || !(Math.abs(st.camera && typeof st.camera.v === 'number' ? st.camera.v : kmhOf() / 3.6) < 0.01)) return false;
+    V.completedAt = 0; V.lastDrawn = 0; V.rests = (V.rests || 0) + 1; return true;   // the wait is not a slow frame: the fps meter, dynamic resolution and the governor must not count it
+  }
   function tick(t) {
     V.raf = 0; const ui = V.ui, st = S(ui);
     if (!contextReady()) return;
@@ -2587,7 +2616,8 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     if (PREP.hold) { if (V.three && !V.lost && (PREP.pending || V.three.gate.waiting())) { V.last = 0; V.raf = requestAnimationFrame(tick); return; } PREP.hold = false; if (V.three) V.three.gate.flush(); prepNote(''); }
     const dt = V.last ? (st.game ? Math.max(0, (t - V.last) / 1000) : V.fixedDt > 0 ? fixedStep() : Math.min(0.1, (t - V.last) / 1000)) : 0; V.last = t;   // TD (timedemo): a fixed step per frame when set (never in the game)
     advanceCamera(st, dt);
-    if (frame('drive') !== PREPARING) PREP.missed = 0; else if (!PREP.pending || ++PREP.missed > 3) { PREP.hold = true; PREP.missed = 0; prepNote(PREP_MSG); holdPoll(); }   // right after going back to the old settings a frame or two may still want an in-between shader
+    const rest = restOn(st); if (rest && resting(st, t)) { V.raf = requestAnimationFrame(tick); return; }
+    if (frame('drive') !== PREPARING) { PREP.missed = 0; if (rest) restNote(st, V.info.o, t); else V.rest = null; } else if (!PREP.pending || ++PREP.missed > 3) { PREP.hold = true; PREP.missed = 0; prepNote(PREP_MSG); holdPoll(); }   // right after going back to the old settings a frame or two may still want an in-between shader
     if (st.playing) V.raf = requestAnimationFrame(tick);
   }
   function stop() { if (V.raf) { cancelAnimationFrame(V.raf); V.raf = 0; } V.last = 0; V.completedAt = 0; if (RF.Eurobeat) RF.Eurobeat.stop(); }
@@ -2879,6 +2909,9 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     const qg = E('select', { 'data-anim': 'quality-governor', 'aria-label': 'Quality governor', title: 'Quality governor (3-P): when frames run slower than the min-fps target, shed the most expensive per-frame features step by step (near-lamp sub-passes, supersampling, cone pass, shadow softening and count, blurs, sheen, shadow-map size), restoring them with headroom as frames recover. The shed values are applied per frame and restored afterwards; your own settings are untouched. Off (default) changes nothing.' });
     for (const [value, label] of [['off', 'quality governor: off'], ['on', 'quality governor: on']]) qg.append(E('option', { value }, label));
     qg.addEventListener('change', () => setDV(ui, 'qualityGovernor', qg.value)); bar.append(qg);
+    const rs = E('select', { 'data-anim': 'rest-when-still', 'aria-label': 'Redraw when nothing moves', title: 'Parked with nothing moving, draw 5 times a second instead of every frame, to save battery and heat. Full speed is back as soon as something moves. An oncoming car that has already passed does not count. Rain, water beside the road, the car line-up and the game always draw every frame. GPU renderer only.' });
+    for (const [value, label] of [['off', 'when nothing moves: keep redrawing'], ['on', 'when nothing moves: rest']]) rs.append(E('option', { value }, label));
+    rs.addEventListener('change', () => setDV(ui, 'restWhenStill', rs.value)); bar.append(rs);
     const ld = E('select', { 'data-anim': 'distance-lod', 'aria-label': 'Distance LOD', title: 'Distance LOD (3-LOD): cap the distance-detail knobs (halo range, air-scatter range, traffic range, scatter culling) to a fixed profile — low/medium/high. Your own lower settings always win; off (default) changes nothing.' });
     for (const [value, label] of [['off', 'distance LOD: off'], ['low', 'distance LOD: low'], ['medium', 'distance LOD: medium'], ['high', 'distance LOD: high']]) ld.append(E('option', { value }, label));
     ld.addEventListener('change', () => { V.lodOver = null; setDV(ui, 'distanceLod', ld.value); }); bar.append(ld);   // B1+B8: a new LOD level lowers all the knobs again
@@ -3405,6 +3438,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     V.ui.driveBar.querySelector('[data-anim="gpu-renderer"]').toggleAttribute('data-failed', !!(o.gpuRenderer && V.gpuFailure));
     V.ui.driveBar.querySelector('[data-anim="resolution"]').value = o.simCeiling in SIM_CEILINGS ? o.simCeiling : 'high';
     V.ui.driveBar.querySelector('[data-anim="min-fps"]').value = String(fpsSettings(o).minFps);
+    V.ui.driveBar.querySelector('[data-anim="rest-when-still"]').value = o.restWhenStill === 'on' ? 'on' : 'off';
     V.ui.driveBar.querySelector('[data-anim="quality-governor"]').value = o.qualityGovernor === 'on' ? 'on' : 'off';   // 3-P
     { const ldEl = V.ui.driveBar.querySelector('[data-anim="distance-lod"]'); ldEl.value = ['off', 'low', 'medium', 'high'].includes(o.distanceLod) ? o.distanceLod : 'off';   // 3-LOD
       if (!ldEl._t0) ldEl._t0 = ldEl.title; const ov = V.lodOver ? Object.keys(V.lodOver) : [];   // B1+B8: the LOD tooltip names what the user overrode
@@ -4308,7 +4342,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     if (b && !(RF.UI && RF.UI.display === 'drive')) tlOpen('open');
   }, true);
   function perfLabel() {
-    if (V.fpsLab && V.info && V.info.o.fpsCounter) { const f = frameMsSummary(V.frameMs || []); V.fpsLab.textContent = V.pausedSeen ? 'paused' : Math.round(stats().fps) + ' fps · ' + (f.n ? f.mean.toFixed(1) + ' ms mean · ' + f.p95.toFixed(1) + ' ms p95' : '– ms'); const tr = !V.pausedSeen && V.three && V.three.triangles ? V.three.triangles() : 0; if (tr) V.fpsLab.textContent += ' · ' + (tr >= 1e6 ? (tr / 1e6).toFixed(2) + 'M' : Math.round(tr / 1e3) + 'k') + ' ▲'; }
+    if (V.fpsLab && V.info && V.info.o.fpsCounter) { const f = frameMsSummary(V.frameMs || []); V.fpsLab.textContent = V.pausedSeen ? 'paused' : V.rest && V.rest.n > REST.after ? 'resting · nothing is moving' : Math.round(stats().fps) + ' fps · ' + (f.n ? f.mean.toFixed(1) + ' ms mean · ' + f.p95.toFixed(1) + ' ms p95' : '– ms'); const tr = !V.pausedSeen && V.three && V.three.triangles ? V.three.triangles() : 0; if (tr) V.fpsLab.textContent += ' · ' + (tr >= 1e6 ? (tr / 1e6).toFixed(2) + 'M' : Math.round(tr / 1e3) + 'k') + ' ▲'; }
     if (V.fpsLab && V.info && V.info.o.fpsCounter && tableOn() && globalThis.SD_SCATTER.badge) V.fpsLab.textContent += ' · ' + globalThis.SD_SCATTER.badge;
     if (!V.perfLab || !profileOn()) return;
     const s = stats(), b = s.breakdown, c = b.components, ms = (k) => c[k].ms.toFixed(1), scope = s.workers ? 'worker CPU sum' : 'CPU';

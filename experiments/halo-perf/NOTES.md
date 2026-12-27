@@ -1491,3 +1491,9 @@ Anya's phone on 276c4d6: broad bands on the pass, 20 m. State file: 16 bins, tab
 
 ## Deprecated oncoming-scatter settings (Anya, 2026-12-27)
 Far stagger (and its distance), scatter spacing, lamp window, jitter amount and near quality sit in a closed 'deprecated' section at the end of the advanced oncoming scatter group; its title counts the ones a saved state still has on (jitter amount not counted). Hidden, not removed: off, each is compiled out or a skipped branch, so removal would free no texture slot and no frame time, only code.
+
+## Resting when nothing moves (option restWhenStill, 2026-12-27, default off)
+- OBSERVED, her 9378 m hairpin, parked, picture sampled every ~0.8 s: between cars the largest step is 4-7 of 255 on under 1 % of pixels; the glow of an oncoming car starts changing the picture ~240 m out, long before the car shows. With no traffic the only change is our own air beam table refining itself (1-2 of 255); with that beam off, successive frames are identical.
+- Rule: 12 drawn frames alike (own pose, exposure, every object to 1 mm, passed oncoming cars left out), then 5 draws a second. Any car coming nearer inside the traffic range ends it.
+- OBSERVED, same spot with traffic: resting 21 of 50 s (40 -> 5 draws a second), full speed otherwise. Busy scenes will hardly rest.
+- First version never settled for seconds after stopping: the suspension's last wobble (down to 1e-12 m) reaches every object's height. Hence the millimetre.

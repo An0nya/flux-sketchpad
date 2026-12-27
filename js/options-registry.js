@@ -2850,6 +2850,16 @@
       tests: ['node:tree-verge', 'TV-tree-verge'],
       note: 'Anya, 12-27: only the trees right by the road gain from 3D; the ones set back look the same as flat cards. A tree further than this from the outer edge of the shoulder is a card at any range; treeDist still sets how far ahead the 3D ones start. 0 = off. Cards cast no shadows. A card is a picture of the same tree only with meshFar card and meshDetail lod or full.',
     },
+    {
+      id: 'restWhenStill', kind: 'profile', type: 'enum', values: ['off', 'on'],
+      default: 'off', label: 'redraw when nothing moves',
+      control: '[data-anim="rest-when-still"]', where: 'more', query: null,
+      group: 'performance', cost: 'free',
+      owner: ['js/drive-anim.js', 'js/drive-layout.js'],
+      requires: [need('gpuOn')],
+      tests: ['RS-rest-still'],
+      note: 'RESTING (12-27, Anya): parked with nothing moving, the drive draws 5 times a second instead of every frame. Each drawn frame is compared with the one before (our pose, exposure, every object); 12 alike in a row start the rest, one that differs ends it. An oncoming car already behind us does not count unless the cabin is on (mirrors). Never in the game, the benchmarks, rain, beside water or with the car line-up.',
+    },
   ];
 
   // ---- functions (pure)

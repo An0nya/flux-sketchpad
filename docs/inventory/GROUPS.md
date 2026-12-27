@@ -93,7 +93,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `scenery` | Scenery and objects | 43 | 0 | 43 | 0 | 0 | 0 | 0 |
 | `own-lamp` | Our lamp | 7 | 0 | 6 | 0 | 0 | 1 | 0 |
 | `exposure` | Exposure and eye | 39 | 1 | 38 | 0 | 0 | 0 | 0 |
-| `performance` | Speed and quality | 12 | 0 | 10 | 0 | 0 | 0 | 2 |
+| `performance` | Speed and quality | 13 | 0 | 11 | 0 | 0 | 0 | 2 |
 | `diagnostics` | Panels and layout | 9 | 0 | 9 | 0 | 0 | 0 | 0 |
 | `internal` | Internal (no control) | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
 
@@ -419,6 +419,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `distanceLod` | distance LOD | profile | More | "off" | - |
 | `ribbonCache` | ribbon cache (mountain pass road mesh) | profile | no control | false | needs `gpu` [tooltip] |
 | `sharpReflectors` | sharp reflectors and lane lines | profile | More | "off" | needs `gpuOn` [none] |
+| `restWhenStill` | redraw when nothing moves | profile | More | "off" | needs `gpuOn` [none] |
 
 #### Panels and layout (`diagnostics`)
 
