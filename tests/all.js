@@ -181,5 +181,6 @@ run('WETRIPPLE streak ripple (tests/wet-ripple.js)', ['tests/wet-ripple.js']);
 run('ELLCD glare ellipse per-patch beam (tests/glare-ellcd.js)', ['tests/glare-ellcd.js']);
 run('DRYGRAZE dry grazing streaks (tests/dry-graze.js)', ['tests/dry-graze.js']);
 run('RETROCONE reflector streak cone (tests/retro-cone.js)', ['tests/retro-cone.js']);
+run('CUTSEEDS cut-off aim holds across ray seeds (tests/cut-finder-seeds.js)', ['tests/cut-finder-seeds.js']);
 console.log(failed ? '\n' + failed + ' FAILED' : '\nall passed');
 process.exit(failed ? 1 : 0);
