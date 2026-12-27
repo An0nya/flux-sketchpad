@@ -124,6 +124,24 @@
         s.surfaces.push({ type: 'plane', id: 'tile' + i + '_' + j, P, n, clip: { kind: 'poly', pts3: [at(-1, 1), at(1, 1), at(1, -1), at(-1, -1)] }, optics: { interaction: 'refract', ior: 1, iorFront: 1, reflectivity: 0, fresnelT: 0.05, twoSided: false } }); }
       const r = await both(s.sc, s.surfaces, 300000); return Object.assign(compare(r.c, r.g), { cpuMs: r.cpuMs, gpuMs: r.gpuMs });
     },
+    // 12-27: small ABSORBING flat tiles away from the origin (a perforated shield): with a slab of only rad * 1e-6 the GPU's f32
+    // local z threw away a share of their real hits and the light went through (MiniMax / Opus projector seats, up to 10,000x
+    // off above the cut-off). Checkerboard of 1.5 mm tiles 30 mm out, off-axis like a real shield; the CPU absorbs what it hits.
+    async smallAbsorbers() {
+      // a tilted plane (no axis-aligned shortcuts that a fused multiply-add rounds exactly), 1.5 mm tiles on a 24 x 24 checkerboard
+      const s = modeA(), w = 1.5, h = w / 2; s.sc.sim.bounces = 8;
+      const nn = Math.hypot(1, 0.13, 0.07), n = [-1 / nn, 0.13 / nn, 0.07 / nn], e = (() => { const a = [n[1], -n[0], 0], l = Math.hypot(a[0], a[1]); return [a[0] / l, a[1] / l, 0]; })();
+      const f = [n[1] * e[2] - n[2] * e[1], n[2] * e[0] - n[0] * e[2], n[0] * e[1] - n[1] * e[0]], C = [31.3, 5.7, -2.3];
+      const at = (u, v) => [C[0] + u * e[0] + v * f[0], C[1] + u * e[1] + v * f[1], C[2] + u * e[2] + v * f[2]];
+      for (let i = -12; i < 12; i++) for (let j = -12; j < 12; j++) { if ((i + j) & 1) continue; const u = (i + 0.5) * w, v = (j + 0.5) * w;
+        s.surfaces.push({ type: 'plane', id: 'abs' + i + '_' + j, P: at(u, v), n, clip: { kind: 'poly', pts3: [at(u - h, v + h), at(u + h, v + h), at(u + h, v - h), at(u - h, v - h)] }, optics: { interaction: 'absorb' } }); }
+      const r = await both(s.sc, s.surfaces, 300000); return Object.assign(compare(r.c, r.g), { cpuMs: r.cpuMs, gpuMs: r.gpuMs });
+    },
+    // the real lamp that showed the leak (tests/fixtures/tiled-shield.json): before the slab floor the GPU absorbed 3 points less
+    async tiledShield() {
+      const j = await (await fetch('tests/fixtures/tiled-shield.json')).json(), sc = RF.State.deserialize(j.scene);
+      const r = await both(sc, RF.State.allSurfaces(sc), 300000); return Object.assign(compare(r.c, r.g), { cpuMs: r.cpuMs, gpuMs: r.gpuMs, source: 'MiniMax 3.1 Flash projector, 118 shield panels' });
+    },
     async quadDeep() {
       const s = modeA(); s.sc.sim.bounces = 8;
       const zv = -15, R = 25.90909090909091, k = -0.5289256198347108, r1 = 0.999 * R / Math.sqrt(1 + k), optics = { interaction: 'reflect', reflectivity: 0.9 };

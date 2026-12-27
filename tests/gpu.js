@@ -8,7 +8,7 @@ const { FILES } = require('./load.js');
 const pw = require(process.env.PLAYWRIGHT || require('child_process').execSync('npm root -g').toString().trim() + '/playwright');
 const ROOT = path.join(__dirname, '..');
 const args = process.argv.slice(2), opt = (k) => (args.includes(k) ? args[args.indexOf(k) + 1] : null);
-const cases = (opt('--cases') || 'emission,deterministic,modeA,domeLed,gaussianDisc,filamentHB3,hidArc,multiEmitter,lensShieldDish,quadDeep,smallTiles,media,specBox,speed').split(',');
+const cases = (opt('--cases') || 'emission,deterministic,modeA,domeLed,gaussianDisc,filamentHB3,hidArc,multiEmitter,lensShieldDish,quadDeep,smallTiles,smallAbsorbers,tiledShield,media,specBox,speed').split(',');
 const SOLVERS = ['lab-fill-fix', 'lab-sqm', 'sonnet55-2026-09-28-dish-fit', 'opus55-2026-09-27-mosaic', 'lab-auto'];
 let fails = 0; const ok = (name, cond, detail) => { console.log((cond ? '[PASS] ' : '[FAIL] ') + name + (detail ? '  — ' + detail : '')); if (!cond) fails++; };
 const pct = (x) => (100 * x).toFixed(x < 1e-3 ? 5 : 3) + '%';
@@ -17,6 +17,7 @@ const page = '<!doctype html><meta charset="utf-8"><title>gpu</title>' + FILES.c
   SOLVERS.map((f) => '<script src="solvers/' + f + '.js"></script>').join('') + '<script src="tests/gpu-page.js"></script>';
 const server = http.createServer((q, r) => {
   const u = decodeURIComponent(q.url.split('?')[0]);
+  if (u === '/favicon.ico') { r.writeHead(204); return r.end(); }   // full Chromium asks for one; the headless shell did not
   if (u === '/' || u === '/gpu.html') { r.writeHead(200, { 'content-type': 'text/html' }); return r.end(page); }
   const p = path.join(ROOT, u); if (!p.startsWith(ROOT) || !fs.existsSync(p)) { r.writeHead(404); return r.end(); }
   r.writeHead(200, { 'content-type': p.endsWith('.js') ? 'text/javascript' : 'application/octet-stream' }); fs.createReadStream(p).pipe(r);
@@ -24,12 +25,15 @@ const server = http.createServer((q, r) => {
 (async () => {
   await new Promise((res) => server.listen(0, '127.0.0.1', res));
   const flags = ['--enable-unsafe-webgpu'].concat(args.includes('--swiftshader') ? ['--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan'] : []);
-  const browser = await pw.chromium.launch({ args: flags }), pg = await browser.newPage(), errors = [];
+  // channel 'chromium' (12-27): Playwright's default headless shell only offers SwiftShader, so this suite silently ran on software
+  // WebGPU, which rounds like the CPU and so never showed the f32 slab leak (smallAbsorbers). The full Chromium build uses the real GPU.
+  const browser = await pw.chromium.launch(Object.assign({ args: flags }, args.includes('--swiftshader') ? {} : { channel: 'chromium' })), pg = await browser.newPage(), errors = [];
   pg.on('pageerror', (e) => errors.push(String(e))); pg.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await pg.goto('http://127.0.0.1:' + server.address().port + '/gpu.html');
   await pg.waitForFunction(() => window.GpuCompare, null, { timeout: 30000 });
   const up = await pg.evaluate(async () => { await GpuCompare.init(); return GpuCompare.info(); });
   ok('WebGPU device + pipeline', up.ready, JSON.stringify(up.info || up.error));
+  if (!args.includes('--swiftshader')) ok('a real GPU, not SwiftShader (pass --swiftshader to accept software WebGPU)', !(up.info && /swiftshader/i.test(up.info.architecture + up.info.description)), JSON.stringify(up.info || {}));
   if (!up.ready) { await browser.close(); server.close(); process.exitCode = 1; return; }
   const out = {};
   for (const name of cases) {
