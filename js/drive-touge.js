@@ -262,6 +262,11 @@
     };
     return A;
   }
+  // metres past the outer edge of the shoulder at route point (s, off) (negative = on the road). A plain pass has two lanes and no planned section: lane edges and a 1.2 m shoulder.
+  function pastShoulder(A, s, off) {
+    const e = A.ground ? A.ground.row(A.dist + s).sec : { right: -A.lane / 2, left: 1.5 * A.lane, shoulder: 1.2 };
+    return Math.max(off - e.left, e.right - off) - e.shoulder;
+  }
   function route(dist, lane, elevated = true, detail = false) {
     if (PLAN) { const A = elevate(RF.DriveAnim.tileRoute(0, dist, false, tile), dist, lane, elevated, GROUND.height, false); A.ground = GROUND; return A; }
     return elevate(RF.DriveAnim.tileRoute(0, dist, false, tile), dist, lane, elevated, undefined, detail);
@@ -734,5 +739,5 @@
   }
   // utility poles (drive-three-furnmesh.js upole()): the three conductors' insulator tops [y, z], and the phone / data bundles below them [y, z, radius, sag at 50 m]; y points to the road
   const POLE_ATT = [[-1.05, 10.54], [0, 11.18], [1.05, 10.54]], POLE_TEL = [[.17, 5.9, .026, .9], [.17, 6.25, .018, .8], [.17, 6.65, .022, .75]];
-  RF.Touge = { POLE_ATT, POLE_TEL, get glareWarm() { return WARM; }, resetGlareWarm() { WARM = null; }, useBody, bodyRoad, get body() { return BODY; }, usePlan, get plan() { return PLAN; }, get ground() { return GROUND; }, signPlan, delineatorPlan, TD_WIDE, terrainDetail, tdProfile, tdColumns, tdReach, tdSeam, tdFlats, tdWide, ribbonGlare, elevate, absPose, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
+  RF.Touge = { pastShoulder, POLE_ATT, POLE_TEL, get glareWarm() { return WARM; }, resetGlareWarm() { WARM = null; }, useBody, bodyRoad, get body() { return BODY; }, usePlan, get plan() { return PLAN; }, get ground() { return GROUND; }, signPlan, delineatorPlan, TD_WIDE, terrainDetail, tdProfile, tdColumns, tdReach, tdSeam, tdFlats, tdWide, ribbonGlare, elevate, absPose, curvature: s => RF.DriveAnim.curvatureAt({ tiles: { mountain: true } }, s), glareSources, blocked, eyeLux, PERIOD, curves, kinds, tile, profile, bank, terrain, route, attitude, lift, world, activate, crestDeer, lampSpots };
 })(typeof self !== 'undefined' ? self : globalThis);

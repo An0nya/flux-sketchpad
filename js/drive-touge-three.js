@@ -1,7 +1,9 @@
 /* TG GPU-only ribbon terrain. Existing shaders are retained byte-for-byte outside the pass. */
 import * as T from '../vendor/three/three.module.min.js';
 import { ground } from './drive-three-shaders.js';
-const uniforms = `uniform mat3 worldFromCar, carFromWorld; uniform sampler2D passDepth, passShadow0, passShadow1; uniform float trafficPitch[64];\n`;
+// trafficPitch: four lamps to a slot. A graphics driver counts every array element as a whole slot and a phone (and WebGL on the Mac) has 1024: with every option on, the objects' shader stood at 1037 and the
+// pass fell back to the CPU picture (Anya's phone, 12-27; tests/regress/UB-uniform-budget.js).
+const uniforms = `uniform mat3 worldFromCar, carFromWorld; uniform sampler2D passDepth, passShadow0, passShadow1; uniform vec4 trafficPitch[16];\n`;
 // frenchie (open pool 4): guarded shader-anchor replace — a REQUIRED anchor that moved throws instead of
 // silently no-oping (the failure mode behind qwen's 16-anchor break and nemotron's wetLobe patch). Anchors
 // that legitimately exist in only some composed sources (ground-only functions on object shaders) pass
@@ -33,7 +35,7 @@ export function passShader(source, vertex = false) {
   // BA5: the traffic loop has two spellings: the legacy one-table text and the atlas text (per-lamp tint 'otint'). Both get the pitch.
   const loopCall = /r\+=rho\*(vec3\(1,1,0\.93\)|otint)\*otherIntensity\(local\)/;
   if (!loopCall.test(s) && s.includes('otherIntensity(local)')) throw Error('BA5 touge pass: traffic loop text changed');   // no traffic loop (the plain pass material) is fine
-  s = rep(s, loopCall, PT.pitch === 'skip' ? (m) => m : (m, tint) => `float cp=cos(trafficPitch[i]),sp=sin(trafficPitch[i]);local=vec3(cp*local.x+sp*local.z,local.y,cp*local.z-sp*local.x);
+  s = rep(s, loopCall, PT.pitch === 'skip' ? (m) => m : (m, tint) => `float tp=trafficPitch[i>>2][i&3],cp=cos(tp),sp=sin(tp);local=vec3(cp*local.x+sp*local.z,local.y,cp*local.z-sp*local.x);
     r+=rho*${tint}*otherIntensity(local)`, true);
   s = rep(rep(rep(s, 'float wetLobe(vec3 d,vec3 v) {', `float wetLobe(vec3 d,vec3 v,vec3 normal) {
     vec3 x=normalize(vec3(normal.z,0,-normal.x)), y=cross(normal,x);

@@ -2840,6 +2840,16 @@
       tests: ['node:car-beam-limit'],
       note: 'CARBEAMLIMIT (12-26, Anya: light the buildings on a coarser scale or with levels of detail). quick: (1) every pixel skips a car lamp that can give it less than 1/10000 of display white, before the beam and shadow lookups; (2) past 45 m a car lights its surroundings with one lamp in the middle at the light of both, the pair sliding together from 35 m so nothing jumps; (3) with haloTaa 2 to 4 the fog table is read once per bin and past table instead of four times (HALO_QUICK): the past tables sit at different sub-cell offsets, so their average already hides the cells. Measured 12-26: most of what buildings cost was (3), not the light on them.',
     },
+    {
+      id: 'treeVerge', kind: 'profile', type: 'enum', values: [0, 3, 5, 10, 20],
+      default: 0, label: '3D trees within (m) of the shoulder',
+      control: '[data-anim="tree-verge"]', where: 'more', query: null,
+      group: 'scenery', cost: 'per-frame-gpu',
+      owner: ['js/drive-touge.js', 'js/drive-anim.js', 'js/drive-three-objects.js'],
+      requires: [need('gpuOn'), need('suspensionPass')],
+      tests: ['node:tree-verge', 'TV-tree-verge'],
+      note: 'Anya, 12-27: only the trees right by the road gain from 3D; the ones set back look the same as flat cards. A tree further than this from the outer edge of the shoulder is a card at any range; treeDist still sets how far ahead the 3D ones start. 0 = off. Cards cast no shadows. A card is a picture of the same tree only with meshFar card and meshDetail lod or full.',
+    },
   ];
 
   // ---- functions (pure)

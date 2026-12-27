@@ -10,7 +10,7 @@
   const D = () => RF.Drive, onPass = (o) => !!(o && o.mountainPass);
   const omit = (o, ks) => { const r = Object.assign({}, o); for (const k of ks) delete r[k]; return r; };
 
-  const TREES0 = { leafyFoliage: false, treeStyle: 'classic', treeDist: 140, undergrowth: false, underCards: 0, meshTrees: false, meshFar: 'traced', meshHoles: 'off', meshDetail: 'off', meshDetailNear: 20, meshUnder: false };
+  const TREES0 = { leafyFoliage: false, treeStyle: 'classic', treeDist: 140, undergrowth: false, underCards: 0, meshTrees: false, meshFar: 'traced', meshHoles: 'off', meshDetail: 'off', meshDetailNear: 20, meshUnder: false, treeVerge: 0 };
   // far trees as flat cards, leaf holes depth-first and lod detail were free on the 18 Pro Max (experiments/halo-perf/HANDOFF-mesh-trees.md, 12-02)
   const TREES = Object.assign({}, TREES0, { leafyFoliage: true, treeStyle: 'natural', meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod' });
   const ROADSIDE = ['detailedModels', 'meshRail', 'meshLamps', 'meshSigns', 'meshDelineators', 'meshPowerlines', 'meshActors'];
@@ -30,6 +30,7 @@
       ['classic', 'Classic', TREES0, 'the original traced trees'],
       ['cards', 'Flat cards', Object.assign({}, TREES, { treeDist: 1, undergrowth: true, meshUnder: true, underCards: 1 }), 'detailed flat pictures at every distance, nothing pops in; no tree shadows'],
       ['near', 'Mesh, near', Object.assign({}, TREES, { treeDist: 30, meshDetailNear: 10 }), '3D to 30 m, flat cards beyond, no undergrowth'],
+      ['verge', 'Mesh, roadside', Object.assign({}, TREES, { treeDist: 60, treeVerge: 5, undergrowth: true, meshUnder: true }), '3D within 5 m of the shoulder and 60 m ahead, flat cards of the same trees elsewhere, with undergrowth'],
       ['far', 'Mesh, far', Object.assign({}, TREES, { treeDist: 60, undergrowth: true, meshUnder: true }), '3D to 60 m, with undergrowth'],
       ['max', 'Mesh, max', Object.assign({}, TREES, { treeDist: 140, meshDetailNear: 40, undergrowth: true, meshUnder: true }), '3D to 140 m, with undergrowth']] },
     { id: 'roadside', label: 'Cars and roadside', steps: [

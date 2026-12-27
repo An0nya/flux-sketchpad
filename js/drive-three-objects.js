@@ -274,6 +274,9 @@ vec3 shade(`],
   ];
   let src = objectFragment;
   for (const [a, b, times = 1] of swaps) { if (src.split(a).length !== times + 1) throw Error('treeStyle: object text changed near ' + a.slice(0, 40)); src = src.split(a).join(b); }
+  // trees and plants are never skeleton shapes (deer and people, kind 4), so their march and its texture stay out: with every option on, this copy asked for 17 textures and a phone has 16 (12-27, UB-uniform-budget)
+  if (src.split(sdf).length !== 2) throw Error('treeStyle: the skeleton text moved');
+  src = src.replace(sdf, () => '\nuniform sampler2D treeCard;\nbool modelTrace(vec3 o,vec3 ray,out float t,out vec3 n,out float id,out float work) { t=0.0;n=vec3(0);id=0.0;work=0.0;return false; }\n');
   return naturalSource = src;
 }
 
@@ -395,6 +398,9 @@ export function objects(renderer, uniforms, onModelsReady) {
         if(p.undergrowth&&(!p.touge||passTrees)){const cards=+p.underCards||0;if(cards&&!underCardTex)underCardTex=bakeUnderCards();obs=D.Models.undergrowth(obs,p.eye,arc,{spread:!!p.undergrowthSpread,tanH:Math.tan((p.hfov||90)*Math.PI/360),cards,...(passTrees?{groundZ:(x,y)=>{const f=arc.frame(x,y);return arc.height(f.s,f.off);}}:{})});}   // pass: plants stand on the terrain (step 2)
         const roots=obs.filter(ob=>ob.detailPart==='analytic-tree'&&ob.detail),ranges=roots.map(ob=>Math.hypot(ob.x+2,ob.y-.37)).sort((a,b)=>a-b),cutoff=Math.min(D.Models.TREE_DISTANCE,+p.treeDist||Infinity,ranges[p.treeNear===undefined?D.Models.TREE_COUNT:+p.treeNear]||Infinity),detailed=[];
         const fades=new Map(roots.map(ob=>[ob.treeId,Math.max(0,Math.min(1,(Math.hypot(ob.x+2,ob.y-.37)-(cutoff-8))/8))]));
+        // treeVerge (12-27, Anya: only trees right by the road gain from 3D, the ones set back look the same as cards): a tree further than this from the shoulder is a card at any range.
+        // A tree keeps its distance from the road, so the rule itself never makes one switch while driving; treeDist still says how far ahead the 3D ones start.
+        const vergeM=p.touge&&arc&&arc.frame&&arc.lane?+p.treeVerge||0:0;if(vergeM)for(const ob of roots){const f=arc.frame(ob.x,ob.y);if(RF.Touge.pastShoulder(arc,f.s,f.off)>vergeM)fades.set(ob.treeId,1);}
         for(const ob of obs){
           if(ob.detailPart==='analytic-tree'){
             const fade=fades.get(ob.treeId);if(fade<1)detailed.push({...ob,lod:[fade,1]});
