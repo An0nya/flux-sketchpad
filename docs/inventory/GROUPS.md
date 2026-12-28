@@ -85,14 +85,14 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 |---|---|---|---|---|---|---|---|---|
 | `view` | Camera and playback | 21 | 3 | 18 | 0 | 0 | 0 | 0 |
 | `road` | Road and route | 22 | 3 | 17 | 0 | 0 | 0 | 2 |
-| `surface` | Road surface | 34 | 0 | 31 | 0 | 0 | 1 | 2 |
+| `surface` | Road surface | 35 | 0 | 32 | 0 | 0 | 1 | 2 |
 | `air` | Fog and air beam | 24 | 0 | 12 | 10 | 1 | 0 | 1 |
 | `halo` | Traffic halo | 37 | 0 | 4 | 0 | 33 | 0 | 0 |
 | `street-lamps` | Street lamps | 9 | 0 | 9 | 0 | 0 | 0 | 0 |
 | `traffic` | Traffic | 20 | 0 | 17 | 0 | 0 | 1 | 2 |
 | `scenery` | Scenery and objects | 43 | 0 | 43 | 0 | 0 | 0 | 0 |
 | `own-lamp` | Our lamp | 7 | 0 | 6 | 0 | 0 | 1 | 0 |
-| `exposure` | Exposure and eye | 39 | 1 | 38 | 0 | 0 | 0 | 0 |
+| `exposure` | Exposure and eye | 40 | 1 | 39 | 0 | 0 | 0 | 0 |
 | `performance` | Speed and quality | 13 | 0 | 11 | 0 | 0 | 0 | 2 |
 | `diagnostics` | Panels and layout | 9 | 0 | 9 | 0 | 0 | 0 | 0 |
 | `internal` | Internal (no control) | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
@@ -188,6 +188,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `roadWear` | road surface by road type | profile | More | "off" | needs `gpuOn` [none], `suspensionPass` [hidden] |
 | `streakLimit` | limit on road streaks | profile | More | "off" | needs `gpuOn` [none] |
 | `drySoft` | dry streak softness | profile | More | 1 | needs `gpuOn` [none] |
+| `roadFilm` | damp road | profile | More | "glossy" | needs `gpuOn` [none] |
 
 #### Fog and air beam (`air`)
 
@@ -402,6 +403,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `glareComp` | share of the dimming the haze follows | profile | More | 0.5 | needs `gpuOn` [none] |
 | `glareHold` | how long the haze holds its size | profile | More | 4 | needs `gpuOn` [none] |
 | `driverAge` | driver age | profile | More | 0 | needs `gpuOn` [none] |
+| `eyeMeter` | eye dimming meter | profile | More | false | - |
 
 #### Speed and quality (`performance`)
 

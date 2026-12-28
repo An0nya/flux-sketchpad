@@ -39,6 +39,9 @@
     chip: [.75, .04, 1.5, 1.1, 1, -.35, 0, .5],           // stones pressed into tar: rough, with the tar risen dark and smooth in the tracks
   };
   const SURFACE_OF = { 'dense-highway': 'fresh', 'remote-highway': 'concrete', 'surface-2+2': 'worn', 'suburban-1+1': 'worn', 'two-lane': 'worn', street: 'old', backroad: 'chip' };
+  // The surface goes with the age of everything on it (12-28, Anya: cracked roads have old lines, reflectors and signs; new ones only turn up on fresh paving). One number per stretch, RF.RoadPlan.upkeep's wear:
+  // just resurfaced = new asphalt whatever the road; after that asphalt goes from fresh to worn to old, while concrete and chip seal stay what they are.
+  function surfaceKind(plan, k) { const base = SURFACE_OF[plan.tile(k).road] || 'worn', w = RP.upkeep(plan, k * TILE, false).wear; return w < .06 ? 'fresh' : base === 'concrete' || base === 'chip' ? base : w < .2 ? 'fresh' : w < .65 ? 'worn' : 'old'; }
   function make(plan, lane) {
     const seed = plan.seed, cache = new Array(8192).fill(null);   // 12-25: a fixed table, one record per slot; a clash only means working that station out again
     // values that belong to a tile, blended over the 80 m each side of a tile edge
@@ -104,12 +107,12 @@
     // the junction for the shader, in the speed-bump channel: 3000 both arms, 4000 right only, 5000 left only, +3000 with signals; plus metres past the middle
     function junctionCode(t, S) { const j = RF.Junction.at(plan, t.k); return 3000 + (j.sides.length > 1 ? 0 : j.sides[0] < 0 ? 1000 : 2000) + (j.signal ? 3000 : 0) + clamp(S - j.s, -99, 99); }
     // the surface at S: its class's own, eased over the first 12 m of a tile where the class changes
-    function surfaceAt(S) { const k = Math.floor(S / TILE), b = SURFACE[SURFACE_OF[plan.tile(k).road] || 'worn'], a = SURFACE[SURFACE_OF[plan.tile(k - 1).road] || 'worn'], u = (S - k * TILE) / 12; if (a === b || u >= 1) return b; const w = smooth(u); return a.map((v, i) => v + (b[i] - v) * w); }
+    function surfaceAt(S) { const k = Math.floor(S / TILE), b = SURFACE[surfaceKind(plan, k)], a = SURFACE[surfaceKind(plan, Math.max(0, k - 1))], u = (S - k * TILE) / 12; if (a === b || u >= 1) return b; const w = smooth(u); return a.map((v, i) => v + (b[i] - v) * w); }
     // for the shader: metres past the middle of a layby or fuel stop, and which: 1 layby, 2 fuel stop, + = on the left. 0 = none
     function site(S) { const q = siteAt(plan.tile(Math.floor(S / TILE))); return q ? [Math.min(99, Math.abs(S - q.s)), (q.type === 'fuel' ? 2 : 1) * q.side] : [99, 0]; }
     const town = (S) => { const q = plan.tile(Math.floor(S / TILE)).settlement; return q === 'city' || q === 'suburb'; };
     return { site, reach: (S, sd) => reach(plan, S, sd), town, plan, lane, height, columns, attrs, surfaceAt, row, cols: OUT.length * 2 + 7, bank: (S) => row(S).bank, clear: () => cache.fill(null) };
   }
-  RF.RoadGround = { LINES, corner, onArm, SITE, siteAt, onSite, make, SURFACE, SURFACE_OF, OUT, VERGE };
+  RF.RoadGround = { LINES, corner, onArm, SITE, siteAt, onSite, make, SURFACE, SURFACE_OF, surfaceKind, OUT, VERGE };
   if (typeof module === 'object' && module && module.exports) module.exports = RF.RoadGround;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

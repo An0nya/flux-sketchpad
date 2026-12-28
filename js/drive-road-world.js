@@ -39,19 +39,21 @@
       each(8, lo, hi, (S) => { if (!want(S)) return; const q = K.at(S - dist, offOf(S)); obs.push({ k: 'box', x: q.x, y: q.y, z0: .62, z1: .9, hx: 4.05, hy: .065, yaw: q.yaw, mat: 'sign-back', cls: 'rail', ...(meshRail ? { meshed: true } : {}) });
         if (flags.posts !== false) obs.push({ k: 'disc', x: q.x - .08 * Math.cos(q.yaw), y: q.y - .08 * Math.sin(q.yaw), z: .98, r: .05, nx: -Math.cos(q.yaw), ny: -Math.sin(q.yaw), nz: 0, mat: 'reflector-white', sub: true, cls: 'post' }); });
     }
+    // a worn or dirty reflector: its clear part shrinks, so the light it returns falls by the same share, near or far. The road's own upkeep and wetness say how much (RF.RoadPlan.reflectorK)
+    const wetNow = D.wetnessOf(p.look || {}), shine = (wear, n, kind) => Math.sqrt(RF.RoadPlan.reflectorK(wear, h(seed, n, 5, 63), h(seed, n, 6, 63), wetNow, kind));
     // ---- lane studs: in the gaps of the dashes on every lane line, every 24 m along the edges. None on a road without paint.
     if (flags.rpm !== false) each(12, lo, hi, (S0, i) => { const S = S0 + 7.5, s = sec(S), rel = S - dist, half = s.lines === 'motorway' ? .2 : 0, keep = RF.RoadPlan.upkeep(plan, S, eu); if (s.lines === 'none' || !keep.studs || bendAt && S > bendAt.a.S - 8 && S < bendAt.b.S + 8) return; let nth = 0;
-      const stud = (r, off, yellow) => { if (h(seed, i, nth++, 57) < keep.studLoss) return; K.rpm(r, off, yellow); K.O[K.O.length - 1].strip = [.065, .0148]; };   // short wide strips (half width, half height), the same area as the round ones; a few are missing on worn roads
+      const stud = (r, off, yellow) => { if (h(seed, i, nth++, 57) < keep.studLoss) return; K.rpm(r, off, yellow); const o = K.O[K.O.length - 1], z = shine(keep.wear, i * 8 + nth, 'stud'); o.r *= z; o.strip = [.065 * z, .0148 * z]; };   // short wide strips (half width, half height), the same area as the round ones; a few are missing on worn roads
       if (s.lines === 'motorway') { if (i % 2) { stud(rel, s.oursL - half, p.us); } } else { stud(rel, s.oursL, p.us); if (s.lines === 'turn') stud(rel, s.theirsR, p.us); }
       for (let j = 1; j < 3; j++) { if (s.right + j * lane < s.oursL - 1.5) stud(rel, s.right + j * lane); }
       if (i % 2) stud(rel, s.right + .2); });
     // ---- roadside posts out of town, where no rail stands: every 50 m, every 20 m in bends, a reflector facing each way
     if (flags.posts !== false) { const mesh = !!p.meshDelineators, faces = eu ? [[-1, .87, .042], [1, .86, .048]] : [[-1, 1.32, .07], [1, 1.32, .07]];
-      each(10, lo, hi, (S, i) => { const q = tileAt(S); if (i % (q.curvature ? 2 : 5) || G.town(S) || inside(S, null, 16)) return; const kp = RF.RoadPlan.upkeep(plan, S, eu).posts; if (!kp || kp === 'bends' && !q.curvature) return;
+      each(10, lo, hi, (S, i) => { const q = tileAt(S); if (i % (q.curvature ? 2 : 5) || G.town(S) || inside(S, null, 16)) return; const up = RF.RoadPlan.upkeep(plan, S, eu), kp = up.posts; if (!kp || kp === 'bends' && !q.curvature) return;
         for (const sd of [-1, 1]) { if (arm(S, sd, 4) || needs(S, sd) || needs(S + 4, sd) || needs(S - 4, sd)) continue; const rel = S - dist, off = side(S, sd, Math.max(1, sec(S).shoulder + .6)), c = K.at(rel, off), g = A.height(rel, off), fx = Math.cos(c.yaw), fy = Math.sin(c.yaw), tk = eu ? .052 : .032; if (!clear(rel, off, -1.4)) continue;
           if (mesh) furn.push({ key: eu ? 'delin-de' : 'delin-us', o: [c.x, c.y, g], x: [fx, fy, 0], y: [-fy, fx, 0], z: [0, 0, 1] });
           obs.push({ k: 'cyl', x: c.x, y: c.y, r: .05, z0: 0, z1: eu ? 1 : 1.45, mat: 'sign-back', cls: 'post', ...(mesh ? { meshed: true } : {}) });
-          for (const [f, z, r] of faces) obs.push({ k: 'disc', x: c.x + f * tk * fx, y: c.y + f * tk * fy, z, r, nx: f * fx, ny: f * fy, nz: 0, sub: true, mat: 'mreflector-white', cls: 'post' }); } }); }
+          for (const [f, z, r] of faces) obs.push({ k: 'disc', x: c.x + f * tk * fx, y: c.y + f * tk * fy, z, r: r * shine(up.wear, i * 8 + (sd > 0 ? 2 : 0) + (f > 0 ? 1 : 0) + 4e6, 'post'), nx: f * fx, ny: f * fy, nz: 0, sub: true, mat: 'mreflector-white', cls: 'post' }); } }); }
     // ---- power poles along one side, out of the city: three conductors on top and phone / data bundles lower down (12-26, Anya). Absolute places every 50 m; a line runs on for 2 km at a time
     const poleAt = (S) => { const g = Math.floor(S / 2000), q = tileAt(S), odds = q.road === 'dense-highway' ? 0 : { city: 0, suburb: .85, rural: .75, wild: .35 }[q.settlement] * (q.road === 'remote-highway' ? .4 : 1); return S > 0 && h(seed, g, 1, 58) < odds ? (h(seed, g, 2, 58) < .5 ? -1 : 1) : 0; };
     const poleOff = (S, sd) => side(S, sd, sec(S).shoulder + 3.6);

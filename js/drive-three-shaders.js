@@ -73,6 +73,9 @@ vec4 rcP=vec4(0.5,0.12,0.06,1.0); float rcR=1.0, rcG=1.0, rcNear=0.0, rcM=0.0; b
 // WETPATCH (option wetPatches, 11-30): a patchy water film on the road band (drive.js wetPatchAt). surface() sets these only around the road band's shade() call:
 // wpOn = use the local material (dry -> wet asphalt rho / gloss at wpL), wpK = local / road water on the streaks, wpA = film roughness scale. Not defined = the shipped text.
 uniform float wpW; uniform vec3 wpRho0, wpRho1; uniform vec2 wpG0, wpG1;
+#ifdef DAMPFILM
+uniform vec4 dmpF;   // DAMPFILM (option roadFilm matte): film weight, puddle roughness over the film's, puddle threshold, puddle strength (drive.js filmOf)
+#endif
 bool wpOn=false; float wpL=0.0, wpK=1.0, wpA=1.0;
 #define WETK (wetness*wpK)
 #else
@@ -551,6 +554,9 @@ void wpSet(float s,float off) { float drain=min(1.0,abs(off-lane/2.0)/lane), d=m
   if(rcOn) rut=rcM;   // every lane has its tracks, not only the two middle ones
 #endif
   float q=0.7*mfN(vec2(s/3.0,off/1.6))+0.3*mfN(vec2(s+31.0,off/0.6+31.0))+0.12*rut+0.08*drain, P=smoothstep(0.675,0.735,q)*wpW, damp=min(1.0,wpW*(0.75+0.15*drain+0.15*rut));
+#ifdef DAMPFILM
+  P=smoothstep(dmpF.z,dmpF.z+0.11,q); wpL=damp+(1.0-damp)*P; wpA=mix(1.0,dmpF.y,P); wpK=mix(damp/wpW,dmpF.w/(wpW*dmpF.x),P); wpOn=true; return;   // twin of drive.js wetPatchAt with a film
+#endif
   wpL=damp+(1.0-damp)*P; wpA=1.0-0.65*P; wpK=wpL/wpW; wpOn=true; }
 #endif
 #ifdef ROADCHAR

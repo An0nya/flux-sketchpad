@@ -154,6 +154,7 @@ const FRAG_SIG_PARTS = [
   ['if (eyeP.z < cFloor[i] || eyeP.z > L.z) continue; }', 'if (eyeP.z < cFloor[i] || eyeP.z > cCeil[i]) continue; }'],
   ['s1 = (L.z - eyeP.z) / ray.z;', 's1 = (cCeil[i] - eyeP.z) / ray.z;'],
   ['float g = degrees(acos(clamp(-v.z / rr, -1.0, 1.0)));', 'float g = degrees(acos(clamp(-v.z / rr, -1.0, 1.0))); g = min(g, 180.0 - g);'],
+  ['if (r <= 0.0 || v.z >= 0.0) continue;', 'if (r <= 0.0) continue;'],   // 12-28 (Anya: a weird dark shadow into the sky): a street lamp shines down only, a signal also upward; skipping the air above the head left a dark teardrop over it
 ];
 const FRAG_SIG = (() => { let f = FRAG_BASE; for (const [a, b] of FRAG_SIG_PARTS) { if (f.split(a).length !== 2) throw Error('FRAG_SIG: pattern not unique: ' + a.slice(0, 40)); f = f.replace(a, b); } return f; })();
 const FRAG_DEPTH = (() => { let f = FRAG_BASE; for (const [a, b] of FRAG_PARTS) { if (f.split(a).length !== 2) throw Error('FRAG: pattern not unique: ' + a.slice(0, 40)); f = f.replace(a, b); } return f; })();

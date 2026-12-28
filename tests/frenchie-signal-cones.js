@@ -231,5 +231,8 @@ ok('lamp-dist exports signalDist + SIGNAL_HALF_ANGLE (15 deg)', !!LD.signalDist 
   ok('registry note mentions the volumetric pass', /Volumetric cone in haze ships too/.test(opt.note));
 }
 
+// 12-28 (Anya: signal cones cast a weird dark shadow into the sky): a signal faces sideways, so air above its head is lit too; the street lamp's "nothing above the lamp" rule must not survive in the signal copy
+{ const src = fs.readFileSync(path.join(ROOT, 'js/drive-three-lampcone.js'), 'utf8'), i = src.indexOf('FRAG_SIG_PARTS'); ok('the signal cone drops the street lamp\'s skip above the head', src.includes('if (r <= 0.0 || v.z >= 0.0) continue;') && src.indexOf("['if (r <= 0.0 || v.z >= 0.0) continue;', 'if (r <= 0.0) continue;']", i) > i); }
+
 console.log('\n' + pass + ' checks, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

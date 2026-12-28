@@ -65,7 +65,7 @@
     const out = {};
     for (const a of AXES) { const L = LADDERS[a], v = o[a]; let lo = 0, hi = L.length - 1; if (L.includes(v)) lo = hi = L.indexOf(v); else if (v && typeof v === 'object') { const x = L.indexOf(v.min), y = L.indexOf(v.max); if (x >= 0) lo = x; if (y >= 0) hi = y; if (lo > hi) [lo, hi] = [hi, lo]; } out[a] = [lo, hi]; }
     const num = (v, d, a, b) => (v === undefined || v === null || v === '' || !Number.isFinite(+v) ? d : clamp(+v, a, b));
-    out.curviness = num(o.curviness, 1, .25, 4); out.bumps = num(o.bumps, 1, 0, 3); out.turns = num(o.turns, 0, 0, 1);
+    out.curviness = num(o.curviness, 1, .25, 4); out.bumps = num(o.bumps, 1, 0, 3); out.wear = num(o.wear, 1, 0, 2.5); out.turns = num(o.turns, 0, 0, 1);
     out.ask = o.ask && typeof o.ask === 'object' && Number.isInteger(o.ask.from) && (o.ask.dir === 1 || o.ask.dir === -1) ? { dir: o.ask.dir, from: o.ask.from } : null; return out;
   }
   function make(seed, settings, us) {
@@ -164,7 +164,7 @@
       for (const a of AXES) { const keep = runs[a].filter((r) => r.start < fromK); runs[a].length = 0; runs[a].push(...keep); const r = last(a); if (r) r.end = Math.min(r.end, fromK); }
       plan.version++; plan.from = fromK; return plan;
     }
-    const plan = { seed, us: !!us, version: 0, from: 0, tile, z, grade, section, reroll, runs, settings: () => cfg }; return plan;
+    const plan = { seed, us: !!us, version: 0, from: 0, tile, z, grade, section, reroll, runs, settings: () => cfg, get wear() { return cfg.wear; } }; return plan;
   }
   // the first tile a live change may touch: past the drawn ribbon (347 m ahead of the car) plus the 100 m its height needs
   const rerollFrom = (dist) => Math.ceil((dist + 347 + 100) / TILE);
@@ -175,11 +175,16 @@
   function upkeep(plan, S, eu) {
     const k = Math.max(0, Math.floor(S / TILE)), q = plan.tile(k), memo = plan.keepMemo || (plan.keepMemo = new Map()), key = k + (eu ? 'e' : 'u'), was = memo.get(key); if (was && was.q === q) return was.v;
     const g = Math.floor(k / 4), u = (n) => hash([plan.seed, g, q.road, n].join(':')) % 1000 / 1000, [age, post, stud] = KEEP[q.road] || KEEP['two-lane'], high = ['mountain', 'pass', 'steep-pass'].includes(q.relief);
-    const wear = u('new') < .14 ? 0 : Math.max(0, Math.min(1, age + .7 * (u('wear') - .5))), chance = Math.min(1, post * (eu ? 1.7 : 1) + (high ? .3 : 0)), r = u('post');
+    const wear = u('new') < .14 ? 0 : Math.max(0, Math.min(1, (age + .7 * (u('wear') - .5)) * (plan.wear === undefined ? 1 : plan.wear))), chance = Math.min(1, post * (eu ? 1.7 : 1) + (high ? .3 : 0)), r = u('post');
     const v = { wear, posts: r < chance ? 'all' : r < chance + .4 ? 'bends' : null, studs: u('stud') < stud * (eu ? .65 : 1) * (high ? .3 : 1), studLoss: .3 * wear };
     if (memo.size > 4000) memo.clear(); memo.set(key, { q, v }); return v;
   }
+  // How much light a reflector still sends back, 0.02 to 1 of a new one (12-28, Anya's night drive: her cateyes were dimmer than the lane lines except close in, and rain should wash them).
+  // wear = the stretch's (0..1), r1 and r2 = this reflector's own luck (0..1), W = road wetness. Scratches stay; dirt goes in the wet. kind 'post' stands clear of the tyres. TUNING values.
+  function reflectorK(wear, r1, r2, W, kind) { const post = kind === 'post', lens = Math.exp(-(post ? 1.6 : 4.5) * wear * wear * (.5 + r1)), dirt = 1 - Math.min(.9, (post ? .7 : 1.5) * wear) * (.4 + .6 * r2), x = Math.min(1, Math.max(0, W / .6)), wash = x * x * (3 - 2 * x); return Math.max(.02, lens * (dirt + (1 - dirt) * .95 * wash)); }
+  // Sign faces: up high and away from the tyres, so age only takes part of their light (a third left at the worst; TUNING). Eased over the 200 m ahead, so nothing jumps where one stretch meets the next.
+  const signAge = (plan, dist) => { const u = Math.max(0, dist) / TILE, k = Math.floor(u), q = (j) => 1 - .67 * Math.pow(upkeep(plan, j * TILE, false).wear, 1.5); return q(k) + (q(k + 1) - q(k)) * (u - k); };
   const limitNumber = (plan, t) => (plan.us ? Math.round(t.kmh / MPH / 5) * 5 : t.kmh), limitText = (plan, t) => limitNumber(plan, t) + (plan.us ? ' mph' : ' km/h');   // what the sign says
-  RF.RoadPlan = { usMph, limitNumber, limitText, TURN, upkeep, hash, LADDERS, AXES, ROAD, SETTLE, RELIEF, TILE, parse, make, rerollFrom, pair };
+  RF.RoadPlan = { signAge, reflectorK, usMph, limitNumber, limitText, TURN, upkeep, hash, LADDERS, AXES, ROAD, SETTLE, RELIEF, TILE, parse, make, rerollFrom, pair };
   if (typeof module === 'object' && module && module.exports) module.exports = RF.RoadPlan;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -67,6 +67,8 @@ const EXEMPT = {
   driverAge: 'read each frame by the final pass exposure (12-26)',
   signSheeting: 'read each frame by D.materials (p.look), 12-26', carLamps: 'a shader number set each frame (drive-three-cars.js)', signalLamps: 'in srcArgs, 12-26',
   roadCountry: 'reaches every recipe as I.us (spec-ui.js roadIsUs), 12-26',
+  eyeMeter: 'a readout over the picture, never in it (12-28)',
+  roadFilm: 'GPU-only recompile; in V.p.look; the air table key carries its bounce weight (12-28)',
   drySoft: 'GPU-only recompile; in V.p.look (12-26)',
   roadWear:        'GPU-only recompile; in V.p.look (12-26)',
   carModels:       'GPU-only per-frame; in V.p, D.Models.carSet (12-25)',

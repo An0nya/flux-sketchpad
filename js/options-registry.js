@@ -2860,6 +2860,26 @@
       tests: ['RS-rest-still'],
       note: 'RESTING (12-27, Anya): parked with nothing moving, the drive draws 5 times a second instead of every frame. Each drawn frame is compared with the one before (our pose, exposure, every object); 12 alike in a row start the rest, one that differs ends it. An oncoming car already behind us does not count unless the cabin is on (mirrors). Never in the game, the benchmarks, rain, beside water or with the car line-up.',
     },
+    {
+      id: 'roadFilm', kind: 'profile', type: 'enum', values: ['glossy', 'matte'],
+      default: 'glossy', label: 'damp road',
+      control: '[data-dv="roadFilm"]', where: 'more', query: null,
+      group: 'surface', cost: 'recompile',
+      owner: ['js/drive.js', 'js/drive-three-shaders.js', 'js/drive-three.js', 'js/drive-three-halo.js', 'js/spec-ui.js'],
+      requires: [need('gpuOn')],
+      tests: ['node:road-film'],
+      note: 'DAMPFILM (12-28, Anya: a damp road still reads as quite wet; aside from puddles its reflections should be diffuse and the bounced beam barely there). matte: below full wetness the film between puddles scatters (weaker, rougher streaks, in the picture and in the glare off the road), puddles are real standing water and fewer on a damp road (this turns patchy water on), and the beam mirrored into the fog goes with wetness to the 4th power in place of the 2nd. glossy = as before. RF.Drive.filmOf.',
+    },
+    {
+      id: 'eyeMeter', kind: 'profile', type: 'bool', values: null,
+      default: false, label: 'eye dimming meter',
+      control: '[data-anim="eye-meter"]', where: 'more', query: null,
+      group: 'exposure', cost: 'free',
+      owner: ['js/drive-anim.js', 'js/drive-layout.js'],
+      requires: [],
+      tests: ['EM-eye-meter'],
+      note: 'EYE METER (12-28, Anya: the live stops value does not communicate how far adaptive exposure has dimmed the image). A bar on the picture: full = adapted with no glare, each segment lost = one stop (half the light), with the fraction under it. Exposure on adapt only.',
+    },
   ];
 
   // ---- functions (pure)

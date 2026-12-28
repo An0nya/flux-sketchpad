@@ -15,8 +15,8 @@
   const TREES = Object.assign({}, TREES0, { leafyFoliage: true, treeStyle: 'natural', meshTrees: true, meshFar: 'card', meshHoles: 'prepass', meshDetail: 'lod' });
   const ROADSIDE = ['detailedModels', 'meshRail', 'meshLamps', 'meshSigns', 'meshDelineators', 'meshPowerlines', 'meshActors'];
   const all = (ks, v) => Object.fromEntries(ks.map((k) => [k, v]));
-  const WET0 = { wetSheen: false, surfaceSheen: false, streakLampPattern: false, streakOcclusion: false, markingWet: 'off', wetRipple: 0, wetWobble: 0, wetPatches: false, wetVeil: false, wetVeilStreak: false, glareReuse: 'off', streakLimit: 'off' };
-  const WET1 = Object.assign({}, WET0, { wetSheen: true, streakLimit: 'faint' });
+  const WET0 = { wetSheen: false, surfaceSheen: false, streakLampPattern: false, streakOcclusion: false, markingWet: 'off', wetRipple: 0, wetWobble: 0, wetPatches: false, wetVeil: false, wetVeilStreak: false, glareReuse: 'off', streakLimit: 'off', roadFilm: 'glossy' };
+  const WET1 = Object.assign({}, WET0, { wetSheen: true, streakLimit: 'faint', roadFilm: 'matte' });
   const WET2 = Object.assign({}, WET1, { surfaceSheen: true, streakLampPattern: true, streakOcclusion: true, markingWet: 'standard', wetRipple: 0.25 });
   const SHADOW_KEYS = ['trafficShadows', 'shadowRes', 'trafficShadowSoft'];   // the Shadows group owns these; the halo bundles also carry them
   const RANGE_KEYS = ['haloRange', 'trafficRange', 'trafficLightRange'];       // written with a fog step, not compared (like haloLevelOf)
