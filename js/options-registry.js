@@ -2881,14 +2881,14 @@
       note: 'EYE METER (12-28, Anya: the live stops value does not communicate how far adaptive exposure has dimmed the image). A bar on the picture: full = adapted with no glare, each segment lost = one stop (half the light), with the fraction under it. Exposure on adapt only.',
     },
     {
-      id: 'fpsCap', kind: 'profile', type: 'enum', values: ['off', '60', '40', '30'],
+      id: 'fpsCap', kind: 'profile', type: 'enum', values: ['off', '1/2', '1/3', '1/4', '60', '30'],
       default: 'off', label: 'frame rate cap',
       control: '[data-anim="fps-cap"]', where: 'more', query: null,
       group: 'performance', cost: 'free',
       owner: ['js/drive-anim.js', 'js/drive-layout.js'],
       requires: [need('gpuOn')],
       tests: ['node:fps-cap', 'CAP-frame-cap'],
-      note: 'FRAME CAP (12-28, Anya: save battery and throttling). Draws on every nth screen refresh, so frames are evenly spaced and never faster than the cap. With dynamic resolution on, the cap is what the picture size aims for (floor about 360 wide), and the first step down also turns sharp reflectors and lane lines on. A step that brings no speed is undone. Never in the benchmarks.',
+      note: 'FRAME CAP (12-28, Anya: save battery and throttling). Fractions of the screen refresh (every 2nd, 3rd or 4th), or 60 / 30 as near as whole refreshes allow, so frames are evenly spaced. With dynamic resolution on, the cap is what the picture size aims for (floor about 360 wide), and the first step down also turns sharp reflectors and lane lines on. A step that brings no speed is undone. Never in the benchmarks.',
     },
   ];
 
