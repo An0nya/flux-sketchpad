@@ -137,9 +137,9 @@
         s.surfaces.push({ type: 'plane', id: 'abs' + i + '_' + j, P: at(u, v), n, clip: { kind: 'poly', pts3: [at(u - h, v + h), at(u + h, v + h), at(u + h, v - h), at(u - h, v - h)] }, optics: { interaction: 'absorb' } }); }
       const r = await both(s.sc, s.surfaces, 300000); return Object.assign(compare(r.c, r.g), { cpuMs: r.cpuMs, gpuMs: r.gpuMs });
     },
-    // the real lamp that showed the leak (tests/fixtures/tiled-shield.json): before the slab floor the GPU absorbed 3 points less
+    // the real lamp that showed the leak (tests/gpu-fixtures/tiled-shield.json): before the slab floor the GPU absorbed 3 points less
     async tiledShield() {
-      const j = await (await fetch('tests/fixtures/tiled-shield.json')).json(), sc = RF.State.deserialize(j.scene);
+      const j = await (await fetch('tests/gpu-fixtures/tiled-shield.json')).json(), sc = RF.State.deserialize(j.scene);
       const r = await both(sc, RF.State.allSurfaces(sc), 300000); return Object.assign(compare(r.c, r.g), { cpuMs: r.cpuMs, gpuMs: r.gpuMs, source: 'MiniMax 3.1 Flash projector, 118 shield panels' });
     },
     async quadDeep() {
