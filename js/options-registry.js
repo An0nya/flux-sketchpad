@@ -2890,6 +2890,16 @@
       tests: ['node:fps-cap', 'CAP-frame-cap'],
       note: 'FRAME CAP (12-28, Anya: save battery and throttling). Fractions of the screen refresh (every 2nd, 3rd or 4th), or 60 / 30 as near as whole refreshes allow, so frames are evenly spaced. With dynamic resolution on, the cap is what the picture size aims for (floor about 360 wide), and the first step down also turns sharp reflectors and lane lines on. A step that brings no speed is undone. Never in the benchmarks.',
     },
+    {
+      id: 'cardBlend', kind: 'profile', type: 'enum', values: ['off', 'on'],
+      default: 'off', label: 'smooth tree cards',
+      control: '[data-anim="card-blend"]', where: 'more', query: null,
+      group: 'scenery', cost: 'recompile',
+      owner: ['js/drive-three-treemesh.js', 'js/drive-three-objects.js', 'js/drive-anim.js'],
+      requires: [need('gpuOn')],
+      tests: ['CB-card-blend'],
+      note: 'CARDBLEND (12-28, Anya: the cards are good enough, but the popping ruins them). A flat tree has 8 pictures, 45 degrees apart; off jumps from one to the next. on: the card always faces the eye and mixes the two nearest pictures texel by texel over about 18 degrees. Needs meshTrees with meshFar card.',
+    },
   ];
 
   // ---- functions (pure)

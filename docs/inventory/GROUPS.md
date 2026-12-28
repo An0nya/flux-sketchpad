@@ -90,7 +90,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `halo` | Traffic halo | 37 | 0 | 4 | 0 | 33 | 0 | 0 |
 | `street-lamps` | Street lamps | 9 | 0 | 9 | 0 | 0 | 0 | 0 |
 | `traffic` | Traffic | 20 | 0 | 17 | 0 | 0 | 1 | 2 |
-| `scenery` | Scenery and objects | 43 | 0 | 43 | 0 | 0 | 0 | 0 |
+| `scenery` | Scenery and objects | 44 | 0 | 44 | 0 | 0 | 0 | 0 |
 | `own-lamp` | Our lamp | 7 | 0 | 6 | 0 | 0 | 1 | 0 |
 | `exposure` | Exposure and eye | 40 | 1 | 39 | 0 | 0 | 0 | 0 |
 | `performance` | Speed and quality | 14 | 0 | 12 | 0 | 0 | 0 | 2 |
@@ -347,6 +347,7 @@ Generated from the `group` and `where` fields of `js/options-registry.js`. `wher
 | `signSheeting` | sign sheeting | profile | More | "sheeting" | - |
 | `signalLamps` | traffic signal lamps | profile | More | "fixed" | - |
 | `treeVerge` | 3D trees within (m) of the shoulder | profile | More | 0 | needs `gpuOn` [none], `suspensionPass` [hidden] |
+| `cardBlend` | smooth tree cards | profile | More | "off" | needs `gpuOn` [none] |
 
 #### Our lamp (`own-lamp`)
 

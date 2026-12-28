@@ -71,6 +71,29 @@ uniform sampler2D treeCard;uniform float cardRows;uniform int maskMode;varying v
 const cardDepthFragment=lighting+'#define HOLE_CUT '+HOLE_CUT+'\n'+holeGlsl+`uniform sampler2D treeCard;uniform float cardRows;varying vec2 vUv;varying vec3 worldPoint,cardN,tint,holeP;varying float row;
 `+OCC_DECL+`void main(){`+occAt('worldPoint')+`vec4 card=texture(treeCard,vec2(vUv.x,(vUv.y+row)/cardRows));if(card.w<.5)discard;
  if(int(floor(card.w)-1.0+.5)==${LEAF}&&leafHole(holeP))discard;gl_FragColor=vec4(0);}`;
+// cardBlend (12-28): a card has 8 pictures, and changing from one to the next (with the quad's 45 degree turn) was a visible jump. 'on': the quad always faces
+// the eye, and near the middle between two views the outline changes one leaf clump at a time and the shading where both pictures have the tree is mixed, over about 18 degrees. No second quad, nothing see-through,
+// so the depth test works as before. aB = share of the next view, direction of the first view. The normals stay with the view they were baked for.
+const BLEND_VARY='varying float cardMix,cardTurn;uniform vec2 cardTexels;\n';
+const blendVertex=cardVertex.replace('void main(){','attribute vec2 aB;varying float cardMix,cardTurn;\nvoid main(){cardMix=aB.x;cardTurn=aB.y;');
+const blendPick=(s)=>s.replace('void main(){',()=>`float cellNoise(vec2 c){return fract(sin(dot(c,vec2(12.9898,78.233)))*43758.5453);}
+float clump(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.0-2.0*f);float v=mix(mix(cellNoise(i),cellNoise(i+vec2(1,0)),f.x),mix(cellNoise(i+vec2(0,1)),cellNoise(i+vec2(1,1)),f.x),f.y);return clamp((v-.5)*1.25+.5,.01,.99);}
+void main(){`).replace('uniform sampler2D treeCard;',()=>BLEND_VARY+'uniform sampler2D treeCard;').replace('vec4 card=texture(treeCard,vec2(vUv.x,(vUv.y+row)/cardRows));',
+ ()=>`float set8=floor(row/8.0+.01)*8.0,view0=floor(row+.5)-set8,share=cardMix;bool second=clump(vUv*cardTexels/9.0)<share;
+ vec4 cA=texture(treeCard,vec2(vUv.x,(vUv.y+set8+view0)/cardRows)),cB=cA;if(share>0.0)cB=texture(treeCard,vec2(vUv.x,(vUv.y+set8+mod(view0+1.0,8.0))/cardRows));
+ vec4 card=second?cB:cA;`).replace(/vec3 tg=vec3\(-cardN\.y,cardN\.x,0\.0\);\s*vec3 n=[^;]*;/,
+ ()=>`vec3 nA=cardNormal(cA,cardTurn),nB=cardNormal(cB,cardTurn+.78539816),n=second?nB:nA;
+ if(share>0.0&&cA.w>=.5&&cB.w>=.5&&floor(cA.w)==floor(cB.w)){n=normalize(mix(nA,nB,share)+vec3(0,0,1e-4));ao=mix(fract(cA.w),fract(cB.w),share)/0.9;}`)
+ .replace('float cellNoise(',()=>`vec3 cardNormal(vec4 c,float a){vec3 v=vec3(cos(a),sin(a),0.0);return normalize(v*sqrt(max(0.0,1.0-dot(c.xy,c.xy)))+vec3(-v.y,v.x,0.0)*c.x+vec3(0,0,c.y));}
+float cellNoise(`);
+// where a card stands between its views: { v: first view, mix: share of the next, turn: direction of the first view }. to = direction to the eye, yaw = the tree's own turn.
+export const CARD_BAND=.2;   // half width of the change, as a share of the 45 degrees between two views
+export function cardViews(to,yaw){
+  const q=(to-yaw)*4/Math.PI,k=Math.floor(q),u=Math.min(1,Math.max(0,(q-k-.5+CARD_BAND)/(2*CARD_BAND)));
+  return {v:((k%8)+8)%8,mix:u*u*(3-2*u),turn:k*Math.PI/4+yaw};
+}
+const eyeAngle=(q)=>Math.atan2(.37-q.y,-2-q.x);
+const blended=(q,yaw,set)=>{const to=eyeAngle(q),c=cardViews(to,yaw);return {...q,nx:Math.cos(to),ny:Math.sin(to),row:set*8+c.v,mix:c.mix,turn:c.turn};};
 // Colour + optional depth-only materials for a holes mode.
 function materials(local,vs,fs,dfs,holes){
   const pre=holes==='prepass';
@@ -132,26 +155,27 @@ function treePool(scene,uniforms,geometry){
 }
 // meshFar 'card': one quad per far tree; per-instance centre + half width, half height + facing + atlas row, tint.
 function cardPool(scene,uniforms,rows=D.Models.NATURAL_ROWS*8){
-  let mesh=null,depth=null,geo=null,local=null,cap=0,aC,aD,aT,mode='off';
+  let mesh=null,depth=null,geo=null,local=null,cap=0,aC,aD,aT,aB=null,mode='off',mixing=false;
   function drop(){if(mesh){scene.remove(mesh);geo.dispose();mesh.material.dispose();}if(depth){scene.remove(depth);depth.material.dispose();}mesh=depth=null;}
-  function ensure(n,holes){
-    if(mesh && cap>=n && holes===mode)return;
-    cap=Math.max(256,n*2);drop();mode=holes;
+  function ensure(n,holes,blend){
+    if(mesh && cap>=n && holes===mode && blend===mixing)return;
+    cap=Math.max(256,n*2);drop();mode=holes;mixing=blend;
     geo=new T.InstancedBufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0, 1,-1,0, 1,1,0, -1,1,0],3));geo.setIndex([0,1,2,0,2,3]);
     aC=new T.InstancedBufferAttribute(new Float32Array(cap*4),4);aD=new T.InstancedBufferAttribute(new Float32Array(cap*4),4);aT=new T.InstancedBufferAttribute(new Float32Array(cap*3),3);
-    geo.setAttribute('aC',aC);geo.setAttribute('aD',aD);geo.setAttribute('aT',aT);
-    local={...uniforms,maskMode:{value:local?local.maskMode.value:0},treeCard:{value:null},cardRows:{value:rows}};
-    const m=materials(local,cardVertex,cardFragment(holes),cardDepthFragment,holes);
+    geo.setAttribute('aC',aC);geo.setAttribute('aD',aD);geo.setAttribute('aT',aT);aB=blend?new T.InstancedBufferAttribute(new Float32Array(cap*2),2):null;if(aB)geo.setAttribute('aB',aB);
+    local={...uniforms,maskMode:{value:local?local.maskMode.value:0},treeCard:{value:null},cardRows:{value:rows},...(blend?{cardTexels:{value:new T.Vector2(1,1)}}:{})};
+    const m=blend?materials(local,blendVertex,blendPick(cardFragment(holes)),blendPick(cardDepthFragment),holes):materials(local,cardVertex,cardFragment(holes),cardDepthFragment,holes);
     mesh=new T.Mesh(geo,m.colour);mesh.frustumCulled=false;scene.add(mesh);
     if(m.depth){depth=new T.Mesh(geo,m.depth);depth.frustumCulled=false;depth.renderOrder=-1;scene.add(depth);}
   }
   return {
-    update(cards,texture,holes='off'){
+    update(cards,texture,holes='off',blend=false){
       if(!cards.length||!texture){if(geo)geo.instanceCount=0;return;}
-      ensure(cards.length,holes);local.treeCard.value=texture;
+      ensure(cards.length,holes,blend);local.treeCard.value=texture;if(blend)local.cardTexels.value.set(texture.image.width,texture.image.height/rows);
       const c=aC.array,d=aD.array,t=aT.array;
       cards.forEach((q,i)=>{c.set([q.x,q.y,q.zc,q.rx],i*4);d.set([q.rz,q.nx,q.ny,q.row],i*4);t.set([q.tint[0],q.tint[1],q.tint[2]],i*3);});
+      if(blend){const b=aB.array;cards.forEach((q,i)=>{b[i*2]=q.mix;b[i*2+1]=q.turn;});aB.needsUpdate=true;}
       aC.needsUpdate=aD.needsUpdate=aT.needsUpdate=true;geo.instanceCount=cards.length;
     },
     mask(on){if(local)local.maskMode.value=on;},
@@ -268,7 +292,7 @@ export function treeMeshes(scene,uniforms,renderer){
     state,
     samples(ss){samplesU.value=ss;},
     // trees: [{x, y, h, yaw}] near; far: {mode, trees: [{x, y, h, yaw, zc, rx, rz, nx, ny, row, tint}], texture}; holes: meshHoles
-    update(trees,on,far,holes='off',detailMode='off',detailNear=DETAIL_NEAR,view=null){
+    update(trees,on,far,holes='off',detailMode='off',detailNear=DETAIL_NEAR,view=null,blend=false){
       if(!on){trees=[];far=null;}
       // meshDetail: near trees go to the baked ez-tree pools (broadleaf -> oak, conifer -> pine); until the data has loaded they draw as before
       let tris=null;
@@ -288,8 +312,8 @@ export function treeMeshes(scene,uniforms,renderer){
       if(mode==='card'&&detailMode!=='off'&&!detail)loadDetail();
       const own=mode==='card'&&detailMode!=='off'&&!!detail&&(dcardRT||(dcardRT=bakeDetailCards(renderer,detail)));if(own==='building')dcardRT=null;state.farCards=own?'detail':'classic';
       if(own&&own!=='building'&&!dcards)dcards=cardPool(scene,U(),DCARD.views*DCARD.kinds.length);
-      if(dcards)dcards.update(own?far.trees.map(q=>{const yaw=(q.yaw||0)+DSPIN(q.seed),v=((Math.round((Math.atan2(.37-q.y,-2-q.x)-yaw)*4/Math.PI)%8)+8)%8,a=v*Math.PI/4+yaw;return {...q,nx:Math.cos(a),ny:Math.sin(a),row:(q.row>=8*D.Models.SPECIES[1].row?8:0)+v,tint:[1,1,1]};}):[],own&&own.texture,'off');
-      if(cards)cards.update(mode==='card'&&!own?far.trees:[],far&&far.texture,holes);
+      if(dcards)dcards.update(own?far.trees.map(q=>{const yaw=(q.yaw||0)+DSPIN(q.seed);if(blend)return {...blended(q,yaw,q.row>=8*D.Models.SPECIES[1].row?1:0),tint:[1,1,1]};const v=((Math.round((Math.atan2(.37-q.y,-2-q.x)-yaw)*4/Math.PI)%8)+8)%8,a=v*Math.PI/4+yaw;return {...q,nx:Math.cos(a),ny:Math.sin(a),row:(q.row>=8*D.Models.SPECIES[1].row?8:0)+v,tint:[1,1,1]};}):[],own&&own.texture,'off',blend);
+      if(cards)cards.update(mode==='card'&&!own?(blend?far.trees.map(q=>blended(q,q.yaw||0,Math.floor(q.row/8))):far.trees):[],far&&far.texture,holes,blend);
       state.far=mode==='traced'?0:far.trees.length;state.farTriangles=mode==='lowmesh'?state.far*state.perFarTree:mode==='card'?state.far*2:0;
     },
     mask(on){const m=typeof on==='number'?on:on?1:0;for(const x of [near,low,cards,dcards,...(detail?Object.values(detail):[])])if(x)x.mask(m);},

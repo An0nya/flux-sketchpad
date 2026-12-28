@@ -91,6 +91,7 @@ const EXEMPT = {
   meshPowerlines:  'GPU-only per-frame; in V.p, read each frame by the pass world (drive-touge.js) and the object pass update() (proto/mesh-trees 12-03)',
   terrainDetail:   'GPU-only per-frame; in V.p, read each frame by the pass route (RF.Touge.route), the ribbon update and the pass world (proto/mesh-trees 12-03)',
   restWhenStill:   'pacing only: decides when tick() draws, never what is drawn (12-27)',
+  cardBlend:       'GPU-only per-frame; in V.p, read each frame by the object pass update() (12-28)',
   treeVerge:       'GPU-only per-frame; in V.p, read each frame by the object pass update() (12-27)',
   meshDetailNear:  'GPU-only per-frame; in V.p, read each frame by the object pass update() (proto/mesh-trees 12-02)',
   meshDetail:      'GPU-only per-frame; in V.p, read each frame by the object pass update() (proto/mesh-trees 12-02)',
