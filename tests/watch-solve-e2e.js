@@ -4,7 +4,7 @@
 // 2. a forced timeout (RF.SolverHost.testBudget, BUDGET untouched) leaves the notice + 'Use last candidate'; clicking it
 //    applies a verified design   3. a solve replaced by a newer request leaves no notice   4. no console errors
 // --perf: solve wall time with Watch on vs off (2 solvers) and the main thread's longest frames while previews draw.
-const pw = require(require('child_process').execSync('npm root -g').toString().trim() + '/playwright');
+const pw = require(process.env.PLAYWRIGHT || require('child_process').execSync('npm root -g').toString().trim() + '/playwright');
 const args = process.argv.slice(2), port = +(args.find((a) => /^\d+$/.test(a)) || 8746), shots = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null, perf = args.includes('--perf');
 let fails = 0; const ok = (name, cond, detail) => { console.log((cond ? '[PASS] ' : '[FAIL] ') + name + (detail ? '  — ' + detail : '')); if (!cond) fails++; };
 (async () => {

@@ -4,7 +4,7 @@
 //    rays   2. a worker solver's tools.traceAsync runs on the GPU too (res.gpu)   3. turning it off traces on the CPU again
 //    4. no console errors
 const http = require('http'), fs = require('fs'), path = require('path');
-const pw = require(require('child_process').execSync('npm root -g').toString().trim() + '/playwright');
+const pw = require(process.env.PLAYWRIGHT || require('child_process').execSync('npm root -g').toString().trim() + '/playwright');
 const ROOT = path.join(__dirname, '..'), args = process.argv.slice(2), shot = args.includes('--shot') ? args[args.indexOf('--shot') + 1] : null;
 let fails = 0; const ok = (name, cond, detail) => { console.log((cond ? '[PASS] ' : '[FAIL] ') + name + (detail ? '  — ' + detail : '')); if (!cond) fails++; };
 const TYPES = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml' };

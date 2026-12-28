@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// Gate runner: node tests/gate.js [--touched | --full | --list] [--jobs N] [--only a,b] [--base main]
+// Gate runner: node tests/gate.js [--touched | --full | --all | --list] [--jobs N] [--only a,b] [--base main]
 //   --touched  run only the tests mapped to files changed against --base (default main), plus new test files; an unmapped
 //              changed js/ file falls back to the full gate (so a gap in the map can never silently skip tests).
 //   --full     the whole curated gate (use at merge checkpoints).
+//   --all      everything: --full plus every other test on disk, page and Node (run before something goes live; about twice as long as --full).
 //   --only     explicit comma list of test names (page = tests/regress/<name>.js, node = tests/<name>.js).
 // Node suites and "parallel" page tests run in a pool of --jobs workers (default 3); "solo" page tests (real GPU or timing
 // sensitive) run alone afterwards so parallel load cannot distort them. Every test has a hard wall limit and is killed by PID.
@@ -82,6 +83,9 @@ const NOT_TESTS = ['gate', 'load', 'serve', 'drive-three-page', 'pinned-defaults
 // ardan 11-09: empty. NE-state-leak was the last entry - explained (adaptive object supersampling, V.ss) and fixed by pinning
 // V.pinSS in the test, verified PASS on the host GPU (tree 8dde4446fa24); it is now in PAGE_PAR.
 const KNOWN_FAILING = [];
+// --all only: Node files that are not tests of their own (helpers other tests load, page halves, a benchmark), and the ones that open a real browser and so run alone
+const HELPERS = ['esm', 'scene-key', 'sqm-reference', 'touge-r2-fixtures', 'gpu-page', 'deer-alert-page', 'models-m2-page', 'models-proto-page', 'p2-drive-lighting-page', 'touge-page', 'bench-spec'];
+const BROWSER_NODE = ['node:gpu', 'node:gpu-app', 'node:watch-solve-e2e'];
 let DARK_PAGES = [];   // DARK PAGE TESTS (spilett, 11-05): page tests on disk that NO gate set selects — the blind spot whose count is now reported (see plan())
 // ---- plan -------------------------------------------------------------------------------------------------------------
 const sh = (...a) => { try { return execFileSync(a[0], a.slice(1), { cwd: root, encoding: 'utf8' }).trim(); } catch (e) { return ''; } };
@@ -94,6 +98,11 @@ function plan() {
   const full = curated.concat(mapped);
   let rp = []; try { rp = fs.readdirSync(path.join(root, 'tests/regress')); } catch (e) { /* no regress dir: nothing can be dark */ }
   DARK_PAGES = rp.filter((f) => /\.js$/.test(f)).map((f) => f.slice(0, -3)).filter((n) => !NOT_TESTS.includes(n) && !full.includes(n)).sort();   // counted, not silent: on disk, in no curated list and no MAP entry (the SG1 class)
+  if (has('--all')) {
+    const suites = ['all', 'regress-node'].map((n) => fs.readFileSync(path.join(root, 'tests', n + '.js'), 'utf8')).join('\n');   // what these two already run is not run twice
+    const nodes = fs.readdirSync(path.join(root, 'tests')).filter((f) => /\.js$/.test(f)).map((f) => f.slice(0, -3)).filter((n) => !NOT_TESTS.includes(n) && !HELPERS.includes(n) && !suites.includes("'" + n + "'") && !suites.includes('/' + n + '.js') && !suites.includes("'" + n + ".js'")).map((n) => 'node:' + n);
+    const all = [...new Set([...full, ...nodes, ...DARK_PAGES])]; DARK_PAGES = []; return all;   // nothing on disk is left out, so nothing is dark
+  }
   if (!has('--touched')) return full;
   const files = new Set([...sh('git', 'diff', '--name-only', BASE + '...HEAD').split('\n'), ...sh('git', 'diff', '--name-only', 'HEAD').split('\n'), ...sh('git', 'ls-files', '--others', '--exclude-standard').split('\n')].filter(Boolean));
   const picked = new Set(); let unmapped = [], deleted = [];
@@ -116,7 +125,7 @@ function runOne(name, port) {
   const env = Object.assign({}, process.env, { PLAYWRIGHT: PW, PATH: '/opt/homebrew/bin:' + process.env.PATH }); if (name === 'P1-drive-three' || name === 'ASK1-3-full-registry-click' || name === 'SB-scatter-table-steps') env.P1_REAL_GPU = '1';   // GPU drive tests: software GL stalls on the first full-scene frame (ASK1-3 gate run da16)
   const t0 = Date.now(); let out = '';
   return new Promise((resolve) => {
-    const c = spawn(process.execPath, node ? [file] : [file, String(port)], { cwd: root, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const c = spawn(process.execPath, node && name !== 'node:watch-solve-e2e' ? [file] : [file, String(port)], { cwd: root, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let timedOut = false; const to = setTimeout(() => { timedOut = true; try { process.kill(-c.pid, 'SIGKILL'); } catch (e) { /* gone */ } }, WALL_MS);
     c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
     c.on('close', (code) => { clearTimeout(to); try { process.kill(-c.pid, 'SIGKILL'); } catch (e) { /* gone */ }   // reap leftover browsers of this test's process group
@@ -136,8 +145,8 @@ async function pool(items, n, fn) { const res = []; let i = 0; await Promise.all
   if (has('--list-node-all')) { console.log(GROUPS.nodeAll.join('\n')); return; }
   if (DARK_PAGES.length) console.log('dark page tests, on disk but in NO gate set (not curated and not in the MAP) — ' + DARK_PAGES.length + ': ' + DARK_PAGES.join(', '));   // loud, not silent (rule 15): a test nobody selects is indistinguishable from a passing one; the spaces and brackets keep this line out of mergeq's name regex
   if (has('--list')) { console.log(tests.join('\n')); return; }
-  const solo = tests.filter((t) => PAGE_SOLO.includes(t)), par = tests.filter((t) => !PAGE_SOLO.includes(t));
-  const needsPage = tests.some((t) => !t.startsWith('node:')); let server = null, port = 0;
+  const alone = (t) => PAGE_SOLO.includes(t) || BROWSER_NODE.includes(t), solo = tests.filter(alone), par = tests.filter((t) => !alone(t));
+  const needsPage = tests.some((t) => !t.startsWith('node:') || t === 'node:watch-solve-e2e'); let server = null, port = 0;
   if (needsPage) { port = await freePort(); server = spawn('python3', ['tests/serve.py', String(port)], { cwd: root, stdio: 'ignore' }); await new Promise((r) => setTimeout(r, 1500)); }
   const t0 = Date.now(); let res = [];
   try {
