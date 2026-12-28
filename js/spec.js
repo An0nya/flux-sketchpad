@@ -264,7 +264,16 @@
   // deterministic), are re-fitted.  The edge stays the single fit's (bootPos 'fit'; the copies' MEDIAN hopped between tied steps) and its σ is the copies' spread (half the 16–84 %
   // range, floored at scan/√12); G is the raw step at the bagged edge (no best-of-neighbours pick, so no winner's curse) with σ from the copies.  The inclination row
   // decides from the copies (pass / fail when ≥ 97.7 % agree, the one-sided 2σ rule; else unsure).  0 = off (the 10-10 fit alone).
-  const CUT = { minRays: 10, above: 0.25, gap: 0.5, fit: true, sigma: 0.05, boot: 64, bootPos: 'fit', tie: 2, tieSep: 0.15 };   // bootPos 'fit' (default, 12-12 gate): the edge from the single fit, copies only for σ and verdicts; 'median' = bagged edge (hopped between tied steps: 4x6 aim 0.02 → 0.21° across seeds)
+  // CUT.locate 'hump' (12-27, Anya; the headlamp bench v1.5 re-aim): the 12-12 rules below decided ties by noise (tau = CUT.tie σ) and by the aim band, so the
+  // answer moved with ray count (fewer rays: more steps tie, the band wins) and soft shoulders inside the band beat a sharper edge above it.  Now:
+  //   1. the steepest smooth step is the edge (the regulation's rule).  Candidates within CUT.tieRel (a FIXED fraction, not σ) of it tie;
+  //   2. a tie goes to the candidate steepest on the scan averaged over ±CUT.wideKh° horizontally (the cut-off is flat there; a blob or a slot at
+  //      one column is not), then to the one nearest the aim band;
+  //   3. the edge is the CENTRE of that step's hump: the middle of where the smooth step stays ≥ half its peak (gaps under CUT.walkGap° bridged),
+  //      so a soft ramp is aimed by its middle and a flat-topped step does not hop;
+  //   4. the reported G (the sharpness row) stays the raw step at the hump's PEAK: a ramp still fails G ≥ 0.13; it is aimed all the same.
+  // 'peak' = the 12-12 rules (the tie by σ and band, the edge at the steepest step).
+  const CUT = { minRays: 10, above: 0.25, gap: 0.5, fit: true, sigma: 0.05, boot: 64, bootPos: 'mean', tie: 2, tieSep: 0.15, locate: 'hump', tieRel: 0.15, wideKh: 1.0, walkGap: 0.1, humpSigma: 0.05, center: 'mid' };   // bootPos 'fit' (default, 12-12 gate): the edge from the single fit, copies only for σ and verdicts; 'median' = bagged edge (hopped between tied steps: 4x6 aim 0.02 → 0.21° across seeds)
   function scanCut(G, h, v0, v1, scan, dvd, kh, dh, dv, prior) {
     const kv = Math.max(G.step / 2, 0.035) * 0.99;            // Annex 9: ~30 mm detector at 25 m ≈ 0.07° across
     // CUT.minRays and CUT.above guard against SHOT NOISE; a noise-free model (eRay 0: SQM's and spec-hl's judge grids) has none, and there the
@@ -272,6 +281,7 @@
     const noisy = G.eRay > 0;
     const I = []; let top = 0;
     for (let v = v0; v <= v1 + 1e-9; v += scan) { const a = RF.FarField.intensityAt(G, h + dh, v + dv, kh, kv); I.push({ v, a }); if (a.cd > top) top = a.cd; }
+    const W = CUT.locate === 'hump' && noisy && CUT.fit ? I.map((x) => ({ v: x.v, a: RF.FarField.intensityAt(G, h + dh, x.v + dv, Math.max(kh, CUT.wideKh), kv) })) : null;
     const supMax = new Array(I.length + 1).fill(0); for (let q = I.length - 1; q >= 0; q--) supMax[q] = Math.max(supMax[q + 1], I[q].a.cd > 0 ? I[q].a.cd : 0);      // brightest at or above each scan point
     const kd = Math.round((dvd + CUT.gap) / scan);
     let best = null, bestTop = null;
@@ -283,13 +293,13 @@
       if (!best || g > best.g) best = st;
       if (noisy && CUT.above > 0 && supMax[Math.min(I.length, q + kd)] <= CUT.above * a.cd && (!bestTop || g > bestTop.g)) bestTop = st;
     }
-    if (noisy && CUT.fit && CUT.boot > 0) { const r = bootCut(I, h + dh, v1, scan, dvd, top, v0 + dv, prior); if (r) return r; }
-    if (noisy && CUT.fit) return fitCut(I, G, h, v1, scan, dvd, kh, kv, dh, dv, top, prior) || bestTop || (best && Object.assign(best, { soft: CUT.above > 0 }));
+    if (noisy && CUT.fit && CUT.boot > 0) { const r = bootCut(I, h + dh, v1, scan, dvd, top, v0 + dv, prior, W); if (r) return r; }
+    if (noisy && CUT.fit) return fitCut(I, G, h, v1, scan, dvd, kh, kv, dh, dv, top, prior, W) || bestTop || (best && Object.assign(best, { soft: CUT.above > 0 }));
     return bestTop || (best && Object.assign(best, { soft: noisy && CUT.above > 0 }));   // soft: no step had darkness above it (a traced beam without a cut-off)
   }
   // the CUT.fit edge (see CUT): I = the scan's readings {v, a: {cd, sd, neff}} at `scan` spacing from scanCut
-  function fitCut(I, G, h, v1, scan, dvd, kh, kv, dh, dv, top, prior) {
-    const e = fitEdge(I, v1, scan, dvd, top, prior); if (!e) return null; const q = e.q, n = I.length, d = e.d;
+  function fitCut(I, G, h, v1, scan, dvd, kh, kv, dh, dv, top, prior, W) {
+    const e = fitEdge(I, v1, scan, dvd, top, prior, W); if (!e) return null; const q = e.q, n = I.length, d = e.d;
     // the raw G near the fitted edge: the best raw 0.1° step within ±1 step of it
     let rb = null;
     for (let k = Math.max(0, q - 1); k <= Math.min(n - 1 - d, q + 1); k++) {
@@ -302,26 +312,27 @@
   }
   // the CUT.boot edge (see CUT): bootstrap copies of the scan readings I, re-fitted with fitEdge.  key = the scan's position (seeds the copies).
   const quant = (x) => Math.round(x * 1e4) | 0;
-  function bootCut(I, hKey, v1, scan, dvd, top, vKey, prior) {
-    const e0 = fitEdge(I, v1, scan, dvd, top, prior); if (!e0) return null;
+  function bootCut(I, hKey, v1, scan, dvd, top, vKey, prior, W) {
+    const e0 = fitEdge(I, v1, scan, dvd, top, prior, W); if (!e0) return null;
     const K = CUT.boot, d = e0.d, n = I.length, base = RF.rng.streamSeed(quant(hKey) ^ 0x2c1b3c6d, quant(vKey)), vs = new Float64Array(K).fill(NaN), gs = new Float64Array(K).fill(NaN);
     const raw = (J, v) => { const q = Math.round((v - dvd / 2 - J[0].v) / scan); if (q < 0 || q + d >= n) return NaN; const a = J[q].a.cd, b = J[q + d].a.cd; return a > 0 && b > 0 ? Math.log10(a / b) : NaN; };
     const rng = new RF.rng.Rng(base), gauss = () => { let u = 0; while (u <= 1e-12) u = rng.next(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng.next()); };
     for (let j = 0; j < K; j++) {
       const J = I.map((x) => { const a = x.a, sd = a.sd > 0 ? a.sd : 0, cd = a.cd > 0 ? Math.max(0, a.cd + sd * gauss()) : a.cd; return { v: x.v, a: { cd, sd, neff: a.neff } }; });
-      const e = fitEdge(J, v1, scan, dvd, top, prior); if (e) { vs[j] = e.v; gs[j] = raw(J, e.v); }
+      const e = fitEdge(J, v1, scan, dvd, top, prior, W); if (e) { vs[j] = e.v; gs[j] = raw(J, e.vPeak); }   // G at the hump's peak, the edge at its centre ('peak': the same place)
     }
     const ok = Array.from(vs).filter(Number.isFinite); if (ok.length < K / 2) return null;   // most copies found no edge: leave it to the single fit
-    const v = CUT.bootPos === 'fit' ? e0.v : quantile(ok, 0.5), g = raw(I, v), gOk = Array.from(gs).filter(Number.isFinite);
+    // bootPos 'mean' (12-27): the copies' mean edge — continuous in the data, so two near-equal steps blend by how often each wins instead of flipping
+    const v = CUT.bootPos === 'fit' ? e0.v : CUT.bootPos === 'mean' ? ok.reduce((s, x) => s + x, 0) / ok.length : quantile(ok, 0.5), vG = CUT.bootPos === 'fit' || CUT.bootPos === 'mean' ? e0.vPeak : v, g = raw(I, vG), gOk = Array.from(gs).filter(Number.isFinite);
     if (!Number.isFinite(g)) return null;
-    const qv = Math.round((v - dvd / 2 - I[0].v) / scan), a = I[qv].a, b = I[qv + d].a, sgShot = Math.hypot(a.sd / a.cd, b.sd / b.cd) / Math.LN10;
+    const qv = Math.round((vG - dvd / 2 - I[0].v) / scan), a = I[qv].a, b = I[qv + d].a, sgShot = Math.hypot(a.sd / a.cd, b.sd / b.cd) / Math.LN10;
     // sv floor: one scan step's quantisation (the copies can all land on one step)
     const sv = Math.max(scan / Math.sqrt(12), (quantile(ok, 0.84) - quantile(ok, 0.16)) / 2), sgBoot = gOk.length >= K / 2 ? (quantile(gOk, 0.84) - quantile(gOk, 0.16)) / 2 : NaN;
-    return { g, sg: Number.isFinite(sgBoot) ? Math.max(sgShot, sgBoot) : sgShot, v, sv, vs, gCopies: gOk, boot: ok.length, fit: true, gSmooth: e0.gSmooth, soft: e0.soft };
+    return { g, sg: Number.isFinite(sgBoot) ? Math.max(sgShot, sgBoot) : sgShot, v, vG, sv, vs, gCopies: gOk, boot: ok.length, fit: true, gSmooth: e0.gSmooth, soft: e0.soft };
   }
   function quantile(a, p) { const s = a.slice().sort((x, y) => x - y), x = p * (s.length - 1), i = Math.floor(x); return i + 1 < s.length ? s[i] + (x - i) * (s[i + 1] - s[i]) : s[i]; }
   // the CUT.fit edge from readings alone: { q (step index), d (steps per dvd), v (sub-step edge position), gSmooth, soft } or null
-  function fitEdge(I, v1, scan, dvd, top, prior) {
+  function fitEdge(I, v1, scan, dvd, top, prior, W) {
     const n = I.length, y = new Float64Array(n), w = new Float64Array(n);
     for (let q = 0; q < n; q++) { const a = I[q].a; if (a.cd > 0) { y[q] = Math.log10(a.cd); w[q] = 1; } }   // equal weights: inverse-variance weights differ ~100× across an edge and drag the smooth edge to the dark side
     const R = Math.max(1, Math.ceil(3 * CUT.sigma / scan)), ys = new Float64Array(n), ok = new Uint8Array(n);
@@ -347,6 +358,7 @@
     // any) within CUT.tie σ of the steepest, merged when closer than CUT.tieSep° (one edge's shoulders).  σ of a smooth step from the
     // readings' own σ (log units) through the smoothing weights.  A clearly steeper step elsewhere still wins.
     const band = Array.isArray(prior) ? prior : Number.isFinite(prior) ? [prior, prior] : null;
+    if (CUT.locate === 'hump') return humpEdge(I, W, ys, ok, gs, q, qt, above, n, d, R, scan, dvd, band);
     if (CUT.tie > 0 && band && band.every(Number.isFinite)) {
       let sw = 0, sw2 = 0; for (let k = -R; k <= R; k++) { const u = k * scan / CUT.sigma, ww = Math.exp(-0.5 * u * u); sw += ww; sw2 += ww * ww; }
       const fac = Math.sqrt(sw2) / sw, sy = (k) => { const a = I[k].a; return a.cd > 0 && a.sd > 0 ? a.sd / a.cd / Math.LN10 : 0; };
@@ -364,7 +376,54 @@
     }
     let off = 0;                                                       // parabola through (q−1, q, q+1): vertex offset in steps, clamped to ±½
     if (q > 0 && isFinite(gs[q - 1]) && isFinite(gs[q + 1])) { const den = gs[q - 1] - 2 * gs[q] + gs[q + 1]; if (den < 0) off = Math.max(-0.5, Math.min(0.5, 0.5 * (gs[q - 1] - gs[q + 1]) / den)); }
-    return { q, d, v: I[q].v + off * scan + dvd / 2, gSmooth: gs[q], soft: qt < 0 && CUT.above > 0 };
+    const vq = I[q].v + off * scan + dvd / 2;
+    return { q, d, v: vq, vPeak: vq, gSmooth: gs[q], soft: qt < 0 && CUT.above > 0 };
+  }
+  // CUT.locate 'hump' (see CUT): ys / ok the smooth log profile, gs its qualifying smooth steps (NaN where a step does not count), q the steepest
+  function humpEdge(I, W, ys, ok, gs, q, qt, above, n, d, R, scan, dvd, band) {
+    const smooth = (J) => { const y = new Float64Array(n), o = new Uint8Array(n);
+      for (let a = 0; a < n; a++) { let sw = 0, sy = 0;
+        for (let k = Math.max(0, a - R); k <= Math.min(n - 1, a + R); k++) { if (!(J[k].a.cd > 0)) continue; const u = (k - a) * scan / CUT.sigma, ww = Math.exp(-0.5 * u * u); sw += ww; sy += ww * Math.log10(J[k].a.cd); }
+        if (sw > 0) { y[a] = sy / sw; o[a] = 1; } }
+      return { y, o }; };
+    const pool = (k) => isFinite(gs[k]) && (qt < 0 || above[k]);
+    const isMax = (k) => !((k > 0 && isFinite(gs[k - 1]) && gs[k - 1] > gs[k]) || (k + 1 < n && isFinite(gs[k + 1]) && gs[k + 1] > gs[k]));
+    // 1. candidates: local maxima within CUT.tieRel of the steepest, merged within CUT.tieSep (one edge's shoulders)
+    const cands = [];
+    for (let k = 0; k < n; k++) {
+      if (!pool(k) || !(gs[k] >= gs[q] * (1 - CUT.tieRel)) || !isMax(k)) continue;
+      const last = cands[cands.length - 1];
+      if (last !== undefined && (k - last) * scan < CUT.tieSep) { if (gs[k] > gs[last]) cands[cands.length - 1] = k; continue; }
+      cands.push(k);
+    }
+    if (!cands.length) cands.push(q);
+    // 2. ties: steepest on the wide scan (its best smooth step within ±tieSep/2), then the nearest to the band
+    let pick = cands[0];
+    if (cands.length > 1) {
+      const wd = W ? smooth(W) : null, half = Math.max(1, Math.round(CUT.tieSep / 2 / scan));
+      const gw = (k) => { if (!wd) return 0; let b = -Infinity; for (let j = Math.max(0, k - half); j <= Math.min(n - 1 - d, k + half); j++) if (wd.o[j] && wd.o[j + d]) b = Math.max(b, wd.y[j] - wd.y[j + d]); return b; };
+      const dist = (k) => { if (!band || !band.every(Number.isFinite)) return 0; const v = I[k].v + dvd / 2; return v < band[0] ? band[0] - v : v > band[1] ? v - band[1] : 0; };
+      const sc = cands.map((k) => ({ k, w: gw(k), dd: dist(k) })), wBest = Math.max(...sc.map((s) => s.w));
+      const tied = isFinite(wBest) ? sc.filter((s) => s.w >= wBest - CUT.tieRel * Math.abs(wBest)) : sc;
+      tied.sort((a, b) => a.dd - b.dd || b.w - a.w); pick = (tied[0] || sc[0]).k;
+    }
+    // 3. the hump around the pick: every smooth step ≥ half its peak (floor and darkness rules do not trim it), gaps < walkGap bridged
+    let yh = ys, oh = ok;
+    if (CUT.humpSigma > CUT.sigma) { const R2 = Math.max(1, Math.ceil(3 * CUT.humpSigma / scan)); yh = new Float64Array(n); oh = new Uint8Array(n);
+      for (let a = 0; a < n; a++) { let sw = 0, sy = 0; for (let k = Math.max(0, a - R2); k <= Math.min(n - 1, a + R2); k++) { if (!(I[k].a.cd > 0)) continue; const u = (k - a) * scan / CUT.humpSigma, ww = Math.exp(-0.5 * u * u); sw += ww; sy += ww * Math.log10(I[k].a.cd); } if (sw > 0) { yh[a] = sy / sw; oh[a] = 1; } } }
+    const ga = (k) => (k >= 0 && k + d < n && oh[k] && oh[k + d] ? yh[k] - yh[k + d] : NaN);
+    // the hump's peak on the broad profile: the local maximum nearest the pick
+    { let k = pick; for (let it = 0; it < n; it++) { const up = ga(k + 1), dn = ga(k - 1), g = ga(k); if (up > g) k++; else if (dn > g) k--; else break; } pick = k; }
+    const hp = ga(pick) / 2, gapK = Math.max(1, Math.round(CUT.walkGap / scan));
+    const walk = (dir) => { let edge = pick, miss = 0; for (let k = pick + dir; k >= 0 && k + d < n; k += dir) { const g = ga(k); if (g >= hp) { edge = k; miss = 0; } else if (++miss > gapK) break; } return edge; };
+    const lo = walk(-1), hi = walk(1);
+    // sub-step: the half-height crossings, linear between the last sample above half and the next one
+    const cross = (k, dir) => { const g0 = ga(k), g1 = ga(k + dir); return isFinite(g1) && g0 > g1 ? k + dir * (g0 - hp) / (g0 - g1) : k + dir * 0.5; };
+    const vLo = I[0].v + cross(lo, -1) * scan, vHi = I[0].v + cross(hi, 1) * scan, vPeak = I[pick].v + dvd / 2;
+    // CUT.center 'centroid': the step-weighted mean position over the hump (every sample ≥ half), less sensitive to where noise crosses the half line
+    let vC = (vLo + vHi) / 2;
+    if (CUT.center === 'centroid') { let sw = 0, sv = 0; for (let k = lo; k <= hi; k++) { const g = ga(k); if (g >= hp) { sw += g - hp; sv += (g - hp) * (I[0].v + k * scan); } } if (sw > 0) vC = sv / sw; }
+    return { q: pick, d, v: vC + dvd / 2, vPeak, width: vHi - vLo, gSmooth: isFinite(gs[pick]) ? gs[pick] : ga(pick), soft: qt < 0 && CUT.above > 0, cands: cands.length };
   }
   /* evaluate one constraint at sampling offset (dh, dv) — reading the beam at (h + dh, v + dv) is the lamp re-aimed by
    * (−dh, −dv).  Returns rows { value, sd, at: [h, v], bound, isMin, margin, verdict, soft } (zones/min: the dimmest
@@ -456,7 +515,9 @@
    * (less winner's curse) and REPORTS the plain reading.  AIM.expected = false restores the label rules.  (10-09)                                         */
   // AIM.onlyFails: the lab re-aims to make a lamp PASS — with no sure fail at the instrumental aim, the box is not searched.  Before, rows within noise of
   // their bounds let ±0.5° moves tie and noise picked the side (one design, 3 seeds: h −0.5 / +0.5 / 0).  false = search the box whenever it helps.  (10-10)
-  const AIM = { expected: true, hyst: 0.5, tie: 0.1, pointLcb: 1, onlyFails: true, noCutDesign: true };
+  // AIM.noCutDesign false (12-27, Anya): a soft edge (no darkness above it) is aimed by the middle of its ramp like any other and pays at the sharpness row; judging it as
+  // designed let a seat escape the aim by softening its edge.  Only a beam with no edge at all is judged as designed.
+  const AIM = { expected: true, hyst: 0.5, tie: 0.1, pointLcb: 1, onlyFails: true, noCutDesign: false };
   const Phi = (z) => { const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z / 2); return z >= 0 ? (1 + y) / 2 : (1 - y) / 2; };
   const pFail = (r, push) => {
     if (!isFinite(r.value) || !isFinite(r.bound) || !(r.sd > 0)) return r.verdict === 'fail' ? 1 : r.verdict === 'pass' ? 0 : 0.5;
