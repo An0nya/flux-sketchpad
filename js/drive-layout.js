@@ -50,7 +50,7 @@
   const TABS = [['look', 'Look'], ['lighting', 'Lighting'], ['scene', 'Scene'], ['performance', 'Performance'], ['details', 'Details'], ['timings', 'Timings']];
   const SUBS = [['oncoming', 'Oncoming'], ['ours', 'Ours'], ['lamps', 'Lamps'], ['glare', 'Glare']];
   const RIGHT = ['details', 'timings'];
-  const KEY = { tab: 'flux/driveTab', sub: 'flux/driveSub', rtab: 'flux/driveRightTab', adv: 'flux/driveAdvanced', advTab: 'flux/driveAdvancedTab' };
+  const KEY = { tab: 'flux/driveTab', sub: 'flux/driveSub', rtab: 'flux/driveRightTab', adv: 'flux/driveAdvanced', advTab: 'flux/driveAdvancedTab', strip: 'flux/driveStrip' };
   // panel open state is remembered per mode (push and overlay start differently); key e.g. flux/driveLeftOpen:push
   const openKey = (side, mode) => 'flux/drive' + (side === 'left' ? 'Left' : 'Right') + 'Open:' + mode;
   const load = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } };
@@ -70,6 +70,7 @@
   const SHAPES = { wide: 16 / 9, '3:4': 3 / 4, square: 1 };
   const shapeOf = (pref, tall, open) => { const s = SHAPES[pref] ? pref : 'wide'; return s === '3:4' && tall && open ? 'square' : s; };
   function aspectOf(ui) { const L = ui.driveLayout; return SHAPES[L && L.shape ? L.shape : shapeOf(ui.dvOpts && ui.dvOpts.canvasShape, false, false)]; }
+  const COMPACT_H = 330, compactOf = (mode, h) => mode === 'overlay' && h > 0 && h < COMPACT_H;
   const openDefault = (side, mode, w) => (mode === 'overlay' ? false : side === 'left' || mode === 'stack' || w >= RIGHT_MIN);
 
   // build: the skeleton, once, inside the bar. Returns the parts; ui.driveLayout keeps them.
@@ -84,6 +85,9 @@
     L.staging = E('div', { class: 'dl-staging', hidden: '' });   // where creators append; place() empties it
     const grab = (side) => { const g = E('button', { type: 'button', class: 'dl-grab', 'data-dl-grab': side, 'aria-label': side === 'left' ? 'Show or hide the controls' : 'Show or hide details and timings' }); g.addEventListener('click', () => { toggle(ui, side); wake(ui); }); return g; };
     const tabRow = (list, cls, attr, pick) => { const row = E('div', { class: cls, role: 'tablist' }); for (const [id, label] of list) { const b = E('button', { type: 'button', role: 'tab', [attr]: id }, label); b.addEventListener('click', () => { pick(id); wake(ui); }); row.append(b); } return row; };
+    // SMALL VIEW (12-28): in a short floating host the strip's rows would cover most of the picture, so it folds behind this button (remembered)
+    L.more = E('button', { type: 'button', class: 'dl-more', 'data-dl-more': '', 'aria-expanded': 'false', title: 'Show or hide the traffic, speed, high beam and glare controls' }, 'Controls');
+    L.more.addEventListener('click', () => { save(KEY.strip, load(KEY.strip, 'false') !== 'true'); layout(ui); }); L.top.append(L.more);
     L.tabs = tabRow(TABS, 'dl-tabs', 'data-dl-tab', (id) => select(ui, { tab: id }));
     L.rtabs = tabRow(TABS.filter(([id]) => RIGHT.includes(id)), 'dl-tabs', 'data-dl-rtab', (id) => select(ui, { rtab: id }));
     L.subRow = tabRow(SUBS, 'dl-seg', 'data-dl-sub', (id) => select(ui, { sub: id }));
@@ -160,6 +164,7 @@
     if (w && h) { L.tall = isTall(w, h); L.mode = modeOf(ui.dvOpts && ui.dvOpts.panelMode, w, h, L.tall); L.w = w; }
     L.root.classList.toggle('dl-tall', !!L.tall); L.root.classList.toggle('dl-wide', !L.tall);
     const mode = L.mode || 'push'; L.root.classList.toggle('dl-overlay', mode === 'overlay'); L.root.classList.toggle('dl-push', mode === 'push');
+    if (h) L.compact = !L.tall && compactOf(mode, h); { const on = load(KEY.strip, 'false') === 'true'; L.root.classList.toggle('dl-compact', !!L.compact); L.root.classList.toggle('dl-compact-open', on); L.more.setAttribute('aria-expanded', String(on)); L.more.setAttribute('aria-pressed', String(on)); }
     for (const side of ['left', 'right']) { const v = load(openKey(side, mode), null); (side === 'left' ? L.left : L.right).setAttribute('data-open', String(v === null ? openDefault(side, mode, L.w || 0) : v === 'true')); }
     L.shape = shapeOf(ui.dvOpts && ui.dvOpts.canvasShape, !!L.tall, L.left.getAttribute('data-open') === 'true');
     if (L.tall) { put(L.sheet, L.strip); put(L.sheet, L.left); sheetLayout(ui); }
@@ -210,6 +215,7 @@
     if (ui.layoutGrid) ui.layoutGrid();   // a viewport resize fires layoutGrid via ResizeObserver (async); reveal can run before it, leaving the grid — and the drive bar's host — stale (UX1: 430→1500 inline left the host at 355 px instead of ~880)
     layout(ui);   // the drive layout follows the host's size: stale tall/mode left the panel in the wrong state
     const e = L.root.querySelector(selector) || document.querySelector(selector); if (!e) return false;
+    if (L.compact && L.strip.contains(e) && load(KEY.strip, 'false') !== 'true') { save(KEY.strip, true); layout(ui); }
     const pane = e.closest('[data-dl-pane]'), sub = e.closest('[data-dl-subpane]');
     if (pane) { const id = pane.getAttribute('data-dl-pane'); select(ui, RIGHT.includes(id) && !L.tall ? { rtab: id } : { tab: id }); if (RIGHT.includes(id)) setOpen(ui, 'right', true); else setOpen(ui, 'left', true); }
     if (sub) select(ui, { sub: sub.getAttribute('data-dl-subpane') });
@@ -306,5 +312,5 @@
     const s = L.stage.getBoundingClientRect(), r = el.getBoundingClientRect();
     return s.width > 0 && s.height > 0 ? { x: s.left - r.left, y: s.top - r.top, w: s.width, h: s.height } : null;
   }
-  RF.DriveLayout = { ANIM_MS, LAYOUT, TOP, STRIP, TABS, SUBS, isTall, modeOf, openDefault, PUSH_MIN, RIGHT_MIN, SHAPES, shapeOf, aspectOf, build, place, layout, select, reveal, setOpen, unplaced, stageBox, DETENTS, SHEET_MIN, detentsFor, detents, setSheet, sheetModeOf };
+  RF.DriveLayout = { ANIM_MS, LAYOUT, TOP, STRIP, TABS, SUBS, isTall, modeOf, compactOf, openDefault, PUSH_MIN, RIGHT_MIN, SHAPES, shapeOf, aspectOf, build, place, layout, select, reveal, setOpen, unplaced, stageBox, DETENTS, SHEET_MIN, detentsFor, detents, setSheet, sheetModeOf };
 })(typeof window !== 'undefined' ? window : globalThis);

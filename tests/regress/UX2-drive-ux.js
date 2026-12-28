@@ -85,7 +85,7 @@
           ok('UX3 game dock preserves the actual picture '+JSON.stringify({popout,state,open,fit}),m.gameBelow&&m.gameOverlap<=.20,{game:m.game,render:m.render,picture:m.picture,overlap:m.gameOverlap,below:m.gameBelow});
           if(popout)ok('UX3 full viewport overlay and toolbar clearance '+JSON.stringify({state,open,fit}),m.popout.left===0&&m.popout.top===0&&Math.abs(m.popout.right-innerWidth)<1&&Math.abs(m.popout.bottom-innerHeight)<1&&m.safe,m.popout);
           // stacked (10-29 bottom sheet): closed keeps the strip's first row, the speed slider; in a game the anim bar's controls (oncoming headlamps, high beam) hide, as V.bar did
-          const stowed=m.mode==='stack'&&!open, gaming=state!=='drive', want=['scene','play','toggle',...(stowed?['speed']:['oncoming','preceding','speed','glare','ev',...(gaming?[]:['traffic-beams','high-beam'])])];
+          const stowed=m.mode==='stack'&&!open, gaming=state!=='drive', folded=!!u.driveLayout.compact, want=['scene','play','toggle',...(folded?['BUTTON']:stowed?['speed']:['oncoming','preceding','speed','glare','ev',...(gaming?[]:['traffic-beams','high-beam'])])];
           ok('UX2 top bar and strip hold only the driving controls',m.primary.length===want.length&&want.every(k=>m.primary.includes(k)),{got:m.primary,want});
           if(open&&state==='drive')ok('UX2 every control is placed in a tab and reachable',m.unplaced.length===0&&['wetness','wetSheen','onMode'].every(k=>DL.reveal(u,'[data-dv='+k+']')&&visible(u.driveBar.querySelector('[data-dv='+k+']')))&&['tiles','gpu-renderer','fps-counter','debug-timings','endless-details'].every(k=>DL.reveal(u,'[data-anim='+k+']')&&visible(u.driveBar.querySelector('[data-anim='+k+']'))),m.unplaced);
         }

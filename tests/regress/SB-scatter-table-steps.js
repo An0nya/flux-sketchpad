@@ -60,7 +60,7 @@ const BREAK = !!process.env.SCATTER_TABLE_STEPS_BREAK || process.argv.includes('
   try {
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 950 } })).newPage();
     page.on('pageerror', (e) => errors.push(String(e)));
-    await page.goto('http://127.0.0.1:' + port + '/index.html');
+    await page.addInitScript(() => { localStorage.setItem('flux/driveView', localStorage.getItem('flux/driveView') || '{}'); }); await page.goto('http://127.0.0.1:' + port + '/index.html');
     // the house predicate is RF.UI.loadScene (AC-air-cache-generations.js:19, ASK1-3:39), 60 s. My
     // first version waited for RF.DriveAnim._.V.three, and threw: `V.three` is created LAZILY on the
     // first drive render (drive-anim.js:1689 disposes it; :1754 gates it on V.g), so it does not exist

@@ -12,7 +12,7 @@ async function openPage(browser, stored) {
   await page.route('**/favicon.ico', route => route.fulfill({ status: 204, body: '' }));
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.addInitScript(stored => { localStorage.clear(); if (stored) localStorage.setItem('flux/driveView', JSON.stringify(stored)); }, stored || null);
+  await page.addInitScript(stored => { localStorage.clear(); localStorage.setItem('flux/driveView', JSON.stringify(stored || {})); }, stored || null);
   await page.goto('http://127.0.0.1:' + port + '/index.html');
   await page.waitForFunction(() => window.RF?.UI?.loadScene);
   // Drive controls are built only when the drive pane is drawn: switch to Drive mode, then the Drive tab (data-disp=drive).

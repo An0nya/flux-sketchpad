@@ -35,4 +35,5 @@ ok('6. a beam step in clear air starts the light haze; chosen weather stays', P.
 ok('6. a chosen glare strength stays', !('glare' in P.stepPatch(apply(def(), { glare: 'rain' }), 'glare', 'perceptual')));
 { const touched = new Set(P.LEVELS.flatMap((l) => Object.keys(P.levelPatch(def(), l[0])))), keep = ['scene', 'mountainPass', 'wetness', 'wet', 'weather', 'trafficDensity', 'trafficBeams', 'speed', 'seed', 'streetLamps', 'gpuRenderer', 'minFps'];
   ok('7. a look never touches the scene, weather, traffic or speed', keep.every((k) => !touched.has(k)), keep.filter((k) => touched.has(k))); }
+{ const s = P.starterPatch(def()), o = apply(def(), s); ok('8. the first-visit look: endless road with traffic, eye glare off, no HDR, a picture that adapts', s.freeRoad && s.mountainPass && s.oncoming && s.glare === 'off' && s.dynamicResolution === true && !('hdrOut' in s) && ['trees', 'roadside', 'terrain', 'wet', 'shadows', 'fog', 'glare'].every((g) => P.stepOf(o, g) === P.STARTER[g])); }
 console.log(fails ? fails + ' FAILED' : 'all drive-presets checks passed'); process.exitCode = fails ? 1 : 0;

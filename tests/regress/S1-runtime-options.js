@@ -65,7 +65,7 @@ const OPTS = [
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
-  await page.addInitScript(() => { localStorage.setItem('flux/photosafeNotice', 'dismissed'); localStorage.setItem('flux/guideSeen', '1'); });
+  await page.addInitScript(() => { localStorage.setItem('flux/driveView', localStorage.getItem('flux/driveView') || '{}'); localStorage.setItem('flux/photosafeNotice', 'dismissed'); localStorage.setItem('flux/guideSeen', '1'); });
   await page.goto('http://127.0.0.1:' + port + '/index.html');
   await page.waitForFunction(() => window.RF && RF.UI && RF.UI.store, null, { timeout: 90000 });
   await page.evaluate(() => { document.querySelector('button[data-mode="D"]').click(); document.querySelector('button[data-disp="drive"]').click(); });

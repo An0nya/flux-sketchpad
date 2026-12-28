@@ -3766,6 +3766,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
     V.popScroll = { x: root.scrollX, y: root.scrollY, focus: document.activeElement, style: document.body.getAttribute('style') };
     pop.append(head, stage); document.body.append(pop); V.pop = pop; V.popStage = stage;
     Object.assign(document.body.style, { position: 'fixed', top: -V.popScroll.y + 'px', left: -V.popScroll.x + 'px', width: '100%', overflow: 'hidden' });
+    if (RF.DriveTips) RF.DriveTips.large(ui);
     st.popout = true;          // opening/closing preserves the current playback state
     V.onKey = (e) => {
       if (e.key === 'Escape' && S(ui).popout) { e.preventDefault(); e.stopPropagation(); closePop(ui); }
@@ -3781,6 +3782,7 @@ fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 *
   function closePop(ui) {
     const st = S(ui); if (!st.popout) return; st.popout = false; V.cardPop = false;
     document.removeEventListener('keydown', V.onKey, true); if (V.ro) { V.ro.disconnect(); V.ro = null; }
+    if (RF.DriveTips) RF.DriveTips.stop();
     const pop = V.pop, saved = V.popScroll; V.pop = null; V.popStage = null;
     mount(ui); if (pop) pop.remove();
     if (saved) { if (saved.style === null) document.body.removeAttribute('style'); else document.body.setAttribute('style', saved.style); }

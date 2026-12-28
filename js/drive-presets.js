@@ -114,6 +114,15 @@
     const l = LEVELS.find((x) => x[0] === id); if (!l) return null;
     return Object.assign({}, ...GROUPS.map((g) => stepPatch(o, g.id, l[2][g.id])));
   }
+  // the endless 3D road, as the scene menu picks it: with traffic, and flat-card trees unless a tree step was chosen
+  const freeRoadPatch = (o) => Object.assign({ mountainPass: true, freeRoad: true, oncoming: true, preceding: true }, stepOf(o, 'trees') === 'classic' ? stepPatch(o, 'trees', 'cards') : {});
+  /* STARTER (12-28, Anya: what a new visitor sees first). The endless road at the Balanced steps, but with eye glare off (it can flash, and the notice says it is off) and a picture that shrinks to
+     hold the frame rate. Written once as ordinary saved options, when somebody opens Drive for the first time by its button; the shipped defaults stay as they are. */
+  const STARTER = { trees: 'cards', roadside: 'mesh', terrain: 'detailed', wet: 'simple', shadows: 'cars', fog: 'low', glare: 'off', resolution: 'standard' };
+  function starterPatch(o) {
+    const r = freeRoadPatch(o || {}); for (const g of GROUPS) Object.assign(r, stepPatch(Object.assign({}, o, r), g.id, STARTER[g.id]));
+    return Object.assign(r, { dynamicResolution: true, seed: 13 });   // seed 13 (picked from pictures of eight): a lit suburban street with houses, people and traffic; on the dark rural seeds only the beam's patch shows
+  }
   // the whole-look level: every group at that level's step. A group hidden in this scene does not count.
   function levelOf(o) {
     const at = {}; for (const g of GROUPS) if (!g.shown || g.shown(o)) at[g.id] = stepOf(o, g.id);
@@ -149,5 +158,5 @@
       s.value = at[i]; what.textContent = step ? step[3] + '.' + (g.note && at[i] !== g.steps[0][0] ? ' ' + g.note : '') : 'changed by hand in Advanced.';
     });
   }
-  RF.DrivePresets = { GROUPS, ROWS, LEVELS, stepOf, stepPatch, levelOf, levelPatch, build, sync };
+  RF.DrivePresets = { GROUPS, ROWS, LEVELS, stepOf, stepPatch, levelOf, levelPatch, freeRoadPatch, starterPatch, STARTER, build, sync };
 })(typeof window !== 'undefined' ? window : globalThis);

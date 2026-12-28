@@ -1998,7 +1998,7 @@
     for (const b of document.querySelectorAll('.modes button')) b.addEventListener('click', () => ui.setMode(b.dataset.mode));
     document.querySelector('[data-control="tgt.res"]').addEventListener('change', () => { ui.vLeft.fitted = ui.vHeat.fitted = false; });
     document.querySelector('[data-control-view="surfaceView"]').addEventListener('change', (e) => { ui.surfaceView = e.target.value; ui.sceneDirty = true; schedule(); });
-    for (const b of document.querySelectorAll('#heat-display button')) b.addEventListener('click', () => setDisplay(b.dataset.disp));
+    for (const b of document.querySelectorAll('#heat-display button')) b.addEventListener('click', () => { const first = b.dataset.disp === 'drive' && RF.DriveTips && RF.DriveTips.firstOpen(ui); setDisplay(b.dataset.disp); if (first) RF.DriveTips.start(ui, true); });
     // reset zoom on the target canvases (button or double-click)
     const resetView = (w) => { if (w === 'heat') ui.vHeat.fitted = false; else ui.vLeft.fitted = ui.vPick.fitted = ui.vProf.fitted = false; drawHeat(); ui.sceneDirty = true; schedule(); };
     for (const b of document.querySelectorAll('[data-reset]')) b.addEventListener('click', () => { if (b.dataset.reset === 'heat' && ui.display === 'drive') { ui.dvAnim && ui.dvAnim.popout ? RF.DriveAnim.closePop(ui) : RF.DriveAnim.openPop(ui); } else resetView(b.dataset.reset); });
@@ -2158,6 +2158,7 @@
     rb.id = 'btn-reset'; reset.replaceWith(rb);
     const guide = document.getElementById('first-guide');
     document.getElementById('btn-help').addEventListener('click', () => { guide.hidden = !guide.hidden; });
+    document.getElementById('guide-drive').addEventListener('click', () => { document.getElementById('guide-close').click(); if (ui.store.scene.mode !== 'D') ui.setMode('D'); ui.setPane('result', 'activate'); setDisplay('drive'); RF.DriveTips.start(ui, true); });
     document.getElementById('guide-close').addEventListener('click', () => { guide.hidden = true; try { localStorage.setItem('flux/guideSeen', '1'); } catch (e) { /* ignore */ } });
     try { guide.hidden = ui.safeMode || localStorage.getItem('flux/guideSeen') === '1'; } catch (e) { guide.hidden = ui.safeMode; }
     const sel = document.getElementById('preset-select');

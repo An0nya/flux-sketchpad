@@ -11,7 +11,7 @@ let fails = 0; const ok = (n, c, d) => { console.log((c ? '[PASS] ' : '[FAIL] ')
     const page = await (await browser.newContext({ viewport: { width: 1400, height: 950 } })).newPage();
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => { const t = m.text(); if (m.type() === 'info' && t.startsWith('{"kind":"drive-timeline"')) lines.push(t); });
-    await page.goto('http://127.0.0.1:' + port + '/index.html'); await page.waitForFunction(() => window.RF?.UI?.loadScene, null, { timeout: 60000 });
+    await page.addInitScript(() => { localStorage.setItem('flux/driveView', localStorage.getItem('flux/driveView') || '{}'); }); await page.goto('http://127.0.0.1:' + port + '/index.html'); await page.waitForFunction(() => window.RF?.UI?.loadScene, null, { timeout: 60000 });
     await page.addScriptTag({ url: '/tests/regress/UX2-drive-ux.js' }); await page.evaluate(() => UX2Page.ready()); await sleep(1500);
     // Drive is the default view on load: the GL build and the GPU renderer happen in the load event, before any click. Let the renderer come up, then check that event.
     await sleep(3000);
