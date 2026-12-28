@@ -23,6 +23,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npx playwright install --with-deps chromium   # tests/flux-cli.js drives a browser
+      - run: mkdir -p test-reports   # node's junit reporter does not create the folder; without it the run dies before any test
       - name: "node --test (the gate's node: entries)"
         env: { PLAYWRIGHT: "${{ github.workspace }}/tests/runner/pw-shim.js" }
         run: >
