@@ -7,6 +7,13 @@ async function checks(ok) {
   const optics = (sc) => JSON.stringify(sc.groups.A.surfaces.filter((f) => !f.id.startsWith('sb2_bulb_')));
   const clean = (f) => !f.errors.length && !f.violations.envelope.length && !f.violations.keepOut.length && !f.violations.budget;
   ok('SB2 old H4 preset remains axial; assumed sealed-beam preset is transverse', RF.SourcePresets.PRESETS['h4-low'].axis.join() === '1,0,0' && RF.SourcePresets.PRESETS['sealed-beam-assumed-low'].axis.join() === '0,1,0');
+  {  // R37 H4/3-4 and H13/2-4 (read from the sheets 2027-01-01): which filament has which length, and where each one starts
+    const P = RF.SourcePresets.PRESETS, len = (id) => P[id].set.length, near = (x, y) => Math.abs(x - y) < 1e-9;
+    ok('R37 H4: passing filament IC 5.5 mm, driving filament IR 4.5 mm, in both preset pairs', len('h4-low') === 5.5 && len('h4-assembly-low') === 5.5 && len('h4-high') === 4.5 && len('h4-assembly-high') === 4.5);
+    const axial = (beam) => { const src = { pos: [0, 0, 0] }; RF.SourcePresets.apply(src, 'h4-assembly-' + beam); const cup = S.bulbSurfaces(src, Object.assign({}, RF.Solvers.settingsOf(makeScene('7', beam, 'h4'), ID), { assembly: 'auto' })).find((f) => f.id === 'sb2_bulb_cup0'); return 28.5 - cup.P[0]; };
+    ok('R37 H4: passing filament starts at e = 28.5 mm; driving filament ends f = 1.7 mm before it', near(axial('low') - 5.5 / 2, 28.5) && near(axial('high') + 4.5 / 2, 28.5 - 1.7), axial('low') + ' / ' + axial('high'));
+    ok('R37 H13: 4.6 mm filaments, 1,100 / 1,700 lm at 13.2 V, black top', len('h13-low') === 4.6 && len('h13-high') === 4.6 && P['h13-low'].volts[13.2] === 1100 && P['h13-high'].volts[13.2] === 1700 && P['h13-low'].obscuration.angle === 43);
+  }
   const bad = [];
   for (const lamp of ['7', '5.75']) for (const beam of ['low', 'high']) for (const model of ['sealed', 'h4']) for (const lens of ['none', 'plain', 'fluted']) {
     const sc = makeScene(lamp, beam, model, { lens }), r = RF.Solvers.runSync(sc, ID);

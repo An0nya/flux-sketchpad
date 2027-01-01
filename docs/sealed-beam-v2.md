@@ -20,11 +20,11 @@ Coordinates in this table are bulb-local: axial distance from the seating refere
 
 | Quantity | Model | Status |
 |---|---|---|
-| Low / high luminous filament length | 4.5 / 5.5 mm | R37 H4/4, 12 V nominal |
+| Low / high luminous filament length | 5.5 / 4.5 mm | R37 H4/3–4, 12 V nominal: IC = passing, IR = driving. Swapped before 2027-01-01 |
 | Low filament beginning, e | 28.5 mm from reference plane | R37 H4/2, H4/4. The government sheet explanation explicitly identifies the **“beginning of the passing-beam filament”**; e is not its centre |
 | Gap between nominal filament ends, f | 1.7 mm | R37 H4/4 |
-| Low filament centre | 30.75 mm axial, +0.6 mm above HH | Axial centre derived: e + 4.5/2; height c from H4/4 |
-| High filament centre | 24.05 mm axial, −0.8 mm below HH | Axial centre derived: e − f − 5.5/2; height a from H4/4 |
+| Low filament centre | 31.25 mm axial, +0.6 mm above HH | Axial centre derived: e + 5.5/2; height c from H4/4 |
+| High filament centre | 24.55 mm axial, −0.8 mm below HH | Axial centre derived: e − f − 4.5/2; height a from H4/4 |
 | Shield rim reference | b1 = b2 = 0 at 29.5 and 33 mm | R37 H4/3–4; one lip slopes 15° in the drawing |
 | Shield half-width / bowl shape | radius 3 mm, 16 flat strips over 165°, axial span 28.5–34 mm; front closed by triangle fan | **ASSUMED**. H4/4 leaves p dependent on shield shape. Lowered lip on vehicle right is an assumed mounting orientation; roll can change it |
 | Filament diameter / emission | 1.4 mm; opaque cylinder with Lambertian skin | **ASSUMED**, inherited proxy, not prescribed coil geometry |

@@ -17,7 +17,7 @@
     const env = input.envelope && input.envelope.center && input.envelope.half ? { c0: input.envelope.center[0], h0: input.envelope.half[0] } : null;   // the envelope's far end along x bounds the lens thickness
     return { lamp, f, F, S: designS, actual: S, a, vx, depth, xin, low, env };
   }
-  const ACTIVE = { low: [30.75, 0.6], high: [24.05, -0.8] };
+  const ACTIVE = { low: [31.25, 0.6], high: [24.55, -0.8] };   // filament centres from the reference plane: 28.5 + 5.5/2, and 28.5 - 1.7 - 4.5/2 (H4/3: IC is the passing filament, IR the driving one)
   const activeOf = (src, s) => ACTIVE[/-high$/.test(src.preset || '') ? 'high' : /-low$/.test(src.preset || '') ? 'low' : s.beam];
   const isH4 = (src, s) => s.assembly === 'h4' || (s.assembly === 'auto' && /^h4-assembly-/.test(src.preset || ''));
   function bulbSurfaces(src, s) {

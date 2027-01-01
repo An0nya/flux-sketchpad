@@ -15,8 +15,8 @@ const count = {}; for (const r of rows) count[r.info.source] = (count[r.info.sou
 console.log('\nHEADLINE (' + rows.length + ' presets): ' + Object.entries(count).map(([k, v]) => k + ' ' + v).join(', '));
 
 // 2. Counts. LV1 split LHP531 into 5 presets (94 -> 98); all 5 are owner-known table values: table 26 = 15 assumed + 11 known.
-ok('98 presets in total', rows.length === 98, 'n=' + rows.length);
-ok('source counts are label 38, halogen 13, hid 16, table 26 (15 assumed + 11 known), unset 5', count.label === 38 && count.halogen === 13 && count.hid === 16 && count.table === 26 && count.unset === 5, JSON.stringify(count));
+ok('100 presets in total', rows.length === 100, 'n=' + rows.length);
+ok('source counts are label 38, halogen 15, hid 16, table 26 (15 assumed + 11 known), unset 5', count.label === 38 && count.halogen === 15 && count.hid === 16 && count.table === 26 && count.unset === 5, JSON.stringify(count));
 
 // 3. The owner's values (assumptions, flagged as such).
 const at6500 = ['osram-cslpm1', 'osram-cslnm1', 'osram-hwqp', 'osram-q8wp', 'osram-oslon-bfx-kw4', 'osram-oslon-bfx-kw3', 'k3-48945',
