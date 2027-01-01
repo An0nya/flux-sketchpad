@@ -9,7 +9,8 @@ function makeScene(lamp, beam, model, over) {
   // H4 mounting ASSUMED: driving-filament centre at focus. R37 gives the relative filament spacing (6.7 forward, 1.4 up).
   const offset = beam === 'high' ? [0, 0, 0] : model === 'h4' ? [6.7, 0, 1.4] : [0, 1.5, 2.5];
   const pattern = Object.fromEntries(RF.SealedBeamV2.KNOBS.map((k) => [k[0], k[beam === 'high' ? 6 : 5]]));
-  const values = Object.assign(pattern, { lamp, beam, sourceModel: model, mount: 'fixed', tune: false, tuneAim: 'frozen', tuneSeconds: 0,
+  const values = Object.assign(pattern, { lamp, beam, sourceModel: model, mount: 'fixed', tune: false, tuneAim: 'frozen', tuneSeconds: 0, shield: model !== 'h4',   // an H4's own black top blocks the direct light
+   
     lowFwd: offset[0], lowLeft: offset[1], lowUp: offset[2], sourceFwd: offset[0], sourceLeft: offset[1], sourceUp: offset[2], sourceAz: model === 'h4' ? 0 : 90, sourceEl: 0, sourceRoll: 0 }, over || {});
   sc.solve = { id: ID }; sc.solverSettings = { [ID]: values };
   const s = RF.Solvers.settingsOf(sc, ID);

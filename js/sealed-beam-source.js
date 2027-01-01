@@ -18,8 +18,13 @@
     return { lamp, f, F, S: designS, actual: S, a, vx, depth, xin, low, env };
   }
   const ACTIVE = { low: [31.25, 0.6], high: [24.55, -0.8] };   // filament centres from the reference plane: 28.5 + 5.5/2, and 28.5 - 1.7 - 4.5/2 (H4/3: IC is the passing filament, IR the driving one)
+  // Axial spans from the reference plane (mm), read off sheets H4/1-4; ASSUMED where R37 leaves the shape free.
+  const GLASS = { x0: 14, x1: 45 }, CUP = { x0: 26.9, x1: 37.5 };
+  const tipStart = (R) => 28.95 + R / Math.tan(40 * D2R);   // H4/2: seen from 28.95 mm on the axis, the black top may hide at most a 40° half-angle
   const activeOf = (src, s) => ACTIVE[/-high$/.test(src.preset || '') ? 'high' : /-low$/.test(src.preset || '') ? 'low' : s.beam];
   const isH4 = (src, s) => s.assembly === 'h4' || (s.assembly === 'auto' && /^h4-assembly-/.test(src.preset || ''));
+  // how far ahead of the lit filament's centre the bulb ends (mm); 0 = no bulb there
+  const frontOf = (src, s) => isH4(src, s) && (s.bulbGlass || s.bulbTip) ? GLASS.x1 + 0.01 - activeOf(src, s)[0] : 0;
   function bulbSurfaces(src, s) {
     if (!isH4(src, s)) return [];
     const { a, u, v } = RF.Source.frame(src), active = activeOf(src, s);
@@ -27,24 +32,25 @@
     const surf = [], R = s.bulbRadius, wall = s.bulbWall, ri = R - wall, glass = glassOf(s.bulbIor);
     const tube = (id, r, x0, x1, front, optics) => surf.push({ type: 'rev', id: 'sb2_bulb_' + id, O, W: a, ref: u, seg: { kind: 'line', z0: x0, r0: r, z1: x1, r1: r }, front, optics });
     const disc = (id, x, r, n, optics) => surf.push({ type: 'plane', id: 'sb2_bulb_' + id, P: at(x, 0, 0), n: V.mul(a, n), clip: { kind: 'disc', r }, optics });
+    const { x0: gx0, x1: gx1 } = GLASS;
     if (s.bulbGlass) {
-      tube('glass_outer', R, 20, 36, -1, glass); tube('glass_inner', ri, 20, 36 - wall, 1, glass);
-      disc('glass_front_outer', 36, R, 1, glass); disc('glass_front_inner', 36 - wall, ri, -1, glass);
+      tube('glass_outer', R, gx0, gx1, -1, glass); tube('glass_inner', ri, gx0, gx1 - wall, 1, glass);
+      disc('glass_front_outer', gx1, R, 1, glass); disc('glass_front_inner', gx1 - wall, ri, -1, glass);
       // Rear annulus closes the shell; the central stem/holder is opaque (shape ASSUMED).
-      surf.push({ type: 'rev', id: 'sb2_bulb_glass_back', O, W: a, ref: u, seg: { kind: 'line', z0: 20, r0: ri, z1: 20, r1: R }, front: -1, optics: glass });
-      disc('stem', 20, ri, -1, ABSORB);
+      surf.push({ type: 'rev', id: 'sb2_bulb_glass_back', O, W: a, ref: u, seg: { kind: 'line', z0: gx0, r0: ri, z1: gx0, r1: R }, front: -1, optics: glass });
+      disc('stem', gx0, ri, -1, ABSORB);
     }
-    if (s.bulbTip) { tube('tip_side', R + 0.01, 33, 36.01, 1, ABSORB); disc('tip_front', 36.01, R + 0.01, 1, ABSORB); }
+    if (s.bulbTip) { tube('tip_side', R + 0.01, tipStart(R), gx1 + 0.01, 1, ABSORB); disc('tip_front', gx1 + 0.01, R + 0.01, 1, ABSORB); }
     if (s.bulbCup) {
-      // H4/3 rim plane HH, right lip 15° down; H4/4 passing axis c = 0.6 mm above HH.
-      // Cup radius/length/end-wall form ASSUMED. Both beams retain the same physical cup.
-      const r = s.cupRadius, T = 16, end = Math.PI - 15 * D2R;
-      for (let k = 0; k < T; k++) {
-        const t0 = end * k / T, t1 = end * (k + 1) / T, yz = (t) => [r * Math.cos(t), -r * Math.sin(t)];
-        const [y0, z0] = yz(t0), [y1, z1] = yz(t1), pts = [at(28.5, y0, z0), at(34, y0, z0), at(34, y1, z1), at(28.5, y1, z1)];
-        surf.push({ type: 'plane', id: 'sb2_bulb_cup' + k, P: pts[0], n: V.norm(V.cross(V.sub(pts[1], pts[0]), V.sub(pts[2], pts[0]))), clip: { kind: 'poly', pts3: pts }, optics: ABSORB });
-        const cap = [at(34, 0, 0), at(34, y0, z0), at(34, y1, z1)];
-        surf.push({ type: 'plane', id: 'sb2_bulb_cup_end' + k, P: cap[0], n: a, clip: { kind: 'poly', pts3: cap }, optics: ABSORB });
+      // H4/3-4: a trough under the passing filament. Its closed, rounded end points at the cap, its front end is open towards the tip,
+      // its rims lie in plane HH, and the rim on the vehicle's LEFT is 15° lower (the kick-up on the right of a right-hand-traffic beam).
+      // Radius, length and end form ASSUMED (read off the drawing). Both beams keep the same physical cup.
+      const r = s.cupRadius, xc = CUP.x0 + r, T = 12, K = 4, t = (i) => (15 + 165 * i / T) * D2R, rim = (i) => at(CUP.x1, r * Math.cos(t(i)), -r * Math.sin(t(i)));
+      const P = (i, k) => { const e = Math.PI / 2 * k / K, q = k === K ? 0 : r * Math.cos(e); return at(xc - r * Math.sin(e), q * Math.cos(t(i)), -q * Math.sin(t(i))); };   // k = 0: where the end starts to close; K: its pole
+      const patch = (id, pts) => surf.push({ type: 'plane', id: 'sb2_bulb_cup' + id, P: pts[0], n: V.norm(V.cross(V.sub(pts[1], pts[0]), V.sub(pts[2], pts[0]))), clip: { kind: 'poly', pts3: pts }, optics: ABSORB });
+      for (let i = 0; i < T; i++) {
+        patch(i, [rim(i), P(i, 0), P(i + 1, 0), rim(i + 1)]);
+        for (let k = 0; k < K; k++) patch('_end' + i + '_' + k, k === K - 1 ? [P(i, k), P(i, K), P(i + 1, k)] : [P(i, k), P(i, k + 1), P(i + 1, k + 1), P(i + 1, k)]);
       }
     }
     return surf;
@@ -88,5 +94,5 @@
 
   // scene hook for sealed-beam-v2 (RF.Solvers.prepareScene, SOLVER_API.md): source pose / bulb settings edit scene.source before a solve or retrace
   RF.SolverHooks = RF.SolverHooks || {}; RF.SolverHooks['sealed-beam-v2'] = { prepareScene: (scene, settings, setKeys) => adjustSource(scene, settings, setKeys) };
-  RF.SealedBeamSource = { layout, isH4, bulbSurfaces, POSE_KEYS, poseOf, adjustSource, replaceBulb };
+  RF.SealedBeamSource = { layout, isH4, bulbSurfaces, frontOf, POSE_KEYS, poseOf, adjustSource, replaceBulb };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

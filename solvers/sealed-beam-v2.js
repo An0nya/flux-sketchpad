@@ -50,10 +50,10 @@
     { key: 'bulbCup', label: 'H4 internal dipping cup', type: 'checkbox', default: true },
     { key: 'bulbTip', label: 'H4 opaque bulb tip', type: 'checkbox', default: true },
     { key: 'bulbGlass', label: 'H4 bulb glass', type: 'checkbox', default: true },
-    { key: 'bulbRadius', label: 'H4 glass outer radius (mm, ASSUMED)', type: 'number', min: 4, max: 12, step: 0.25, default: 8.5, adv: true },
-    { key: 'bulbWall', label: 'H4 glass wall (mm, ASSUMED)', type: 'number', min: 0.2, max: 2, step: 0.1, default: 0.7, adv: true },
+    { key: 'bulbRadius', label: 'H4 glass outer radius (mm, ASSUMED)', type: 'number', min: 4, max: 12, step: 0.25, default: 7, adv: true },
+    { key: 'bulbWall', label: 'H4 glass wall (mm, ASSUMED)', type: 'number', min: 0.2, max: 2, step: 0.1, default: 1, adv: true },
     { key: 'bulbIor', label: 'H4 glass index (ASSUMED)', type: 'number', min: 1.3, max: 1.9, step: 0.01, default: 1.46, adv: true },
-    { key: 'cupRadius', label: 'H4 cup radius (mm, ASSUMED)', type: 'number', min: 1.5, max: 4, step: 0.25, default: 3, adv: true },
+    { key: 'cupRadius', label: 'H4 cup radius (mm, ASSUMED)', type: 'number', min: 1.5, max: 6, step: 0.1, default: 4.2, adv: true },
     { key: 'profile', label: 'Flute profile', type: 'select', options: [{ value: 'curved', label: 'Curved (sampled parabolic profile)' }, { value: 'planar', label: 'Planar cells (v1 approximation)' }], default: 'curved' },
     { key: 'regions', label: 'Lens regions', type: 'select', options: [{ value: 'variable', label: 'Variable-width rectangles' }, { value: 'uniform', label: 'Uniform rectangles' }], default: 'variable' },
     { key: 'cellHeight', label: 'Flute region height (mm)', type: 'number', min: 4, max: 40, step: 0.5, default: 20 },
@@ -214,8 +214,8 @@
       surfaces.push({ type: 'rev', id: 'sb2_edge', O: [L.xin + 0.5, L.F[1], L.F[2]], W: [1, 0, 0], ref: [0, 1, 0], seg: { kind: 'line', z0: 0, r0: R, z1: 2.5, r1: R }, front: -1, optics: glass });
     }
     if (s.shield) {
-      // Sealed-beam direct-light cap is fixed with the lamp; it is NOT the H4 cup or bulb tip.
-      const sd = s.shieldDist, rs = Math.max(2, sd * (L.a + 2) / Math.max(1, L.xin - L.S[0]));
+      // Sealed-beam direct-light cap is fixed with the lamp; it is NOT the H4 cup or bulb tip, and it stands clear of an H4 bulb's front.
+      const sd = Math.max(s.shieldDist, RF.SealedBeamSource.frontOf(input.source, s) + 0.5), rs = Math.max(2, sd * (L.a + 2) / Math.max(1, L.xin - L.S[0]));
       surfaces.push({ type: 'plane', id: 'sb_shield', P: [L.S[0] + sd, L.S[1], L.S[2]], n: [-1, 0, 0], clip: { kind: 'disc', r: rs }, optics: ABSORB });
     }
     surfaces.push(...bulb);

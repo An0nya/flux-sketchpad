@@ -1,7 +1,7 @@
 {
  "app": "FLUX reflector sketchpad",
  "generatedBy": "node tools/flux.js manifest",
- "commit": "ce34df9",
+ "commit": "2f80134",
  "date": "2027-01-01",
  "docs": {
   "cli": "tools/FLUX-CLI.md",
@@ -362,7 +362,7 @@
      "min": 4,
      "max": 12,
      "step": 0.25,
-     "default": 8.5
+     "default": 7
     },
     {
      "key": "bulbWall",
@@ -371,7 +371,7 @@
      "min": 0.2,
      "max": 2,
      "step": 0.1,
-     "default": 0.7
+     "default": 1
     },
     {
      "key": "bulbIor",
@@ -387,9 +387,9 @@
      "label": "H4 cup radius (mm, ASSUMED)",
      "type": "number",
      "min": 1.5,
-     "max": 4,
-     "step": 0.25,
-     "default": 3
+     "max": 6,
+     "step": 0.1,
+     "default": 4.2
     },
     {
      "key": "profile",

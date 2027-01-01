@@ -10,7 +10,7 @@ async function checks(ok) {
   {  // R37 H4/3-4 and H13/2-4 (read from the sheets 2027-01-01): which filament has which length, and where each one starts
     const P = RF.SourcePresets.PRESETS, len = (id) => P[id].set.length, near = (x, y) => Math.abs(x - y) < 1e-9;
     ok('R37 H4: passing filament IC 5.5 mm, driving filament IR 4.5 mm, in both preset pairs', len('h4-low') === 5.5 && len('h4-assembly-low') === 5.5 && len('h4-high') === 4.5 && len('h4-assembly-high') === 4.5);
-    const axial = (beam) => { const src = { pos: [0, 0, 0] }; RF.SourcePresets.apply(src, 'h4-assembly-' + beam); const cup = S.bulbSurfaces(src, Object.assign({}, RF.Solvers.settingsOf(makeScene('7', beam, 'h4'), ID), { assembly: 'auto' })).find((f) => f.id === 'sb2_bulb_cup0'); return 28.5 - cup.P[0]; };
+    const axial = (beam) => { const src = { pos: [0, 0, 0] }; RF.SourcePresets.apply(src, 'h4-assembly-' + beam); const cup = S.bulbSurfaces(src, Object.assign({}, RF.Solvers.settingsOf(makeScene('7', beam, 'h4'), ID), { assembly: 'auto' })).find((f) => f.id === 'sb2_bulb_cup0'); return 37.5 - cup.P[0]; };
     ok('R37 H4: passing filament starts at e = 28.5 mm; driving filament ends f = 1.7 mm before it', near(axial('low') - 5.5 / 2, 28.5) && near(axial('high') + 4.5 / 2, 28.5 - 1.7), axial('low') + ' / ' + axial('high'));
     ok('R37 H13: 4.6 mm filaments, 1,100 / 1,700 lm at 13.2 V, black top', len('h13-low') === 4.6 && len('h13-high') === 4.6 && P['h13-low'].volts[13.2] === 1100 && P['h13-high'].volts[13.2] === 1700 && P['h13-low'].obscuration.angle === 43);
   }
@@ -37,6 +37,14 @@ async function checks(ok) {
     const down = events([0, 0, -1]), up = events([0, 0, 1]), tip = events([1, 0, 0]);
     ok('SB2 H4 lower ray hits the internal cup; axial forward ray hits the opaque tip', down[0].type === 'absorb' && down[0].id.startsWith('sb2_bulb_cup') && tip.some((e) => e.type === 'absorb' && e.id === 'sb2_bulb_tip_front'), JSON.stringify({ down: down.map((e) => [e.id, e.type]), tip: tip.map((e) => [e.id, e.type]) }));
     ok('SB2 upper ray enters the glass at the inner wall and exits its outer wall', up[0].id === 'sb2_bulb_glass_inner' && up[0].front && up[1].id === 'sb2_bulb_glass_outer' && !up[1].front && up[2].type === 'escape', JSON.stringify(up.map((e) => [e.id, e.type, e.front])));
+    {  // UN R37 H4/1-4, right-hand traffic: lowered rim on the left (+y), closed end towards the cap, black top within a 40 deg half-angle
+      const D = Math.PI / 180, O = sc.source.pos[0] - 31.25, Z = sc.source.pos[2] - 0.6, side = (sy) => events([0, sy * Math.cos(14 * D), -Math.sin(14 * D)])[0].id;
+      const cup = sc.groups.A.surfaces.filter((f) => f.id.startsWith('sb2_bulb_cup')).flatMap((f) => f.clip.pts3), pole = cup.reduce((m, p) => p[0] < m[0] ? p : m), front = cup.filter((p) => Math.abs(p[0] - O - 37.5) < 1e-6);
+      ok('R37 H4 cup: 14 deg below the filament, light leaves on the left (lowered rim) and is caught on the right', !side(1).startsWith('sb2_bulb_cup') && side(-1).startsWith('sb2_bulb_cup'), side(1) + ' / ' + side(-1));
+      ok('R37 H4 cup closes towards the cap and is open towards the tip', Math.abs(pole[0] - O - 26.9) < 1e-6 && Math.abs(pole[2] - Z) < 1e-6 && front.length > 0 && front.every((p) => Math.abs(Math.hypot(p[1], p[2] - Z) - s.cupRadius) < 1e-6));
+      const tipAt = (deg) => RF.Engine.probeRay(P, [O + 28.95, 0, Z], [Math.cos(deg * D), 0, Math.sin(deg * D)]).events.some((e) => e.k !== undefined && P.G.metas[e.k].id.startsWith('sb2_bulb_tip'));
+      ok('R37 H4/2 black top hides 37 deg and not 41 deg from the 28.95 mm point (the glass bends the edge ray in by about 2 deg)', tipAt(37) && !tipAt(41));
+    }
     const round = (v) => JSON.stringify(v, (k, x) => typeof x === 'number' ? Math.round(x * 1e9) / 1e9 : x);
     const beforeAssembly = round(S.bulbSurfaces(sc.source, s));
     const high = Object.assign({}, s, { beam: 'high' }); S.adjustSource(sc, high, ['beam']);
